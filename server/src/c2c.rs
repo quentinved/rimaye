@@ -802,7 +802,7 @@ mod tests {
         assert_eq!(linked_trailheads(&route), [113_000]);
         let outing = json!({ "associations": { "route_waypoints": [{ "document_id": 113_000, "waypoint_type": "access" }] } });
         assert_eq!(linked_trailheads(&outing), [113_000]);
-        assert!(linked_trailheads(&json!({ "associations": {} })).is_empty());
+        assert_eq!(linked_trailheads(&json!({ "associations": {} })), Vec::<i64>::new());
     }
 
     #[test]

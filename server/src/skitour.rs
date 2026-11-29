@@ -555,7 +555,7 @@ mod tests {
         assert_eq!(s.kind, Kind::Outing);
         assert_eq!(s.author.as_deref(), Some("RFG"));
         assert_eq!(s.date_start, NaiveDate::from_ymd_opt(2022, 11, 30));
-        assert!(s.orientations.is_empty()); // "T"
+        assert_eq!(s.orientations, Vec::<String>::new()); // "T"
     }
 
     #[test]
