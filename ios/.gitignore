@@ -1,0 +1,10 @@
+build/
+dist/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+.build/
+
+# App Store Connect credentials: the key's path and ids. The .p8 itself lives outside the project.
+.asc.env

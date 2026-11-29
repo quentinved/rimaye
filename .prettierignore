@@ -1,0 +1,9 @@
+# Only the TypeScript we write is formatted.
+*
+!web/
+!web/src/
+!web/src/**
+!test/
+!test/**
+!build.ts
+!no-any.ts

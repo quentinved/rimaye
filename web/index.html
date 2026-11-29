@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Versant · read the mountain</title>
+  <meta name="description" content="Free 3D mountain map with every Camptocamp itinerary and outing, real winter satellite imagery, slope angles and an itinerary planner.">
+  <meta name="theme-color" content="#12141a">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- What a shared link shows in a message or a post. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Versant">
+  <meta property="og:title" content="Versant: free 3D mountain maps (beta)">
+  <meta property="og:description" content="Every Camptocamp itinerary on a 3D map, with slope angles, the sun at any hour, winter satellite imagery, avalanche danger and wind.">
+  <meta property="og:image" content="https://versant.quentinvedrenne.com/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.bunny.net">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700&display=swap">
+  <link rel="stylesheet" href="assets/maplibre-gl-6.19.0/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="plan.css">
+  <link rel="stylesheet" href="topo.css">
+  <link rel="stylesheet" href="safety.css">
+  <link rel="stylesheet" href="detail.css">
+  <script type="module">
+    // MapLibre is a module since version 6; the app reads it as the global `maplibregl` (src/globals.d.ts).
+    import * as maplibregl from './assets/maplibre-gl-6.19.0/maplibre-gl.mjs';
+    window.maplibregl = maplibregl;
+    // MapLibre finds its worker beside itself on http(s) only: the iPhone app serves this page at versant://map/.
+    if (!location.protocol.startsWith('http'))
+      maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-6.19.0/maplibre-gl-worker.mjs', location.href).href);
+  </script>
+  <script type="module" src="src/app.ts"></script>
+</head>
+<body data-view="explore" data-season="summer">
+  <div id="map" aria-label="3D map"></div>
+
+  <aside id="sidebar" class="sidebar glass" aria-label="Itineraries">
+    <button id="grabber" class="grabber" type="button" aria-label="Collapse panel" aria-expanded="true"></button>
+    <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" title="Drag to widen the panel, double-click for its usual width" tabindex="0"></div>
+
+    <header class="brand">
+      <a class="logo" href="/" aria-label="Versant, home"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logo-lit" x2="0" y2="1"><stop offset="0" stop-color="#ffb27a"/><stop offset=".5" stop-color="#ff6a3d"/><stop offset="1" stop-color="#e04a24"/></linearGradient><linearGradient id="logo-shade" x2="0" y2="1"><stop offset="0" stop-color="#9a3a22"/><stop offset="1" stop-color="#5a1f12"/></linearGradient></defs><circle cx="15" cy="17" r="5.5" fill="#ffd166"/><path d="M36 55 48 22 63 55Z" fill="#4a1a10"/><path d="M36 55 48 22 46 55Z" fill="#a8402a"/><path d="M1 55 30 9 36 55Z" fill="url(#logo-lit)"/><path d="M30 9 55 55H36Z" fill="url(#logo-shade)"/><path d="M30 9 24.4 18 27 17 28.8 19.8 31.3 19Z" fill="#fff"/><path d="M30 9 35.2 18.6 33.6 17.2 31.3 19Z" fill="#c4cbd8"/></svg><span>Versant</span></a>
+      <button type="button" class="beta" data-board title="Versant is in beta: the roadmap, what’s new, and your feedback">Beta</button>
+      <button type="button" class="icon-btn" data-welcome aria-label="How Versant works" title="How Versant works"><span data-icon="help"></span></button>
+      <button type="button" class="icon-btn safety-open" data-safety="guide" aria-label="Safety basics" title="Safety basics: what to check, what to bring, who to call"><span data-icon="shield"></span></button>
+      <div class="seg season" role="group" aria-label="Season">
+        <button type="button" data-season="summer" aria-pressed="true"><span data-icon="sun"></span>Summer</button>
+        <button type="button" data-season="winter" aria-pressed="false"><span data-icon="snow"></span>Winter</button>
+      </div>
+    </header>
+
+    <div class="search">
+      <span class="search-icon" data-icon="search"></span>
+      <label class="sr-only" for="search">Search summits, routes and places</label>
+      <input id="search" type="search" role="combobox" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" placeholder="Search summits, routes, places" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <kbd aria-hidden="true">/</kbd>
+    </div>
+
+    <div class="chips-row">
+      <button type="button" id="filters-button" class="filters-button" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span>Filters<b id="filters-badge" class="badge" hidden></b></button>
+    </div>
+    <div id="filters" class="filters" hidden>
+      <div class="slider"><span>Ascent <output id="f-ascent-value">Any</output></span><div class="range" id="f-ascent"><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum ascent"><input type="range" min="0" max="3000" step="100" value="3000" aria-label="Maximum ascent"></div></div>
+      <div class="slider"><span>Top altitude <output id="f-top-value">Any</output></span><div class="range" id="f-top"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum top altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum top altitude"></div></div>
+      <div class="slider"><span>Aspect</span><div class="chips aspects" id="f-asp" role="group" aria-label="Aspect"></div></div>
+      <div class="slider"><span>Source</span><div class="chips aspects" id="f-src" role="group" aria-label="Source"></div></div>
+      <div class="slider"><span>Line to follow (GPX)</span><div class="seg small" id="f-line" role="group" aria-label="Line to follow">
+        <button type="button" data-line="" aria-pressed="true">Any</button><button type="button" data-line="true" aria-pressed="false">With a line</button><button type="button" data-line="false" aria-pressed="false">Without</button>
+      </div></div>
+      <label class="row-toggle"><span>Itineraries</span><input type="checkbox" class="switch" id="show-routes" checked></label>
+      <label class="row-toggle"><span>Outings</span><input type="checkbox" class="switch" id="show-outings" checked></label>
+      <div class="slider"><span>Outings on the map from</span><div class="seg small" role="group" aria-label="Outings on the map from" id="period">
+        <button type="button" data-period="30" aria-pressed="true">30 days</button>
+        <button type="button" data-period="season" aria-pressed="false">Season</button>
+        <button type="button" data-period="all" aria-pressed="false">All time</button>
+      </div></div>
+      <label class="slider" id="f-grade-row" hidden><span>Max difficulty <output id="f-grade-value">Any</output></span><input id="f-grade" type="range" min="0" step="1"></label>
+      <div class="button-row"><button type="button" id="filters-reset" class="pill">Reset</button><button type="button" id="filters-done" class="pill primary">Done</button></div>
+    </div>
+
+    <div class="views">
+      <section class="view" data-view="explore">
+        <p id="explore-hint" class="hint" hidden>Zoom in on a valley or a massif to see its itineraries.</p>
+        <h3 class="section-title">Latest outings <small>last 30 days</small></h3>
+        <div id="explore-outings" class="list"></div>
+        <p id="explore-filters" class="filter-line" hidden></p>
+        <h3 class="section-title">Itineraries in view <button type="button" class="acts-button" id="explore-acts" data-lines aria-controls="lines-menu" title="Choose the activities: the same switches as Lines on the map">All activities</button></h3>
+        <div id="explore-routes" class="list"></div>
+        <p id="catalog-stats" class="footnote"></p>
+        <p class="footnote">Versant is in beta. Something wrong, missing, or just great? <button type="button" class="link" data-feedback>Send feedback</button> · <button type="button" class="link" data-board>Roadmap</button> · <button type="button" class="link" data-board="new">What’s new</button></p>
+      </section>
+
+      <section class="view" data-view="search" hidden>
+        <div id="search-results" class="list" role="listbox" aria-label="Results"></div>
+      </section>
+
+      <section class="view" data-view="detail" hidden>
+        <div class="view-bar"><button type="button" class="back" id="detail-back"><span data-icon="back"></span>Back</button><small class="bar-hint">Click the map<span> or press <kbd>esc</kbd></span> to unselect</small><button type="button" class="full-btn" data-full title="Read the page over the whole window (F)"><span data-icon="expand"></span><b>Full screen</b></button></div>
+        <article id="detail" class="detail"></article>
+      </section>
+
+      <section class="view" data-view="place" hidden>
+        <div class="view-bar"><button type="button" class="back" id="place-back"><span data-icon="back"></span>Back</button><button type="button" class="full-btn" data-full title="Read the page over the whole window (F)"><span data-icon="expand"></span><b>Full screen</b></button></div>
+        <article id="place" class="detail"></article>
+      </section>
+
+      <section class="view" data-view="plan" hidden>
+        <h3 class="section-title">Plan an itinerary</h3>
+        <div id="plan-sport" class="chips plan-sport" role="group" aria-label="Activity"></div>
+        <details class="plan-options">
+          <summary>Options</summary>
+          <div class="plan-row"><span>Draw along</span><div id="plan-mode" class="seg small" role="group" aria-label="How the line is drawn"></div></div>
+          <div class="plan-row" id="plan-sac-row"><span>Paths up to</span><div id="plan-sac" class="seg small" role="group" aria-label="Hardest path, Swiss hiking scale"></div></div>
+          <div class="plan-row" id="plan-limit-row"><span>Keep off slopes over</span><div id="plan-limit" class="seg small" role="group" aria-label="Steepest terrain"></div></div>
+          <p id="plan-mode-hint" class="plan-note"></p>
+        </details>
+
+        <ol id="plan-points" class="plan-points" aria-label="Points of the itinerary"></ol>
+        <div class="plan-add">
+          <label class="sr-only" for="plan-search">Add a point by its name</label>
+          <input id="plan-search" type="search" placeholder="Start from a summit, hut, village…" autocomplete="off" spellcheck="false">
+          <div id="plan-suggest" class="plan-suggest" hidden></div>
+        </div>
+        <div class="button-row plan-tools">
+          <button type="button" id="undo" class="pill" title="Undo (⌘Z)">Undo</button>
+          <button type="button" id="redo" class="pill" title="Redo (⇧⌘Z)">Redo</button>
+          <button type="button" id="reverse" class="pill" title="Swap start and end"><span data-icon="swap"></span>Reverse</button>
+          <button type="button" id="back" class="pill" title="Add the way back to the start">Out &amp; back</button>
+          <button type="button" id="clear" class="pill">Clear</button>
+          <button type="button" id="fly-plan" class="pill primary" title="A drone view along your line, in 3D">Fly over</button>
+        </div>
+
+        <div id="plan-result" hidden>
+          <dl id="plan-stats" class="stat-grid"></dl>
+          <div id="plan-ways" class="plan-ways" hidden></div>
+          <p id="plan-warning" class="plan-warning" hidden></p>
+          <details class="plan-more">
+            <summary>More details</summary>
+            <dl id="plan-more-stats" class="stat-grid"></dl>
+            <div id="plan-cruxes" class="plan-cruxes" hidden></div>
+          </details>
+          <label class="field"><span>Name</span><input id="route-name" type="text" placeholder="My itinerary"></label>
+          <div class="button-row">
+            <button type="button" id="save" class="pill primary">Save</button>
+            <button type="button" id="share-plan" class="pill">Share link</button>
+            <button type="button" id="export" class="pill">Export GPX</button>
+            <button type="button" id="fit" class="pill">Zoom to route</button>
+          </div>
+          <section id="plan-safety" class="safety folded" hidden></section>
+          <button type="button" id="plan-safety-more" class="plan-unfold" aria-expanded="false" aria-controls="plan-safety"><span>Weather, what to bring and more</span><span>Show less</span></button>
+        </div>
+        <div class="button-row">
+          <button type="button" id="import-button" class="pill">Import a GPX file</button>
+          <input id="import" type="file" accept=".gpx,application/gpx+xml" hidden>
+        </div>
+        <p class="footnote">A line Versant draws is a suggestion from maps and terrain data, not a checked route: it does not know today's snow, ice, rockfall or closed paths. Read the terrain and the avalanche bulletin yourself.</p>
+      </section>
+
+      <section class="view" data-view="saved" hidden>
+        <h3 class="section-title">Saved</h3>
+        <ul id="saved-list" class="list"></ul>
+      </section>
+
+      <section class="view" data-view="fly" hidden>
+        <div id="fly-home">
+          <p class="hint"><b>Tap any slope on the map for its launch card:</b> the wind that spot needs, and whether the hour you pick delivers it. The bar on the map moves the wind through time, from yesterday to three days ahead.</p>
+          <p id="fly-hint" class="hint" hidden>Zoom in on a valley or a massif to see its take-offs and wind stations.</p>
+          <h3 class="section-title">Take-offs in view <small id="fly-when">best wind first</small></h3>
+          <div id="fly-sites" class="list"></div>
+          <h3 class="section-title">Wind stations <small>live</small></h3>
+          <div id="fly-stations" class="list"></div>
+          <p class="footnote">Official sites from FFVL open data (France). Live wind from FFVL, OpenWindMap, Holfuy, MeteoSwiss and other networks through winds.mobi. Forecast by Open-Meteo; on the map its ground wind is steered by the relief, an estimate. An indication, never a go: you decide at the launch.</p>
+        </div>
+        <div id="fly-sheet" hidden>
+          <div class="view-bar"><button type="button" class="back" id="fly-back"><span data-icon="back"></span>Back</button></div>
+          <article class="detail"></article>
+        </div>
+      </section>
+    </div>
+
+    <nav class="tabbar" aria-label="Sections">
+      <button type="button" data-tab="explore" aria-current="page"><span data-icon="explore"></span>Explore</button>
+      <button type="button" data-tab="plan"><span data-icon="plan"></span>Plan</button>
+      <button type="button" id="topo-button" data-topo-open aria-haspopup="dialog" title="Draw your line on a photo of the face, and share the picture"><span data-icon="pen"></span>Draw</button>
+      <button type="button" data-tab="saved"><span data-icon="saved"></span>Saved</button>
+      <button type="button" data-tab="fly"><span data-icon="fly"></span>Fly</button>
+    </nav>
+  </aside>
+
+  <div class="map-tools">
+    <div class="dock glass" role="toolbar" aria-label="Map tools">
+      <button type="button" data-tool="sun" aria-pressed="false" title="Light the mountain for any hour"><span data-icon="sun"></span><b>Sun</b></button>
+      <button type="button" data-tool="avalanche" aria-pressed="false" title="Slope angle, in degrees and percent; in Winter, with today's avalanche danger and bulletin by region"><span data-icon="slope"></span><b>Slope</b></button>
+      <button type="button" data-tool="terrain" aria-pressed="false" title="Highlight terrain by slope, aspect and altitude"><span data-icon="terrain"></span><b>Terrain</b></button>
+      <button type="button" data-tool="photos" aria-pressed="false" title="Real photos taken here, from Camptocamp"><span data-icon="photo"></span><b>Photos</b></button>
+      <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Which lines the map draws: itineraries by activity, trails and pistes"><span data-icon="route"></span><b>Lines</b></button>
+      <button type="button" data-tool="huts" aria-pressed="false" title="Where to spend the night: huts with or without a warden, gîtes, shelters and bivouac spots"><span data-icon="hut"></span><b>Huts</b></button>
+      <button type="button" data-tool="wind" aria-pressed="false" title="Live wind stations and flying sites"><span data-icon="wind"></span><b>Wind</b></button>
+    </div>
+    <!-- Moved by app.ts to the top of the map's own control column, above the zoom buttons. -->
+    <div id="layers-ctrl" class="maplibregl-ctrl maplibregl-ctrl-group">
+      <button id="layers-button" type="button" aria-expanded="false" aria-controls="layers" aria-label="Base map" title="Base map and relief"><span data-icon="layers"></span></button>
+    </div>
+    <div id="layers" class="popover glass" hidden>
+      <h4>Map</h4>
+      <div class="bases" role="group" aria-label="Base map">
+        <button type="button" data-base="satellite" aria-pressed="true">
+          <img alt="" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1459/2126"><span>Satellite</span></button>
+        <button type="button" data-base="winter" aria-pressed="false">
+          <img alt="" src="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;REQUEST=GetMap&amp;VERSION=1.3.0&amp;LAYERS=HLS_S30_Nadir_BRDF_Adjusted_Reflectance&amp;STYLES=&amp;CRS=EPSG:3857&amp;BBOX=754000,5744000,774000,5764000&amp;WIDTH=128&amp;HEIGHT=128&amp;FORMAT=image/jpeg&amp;TIME=2026-03-04"><span>Winter</span></button>
+        <button type="button" data-base="topo" aria-pressed="false">
+          <img alt="" src="https://tile.opentopomap.org/12/2126/1459.png"><span>Topo</span></button>
+      </div>
+
+      <h4>Relief</h4>
+      <label class="row-toggle"><span>Sharper relief (from laser scans)</span><input type="checkbox" class="switch" id="rock"></label>
+      <label class="slider"><span>3D height <output id="relief-value">True heights</output></span><input id="relief" type="range" min="0" max="2" step="0.05" value="1"></label>
+      <p class="footnote">Slope, terrain, trails, huts and more are the buttons above the map.</p>
+    </div>
+    <div id="lines-menu" class="popover glass" hidden>
+      <h4>Itineraries</h4>
+      <div id="sports" role="group" aria-label="Activities on the map"></div>
+      <h4>Paths</h4>
+      <label class="row-toggle"><span id="trails-label">Trails</span><input type="checkbox" class="switch" id="trails"></label>
+    </div>
+  </div>
+
+  <!-- One card per map tool that is on, titled like its button; folded cards stay folded (app.ts). -->
+  <div class="tray">
+    <div id="sun-bar" class="sun-bar glass" hidden></div>
+    <div id="wind-bar" class="wind-bar glass" hidden></div>
+    <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
+      <summary><span data-icon="slope"></span>Avalanche danger</summary>
+      <div id="avalanche-body" class="av-body"></div>
+    </details>
+    <details id="slope-card" class="legend-card glass" open hidden>
+      <summary><span data-icon="slope"></span>Slope</summary>
+      <p class="legend-lead">How steep the ground is. Snow can slide from 30°.</p>
+      <div class="legend" id="slope-legend"></div>
+    </details>
+    <details id="terrain-card" class="legend-card glass" open hidden>
+      <summary><span data-icon="terrain"></span>Terrain</summary>
+      <p class="legend-lead">Colours the ground that matches all three settings.</p>
+      <div class="slider"><span>Slope <output id="tf-slope-value"></output></span><div class="range" id="tf-slope"><input type="range" min="0" max="60" step="1" value="30" aria-label="Minimum slope"><input type="range" min="0" max="60" step="1" value="45" aria-label="Maximum slope"></div></div>
+      <div class="slider"><span>Facing</span><div class="chips aspects" id="tf-asp" role="group" aria-label="Facing"></div></div>
+      <div class="slider"><span>Altitude <output id="tf-ele-value">Any</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum altitude"></div></div>
+      <div class="legend" id="tf-legend"></div>
+    </details>
+    <details id="lines-card" class="legend-card glass" open>
+      <summary><span data-icon="route"></span>Line colours</summary>
+      <div class="lines-legend"></div>
+    </details>
+    <details id="huts-card" class="legend-card glass" open hidden>
+      <summary><span data-icon="hut"></span>Huts</summary>
+      <p class="legend-lead">Open one for its details.</p>
+      <div class="hut-walk">
+        <button type="button" data-hut="near" title="Fly to the hut nearest the middle of the map"><span data-icon="locate"></span>Nearest hut</button>
+        <button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
+        <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet"><span data-icon="chevronR"></span></button>
+      </div>
+      <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
+      <div class="legend" id="huts-legend"></div>
+    </details>
+  </div>
+  <div id="probe" class="probe glass" hidden></div>
+  <!-- While Versant is in beta, the way to tell us what is wrong or missing stays in sight. -->
+  <button type="button" class="feedback-fab glass" data-feedback aria-label="Send feedback" title="Versant is in beta: tell us what is wrong, missing, or just great"><span data-icon="message"></span><span class="label">Feedback</span></button>
+  <div id="plan-banner" class="plan-banner glass" role="status" aria-live="polite"></div>
+
+  <div id="winter-chip" class="winter-chip glass" hidden></div>
+
+  <section id="profile" class="profile glass" hidden aria-label="Elevation profile">
+    <header><div id="profile-head" class="profile-head"></div><button type="button" id="profile-close" class="icon-btn" aria-label="Close profile"><span data-icon="close"></span></button></header>
+    <canvas id="profile-canvas"></canvas>
+    <div id="profile-readout" class="readout" aria-live="polite"></div>
+  </section>
+
+  <div id="lightbox" class="lightbox" hidden></div>
+  <section id="topo" class="topo" role="dialog" aria-modal="true" aria-label="Draw your line on a photo" hidden></section>
+  <button type="button" id="stop-flight" class="stop-flight glass">Stop fly-over <kbd>esc</kbd></button>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

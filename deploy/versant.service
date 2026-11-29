@@ -1,0 +1,21 @@
+[Unit]
+Description=Versant - 3D mountain map and itinerary API
+After=network.target postgresql-17.service
+
+[Service]
+Type=simple
+User=versant
+Group=versant
+WorkingDirectory=/opt/versant
+EnvironmentFile=/opt/versant/.env
+ExecStart=/opt/versant/versant serve --web /opt/versant/web
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

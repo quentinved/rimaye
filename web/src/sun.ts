@@ -1,0 +1,164 @@
+// The sun dial: pick an hour and the 3D terrain is lit from where the sun really is at that moment, so you
+// read which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
+// shortcut: faces are shaded by their angle to the sun; a ridge does not yet cast its shadow across a valley.
+import { sunPosition, sunTimes } from './geo.ts';
+import { compass } from './wind.ts';
+import { $, ICON } from './ui.ts';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+
+/** The sky's colours and the veil over the map for one height of the sun. */
+interface SkyLight {
+  sky: string;
+  horizon: string;
+  fog: string;
+  /** The colour laid over the map: dark at night, warm around sunrise and sunset. */
+  veil: string;
+  veilOpacity: number;
+}
+
+interface SunState {
+  on: boolean;
+  /** Minutes after local midnight. */
+  minutes: number;
+  /** Set while the day is playing. */
+  timer: ReturnType<typeof setInterval> | null;
+}
+
+export interface SunOptions {
+  onToggle: (on: boolean) => void;
+  /** Puts the season's sky back when the dial closes. */
+  restoreSky: () => void;
+}
+
+export interface Sun {
+  toggle(): void;
+  readonly on: boolean;
+}
+
+const hhmm = (min: number): string =>
+  `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(Math.round(min) % 60).padStart(2, '0')}`;
+const mix = (a: readonly number[], b: readonly number[], t: number): number[] =>
+  a.map((v, i) => Math.round(v + (b[i]! - v) * t));
+const rgb = (c: readonly number[]): string => `rgb(${c.join(',')})`;
+
+// Sky and light by sun height: night, alpenglow around the horizon, full day.
+function light(alt: number): SkyLight {
+  const day = Math.min(1, Math.max(0, (alt + 6) / 12)); // 0 at -6° (dusk), 1 at +6°
+  const glow = Math.max(0, 1 - Math.abs(alt - 2) / 9); // strongest when the sun sits on the horizon
+  return {
+    sky: rgb(mix(mix([8, 12, 30], [106, 166, 228], day), [255, 140, 90], glow * 0.25)),
+    horizon: rgb(mix(mix([20, 26, 52], [230, 239, 248], day), [255, 150, 100], glow * 0.75)),
+    fog: rgb(mix(mix([14, 18, 38], [221, 231, 241], day), [255, 176, 140], glow * 0.5)),
+    veil: glow > 0.05 && alt > -2 ? 'rgb(255, 120, 70)' : 'rgb(8, 12, 34)',
+    veilOpacity: alt < -2 ? Math.min(0.62, 0.25 + (-alt - 2) * 0.05) : Math.max(glow * 0.14, (1 - day) * 0.3),
+  };
+}
+
+export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions): Sun {
+  const bar = $('#sun-bar');
+  const now = new Date();
+  const state: SunState = { on: false, minutes: now.getHours() * 60 + now.getMinutes(), timer: null };
+
+  bar.innerHTML = `
+    <button type="button" class="icon-btn" id="sun-play" aria-label="Play the day">${ICON.play}</button>
+    <div class="sun-main">
+      <div class="sun-line"><b id="sun-time"></b><span id="sun-facts"></span></div>
+      <div class="sun-track"><i id="sun-day"></i><input id="sun-slider" type="range" min="0" max="1435" step="5" aria-label="Time of day"></div>
+    </div>
+    <button type="button" class="pill" id="sun-now">Now</button>`;
+  const slider = $<HTMLInputElement>('#sun-slider');
+
+  function apply(): void {
+    const { lng, lat } = map.getCenter();
+    const date = new Date();
+    date.setHours(0, state.minutes, 0, 0);
+    const sun = sunPosition(date, lat, lng);
+    const { rise, set } = sunTimes(date, lat, lng);
+    slider.value = String(state.minutes);
+    $('#sun-time').textContent = hhmm(state.minutes);
+    $('#sun-facts').textContent =
+      sun.altitude > 0
+        ? `Sun in the ${compass(sun.azimuth)}, ${Math.round(sun.altitude)}° high · sets ${set == null ? '–' : hhmm(set)}`
+        : `Night · sunrise ${rise == null ? '–' : hhmm(rise)}`;
+    if (rise != null && set != null) {
+      $('#sun-day').style.left = `${(rise / 1440) * 100}%`;
+      $('#sun-day').style.width = `${((set - rise) / 1440) * 100}%`;
+    }
+    const l = light(sun.altitude);
+    map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', sun.azimuth);
+    map.setPaintProperty('sun-shade', 'hillshade-illumination-altitude', Math.min(88, Math.max(10, sun.altitude)));
+    // A low sun rakes the relief: deeper shadows, warmer highlights.
+    map.setPaintProperty(
+      'sun-shade',
+      'hillshade-exaggeration',
+      sun.altitude > 0 ? 0.42 + 0.2 * (1 - Math.min(1, sun.altitude / 40)) : 0.15,
+    );
+    map.setPaintProperty(
+      'sun-shade',
+      'hillshade-highlight-color',
+      sun.altitude < 12 ? 'rgba(255, 178, 120, 0.4)' : 'rgba(255, 248, 230, 0.28)',
+    );
+    map.setPaintProperty('night', 'background-color', l.veil);
+    map.setPaintProperty('night', 'background-opacity', l.veilOpacity);
+    map.setSky({
+      'sky-color': l.sky,
+      'horizon-color': l.horizon,
+      'fog-color': l.fog,
+      'sky-horizon-blend': 0.6,
+      'horizon-fog-blend': 0.6,
+      'fog-ground-blend': 0.72,
+    });
+  }
+
+  function stop(): void {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = null;
+    $('#sun-play').innerHTML = ICON.play;
+  }
+
+  function setOn(on: boolean): void {
+    state.on = on;
+    bar.hidden = !on;
+    stop();
+    for (const id of ['sun-shade', 'night']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    if (on) apply();
+    else restoreSky();
+    onToggle(on);
+  }
+
+  slider.addEventListener('input', () => {
+    stop();
+    state.minutes = Number(slider.value);
+    apply();
+  });
+  $('#sun-now').addEventListener('click', () => {
+    stop();
+    const d = new Date();
+    state.minutes = d.getHours() * 60 + d.getMinutes();
+    apply();
+  });
+  // Play: the whole day in about twenty seconds, from an hour before sunrise.
+  $('#sun-play').addEventListener('click', () => {
+    if (state.timer) return stop();
+    const { lng, lat } = map.getCenter();
+    const { rise, set } = sunTimes(new Date(), lat, lng);
+    const from = Math.max(0, (rise ?? 360) - 60);
+    const to = Math.min(1435, (set ?? 1080) + 60);
+    if (state.minutes < from || state.minutes >= to) state.minutes = from;
+    $('#sun-play').innerHTML = ICON.pause;
+    state.timer = setInterval(() => {
+      state.minutes += 4;
+      if (state.minutes >= to) return stop();
+      apply();
+    }, 90);
+  });
+  // The sun is not in the same place in the sky 200 km away.
+  map.on('moveend', () => state.on && !state.timer && apply());
+
+  return {
+    toggle: () => setOn(!state.on),
+    get on(): boolean {
+      return state.on;
+    },
+  };
+}

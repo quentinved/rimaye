@@ -1,0 +1,391 @@
+// The Beta sheet: the public roadmap, What's new, and which versions of the web app, the server and the
+// iPhone app are running. Opened by anything marked `data-board` (the Beta badge), or ?roadmap / ?whats-new.
+// With the owner's token (sign in at ?roadmap=owner) the cards can be written, moved and dragged, and the
+// messages from the Feedback sheet filed on them.
+import changelog from '../../CHANGELOG.md';
+import {
+  $,
+  $$,
+  ICON,
+  closeOnBackdrop,
+  closest,
+  escapeHtml,
+  fmtDate,
+  readStored,
+  renderMarkdown,
+  setUrlParams,
+  toast,
+  writeStored,
+} from './ui.ts';
+import { LANES, placeAt, releases } from './roadmap.ts';
+import type { Card, InboxItem, Lane } from './roadmap.ts';
+import { api, owner } from './sites/versant.ts';
+
+const RELEASES = releases(changelog);
+/** This build's version: the newest entry of CHANGELOG.md. */
+const VERSION = RELEASES[0]?.version ?? 'dev';
+const SEEN = 'versant.seen-version';
+// Where versions before the sign-in cookie kept the token, open to any script on the page.
+const TOKEN = 'versant.owner';
+const SESSION = '/api/board/session';
+
+type Tab = 'roadmap' | 'new';
+/** A card being written: an existing one (`id`), a new one, or one made from a message (`from`). */
+interface Draft {
+  id?: number;
+  lane: Lane;
+  title: string;
+  body: string;
+  from?: number;
+}
+
+let dialog: HTMLDialogElement;
+let tab: Tab = 'roadmap';
+let cards: Card[] = [];
+let inbox: InboxItem[] = [];
+let problem = '';
+let server = '…';
+let signedIn = false;
+/** A token kept by an older version, being traded for the cookie: the session is asked once it is done. */
+let moved: Promise<unknown> = Promise.resolve();
+let draft: Draft | null = null;
+let dragged = 0;
+const signIn = new URLSearchParams(location.search).get('roadmap') === 'owner';
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const day = (iso: string): string => fmtDate(iso.slice(0, 10));
+const laneOf = (v: string | undefined): Lane | undefined => LANES.find((l) => l.id === v)?.id;
+const fields = (c: Card): Omit<Card, 'id' | 'moved' | 'asked'> => ({
+  lane: c.lane,
+  title: c.title,
+  body: c.body,
+  position: c.position,
+});
+
+/** The position at the end of `lane`, the card being moved left out. */
+function slot(lane: Lane, moving?: number): number {
+  const taken = cards.filter((c) => c.lane === lane && c.id !== moving).map((c) => c.position);
+  return placeAt(taken, taken.length);
+}
+
+// The header stays as it is, so a tab pressed keeps the focus: only what is under it is drawn again.
+function render(): void {
+  for (const b of $$('[data-board-tab]', dialog)) b.setAttribute('aria-pressed', String(b.dataset.boardTab === tab));
+  $('[data-board-tab="new"]', dialog).toggleAttribute('data-news', readStored(SEEN, '') !== VERSION);
+  $('.board-body', dialog).innerHTML = tab === 'roadmap' ? roadmap() : whatsNew();
+  $('.board-foot', dialog).innerHTML = versions() + ownerFoot();
+}
+
+function roadmap(): string {
+  if (problem) return `<p class="hint">${escapeHtml(problem)}</p>`;
+  return `<div class="lanes">${signedIn ? inboxLane() : ''}${LANES.map(lane).join('')}</div>`;
+}
+
+function lane(l: (typeof LANES)[number]): string {
+  const here = cards.filter((c) => c.lane === l.id);
+  const adding = draft?.id === undefined && draft?.lane === l.id ? draft : null;
+  const add = signedIn ? `<button type="button" class="link" data-board-new="${l.id}">+ Add a card</button>` : '';
+  return `<section class="lane" data-lane="${l.id}" aria-label="${l.title}">
+      <h3>${l.title} <small>${here.length}</small></h3>
+      <p class="lane-hint">${l.hint}</p>
+      ${here.map(card).join('') || (adding ? '' : '<p class="lane-hint">Nothing here yet.</p>')}
+      ${adding ? editor(adding) : add}
+    </section>`;
+}
+
+function card(c: Card): string {
+  if (draft && draft.id === c.id) return editor(draft);
+  const asked = c.asked ? `${c.asked} ${c.asked === 1 ? 'person' : 'people'} asked` : '';
+  const meta = [asked, c.lane === 'done' ? `Shipped ${day(c.moved)}` : ''].filter(Boolean).join(' · ');
+  const tools = `<div class="card-tools">
+      <select data-board-move="${c.id}" aria-label="Move to">${LANES.map(
+        (l) => `<option value="${l.id}"${l.id === c.lane ? ' selected' : ''}>${l.title}</option>`,
+      ).join('')}</select>
+      <button type="button" class="link" data-board-edit="${c.id}">Edit</button>
+    </div>`;
+  return `<article class="board-card" data-board-card="${c.id}"${signedIn ? ' draggable="true"' : ''}>
+      <b>${escapeHtml(c.title)}</b>
+      ${c.body ? `<p>${escapeHtml(c.body)}</p>` : ''}
+      ${meta ? `<small>${meta}</small>` : ''}
+      ${signedIn ? tools : ''}
+    </article>`;
+}
+
+function editor(d: Draft): string {
+  return `<form class="board-card card-editor" data-board-editor>
+      <input name="title" required maxlength="120" value="${escapeHtml(d.title)}" aria-label="Title" placeholder="Title, as everyone will read it">
+      <textarea name="body" maxlength="2000" rows="3" aria-label="Text" placeholder="A line on what it is">${escapeHtml(d.body)}</textarea>
+      <div class="button-row">
+        ${d.id === undefined ? '' : '<button type="button" class="pill" data-board-delete>Delete</button>'}
+        <button type="button" class="pill" data-board-cancel>Cancel</button>
+        <button class="pill primary">Save</button>
+      </div>
+    </form>`;
+}
+
+function inboxLane(): string {
+  return `<section class="lane inbox" aria-label="Inbox">
+      <h3>Inbox <small>${inbox.length}</small></h3>
+      <p class="lane-hint">Only you see this. Make a card of a message, add it to one, or set it aside.</p>
+      ${inbox.map(message).join('') || '<p class="lane-hint">No new message.</p>'}
+    </section>`;
+}
+
+function message(m: InboxItem): string {
+  // Whoever wrote chose the page address: a link only when it is a web address.
+  const page =
+    m.page && /^https?:\/\//.test(m.page)
+      ? ` · <a href="${escapeHtml(m.page)}" target="_blank" rel="noopener">page</a>`
+      : '';
+  const email = m.email ? ` · <a href="mailto:${escapeHtml(m.email)}">${escapeHtml(m.email)}</a>` : '';
+  const targets = cards.map((c) => `<option value="${c.id}">${escapeHtml(c.title)}</option>`).join('');
+  return `<article class="board-card">
+      <p>${escapeHtml(m.message)}</p>
+      <small>${day(m.at)}${email}${page}</small>
+      ${m.agent ? `<small class="agent">${escapeHtml(m.agent)}</small>` : ''}
+      <div class="card-tools">
+        <button type="button" class="link" data-board-make="${m.id}">Make a card</button>
+        <select data-board-file="${m.id}" aria-label="Add to a card"><option value="">Add to…</option>${targets}</select>
+        <button type="button" class="link" data-board-aside="${m.id}">Set aside</button>
+      </div>
+    </article>`;
+}
+
+function whatsNew(): string {
+  return RELEASES.map(
+    (r) => `<section class="release">
+        <h3>${escapeHtml(r.version)} <small>${r.date ? fmtDate(r.date, { year: 'always' }) : ''}</small></h3>
+        ${r.groups
+          .map(
+            (g) =>
+              `<h4>${escapeHtml(g.title)}</h4><ul>${g.items.map((i) => `<li>${renderMarkdown(i)}</li>`).join('')}</ul>`,
+          )
+          .join('')}
+      </section>`,
+  ).join('');
+}
+
+function versions(): string {
+  // The iPhone app names itself in its web view's user agent (MapScreen.swift).
+  const phone = /VersantApp\/(\S+) \(([^)]+)\)/.exec(navigator.userAgent);
+  return [`Web ${VERSION}`, `Server ${server}`, phone ? `iPhone app ${phone[1]} (${phone[2]})` : '']
+    .filter(Boolean)
+    .map((v) => `<span>${escapeHtml(v)}</span>`)
+    .join('');
+}
+
+function ownerFoot(): string {
+  if (signedIn) return '<button type="button" class="link" data-board-out>Owner: sign out</button>';
+  if (!signIn) return '';
+  return `<form class="owner-in" data-board-signin>
+      <input type="password" name="token" required autocomplete="current-password" aria-label="Owner token" placeholder="Owner token">
+      <button class="pill">Sign in</button>
+    </form>`;
+}
+
+async function load(): Promise<void> {
+  try {
+    cards = await api<Card[]>('/api/board');
+    problem = '';
+  } catch (e) {
+    problem = `The roadmap cannot be read from this address: ${errorText(e)}.`;
+  }
+  await moved;
+  signedIn = await api<{ owner: boolean }>(SESSION).then(
+    (s) => s.owner,
+    () => false,
+  );
+  inbox = signedIn
+    ? await owner<InboxItem[]>('GET', '/api/board/inbox').catch((e: unknown) => {
+        toast(`Owner: ${errorText(e)}`);
+        return [];
+      })
+    : [];
+  render();
+}
+
+/** An owner call, then the board read again; on failure nothing changes and what was typed stays. */
+function change(call: Promise<unknown>): void {
+  call.then(
+    () => {
+      draft = null;
+      return load();
+    },
+    (e: unknown) => toast(`Not saved: ${errorText(e)}`),
+  );
+}
+
+function seen(): void {
+  writeStored(SEEN, VERSION);
+  for (const b of $$('[data-board]')) delete b.dataset.news;
+}
+
+function open(t: Tab): void {
+  tab = t;
+  if (t === 'new') seen();
+  render();
+  if (!dialog.open) dialog.showModal();
+  void load();
+  api<{ version: string }>('/api/version')
+    .then(
+      (v) => (server = v.version),
+      () => (server = 'not connected'),
+    )
+    .then(() => {
+      // Only the footer: an editor open above keeps its focus.
+      $('.board-foot', dialog).innerHTML = versions() + ownerFoot();
+    });
+}
+
+function edit(d: Draft): void {
+  draft = d;
+  render();
+  dialog.querySelector<HTMLInputElement>('[data-board-editor] input')?.focus();
+}
+
+function onClick(e: MouseEvent): void {
+  if (closest(e, '[data-close]')) return dialog.close();
+  const b = closest<HTMLButtonElement>(e, 'button');
+  const d = b?.dataset;
+  if (!b || !d) return;
+  if (d.boardTab) {
+    tab = d.boardTab === 'new' ? 'new' : 'roadmap';
+    if (tab === 'new') seen();
+    render();
+  } else if (d.boardNew) {
+    const lane = laneOf(d.boardNew);
+    if (lane) edit({ lane, title: '', body: '' });
+  } else if (d.boardEdit) {
+    const c = cards.find((x) => x.id === Number(d.boardEdit));
+    if (c) edit({ id: c.id, lane: c.lane, title: c.title, body: c.body });
+  } else if (d.boardMake) {
+    const m = inbox.find((x) => x.id === Number(d.boardMake));
+    if (m) edit({ lane: 'idea', title: m.message.slice(0, 120), body: '', from: m.id });
+  } else if (d.boardAside) {
+    change(owner('PATCH', `/api/board/inbox/${d.boardAside}`, { card: null }));
+  } else if (d.boardCancel !== undefined) {
+    draft = null;
+    render();
+  } else if (d.boardDelete !== undefined && draft?.id !== undefined) {
+    // Two clicks: its messages go back to the inbox, but the card's own words are gone.
+    if (d.armed === undefined) {
+      d.armed = '';
+      b.textContent = 'Delete for good?';
+    } else change(owner('DELETE', `/api/board/cards/${draft.id}`));
+  } else if (d.boardOut !== undefined) {
+    owner('DELETE', SESSION).then(
+      () => {
+        signedIn = false;
+        inbox = [];
+        render();
+      },
+      (err: unknown) => toast(`Not signed out: ${errorText(err)}`),
+    );
+  }
+}
+
+function onChange(e: Event): void {
+  const s = e.target;
+  if (!(s instanceof HTMLSelectElement)) return;
+  const { boardMove, boardFile } = s.dataset;
+  const c = cards.find((x) => x.id === Number(boardMove));
+  const lane = laneOf(s.value);
+  if (c && lane) change(owner('PUT', `/api/board/cards/${c.id}`, { ...fields(c), lane, position: slot(lane, c.id) }));
+  else if (boardFile && s.value) change(owner('PATCH', `/api/board/inbox/${boardFile}`, { card: Number(s.value) }));
+}
+
+function onSubmit(e: SubmitEvent): void {
+  e.preventDefault();
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  const data = new FormData(form);
+  if (form.dataset.boardSignin !== undefined) {
+    owner('POST', SESSION, { token: String(data.get('token') ?? '').trim() }).then(load, (err: unknown) =>
+      toast(`Not signed in: ${errorText(err)}`),
+    );
+  } else if (draft) {
+    const d = draft;
+    const written = { lane: d.lane, title: String(data.get('title') ?? ''), body: String(data.get('body') ?? '') };
+    const kept = cards.find((c) => c.id === d.id);
+    if (kept) change(owner('PUT', `/api/board/cards/${kept.id}`, { ...written, position: kept.position }));
+    else change(owner('POST', '/api/board/cards', { ...written, position: slot(d.lane), from: d.from }));
+  }
+}
+
+// Dropped on a card, the dragged one goes before it; on the free space of a lane, at its end.
+function onDrop(e: DragEvent): void {
+  const lane = laneOf(closest(e, '[data-lane]')?.dataset.lane);
+  const c = cards.find((x) => x.id === dragged);
+  dragged = 0;
+  if (!lane || !c) return;
+  e.preventDefault();
+  const over = Number(closest(e, '[data-board-card]')?.dataset.boardCard);
+  const rest = cards.filter((x) => x.lane === lane && x.id !== c.id);
+  const index = rest.findIndex((x) => x.id === over);
+  const position = placeAt(
+    rest.map((x) => x.position),
+    index < 0 ? rest.length : index,
+  );
+  change(owner('PUT', `/api/board/cards/${c.id}`, { ...fields(c), lane, position }));
+}
+
+export function createBoard(): void {
+  dialog = document.createElement('dialog');
+  dialog.className = 'board glass';
+  dialog.setAttribute('aria-labelledby', 'board-title');
+  dialog.innerHTML = `<header>
+      <h2 id="board-title">Versant <span class="board-beta">Beta</span></h2>
+      <div class="seg small" role="group" aria-label="Show">
+        <button type="button" data-board-tab="roadmap">Roadmap</button>
+        <button type="button" data-board-tab="new">What’s new</button>
+      </div>
+      <button type="button" class="pill primary" data-feedback>Send feedback</button>
+      <button type="button" class="icon-btn" data-close aria-label="Close">${ICON.close}</button>
+    </header>
+    <div class="board-body"></div>
+    <footer class="board-foot"></footer>`;
+  document.body.append(dialog);
+  closeOnBackdrop(dialog);
+  dialog.addEventListener('keydown', (e) => e.stopPropagation()); // Esc closes the sheet, typing stays in it
+  dialog.addEventListener('click', onClick);
+  dialog.addEventListener('change', onChange);
+  dialog.addEventListener('submit', onSubmit);
+  // What is typed in an editor survives the sheet being drawn again (a load, a closed and reopened sheet).
+  dialog.addEventListener('input', () => {
+    const form = dialog.querySelector<HTMLFormElement>('[data-board-editor]');
+    if (!draft || !form) return;
+    const data = new FormData(form);
+    draft.title = String(data.get('title') ?? '');
+    draft.body = String(data.get('body') ?? '');
+  });
+  dialog.addEventListener('dragstart', (e) => {
+    const c = closest(e, '[data-board-card]')?.dataset.boardCard;
+    dragged = Number(c ?? 0);
+    e.dataTransfer?.setData('text/plain', c ?? ''); // Firefox starts no drag without data
+  });
+  dialog.addEventListener('dragover', (e) => {
+    if (dragged && closest(e, '[data-lane]')) e.preventDefault();
+  });
+  dialog.addEventListener('drop', onDrop);
+  document.addEventListener('click', (e) => {
+    const b = closest(e, '[data-board]');
+    if (b) open(b.dataset.board === 'new' ? 'new' : 'roadmap');
+  });
+
+  // A token kept by an older version moves to the cookie; it leaves storage first, even if the page closes.
+  const kept = readStored(TOKEN, '');
+  if (kept) {
+    writeStored(TOKEN, null);
+    moved = owner('POST', SESSION, { token: kept }).catch(() => undefined);
+  }
+
+  // A first visit has nothing new to read; after that, a newer version marks the badge until it is read.
+  const seenVersion = readStored(SEEN, '');
+  if (!seenVersion) writeStored(SEEN, VERSION);
+  else if (seenVersion !== VERSION) for (const b of $$('[data-board]')) b.dataset.news = '';
+  const asked = new URLSearchParams(location.search);
+  if (asked.has('whats-new') || asked.has('roadmap')) {
+    open(asked.has('whats-new') ? 'new' : 'roadmap');
+    setUrlParams({ 'whats-new': null, roadmap: null }); // once: a reload or a shared link does not open it again
+  }
+}

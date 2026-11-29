@@ -1,0 +1,81 @@
+# Versant: free 3D mountain maps
+
+A free, FATMAP-style mountain map. Every Camptocamp itinerary and outing, searchable and drawn on a 3D map,
+real winter satellite imagery, slope angles, an itinerary planner with elevation profile, and fly-overs.
+"Versant" is a working name.
+
+```
+web/      the app: HTML, CSS and strict TypeScript (web/src), MapLibre GL JS 6.19.0 in web/assets; built by build.ts
+server/   Rust (axum, sqlx, reqwest): API + static files + sync jobs
+ios/      the iPhone app (SwiftUI): the web map in a web view, GPS recording, a peak finder, offline areas
+deploy/   systemd service and hourly timer, build for the Oracle VM, install guide
+test/     unit tests of the web app's rules
+```
+
+A static preview runs at https://versant.pages.dev: the map, its layers, Plan and Fly. The itinerary catalogue and
+search need the server, which is not online yet.
+
+- **A 3D map** with every Camptocamp and Skitour itinerary and outing on it, searchable by name, in any language,
+  or in plain words ("easy hike near me", "rando à ski facile moins de 1000 m").
+- **The terrain read for you**: slope angles, a filter by slope, aspect and altitude, the sun at any hour, and real
+  winter satellite snow.
+- **Plan** a line along trails or across the terrain, with its elevation profile, walking or skinning time,
+  GPX in and out, and a link to share.
+- **Safety** on every itinerary and planned line: who it suits, its steep ground against today's avalanche
+  bulletin, the weather, daylight, what to bring. A reading aid, never a go.
+- **Places** with their own pages: summits, huts with their beds and winter rooms, crags, where to park.
+- **Fly**: the forecast wind over the relief, live stations and take-off cards for paragliding.
+- **An iPhone app**: GPS recording with a line to follow, a camera peak finder, offline areas.
+
+Everything in detail: [docs/features.md](docs/features.md). Sources and their terms: [docs/data.md](docs/data.md).
+The server: [server/README.md](server/README.md). The iPhone app: [ios/README.md](ios/README.md). Deploying:
+[deploy/README.md](deploy/README.md).
+
+## Run it locally
+
+```sh
+# Postgres 16+ with contrib (pg_trgm, unaccent). Homebrew: brew install postgresql@16
+createdb versant
+cd server
+cargo run --release -- sync c2c-list        # first import, ~1 h (all routes and outings, no lines yet)
+cargo run --release -- sync c2c-waypoints   # the mountain index search flies to, ~10 min
+cargo run --release -- sync c2c-lines --minutes 480   # drawn lines and GPS tracks, best first
+npm install && npm run dev &                # builds web/ into deploy/dist/web, again on every save
+cargo run --release -- serve                # http://127.0.0.1:8787, serves deploy/dist/web
+```
+
+Tests: `cargo test` (server), `npm test` (the web app's rules) and `ios/Tools/dev.sh test` (the iPhone app's). CI also refuses unformatted code and lint
+warnings: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `server/` (Rust 2024, clippy's
+pedantic lints, see `[lints]` in `Cargo.toml`), `npm run format:check` (Prettier) for the TypeScript.
+
+The web app is TypeScript (`web/src/*.ts`, strict, no `any`), so a browser never loads `web/` itself: the
+server serves `deploy/dist/web`, which `build.ts` writes with the app as one minified script and one
+stylesheet named by their content. The tests (`test/*.test.ts`) and the two scripts (`build.ts`, `no-any.ts`)
+are TypeScript too, run by Node as they are (22.18 or later). The one JavaScript file is the script the iPhone
+app injects into the page (`ios/Versant/Resources/MapPhone.js`).
+
+- `npm run dev`: rebuilds on every save under `web/`. It only strips the types (fast), it does not check them.
+- `npm run typecheck`: `tsc` on `web/src`, `tsc -p tsconfig.node.json` on the tests and scripts, then
+  `no-any.ts`, which refuses a written `any`, any JavaScript file, and a `fetch` outside `web/src/sites`
+  (one file per outside site).
+- `npm test`: the unit tests.
+- `npm run format`: Prettier over the TypeScript (`.prettierrc`).
+- `npm run build`: the type check, the tests, then one build from an empty folder. This is the one to run
+  before publishing.
+
+The server and Cloudflare Pages tell browsers to keep `/assets/*` for a year, so a file in `web/assets` must
+change name when its content changes.
+
+## Releasing a version
+
+Add the entry at the top of `CHANGELOG.md` and give `server/Cargo.toml` the same version (`cargo test`
+fails until they agree): the web app takes its version from the changelog, the server from Cargo. The
+iPhone app keeps its App Store version (`MARKETING_VERSION`), with the build number `dev.sh testflight` sets.
+Move what shipped to the Shipped lane.
+
+## Licence
+
+The code is MIT (`LICENSE`). The data is not ours: each source keeps its own licence, listed in
+[docs/data.md](docs/data.md). In this repository that means `ios/Versant/Resources/Peaks.json` (Camptocamp
+waypoints, CC BY-SA 3.0) and the Skitour samples in `server/fixtures/skitour/` (skitour.fr, CC BY-SA 4.0 and
+CC BY-NC-ND 4.0), kept as test fixtures.

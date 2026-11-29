@@ -1,0 +1,86 @@
+name: Deploy
+
+# Puts the server and the web app on the Oracle VM (versant.quentinvedrenne.com). Run it by hand:
+# Actions tab, or `gh workflow run deploy.yml --ref main`. Never on a push: it restarts production
+# and the server applies new database migrations when it starts, which nothing undoes.
+#
+# Secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY.
+# Before the first run, steps 1 and 2 of deploy/README.md are done once on the VM (database,
+# `versant` user, /opt/versant/.env). This workflow never touches that .env.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, build and deploy
+    runs-on: ubuntu-24.04-arm  # the VM is arm64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main  # production only ever gets main, whatever branch the run was started from
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Web app (types, tests, bundle)
+        run: npm ci && npm run build
+      - name: Install Rust
+        run: rustup update stable && rustup default stable
+      - name: Server tests
+        working-directory: server
+        run: cargo test --locked
+      # Oracle Linux 9 has glibc 2.34 and the runner a newer one: a binary built on the runner
+      # does not start on the VM. The script builds inside an oraclelinux:9 container.
+      - name: Build the server for the VM
+        run: ./deploy/build-linux.sh
+      - name: Copy to the VM
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] && [ -n "$DEPLOY_SSH_KEY" ] ||
+            { echo "::error::set the DEPLOY_HOST, DEPLOY_USER and DEPLOY_SSH_KEY secrets"; exit 1; }
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy)
+          # shortcut: trusts whatever host key answers today; pin it in a DEPLOY_KNOWN_HOSTS secret
+          # once the VM's key is known.
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          printf 'Host vm\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n' \
+            "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
+          tar -C deploy/dist -czf versant-web.tgz web
+          ssh vm 'rm -rf ~/versant-deploy && mkdir ~/versant-deploy'
+          scp deploy/dist/versant versant-web.tgz deploy/versant.service deploy/versant-sync.service \
+            deploy/versant-sync.timer vm:versant-deploy/
+      - name: Install and restart
+        run: |
+          ssh vm 'bash -s' << 'EOF'
+            set -euo pipefail
+            cd ~/versant-deploy
+            sudo install -m 755 -o root -g root versant /opt/versant/versant
+            # On top of what is there: a page opened before the deploy still finds its old script.
+            sudo tar -xzf versant-web.tgz -C /opt/versant --no-same-owner
+            sudo install -m 644 -o root -g root versant.service versant-sync.service versant-sync.timer /etc/systemd/system/
+            # SELinux is enforcing: the binary must be bin_t or systemd cannot start it. chcon as
+            # well, because nothing says the VM's policy gives /opt/versant/versant that label.
+            sudo restorecon -R /opt/versant /etc/systemd/system/versant.service \
+              /etc/systemd/system/versant-sync.service /etc/systemd/system/versant-sync.timer
+            sudo chcon -t bin_t /opt/versant/versant
+            sudo systemctl daemon-reload
+            sudo systemctl enable versant
+            sudo systemctl enable --now versant-sync.timer
+            sudo systemctl restart versant
+            sudo systemctl is-active versant
+            curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:8787/api/health
+            cd && rm -rf ~/versant-deploy
+          EOF
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy

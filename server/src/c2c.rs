@@ -1,0 +1,930 @@
+//! Camptocamp (api.camptocamp.org): routes are CC BY-SA 3.0, outings CC BY-NC-ND 3.0.
+//! Polite client: the sync jobs one request at a time, at most ~2.5 per second, backing off on errors; calls
+//! for visitors four at once, at most ~6 per second.
+use crate::geo::{self, Bbox};
+use crate::store::{self, Crag, Doc, Kind, Line, Place};
+use anyhow::{Context, Result, bail};
+use chrono::NaiveDate;
+use serde_json::{Map, Value, json};
+use sqlx::PgPool;
+use std::time::Duration;
+use tokio::sync::{Mutex, Semaphore};
+use tokio::time::Instant;
+use tracing::{info, warn};
+
+const API: &str = "https://api.camptocamp.org";
+const MEDIA: &str = "https://media.camptocamp.org/c2corg-active";
+const PAGE: u64 = 100;
+/// The API refuses offset + limit > 10 000, so bigger result sets are split by area.
+const MAX_WINDOW: u64 = 9_900;
+const MIN_INTERVAL: Duration = Duration::from_millis(400);
+/// The least time between two calls made for visitors: a page view makes a few, and a crowd of them must
+/// not flood Camptocamp.
+const LIVE_INTERVAL: Duration = Duration::from_millis(150);
+/// How many of a route's latest outings are looked at for a track it can borrow: two pages, while a person waits.
+const TRACKS_LOOKED_AT: usize = 200;
+/// Activities whose lines we fetch first.
+const PRIORITY_ACTIVITIES: &[&str] =
+    &["skitouring", "snowshoeing", "hiking", "mountain_biking", "snow_ice_mixed", "mountain_climbing"];
+
+pub struct Client {
+    http: reqwest::Client,
+    /// When the next request may leave.
+    next: Mutex<Instant>,
+    /// Calls made for visitors at once: page views must never become a crawl of Camptocamp.
+    live: Semaphore,
+    /// When the next call for a visitor may leave.
+    live_next: Mutex<Instant>,
+}
+
+enum Fetched {
+    Ok(Value),
+    Gone,
+}
+
+impl Client {
+    pub fn new() -> Result<Self> {
+        let http = reqwest::Client::builder()
+            .user_agent(concat!(
+                "versant-sync/",
+                env!("CARGO_PKG_VERSION"),
+                " (+https://versant.quentinvedrenne.com)"
+            ))
+            .timeout(Duration::from_secs(30))
+            .build()?;
+        Ok(Self {
+            http,
+            next: Mutex::new(Instant::now()),
+            live: Semaphore::new(4),
+            live_next: Mutex::new(Instant::now()),
+        })
+    }
+
+    /// A document or list, retried while Camptocamp fails. Err: Camptocamp could not be reached.
+    async fn get(&self, path: &str) -> Result<Fetched> {
+        let url = format!("{API}{path}");
+        let mut wait = Duration::from_secs(2);
+        for attempt in 1..=6 {
+            if attempt > 1 {
+                tokio::time::sleep(wait).await;
+                wait *= 2;
+            }
+            {
+                let mut next = self.next.lock().await;
+                tokio::time::sleep_until(*next).await;
+                *next = Instant::now() + MIN_INTERVAL;
+            }
+            match self.http.get(&url).send().await {
+                Ok(r) if r.status().is_success() => {
+                    return Ok(Fetched::Ok(r.json().await.context("bad JSON")?));
+                }
+                Ok(r) if matches!(r.status().as_u16(), 400 | 403 | 404 | 410) => {
+                    return Ok(Fetched::Gone);
+                }
+                Ok(r) => warn!(%url, status = %r.status(), attempt, "retrying"),
+                Err(e) => warn!(%url, error = %e, attempt, "retrying"),
+            }
+        }
+        bail!("{url}: gave up after retries")
+    }
+
+    async fn json(&self, path: &str) -> Result<Value> {
+        match self.get(path).await? {
+            Fetched::Ok(v) => Ok(v),
+            Fetched::Gone => bail!("{path}: refused or not found"),
+        }
+    }
+
+    /// One quick try, for a person waiting on the page (no retries, short timeout).
+    async fn get_now(&self, path: &str) -> Option<Value> {
+        let _turn = self.live.acquire().await.ok()?;
+        {
+            let mut next = self.live_next.lock().await;
+            tokio::time::sleep_until(*next).await;
+            *next = Instant::now() + LIVE_INTERVAL;
+        }
+        let r = self.http.get(format!("{API}{path}")).timeout(Duration::from_secs(8)).send().await.ok()?;
+        r.error_for_status().ok()?.json().await.ok()
+    }
+}
+
+fn endpoint(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Route => "routes",
+        Kind::Outing => "outings",
+    }
+}
+
+// ---------- Parsing ----------
+
+fn text(v: &Value, k: &str) -> Option<String> {
+    v.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string)
+}
+
+/// Text without markup, for titles and summaries (belt and braces: sources sometimes embed HTML).
+fn plain(text: Option<String>) -> Option<String> {
+    let t = text?;
+    if !t.contains('<') {
+        return Some(t);
+    }
+    let mut out = String::with_capacity(t.len());
+    let mut in_tag = false;
+    for ch in t.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.trim().to_string();
+    (!out.is_empty()).then_some(out)
+}
+
+fn int(v: &Value, k: &str) -> Option<i32> {
+    v.get(k).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok())
+}
+
+/// The documents of a list page.
+fn listed(page: &Value) -> &[Value] {
+    page.get("documents").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+/// How many documents the whole list holds, all pages together.
+fn total(page: &Value) -> u64 {
+    page.get("total").and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn strings(v: &Value, k: &str) -> Vec<String> {
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The headline difficulty of the main activity, as climbers and skiers read it.
+fn grade(activities: &[String], r: &Map<String, Value>) -> Option<String> {
+    let g = |k: &str| r.get(k).and_then(Value::as_str).map(str::to_string);
+    match activities.first().map(String::as_str) {
+        Some("skitouring") => match (g("ski_rating"), g("labande_global_rating")) {
+            (Some(a), Some(b)) => Some(format!("{a} · {b}")),
+            (a, b) => a.or(b),
+        },
+        Some("snowshoeing") => g("snowshoe_rating"),
+        Some("hiking") => g("hiking_rating"),
+        Some("mountain_biking") => g("mtb_down_rating").or_else(|| g("mtb_up_rating")),
+        Some("rock_climbing") => g("rock_free_rating").or_else(|| g("global_rating")),
+        Some("ice_climbing") => g("ice_rating").or_else(|| g("global_rating")),
+        Some("via_ferrata") => g("via_ferrata_rating"),
+        _ => g("global_rating"),
+    }
+}
+
+/// The French locale, or the first one (lists asked with `pl=fr` carry a single locale).
+fn french(locales: Option<&Value>) -> Option<&Value> {
+    let l = locales?.as_array()?;
+    l.iter().find(|x| x.get("lang").and_then(Value::as_str) == Some("fr")).or_else(|| l.first())
+}
+
+/// Names of the areas a document lies in: mountain range first, then region, then country.
+fn area_names(v: &Value) -> Vec<String> {
+    let mut named: Vec<(u8, String)> = v
+        .get("areas")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|area| {
+            let order = match area.get("area_type")?.as_str()? {
+                "range" => 0,
+                "admin_limits" => 1,
+                _ => 2,
+            };
+            Some((order, text(french(area.get("locales"))?, "title")?))
+        })
+        .collect();
+    named.sort();
+    named.into_iter().map(|(_, n)| n).collect()
+}
+
+/// Waypoint types that are not places anyone flies to on a mountain map.
+const OFF_THE_MAP: [&str; 7] =
+    ["climbing_indoor", "local_product", "webcam", "weather_station", "virtual", "misc", "slackline_spot"];
+
+/// A waypoint (summit, pass, hut, lake, trailhead...) for the mountain index, with its name in every language.
+pub fn parse_place(v: &Value) -> Option<Place> {
+    let id = v.get("document_id")?.as_i64()?;
+    let (lon, lat) = geo::first_lonlat(v.pointer("/geometry/geom")?.as_str()?)?;
+    let kind = text(v, "waypoint_type")?;
+    if OFF_THE_MAP.contains(&kind.as_str()) {
+        return None;
+    }
+    let name = plain(text(french(v.get("locales"))?, "title"))?;
+    let mut names = vec![name.clone()];
+    for l in v.get("locales").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(n) = plain(text(l, "title")).filter(|n| !names.contains(n)) {
+            names.push(n);
+        }
+    }
+    Some(Place {
+        source: "c2c",
+        id,
+        kind,
+        name,
+        names,
+        elevation: int(v, "elevation"),
+        lon,
+        lat,
+        areas: area_names(v),
+        rank: store::quality_rank(v.get("quality").and_then(Value::as_str)),
+        url: format!("https://www.camptocamp.org/waypoints/{id}"),
+        warden: v.get("hut_category").and_then(Value::as_str).and_then(store::Warden::parse),
+        stay: None,
+    })
+}
+
+/// What a crag's own page says of its routes. A grade off Camptocamp's scale is left out.
+pub fn parse_crag(v: &Value) -> Crag {
+    let grade = |k: &str| text(v, k).filter(|g| store::ROCK.contains(&g.as_str()));
+    Crag {
+        routes: int(v, "routes_quantity"),
+        grade_min: grade("climbing_rating_min"),
+        grade_max: grade("climbing_rating_max"),
+        grade_median: grade("climbing_rating_median"),
+    }
+}
+
+/// A route or outing from a list page (`detail == false`) or a document page (with its line).
+pub fn parse(kind: Kind, v: &Value, detail: bool) -> Option<Doc> {
+    let id = v.get("document_id")?.as_i64()?;
+    let geometry = v.get("geometry")?;
+    let (lon, lat) = geo::first_lonlat(geometry.get("geom")?.as_str()?)?;
+
+    // Raw locales, French first: "cooked" ones are rendered HTML, even the title prefix.
+    let locale = french(v.get("locales"))?;
+    let title = match (plain(text(locale, "title_prefix")), plain(text(locale, "title"))) {
+        (Some(p), Some(t)) if kind == Kind::Route => format!("{p} : {t}"),
+        (_, Some(t)) => t,
+        (Some(p), None) => p,
+        (None, None) => return None,
+    };
+
+    let activities = strings(v, "activities");
+    let mut ratings = Map::new();
+    if let Some(obj) = v.as_object() {
+        for (k, val) in obj {
+            let rating_like = k.ends_with("_rating")
+                || k == "ski_exposition"
+                || k == "snow_quality"
+                || k == "snow_quantity";
+            if rating_like && val.is_string() {
+                ratings.insert(k.clone(), val.clone());
+            }
+        }
+    }
+    let areas = area_names(v);
+
+    let line_available = geometry.get("has_geom_detail").and_then(Value::as_bool).unwrap_or(false)
+        || geometry.get("geom_detail").is_some_and(Value::is_string);
+    let mut bbox = [lon, lat, lon, lat];
+    let mut line_lo = None;
+    let line = if detail {
+        let parts = geometry
+            .get("geom_detail")
+            .and_then(Value::as_str)
+            .and_then(geo::parse_parts)
+            .filter(|p| geo::drawn_here(p, geo::from_lonlat(lon, lat)));
+        let parsed = parts.as_ref().and_then(|p| geo::mercator_line_to_geojson(p, geo::DETAIL_M));
+        if let Some((_, ext)) = &parsed {
+            bbox = *ext;
+        }
+        line_lo =
+            parts.as_ref().and_then(|p| geo::mercator_line_to_geojson(p, geo::OVERVIEW_M)).map(|(g, _)| g);
+        Line::Fetched(parsed.map(|(g, _)| g))
+    } else {
+        Line::NotFetched
+    };
+
+    let default_license = match kind {
+        Kind::Route => "CC-BY-SA-3.0",
+        Kind::Outing => "CC-BY-NC-ND-3.0",
+    };
+    Some(Doc {
+        source: "c2c",
+        kind,
+        id,
+        version: int(v, "version").unwrap_or(0),
+        title,
+        lang: text(locale, "lang"),
+        summary: plain(text(locale, "summary")),
+        grade: grade(&activities, &ratings),
+        activities,
+        areas,
+        lon,
+        lat,
+        bbox,
+        line_available,
+        line,
+        line_lo,
+        elevation_max: int(v, "elevation_max"),
+        height_diff_up: int(v, "height_diff_up"),
+        ratings: Value::Object(ratings),
+        orientations: strings(v, "orientations"),
+        date_start: text(v, "date_start").and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()),
+        condition: text(v, "condition_rating"),
+        quality: text(v, "quality"),
+        author: v.get("author").and_then(|a| text(a, "name")),
+        license: v.get("license").and_then(|l| text(l, "id")).unwrap_or_else(|| default_license.into()),
+        url: format!("https://www.camptocamp.org/{}/{id}", endpoint(kind)),
+        // Only a document page lists an outing's routes.
+        routes: (detail && kind == Kind::Outing).then(|| {
+            let routes = v.pointer("/associations/routes").and_then(Value::as_array);
+            routes.into_iter().flatten().filter_map(|r| r.get("document_id")?.as_i64()).collect()
+        }),
+        photo: if detail { cover(v) } else { None },
+    })
+}
+
+/// The thumbnail a card shows: the first photo that is not a drawn topo (SVG), else the first image.
+fn cover(v: &Value) -> Option<String> {
+    let images = v.pointer("/associations/images")?.as_array()?;
+    let names: Vec<&str> = images.iter().filter_map(|i| i.get("filename")?.as_str()).collect();
+    let drawn = |n: &&str| n.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("svg"));
+    let name = names.iter().find(|n| !drawn(n)).or(names.first())?;
+    image_sizes(name).map(|(thumb, _)| thumb)
+}
+
+/// The outings of a route's list (`/outings?r=`) that carry a GPS track, the best stand-in for the route's
+/// own line first: one day out with an ascent within 20 % of the route's (so not a link-up or a variant),
+/// then the better written report, then the latest. Gives their ids.
+fn tracked_outings(outings: &[Value], route_up: Option<i64>) -> Vec<i64> {
+    let mut tracked: Vec<&Value> = outings
+        .iter()
+        .filter(|o| o.pointer("/geometry/has_geom_detail").and_then(Value::as_bool) == Some(true))
+        .collect();
+    tracked.sort_by_cached_key(|o| {
+        let one_day =
+            o.get("date_end").filter(|e| !e.is_null()).is_none_or(|e| Some(e) == o.get("date_start"));
+        let up = o.get("height_diff_up").and_then(Value::as_i64);
+        let same_ascent = matches!((route_up, up), (Some(r), Some(u)) if r > 0 && (u - r).abs() * 5 <= r);
+        let quality = store::quality_rank(o.get("quality").and_then(Value::as_str));
+        std::cmp::Reverse((one_day, same_ascent, quality, text(o, "date_start")))
+    });
+    tracked.into_iter().filter_map(|o| o.get("document_id")?.as_i64()).collect()
+}
+
+// ---------- Sync jobs ----------
+
+/// Every document of a list (`path`) that has a location, by walking a quadtree of the world in Web
+/// Mercator. `save` says whether it kept the document it was given; the count of those kept comes back.
+/// shortcut: an interrupted run starts over from the top (upserts make that safe, ~30 min per kind).
+async fn walk(
+    c: &Client,
+    path: &str,
+    locale: &str,
+    mut save: impl AsyncFnMut(&Value) -> Result<bool>,
+) -> Result<usize> {
+    let mut stack = vec![geo::WORLD_3857];
+    let mut saved = 0usize;
+    while let Some(b) = stack.pop() {
+        let bbox = format!("{:.0},{:.0},{:.0},{:.0}", b[0], b[1], b[2], b[3]);
+        let first = c.json(&format!("/{path}?bbox={bbox}&limit={PAGE}&offset=0{locale}")).await?;
+        let total = total(&first);
+        if total == 0 {
+            continue;
+        }
+        if total > MAX_WINDOW && b[2] - b[0] > 2_000.0 {
+            let (mx, my) = (f64::midpoint(b[0], b[2]), f64::midpoint(b[1], b[3]));
+            stack.extend([
+                [b[0], b[1], mx, my],
+                [mx, b[1], b[2], my],
+                [b[0], my, mx, b[3]],
+                [mx, my, b[2], b[3]],
+            ]);
+            continue;
+        }
+        let mut page = first;
+        let mut offset = 0;
+        loop {
+            for v in listed(&page) {
+                saved += usize::from(save(v).await?);
+            }
+            offset += PAGE;
+            if offset >= total.min(MAX_WINDOW) {
+                break;
+            }
+            page = c.json(&format!("/{path}?bbox={bbox}&limit={PAGE}&offset={offset}{locale}")).await?;
+        }
+        info!(path, total, saved, remaining_boxes = stack.len(), "area done");
+    }
+    Ok(saved)
+}
+
+/// Every route or outing that has a location, from the list pages (no lines).
+pub async fn sync_list(pool: &PgPool, c: &Client, kind: Kind) -> Result<usize> {
+    walk(c, endpoint(kind), "&pl=fr", async |v| {
+        let Some(doc) = parse(kind, v, false) else {
+            return Ok(false);
+        };
+        store::upsert(pool, &doc).await?;
+        Ok(true)
+    })
+    .await
+}
+
+const WAYPOINTS_DONE: &str = "c2c.waypoint.list_done";
+
+/// The mountain index: every waypoint, with its name in every language (Cervin, Matterhorn, Cervino):
+/// people search in their own.
+pub async fn sync_waypoints(pool: &PgPool, c: &Client) -> Result<usize> {
+    let saved = walk(c, "waypoints", "", async |v| {
+        let Some(place) = parse_place(v) else {
+            return Ok(false);
+        };
+        store::upsert_place(pool, &place).await?;
+        Ok(true)
+    })
+    .await?;
+    store::count_place_routes(pool).await?;
+    store::set_state(pool, WAYPOINTS_DONE, &chrono::Utc::now().to_rfc3339()).await?;
+    Ok(saved)
+}
+
+/// The count and grades of each crag's routes, read from its own page, for at most `budget`.
+pub async fn sync_crags(pool: &PgPool, c: &Client, budget: Duration) -> Result<usize> {
+    let started = Instant::now();
+    let mut read = 0usize;
+    while started.elapsed() < budget {
+        let batch = store::crags_to_read(pool).await?;
+        if batch.is_empty() {
+            break;
+        }
+        for id in batch {
+            if started.elapsed() >= budget {
+                break;
+            }
+            // A page gone is stored empty: it is asked again in a month. Camptocamp down stops the run.
+            let crag = match c.get(&format!("/waypoints/{id}")).await? {
+                Fetched::Ok(v) => parse_crag(&v),
+                Fetched::Gone => Crag::default(),
+            };
+            store::set_crag(pool, id, &crag).await?;
+            read += 1;
+        }
+    }
+    Ok(read)
+}
+
+/// Summits rarely move: the index is walked again once a week (and on the first run).
+pub async fn waypoints_are_stale(pool: &PgPool) -> Result<bool> {
+    let done = store::get_state(pool, WAYPOINTS_DONE).await?;
+    let fresh = done
+        .and_then(|d| chrono::DateTime::parse_from_rfc3339(&d).ok())
+        .is_some_and(|d| chrono::Utc::now().signed_duration_since(d) < chrono::Duration::days(7));
+    Ok(!fresh)
+}
+
+/// One document, fully (with its line), into the store. Returns false when it no longer exists.
+/// Err: Camptocamp or the database could not be reached, and the stored row is left as it was.
+async fn refresh(pool: &PgPool, c: &Client, kind: Kind, id: i64) -> Result<bool> {
+    let Fetched::Ok(v) = c.get(&format!("/{}/{id}", endpoint(kind))).await? else {
+        store::mark_line_gone(pool, "c2c", kind, id).await?;
+        return Ok(false);
+    };
+    // No location any more: it cannot be shown on a map.
+    let Some(doc) = parse(kind, &v, true) else {
+        store::delete(pool, "c2c", kind, id).await?;
+        return Ok(false);
+    };
+    // A document the table refuses (a NUL byte in its text) is not asked again, or it would stop every run.
+    if let Err(e) = store::upsert(pool, &doc).await {
+        warn!(kind = kind.as_str(), id, error = %e, "document refused by the store");
+        store::mark_line_gone(pool, "c2c", kind, id).await?;
+    }
+    Ok(true)
+}
+
+/// Fetch lines (drawn routes, GPS tracks) still missing, best documents first, for at most `budget`.
+pub async fn sync_lines(pool: &PgPool, c: &Client, budget: Duration) -> Result<usize> {
+    let started = Instant::now();
+    let mut done = 0usize;
+    while started.elapsed() < budget {
+        let batch = store::c2c_lines_to_fetch(pool, PRIORITY_ACTIVITIES).await?;
+        if batch.is_empty() {
+            break;
+        }
+        for (kind, id) in batch {
+            if started.elapsed() >= budget {
+                break;
+            }
+            // shortcut: a document Camptocamp fails on every time stops each run there; skip it for the run
+            // if that is ever seen.
+            refresh(pool, c, kind, id).await?;
+            done += 1;
+            if done.is_multiple_of(500) {
+                info!(done, elapsed_min = started.elapsed().as_secs() / 60, "lines");
+            }
+        }
+    }
+    Ok(done)
+}
+
+/// New and edited documents since the last run, from the site's change feed.
+pub async fn sync_changes(pool: &PgPool, c: &Client) -> Result<usize> {
+    const KEY: &str = "c2c.changes.since";
+    let since = store::get_state(pool, KEY).await?;
+    let mut newest: Option<String> = None;
+    let mut token: Option<String> = None;
+    let mut todo: Vec<(Kind, i64)> = Vec::new();
+    'pages: for _ in 0..200 {
+        let path = match &token {
+            Some(t) => format!("/documents/changes?limit=50&token={t}"),
+            None => "/documents/changes?limit=50".to_string(),
+        };
+        let page = c.json(&path).await?;
+        let feed = page.get("feed").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+        for item in feed {
+            let at = text(item, "written_at").unwrap_or_default();
+            newest.get_or_insert_with(|| at.clone());
+            // First run: just remember where the feed is; the list sync already has everything.
+            let Some(since) = &since else { break 'pages };
+            if at.as_str() <= since.as_str() {
+                break 'pages;
+            }
+            let doc = item.get("document");
+            let kind = match doc.and_then(|d| text(d, "type")).as_deref() {
+                Some("r") => Kind::Route,
+                Some("o") => Kind::Outing,
+                _ => continue,
+            };
+            if let Some(id) = doc.and_then(|d| d.get("document_id")).and_then(Value::as_i64)
+                && !todo.contains(&(kind, id))
+            {
+                todo.push((kind, id));
+            }
+        }
+        let next = page.get("pagination_token").and_then(|t| match t {
+            Value::String(t) => Some(t.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        });
+        match next {
+            Some(t) if !feed.is_empty() => token = Some(t),
+            _ => break,
+        }
+    }
+    // A refresh that fails leaves `since` where it was: the next run reads these changes again.
+    for &(kind, id) in &todo {
+        refresh(pool, c, kind, id).await?;
+    }
+    if let Some(n) = newest {
+        store::set_state(pool, KEY, &n).await?;
+    }
+    Ok(todo.len())
+}
+
+// ---------- Asked live, while somebody waits for the page ----------
+
+impl Client {
+    /// A route or outing as it is now, its texts rendered in French.
+    pub async fn page(&self, kind: Kind, id: i64) -> Option<Value> {
+        self.get_now(&format!("/{}/{id}?cook=fr", endpoint(kind))).await
+    }
+
+    /// The same document for the store, with its line.
+    pub async fn doc(&self, kind: Kind, id: i64) -> Option<Doc> {
+        parse(kind, &self.get_now(&format!("/{}/{id}", endpoint(kind))).await?, true)
+    }
+
+    pub async fn waypoint(&self, id: i64) -> Option<Value> {
+        self.get_now(&format!("/waypoints/{id}?cook=fr")).await
+    }
+
+    /// The outings reported on a route, latest first, 100 a page.
+    pub async fn outings_on(&self, route: i64, offset: usize) -> Option<Value> {
+        self.get_now(&format!("/outings?r={route}&limit=100&offset={offset}&pl=fr")).await
+    }
+
+    /// The outings on a route that carry a GPS track, the best stand-in for its line first
+    /// (`tracked_outings`), from the first page of its latest outings that has one (`page`: the first page,
+    /// as asked by the caller). Gives them with how many outings were looked at, `TRACKS_LOOKED_AT` at most.
+    pub async fn tracks_on(&self, route: i64, up: Option<i64>, mut page: Option<Value>) -> (Vec<i64>, usize) {
+        let mut checked = 0;
+        while let Some(p) = page.take() {
+            let list = listed(&p);
+            checked += list.len();
+            let tracked = tracked_outings(list, up);
+            if !tracked.is_empty()
+                || list.is_empty()
+                || checked >= TRACKS_LOOKED_AT
+                || checked as u64 >= total(&p)
+            {
+                return (tracked, checked);
+            }
+            page = self.outings_on(route, checked).await;
+        }
+        (vec![], checked)
+    }
+
+    /// Photos taken inside `b`, as GeoJSON points; `topos` keeps those filed as topos (a face with its lines
+    /// drawn). Photos are not synced. Their licence is per photo (CC BY-SA for collaborative ones, CC BY-NC-ND
+    /// for personal ones): the app links each one to its Camptocamp page, which names the author.
+    pub async fn photos(&self, b: Bbox, topos: bool) -> Vec<Value> {
+        let (w, s) = geo::from_lonlat(b[0], b[1]);
+        let (e, n) = geo::from_lonlat(b[2], b[3]);
+        let cat = if topos { "&cat=topo" } else { "" };
+        let list =
+            self.get_now(&format!("/images?bbox={w:.0},{s:.0},{e:.0},{n:.0}&limit=100&pl=fr{cat}")).await;
+        list.as_ref().map(photo_features).unwrap_or_default()
+    }
+}
+
+/// The two sizes of an image the app shows, as (thumbnail, large).
+fn image_sizes(filename: &str) -> Option<(String, String)> {
+    let (base, ext) = filename.rsplit_once('.')?;
+    // Camptocamp serves the sizes of an SVG (many topos) as JPEG.
+    let ext = if ext == "svg" { "jpg" } else { ext };
+    Some((format!("{MEDIA}/{base}MI.{ext}"), format!("{MEDIA}/{base}BI.{ext}")))
+}
+
+fn photo_features(list: &Value) -> Vec<Value> {
+    let feature = |d: &Value| {
+        let id = d.get("document_id")?.as_i64()?;
+        let (thumb, large) = image_sizes(d.get("filename")?.as_str()?)?;
+        let (lon, lat) = geo::first_lonlat(d.pointer("/geometry/geom")?.as_str()?)?;
+        Some(json!({
+            "type": "Feature", "id": id,
+            "geometry": { "type": "Point", "coordinates": [lon, lat] },
+            "properties": {
+                "id": id,
+                "title": d.pointer("/locales/0/title"),
+                "thumb": thumb,
+                "large": large,
+                "date": d.get("date_time"),
+                "url": format!("https://www.camptocamp.org/images/{id}"),
+            }
+        }))
+    };
+    listed(list).iter().filter_map(feature).collect()
+}
+
+/// Text (Camptocamp markdown) and conditions worth showing, from a cooked document.
+pub fn live_fields(v: &Value) -> Value {
+    let cooked = v.get("cooked");
+    let text = |k: &str| cooked?.get(k)?.as_str().filter(|s| !s.trim().is_empty());
+    let images: Vec<Value> = v
+        .pointer("/associations/images")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(8)
+        .filter_map(|img| {
+            let (thumb, large) = image_sizes(img.get("filename")?.as_str()?)?;
+            Some(json!({ "thumb": thumb, "large": large, "title": img.pointer("/locales/0/title") }))
+        })
+        .collect();
+    json!({
+        "lang": text("lang"),
+        "summary": text("summary"),
+        "description": text("description"),
+        "route_description": text("route_description"),
+        "conditions": text("conditions"),
+        "weather": text("weather"),
+        "avalanches": text("avalanches"),
+        "timing": text("timing"),
+        "access": text("access_comment"),
+        "remarks": text("remarks"),
+        "gear": text("gear"),
+        "images": images,
+        "snow_quality": v.get("snow_quality"),
+        "snow_quantity": v.get("snow_quantity"),
+        "elevation_up_snow": v.get("elevation_up_snow"),
+        "elevation_down_snow": v.get("elevation_down_snow"),
+        "avalanche_signs": v.get("avalanche_signs"),
+        "durations": v.get("durations"),
+        "height_diff_down": v.get("height_diff_down"),
+        "route_length": v.get("route_length"),
+        "glacier_gear": v.get("glacier_gear"),
+    })
+}
+
+/// The same for a waypoint, with what a hut or a trailhead adds: beds, phone, how to get there.
+pub fn place_live(v: &Value) -> Value {
+    const OWN: [&str; 18] = [
+        "prominence",
+        "capacity",
+        "capacity_staffed",
+        "phone",
+        "phone_custodian",
+        "url",
+        "custodianship",
+        "lift_access",
+        "parking_fee",
+        "snow_clearance_rating",
+        "public_transportation_rating",
+        "routes_quantity",
+        "climbing_rating_min",
+        "climbing_rating_max",
+        "climbing_rating_median",
+        "height_min",
+        "height_max",
+        "orientations",
+    ];
+    let mut live = live_fields(v);
+    for k in OWN {
+        live[k] = v.get(k).cloned().unwrap_or(Value::Null);
+    }
+    for k in ["access", "access_period"] {
+        if live[k].is_null() {
+            let cooked = v.pointer(&format!("/cooked/{k}"));
+            live[k] = cooked
+                .filter(|t| t.as_str().is_some_and(|t| !t.trim().is_empty()))
+                .cloned()
+                .unwrap_or(Value::Null);
+        }
+    }
+    live
+}
+
+/// The routes Camptocamp links to a waypoint.
+pub fn linked_routes(waypoint: &Value) -> Vec<i64> {
+    let docs = waypoint.pointer("/associations/all_routes/documents").and_then(Value::as_array);
+    docs.into_iter().flatten().filter_map(|d| d.get("document_id")?.as_i64()).collect()
+}
+
+/// The trailheads ("access" waypoints) Camptocamp links to a route, or to the routes of an outing.
+pub fn linked_trailheads(live: &Value) -> Vec<i64> {
+    let linked = ["waypoints", "route_waypoints"]
+        .into_iter()
+        .filter_map(|k| live["associations"][k].as_array())
+        .flatten();
+    linked.filter(|w| w["waypoint_type"] == "access").filter_map(|w| w["document_id"].as_i64()).collect()
+}
+
+/// The one route an outing was on, with that route's ascent. None for a link-up of several routes: no
+/// single route stands for it.
+pub fn only_route(outing: &Value) -> Option<(i64, Option<i64>)> {
+    let [route] = outing.pointer("/associations/routes")?.as_array()?.as_slice() else {
+        return None;
+    };
+    Some((route.get("document_id")?.as_i64()?, route.get("height_diff_up").and_then(Value::as_i64)))
+}
+
+/// The latest outings of a route's list, as the cards its page shows.
+pub fn recent_outings(page: &Value) -> Value {
+    let Some(list) = page.get("documents").and_then(Value::as_array) else {
+        return Value::Null;
+    };
+    let card = |o: &Value| {
+        let id = o.get("document_id")?;
+        Some(json!({
+            "id": id,
+            "title": o.get("locales")?.get(0)?.get("title"),
+            "date": o.get("date_start"),
+            "condition": o.get("condition_rating"),
+            "author": o.get("author").and_then(|a| a.get("name")),
+            "has_line": o.pointer("/geometry/has_geom_detail"),
+            "url": format!("https://www.camptocamp.org/outings/{id}"),
+        }))
+    };
+    list.iter().take(8).filter_map(card).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_access_waypoints_are_trailheads() {
+        let route = json!({ "associations": { "waypoints": [
+            { "document_id": 42099, "waypoint_type": "summit" },
+            { "document_id": 113_000, "waypoint_type": "access" },
+        ] } });
+        assert_eq!(linked_trailheads(&route), [113_000]);
+        let outing = json!({ "associations": { "route_waypoints": [{ "document_id": 113_000, "waypoint_type": "access" }] } });
+        assert_eq!(linked_trailheads(&outing), [113_000]);
+        assert!(linked_trailheads(&json!({ "associations": {} })).is_empty());
+    }
+
+    #[test]
+    fn a_link_up_has_no_route_of_its_own() {
+        let on = |routes: Value| json!({ "associations": { "routes": routes } });
+        let one = on(json!([{ "document_id": 7, "height_diff_up": 1200 }]));
+        assert_eq!(only_route(&one), Some((7, Some(1200))));
+        assert_eq!(only_route(&on(json!([{ "document_id": 7 }, { "document_id": 8 }]))), None);
+        assert_eq!(only_route(&on(json!([]))), None);
+    }
+
+    #[test]
+    fn a_photo_is_placed_and_an_svg_topo_is_shown_as_jpeg() {
+        let list = json!({ "documents": [
+            { "document_id": 5, "filename": "face.svg", "locales": [{ "title": "Face N" }],
+              "geometry": { "geom": "{\"type\": \"Point\", \"coordinates\": [764231.0, 5753564.0]}" } },
+            { "document_id": 6, "filename": "no-place.jpg" },
+        ] });
+        let photos = photo_features(&list);
+        assert_eq!(photos.len(), 1);
+        assert_eq!(photos[0]["properties"]["thumb"], format!("{MEDIA}/faceMI.jpg"));
+        assert!((photos[0]["geometry"]["coordinates"][1].as_f64().unwrap() - 45.8326).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_card_shows_a_photo_before_a_drawn_topo() {
+        let doc = |files: Value| json!({ "associations": { "images": files } });
+        let topo_first = doc(json!([{ "filename": "face.svg" }, { "filename": "summit.jpg" }]));
+        assert_eq!(cover(&topo_first), Some(format!("{MEDIA}/summitMI.jpg")));
+        assert_eq!(cover(&doc(json!([{ "filename": "face.svg" }]))), Some(format!("{MEDIA}/faceMI.jpg")));
+        assert_eq!(cover(&doc(json!([]))), None);
+        assert_eq!(cover(&json!({})), None);
+    }
+
+    #[test]
+    fn strips_markup_from_titles() {
+        assert_eq!(plain(Some("<p>Bel Oiseau</p>".into())).as_deref(), Some("Bel Oiseau"));
+        assert_eq!(plain(Some("Col <3".into())).as_deref(), Some("Col"));
+    }
+
+    #[test]
+    fn ranks_the_outings_that_have_a_track() {
+        let o = |id: i64, track: bool, up: i64, quality: &str, start: &str, end: &str| {
+            json!({ "document_id": id, "geometry": { "has_geom_detail": track }, "height_diff_up": up,
+                    "quality": quality, "date_start": start, "date_end": end })
+        };
+        let list = [
+            o(1, false, 1100, "great", "2026-03-01", "2026-03-01"), // no track: never offered
+            o(2, true, 2900, "great", "2026-02-01", "2026-02-01"), // a link-up: far more ascent than the route
+            o(3, true, 1150, "medium", "2025-01-10", "2025-01-10"),
+            o(4, true, 1080, "fine", "2024-01-10", "2024-01-10"),
+            o(5, true, 1100, "great", "2026-01-05", "2026-01-07"), // three days out
+        ];
+        assert_eq!(tracked_outings(&list, Some(1120)), [4, 3, 2, 5]);
+        // Route ascent unknown: quality, then date.
+        assert_eq!(tracked_outings(&list, None), [2, 4, 3, 5]);
+    }
+
+    #[test]
+    fn parses_a_list_route() {
+        let v = json!({
+            "document_id": 42, "version": 3, "activities": ["skitouring"], "quality": "fine",
+            "ski_rating": "3.2", "labande_global_rating": "AD", "elevation_max": 3200, "height_diff_up": 1400,
+            "orientations": ["N"], "license": {"id": "CC-BY-SA-3.0"},
+            "areas": [{"area_type": "country", "locales": [{"title": "France"}]},
+                      {"area_type": "range", "locales": [{"title": "Mont Blanc"}]}],
+            "geometry": {"geom": "{\"type\": \"Point\", \"coordinates\": [764231.0, 5753564.0]}", "has_geom_detail": true},
+            "locales": [{"lang": "fr", "title": "Face N", "title_prefix": "Aiguille du Tour", "summary": "Belle pente"}]
+        });
+        let d = parse(Kind::Route, &v, false).unwrap();
+        assert_eq!(d.title, "Aiguille du Tour : Face N");
+        assert_eq!(d.grade.as_deref(), Some("3.2 · AD"));
+        assert_eq!(d.areas, vec!["Mont Blanc", "France"]);
+        assert!(d.line_available && matches!(d.line, Line::NotFetched));
+        assert!((d.lat - 45.8326).abs() < 1e-3);
+        assert_eq!(d.url, "https://www.camptocamp.org/routes/42");
+    }
+
+    #[test]
+    fn parses_a_waypoint_with_every_language() {
+        let v = json!({
+            "document_id": 37558, "waypoint_type": "summit", "elevation": 4478, "quality": "fine",
+            "geometry": {"geom": "{\"type\": \"Point\", \"coordinates\": [852547.4, 5776576.9]}"},
+            "areas": [{"area_type": "country", "locales": [{"lang": "zh", "title": "瑞士"}, {"lang": "fr", "title": "Suisse"}]},
+                      {"area_type": "range", "locales": [{"lang": "fr", "title": "Valais W"}]}],
+            "locales": [{"lang": "it", "title": "Cervino"}, {"lang": "fr", "title": "Cervin"},
+                        {"lang": "de", "title": "Matterhorn"}, {"lang": "en", "title": "Matterhorn"}]
+        });
+        let p = parse_place(&v).unwrap();
+        assert_eq!((p.name.as_str(), p.kind.as_str(), p.elevation), ("Cervin", "summit", Some(4478)));
+        assert_eq!(p.names, vec!["Cervin", "Cervino", "Matterhorn"]);
+        assert_eq!(p.areas, vec!["Valais W", "Suisse"]);
+        assert!((p.lat - 45.976).abs() < 1e-2 && (p.lon - 7.658).abs() < 1e-2, "{} {}", p.lon, p.lat);
+        assert_eq!(p.warden, None);
+    }
+
+    #[test]
+    fn a_hut_says_who_keeps_it() {
+        let hut = |category: &str| {
+            parse_place(&json!({
+                "document_id": 1_962_993, "waypoint_type": "hut", "hut_category": category,
+                "geometry": {"geom": "{\"type\": \"Point\", \"coordinates\": [366336.5, 5624668.9]}"},
+                "locales": [{"lang": "fr", "title": "Abri de berger de Masset"}]
+            }))
+            .unwrap()
+            .warden
+        };
+        assert_eq!(hut("no_warden"), Some(store::Warden::Unwardened));
+        assert_eq!(hut("always_accessible"), Some(store::Warden::AlwaysOpen));
+        assert_eq!(hut("something_new"), None);
+    }
+
+    #[test]
+    fn a_crag_keeps_its_route_count_and_only_grades_on_the_scale() {
+        let v = json!({ "routes_quantity": 39, "climbing_rating_min": "4c", "climbing_rating_max": "8a",
+                        "climbing_rating_median": "6b++" });
+        let c = parse_crag(&v);
+        assert_eq!(c.routes, Some(39));
+        assert_eq!(
+            (c.grade_min.as_deref(), c.grade_max.as_deref(), c.grade_median),
+            (Some("4c"), Some("8a"), None)
+        );
+        assert_eq!(parse_crag(&json!({})), Crag::default());
+    }
+}

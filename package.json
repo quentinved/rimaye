@@ -1,0 +1,25 @@
+{
+  "name": "versant",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "cd server && cargo run --release -- serve",
+    "dev": "node build.ts --watch",
+    "build": "npm run typecheck && npm test && node build.ts --clean",
+    "typecheck": "tsc && tsc -p tsconfig.node.json && node no-any.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test \"test/*.test.*\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "maplibre-gl": "6.19.0",
+    "prettier": "3.9.9",
+    "typescript": "^7.0.2"
+  }
+}

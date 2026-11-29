@@ -1,0 +1,983 @@
+// The map: style (every layer, bottom to top), controls and the layer switches.
+import { registerTerrainProtocols } from './terrain.ts';
+import { DEM_SIZE, DEM_MAXZOOM } from './dem.ts';
+import { DEM_URL } from './sites/mapterhorn.ts';
+import { DIFFICULTY } from './difficulty.ts';
+import { winterSource } from './winter.ts';
+import { clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
+import { getBitmap } from './sites/http.ts';
+import { viaApp } from './sites/phone.ts';
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  HillshadeLayerSpecification,
+  Map as MapLibreMap,
+  PointLike,
+  RasterDEMSourceSpecification,
+  RasterSourceSpecification,
+  SkySpecification,
+  StyleSpecification,
+  SymbolLayerSpecification,
+} from 'maplibre-gl';
+import type { FeatureCollection } from 'geojson';
+import type { LngLat } from './geo.ts';
+import type { Season } from './types.ts';
+
+/** Where the map opens: the hash in the URL overrides it. */
+export interface MapView {
+  center: LngLat;
+  zoom: number;
+  bearing: number;
+}
+
+/** A box as MapLibre's sources take it: [west, south, east, north]. */
+type Bounds = [west: number, south: number, east: number, north: number];
+
+registerTerrainProtocols(maplibregl);
+
+// basemap.at paints the land beyond Austria white, and swisstopo's maps and IGN's photos send a blank white tile
+// beyond the area they draw: `photo+https://` and `map+https://` tiles come with that white cleared, so the layer
+// below shows through.
+async function cleared(
+  url: string,
+  signal: AbortSignal,
+  clear: (px: Uint8ClampedArray) => void,
+): Promise<{ data: ImageBitmap }> {
+  const image = await getBitmap(viaApp(url.slice(url.indexOf('+') + 1)), signal);
+  const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true });
+  if (!ctx) return { data: image };
+  ctx.drawImage(image, 0, 0);
+  const px = ctx.getImageData(0, 0, image.width, image.height);
+  image.close(); // its pixels are in the canvas now; the decoded copy would wait for the garbage collector
+  clear(px.data);
+  ctx.putImageData(px, 0, 0);
+  return { data: ctx.canvas.transferToImageBitmap() };
+}
+maplibregl.addProtocol('photo+https', ({ url }, abort) => cleared(url, abort.signal, clearWhitePixels));
+maplibregl.addProtocol('map+https', ({ url }, abort) => cleared(url, abort.signal, clearBlankTile));
+
+/** A GeoJSON source of the style below, to give it data: every one of them exists from the first render. */
+export const geojsonSource = (map: MapLibreMap, id: string): GeoJSONSource => map.getSource<GeoJSONSource>(id)!;
+/** What such a source holds when it has nothing to draw. */
+export const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+// What is on screen, measured flat around the centre: a pitched 3D view would otherwise reach the horizon.
+export function viewBbox(map: MapLibreMap, factor = 1.5, capKm = 35): string {
+  const { lng, lat } = map.getCenter();
+  const { clientWidth, clientHeight } = map.getCanvas();
+  return flatViewBox(lng, lat, map.getZoom(), clientWidth, clientHeight, factor, capKm)
+    .map((v) => v.toFixed(5))
+    .join(',');
+}
+
+/** True when the point is on a climbing marker itself (catalog-crags). A summit's dot or a photo drawn over it is
+ *  the smaller target, so the marker keeps the click. */
+export const onCrag = (map: MapLibreMap, pt: PointLike): boolean =>
+  map.queryRenderedFeatures(pt, { layers: ['catalog-crags'] }).length > 0;
+
+// Aerial perspective: haze builds up with distance, as it does over a real valley.
+export const SKY: Record<Season, SkySpecification> = {
+  summer: {
+    'sky-color': '#6aa6e4',
+    'horizon-color': '#e6eff8',
+    'fog-color': '#dde7f1',
+    'sky-horizon-blend': 0.6,
+    'horizon-fog-blend': 0.5,
+    'fog-ground-blend': 0.72,
+    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0],
+  },
+  winter: {
+    'sky-color': '#86acd6',
+    'horizon-color': '#eef3f8',
+    'fog-color': '#e9eef4',
+    'sky-horizon-blend': 0.65,
+    'horizon-fog-blend': 0.55,
+    'fog-ground-blend': 0.72,
+    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0],
+  },
+};
+
+const raster = (
+  tiles: string,
+  attribution: string,
+  maxzoom: number,
+  extra: Partial<RasterSourceSpecification> = {},
+): RasterSourceSpecification => ({ type: 'raster', tiles: [tiles], tileSize: 256, maxzoom, attribution, ...extra });
+// National open imagery, each bounded to where it has data; tiles with no data come back 404 and the layer
+// below shows through (Esri worldwide, then swisstopo, Austria, IGN on top).
+const FRANCE: Bounds = [-5.5, 41.2, 9.8, 51.2];
+const SWITZERLAND: Bounds = [5.9, 45.75, 10.6, 47.85];
+const AUSTRIA: Bounds = [9.5, 46.35, 17.2, 49.05];
+const ign = (layer: string, format: string, maxzoom: number, scheme = 'https'): RasterSourceSpecification =>
+  raster(
+    `${scheme}://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}`,
+    '© <a href="https://geoservices.ign.fr">IGN</a>',
+    maxzoom,
+    { bounds: FRANCE },
+  );
+// The 3D mesh and the relief shading: Mapterhorn (open LiDAR per country, Copernicus elsewhere), loaded and
+// decoded by MapLibre in its workers. Where a region's detail stops, MapLibre falls back to the parent tile.
+const terrain = (): RasterDEMSourceSpecification => ({
+  type: 'raster-dem',
+  tiles: [DEM_URL],
+  encoding: 'terrarium',
+  tileSize: DEM_SIZE,
+  maxzoom: DEM_MAXZOOM,
+  attribution: 'Terrain <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
+});
+// shortcut: Esri World Imagery is fine for a prototype; going public needs an imagery licence.
+const esri = (maxzoom: number): RasterSourceSpecification =>
+  raster(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    'Imagery © Esri, Maxar, Earthstar Geographics',
+    maxzoom,
+  );
+const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
+  raster(
+    `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,
+    'Trails © <a href="https://waymarkedtrails.org">Waymarked Trails</a>',
+    18,
+  );
+const hidden = { visibility: 'none' } as const;
+// OpenMapTiles' paths and tracks, without station platforms, indoor corridors and town squares.
+const osmPaths: ExpressionSpecification = [
+  'all',
+  ['match', ['get', 'class'], ['path', 'track'], true, false],
+  ['!', ['match', ['get', 'subclass'], ['platform', 'corridor', 'pedestrian'], true, false]],
+];
+// A little contrast and colour: aerial mosaics are flat and hazy next to what the eye sees up there.
+const photoPaint = { 'raster-contrast': 0.1, 'raster-saturation': 0.06, 'raster-fade-duration': 0 };
+// The national photos next to Esri's on the same tiles (measured November 2026): IGN's are grey and hazy, a third
+// of Esri's colour with the dark ground lifted; swisstopo's and basemap.at's a little darker. Each is pulled
+// towards Esri's, so a border is not a seam.
+const ignPaint = { ...photoPaint, 'raster-saturation': 0.4, 'raster-contrast': 0.18 };
+const darkPhotoPaint = { ...photoPaint, 'raster-brightness-min': 0.05 };
+/** The relief shading over each photo base. Summer: Igor's method shades only the faces turned away from the light,
+ *  softly, stronger close in where the photo of steep rock is smeared (it is taken from above) and the laser terrain
+ *  is not; snowfields and glaciers, blank white on the photo, get their shape without a darker picture. Winter: the
+ *  painted snow is flat white, so every slope is shaded, in the cold blue of shadow on snow. */
+export const SHADE: Record<'photo' | 'winter', NonNullable<HillshadeLayerSpecification['paint']>> = {
+  photo: {
+    'hillshade-method': 'igor',
+    'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.65],
+    'hillshade-shadow-color': 'rgba(14,18,30,0.92)',
+    'hillshade-highlight-color': 'rgba(255,255,255,0.3)',
+  },
+  winter: {
+    'hillshade-method': 'standard',
+    'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 10, 0.4, 14, 0.55],
+    'hillshade-shadow-color': 'rgba(36,58,104,0.85)',
+    'hillshade-highlight-color': 'rgba(255,255,255,0.25)',
+  },
+};
+const swisstopo = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>';
+const swissTiles = (layer: string, format: string): string =>
+  `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${format}`;
+const nameField: ExpressionSpecification = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
+const halo: NonNullable<SymbolLayerSpecification['paint']> = {
+  'text-color': '#fff',
+  'text-halo-color': 'rgba(12,18,28,0.8)',
+  'text-halo-width': 1.3,
+};
+
+// An itinerary is drawn in the colour of its difficulty: `diff`, 1 easy to 4 very hard, stamped on each feature
+// by catalog.ts (difficulty.ts); 0 or nothing is "not graded".
+const [none, easy, ...harder] = DIFFICULTY;
+const difficultyColor: ExpressionSpecification = [
+  'match',
+  ['get', 'diff'],
+  1,
+  easy.color,
+  ...harder.flatMap((d, i) => [i + 2, d.color]),
+  none.color,
+];
+const hovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
+
+function style(): StyleSpecification {
+  return {
+    version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources: {
+      satellite: esri(19),
+      // The same imagery, never deeper than zoom 15 and drawn under the sharp layers: its few large tiles are always
+      // there, so a fast move (the fly-over) shows a soft picture instead of black holes while the sharp tiles load.
+      'satellite-base': esri(15),
+      topo: raster(
+        'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+        '© <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
+        17,
+      ),
+      // Free national aerial photos, sharper than Esri: swisstopo SWISSIMAGE 10 cm (also its border area),
+      // basemap.at 30 cm, IGN 20–50 cm (Licence Ouverte Etalab 2.0).
+      swissimage: raster(swissTiles('ch.swisstopo.swissimage', 'jpeg'), swisstopo, 19, { bounds: SWITZERLAND }),
+      'basemap-at': raster(
+        'photo+https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',
+        '© <a href="https://basemap.at">basemap.at</a>',
+        19,
+        { bounds: AUSTRIA },
+      ),
+      // Beyond France, IGN answers zooms 13–15 with a blank white photo instead of a 404 (seen at the Swiss and
+      // Italian border, November 2026): cleared like swisstopo's blank map tiles, so the photo below shows.
+      'ign-ortho': ign('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', 19, 'map+https'),
+      'ign-plan': ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png', 19),
+      // swisstopo's national maps (free since 2021), summer and winter, and its ski touring routes. They also draw a
+      // wide band of the neighbouring countries.
+      // shortcut: a tile straddling the edge of what they draw keeps its white part; a mask of that edge would fix it.
+      'swiss-map': raster(`map+${swissTiles('ch.swisstopo.pixelkarte-farbe', 'jpeg')}`, swisstopo, 18, {
+        bounds: SWITZERLAND,
+      }),
+      'swiss-map-winter': raster(`map+${swissTiles('ch.swisstopo.pixelkarte-farbe-winter', 'jpeg')}`, swisstopo, 18, {
+        bounds: SWITZERLAND,
+      }),
+      'swiss-ski-routes': raster(swissTiles('ch.swisstopo-karto.skitouren', 'png'), swisstopo, 17, {
+        bounds: SWITZERLAND,
+      }),
+      'ign-winter-trails': ign('TRACES.RANDO.HIVERNALE', 'image/png', 16),
+      winter: winterSource(),
+      // Declared at half its real tile size on purpose: MapLibre then builds the 3D mesh from tiles one zoom
+      // deeper, which doubles the detail of ridges and couloirs (four times the tiles, served fast).
+      dem: { ...terrain(), tileSize: DEM_SIZE / 2 },
+      'hillshade-dem': terrain(),
+      // Drawn in a worker from the same terrain, 512 px like it. `rock`: steep faces from the laser terrain
+      // (geo.ts rockRGBA), at its full 0.5–1 m detail.
+      rock: { type: 'raster', tiles: ['rock://{z}/{x}/{y}'], tileSize: 512, minzoom: 13, maxzoom: 16 },
+      slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, maxzoom: 14 },
+      'terrain-filter': {
+        type: 'raster',
+        tiles: ['filter://{z}/{x}/{y}/30/45/255/-500/9000'],
+        tileSize: 512,
+        maxzoom: 14,
+      },
+      hiking: waymarked('hiking'),
+      mtb: waymarked('mtb'),
+      pistes: raster(
+        'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',
+        'Pistes © <a href="https://www.opensnowmap.org">OpenSnowMap</a>',
+        18,
+      ),
+      labels: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+      catalog: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution: 'Itineraries © <a href="https://www.camptocamp.org">Camptocamp</a> contributors',
+      },
+      'catalog-overview': { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 42, clusterMaxZoom: 9 },
+      photos: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution: 'Photos © <a href="https://www.camptocamp.org">Camptocamp</a> contributors',
+      },
+      huts: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution:
+          'Huts © <a href="https://www.camptocamp.org">Camptocamp</a> and <a href="https://skitour.fr">Skitour</a> contributors',
+      },
+      selected: { type: 'geojson', data: EMPTY },
+      drive: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution:
+          'Driving <a href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>',
+      },
+      route: { type: 'geojson', data: EMPTY },
+      'route-ghost': { type: 'geojson', data: EMPTY },
+      'route-ways': { type: 'geojson', data: EMPTY },
+      // Fly (fly.ts): live wind stations and the official flying sites.
+      'wind-stations': {
+        type: 'geojson',
+        data: EMPTY,
+        attribution: 'Wind <a href="https://winds.mobi">winds.mobi</a>',
+      },
+      'wind-field': {
+        type: 'geojson',
+        data: EMPTY,
+        attribution: 'Forecast <a href="https://open-meteo.com">Open-Meteo</a>',
+      },
+      'fly-sites': {
+        type: 'geojson',
+        data: EMPTY,
+        attribution: 'Flying sites © <a href="https://federation.ffvl.fr">FFVL</a>',
+      },
+    },
+    layers: [
+      { id: 'satellite-base', type: 'raster', source: 'satellite-base', paint: photoPaint },
+      { id: 'satellite', type: 'raster', source: 'satellite', paint: photoPaint },
+      { id: 'swissimage', type: 'raster', source: 'swissimage', paint: darkPhotoPaint },
+      { id: 'basemap-at', type: 'raster', source: 'basemap-at', paint: darkPhotoPaint },
+      { id: 'ign-ortho', type: 'raster', source: 'ign-ortho', paint: ignPaint },
+      { id: 'topo', type: 'raster', source: 'topo', layout: hidden },
+      { id: 'swiss-map', type: 'raster', source: 'swiss-map', layout: hidden },
+      { id: 'swiss-map-winter', type: 'raster', source: 'swiss-map-winter', layout: hidden },
+      { id: 'ign-plan', type: 'raster', source: 'ign-plan', layout: hidden },
+      // Winter snow over the photos, under the relief shading: painted snow takes the shape of the ground like
+      // real snow on a photo.
+      { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 200 } },
+      {
+        id: 'hillshade',
+        type: 'hillshade',
+        source: 'hillshade-dem',
+        layout: hidden,
+        paint: { ...SHADE.photo, 'hillshade-accent-color': 'rgba(0,0,0,0)', 'hillshade-illumination-anchor': 'map' },
+      },
+      {
+        id: 'rock',
+        type: 'raster',
+        source: 'rock',
+        minzoom: 13,
+        layout: hidden,
+        paint: { 'raster-fade-duration': 0, 'raster-opacity': 0.8 },
+      },
+      // Sun dial (sun.ts): relief lit from the sun's real direction and height, then a veil for dusk and night.
+      {
+        id: 'sun-shade',
+        type: 'hillshade',
+        source: 'hillshade-dem',
+        layout: hidden,
+        paint: {
+          'hillshade-method': 'basic',
+          'hillshade-illumination-anchor': 'map',
+          'hillshade-illumination-direction': 180,
+          'hillshade-illumination-altitude': 45,
+          'hillshade-exaggeration': 0.6,
+          'hillshade-shadow-color': 'rgba(8, 14, 40, 0.78)',
+          'hillshade-highlight-color': 'rgba(255, 248, 230, 0.28)',
+        },
+      },
+      {
+        id: 'night',
+        type: 'background',
+        layout: hidden,
+        paint: { 'background-color': 'rgb(8, 12, 34)', 'background-opacity': 0 },
+      },
+      { id: 'slope', type: 'raster', source: 'slope', minzoom: 10, layout: hidden, paint: { 'raster-opacity': 0.6 } },
+      {
+        id: 'terrain-filter',
+        type: 'raster',
+        source: 'terrain-filter',
+        minzoom: 10,
+        layout: hidden,
+        paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0 },
+      },
+      // Every OpenStreetMap path and track, from the label tiles already loaded: the ways Plan's Trails mode
+      // follows, and many more than Plan IGN draws in France or the waymarked networks above.
+      {
+        id: 'osm-paths-casing',
+        type: 'line',
+        source: 'labels',
+        'source-layer': 'transportation',
+        minzoom: 12,
+        filter: osmPaths,
+        layout: { ...hidden, 'line-join': 'round' },
+        paint: {
+          'line-color': 'rgba(24, 18, 10, 0.55)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.6, 16, 3.6],
+        },
+      },
+      {
+        id: 'osm-paths',
+        type: 'line',
+        source: 'labels',
+        'source-layer': 'transportation',
+        minzoom: 12,
+        filter: osmPaths,
+        layout: hidden,
+        paint: {
+          'line-color': '#fff3d6',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.7, 16, 1.6],
+          'line-dasharray': [2, 1.5],
+        },
+      },
+      { id: 'hiking', type: 'raster', source: 'hiking', layout: hidden, paint: { 'raster-opacity': 0.85 } },
+      { id: 'mtb', type: 'raster', source: 'mtb', layout: hidden, paint: { 'raster-opacity': 0.85 } },
+      { id: 'pistes', type: 'raster', source: 'pistes', layout: hidden },
+      {
+        id: 'ign-winter-trails',
+        type: 'raster',
+        source: 'ign-winter-trails',
+        layout: hidden,
+        paint: { 'raster-opacity': 0.95 },
+      },
+      { id: 'swiss-ski-routes', type: 'raster', source: 'swiss-ski-routes', layout: hidden },
+
+      // Overview: clusters of itineraries when zoomed out.
+      {
+        id: 'overview-clusters',
+        type: 'circle',
+        source: 'catalog-overview',
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': 'rgba(255,255,255,0.92)',
+          'circle-stroke-color': 'rgba(15,23,42,0.18)',
+          'circle-stroke-width': 1,
+          'circle-radius': ['interpolate', ['linear'], ['get', 'point_count'], 2, 13, 100, 18, 1000, 24],
+        },
+      },
+      {
+        id: 'overview-count',
+        type: 'symbol',
+        source: 'catalog-overview',
+        filter: ['has', 'point_count'],
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 12 },
+        paint: { 'text-color': '#0f172a' },
+      },
+      {
+        id: 'overview-points',
+        type: 'circle',
+        source: 'catalog-overview',
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-radius': 4.5,
+          'circle-color': difficultyColor,
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 1.5,
+        },
+      },
+
+      // Close in: drawn itineraries (routes solid, outings dashed), and a dot for those without a line.
+      {
+        id: 'catalog-casing',
+        type: 'line',
+        source: 'catalog',
+        filter: ['!=', ['geometry-type'], 'Point'],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': 'rgba(255,255,255,0.8)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 16, 5.5],
+          'line-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            ['case', hovered, 1, 0.35],
+            14,
+            ['case', hovered, 1, 0.6],
+          ],
+        },
+      },
+      {
+        id: 'catalog-routes',
+        type: 'line',
+        source: 'catalog',
+        filter: ['all', ['!=', ['geometry-type'], 'Point'], ['==', ['get', 'kind'], 'route']],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        // Thin and a little transparent from afar, so the itineraries draw on the mountain instead of covering it.
+        paint: {
+          'line-color': difficultyColor,
+          'line-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            ['case', hovered, 1, 0.7],
+            14,
+            ['case', hovered, 1, 0.95],
+          ],
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            ['case', hovered, 2.6, 1],
+            13,
+            ['case', hovered, 4, 1.8],
+            16,
+            ['case', hovered, 6, 3.2],
+          ],
+        },
+      },
+      {
+        id: 'catalog-outings',
+        type: 'line',
+        source: 'catalog',
+        filter: ['all', ['!=', ['geometry-type'], 'Point'], ['==', ['get', 'kind'], 'outing']],
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': difficultyColor,
+          'line-dasharray': [1.6, 1.1],
+          'line-opacity': ['case', hovered, 1, 0.8],
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            ['case', hovered, 2.4, 0.8],
+            16,
+            ['case', hovered, 5, 2.4],
+          ],
+        },
+      },
+      {
+        // Only routes without a drawn line get a dot, and only close in: a carpet of dots hides the mountain.
+        // Climbing routes get the crag marker below instead.
+        id: 'catalog-points',
+        type: 'circle',
+        source: 'catalog',
+        minzoom: 12,
+        filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'kind'], 'route'], ['!', ['has', 'n']]],
+        paint: {
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12,
+            ['case', hovered, 6, 2.5],
+            16,
+            ['case', hovered, 8, 4.5],
+          ],
+          'circle-color': difficultyColor,
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 1.2,
+          'circle-opacity': 0.9,
+        },
+      },
+      {
+        // A climbing spot (crags.ts): a badge with a pictogram, so it reads as "climbing here" and not as a stray
+        // dot. Its colour is the median grade of its routes, its size grows with how many there are.
+        id: 'catalog-crags',
+        type: 'circle',
+        source: 'catalog',
+        minzoom: 12,
+        filter: ['has', 'n'],
+        paint: {
+          'circle-radius': [
+            '+',
+            ['case', hovered, 2, 0],
+            ['interpolate', ['linear'], ['get', 'n'], 1, 8.5, 10, 11, 60, 14],
+          ],
+          'circle-color': difficultyColor,
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 1.8,
+        },
+      },
+      {
+        id: 'catalog-crag-icons',
+        type: 'symbol',
+        source: 'catalog',
+        minzoom: 12,
+        filter: ['has', 'n'],
+        layout: {
+          'icon-image': ['match', ['get', 'activity'], 'rock_climbing', 'crag-rock', 'crag-alpine'],
+          'icon-size': ['interpolate', ['linear'], ['get', 'n'], 1, 0.85, 60, 1.25],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      },
+      {
+        // Climb (app.ts shows it): by each climbing marker, a crag's name, its count and grades, or a lone route's
+        // own name and grade, so a face reads like a labelled map. A route's name is what follows " : " in a
+        // Camptocamp title ("Aiguille du Peigne : Les Lépidoptères").
+        id: 'catalog-names',
+        type: 'symbol',
+        source: 'catalog',
+        minzoom: 12,
+        filter: ['has', 'n'],
+        layout: {
+          visibility: 'none',
+          'text-field': [
+            'case',
+            ['any', ['>', ['get', 'n'], 1], ['==', ['get', 'kind'], 'crag']],
+            [
+              'format',
+              ['get', 'title'],
+              {},
+              [
+                'concat',
+                '\n',
+                // A crag's page may not count its routes (n is 0), yet still grade them.
+                ['case', ['>', ['get', 'n'], 0], ['concat', ['to-string', ['get', 'n']], ' routes'], ''],
+                ['case', ['all', ['>', ['get', 'n'], 0], ['!=', ['get', 'grades'], '']], ' · ', ''],
+                ['get', 'grades'],
+              ],
+              { 'font-scale': 0.85 },
+            ],
+            [
+              'format',
+              [
+                'case',
+                ['>=', ['index-of', ' : ', ['get', 'title']], 0],
+                ['slice', ['get', 'title'], ['+', ['index-of', ' : ', ['get', 'title']], 3]],
+                ['get', 'title'],
+              ],
+              {},
+              ['case', ['has', 'grade'], ['concat', '\n', ['get', 'grade']], ''],
+              { 'font-scale': 0.85 },
+            ],
+          ],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': [
+            'step',
+            ['zoom'],
+            ['case', ['any', ['>', ['get', 'n'], 1], ['==', ['get', 'kind'], 'crag']], 11.5, 0],
+            13,
+            11,
+          ],
+          'text-anchor': 'top',
+          'text-offset': [0, 1.2],
+          'text-max-width': 9,
+          'symbol-sort-key': ['-', ['get', 'rank']],
+        },
+        paint: halo,
+      },
+
+      {
+        id: 'photos-dots',
+        type: 'circle',
+        source: 'photos',
+        layout: hidden,
+        paint: {
+          'circle-radius': 6,
+          'circle-color': '#ffd166',
+          'circle-stroke-color': '#101218',
+          'circle-stroke-width': 2,
+        },
+      },
+      // Places to sleep (huts.ts): a disc in the colour of the night it offers, with a house or a tent.
+      {
+        id: 'huts-dots',
+        type: 'circle',
+        source: 'huts',
+        layout: hidden,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 6, 12, 9.5],
+          'circle-color': ['get', 'color'],
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 1.6,
+        },
+      },
+      {
+        id: 'huts-icons',
+        type: 'symbol',
+        source: 'huts',
+        minzoom: 10,
+        layout: {
+          ...hidden,
+          'icon-image': ['match', ['get', 'night'], 'camp', 'night-camp', 'night-hut'],
+          'icon-size': 0.75,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      },
+      {
+        id: 'huts-names',
+        type: 'symbol',
+        source: 'huts',
+        minzoom: 12,
+        layout: {
+          ...hidden,
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11.5,
+          'text-anchor': 'top',
+          'text-offset': [0, 1.1],
+          'text-max-width': 9,
+          'symbol-sort-key': ['-', ['get', 'rank']],
+        },
+        paint: halo,
+      },
+      // The drive to the open itinerary's car park ("Drive there"): a road, not the mountain, so blue and dashed.
+      {
+        id: 'drive-line',
+        type: 'line',
+        source: 'drive',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#2f6fdf', 'line-width': 4, 'line-dasharray': [1, 1.6] },
+      },
+      // The itinerary open in the detail view.
+      {
+        id: 'selected-glow',
+        type: 'line',
+        source: 'selected',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 11, 'line-blur': 3, 'line-opacity': 0.9 },
+      },
+      {
+        id: 'selected-line',
+        type: 'line',
+        source: 'selected',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5 },
+      },
+      {
+        id: 'selected-point',
+        type: 'circle',
+        source: 'selected',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': 8,
+          'circle-color': '#ff6a3d',
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 3,
+        },
+      },
+
+      // The itinerary being planned: solid along a path, dashed where it leaves them, and a thin line to the
+      // pointer (where the next click would take it). Alpenglow, not an activity's colour.
+      {
+        id: 'route-ghost',
+        type: 'line',
+        source: 'route-ghost',
+        paint: { 'line-color': '#fff', 'line-width': 2, 'line-opacity': 0.75, 'line-dasharray': [1.5, 2] },
+      },
+      // The other ways the planner found for a leg, under the one chosen: a click on one takes it.
+      {
+        id: 'route-ways-casing',
+        type: 'line',
+        source: 'route-ways',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#101218', 'line-width': ['case', ['get', 'hover'], 9, 6], 'line-opacity': 0.55 },
+      },
+      {
+        id: 'route-ways',
+        type: 'line',
+        source: 'route-ways',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': ['case', ['get', 'hover'], 5, 3], 'line-opacity': 0.9 },
+      },
+      {
+        id: 'route-casing',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 8 },
+      },
+      {
+        id: 'route-line',
+        type: 'line',
+        source: 'route',
+        filter: ['!', ['get', 'off']],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5 },
+      },
+      {
+        id: 'route-off',
+        type: 'line',
+        source: 'route',
+        filter: ['get', 'off'],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5, 'line-dasharray': [1.2, 1] },
+      },
+
+      // Fly: a take-off is a wind rose (green where the wind suits it), a station a disc with its speed and a
+      // pointer the way the wind goes. The icons are drawn on demand in fly.ts.
+      // Gold rings over the wind map (windmap.ts adds the colour and the streaks under them at runtime): a slope to
+      // launch from in the wind drawn there.
+      {
+        id: 'wind-field',
+        type: 'symbol',
+        source: 'wind-field',
+        layout: {
+          visibility: 'none',
+          'icon-image': ['get', 'icon'],
+          'icon-rotate': ['get', 'rot'],
+          'icon-size': ['get', 'size'],
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'viewport',
+          'icon-allow-overlap': true,
+        },
+        paint: { 'icon-opacity': 0.92 },
+      },
+      // A ring around a take-off: does the hour shown suit it (feature state `v`, set in fly.ts).
+      {
+        id: 'fly-sites-halo',
+        type: 'circle',
+        source: 'fly-sites',
+        minzoom: 8,
+        layout: { visibility: 'none' },
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 11, 12, 19],
+          'circle-color': [
+            'match',
+            ['coalesce', ['feature-state', 'v'], ''],
+            'good',
+            '#22c55e',
+            'ok',
+            '#f59e0b',
+            'bad',
+            '#ef4444',
+            'rgba(0,0,0,0)',
+          ],
+          'circle-opacity': 0.95,
+        },
+      },
+      {
+        id: 'fly-sites',
+        type: 'symbol',
+        source: 'fly-sites',
+        minzoom: 8,
+        layout: {
+          visibility: 'none',
+          'icon-image': ['get', 'icon'],
+          'icon-allow-overlap': true,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 12, 0.85],
+          'text-field': ['step', ['zoom'], '', 12, ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+          'text-anchor': 'top',
+          'text-offset': [0, 1.2],
+          'text-optional': true,
+          'text-max-width': 9,
+        },
+        paint: halo,
+      },
+      {
+        id: 'wind-stations',
+        type: 'symbol',
+        source: 'wind-stations',
+        layout: {
+          visibility: 'none',
+          'icon-image': ['get', 'icon'],
+          'icon-rotate': ['get', 'rot'],
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'viewport',
+          'icon-allow-overlap': true,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.7, 11, 1],
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 11,
+          'text-allow-overlap': true,
+        },
+        paint: { 'text-color': '#fff' },
+      },
+      {
+        id: 'water-labels',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'water_name',
+        minzoom: 11,
+        layout: { 'text-field': nameField, 'text-font': ['Noto Sans Italic'], 'text-size': 11 },
+        paint: { ...halo, 'text-color': '#d7ebff' },
+      },
+      {
+        id: 'peak-labels',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'mountain_peak',
+        minzoom: 11,
+        filter: ['in', ['get', 'class'], ['literal', ['peak', 'volcano']]],
+        layout: {
+          'text-field': [
+            'case',
+            ['has', 'ele'],
+            [
+              'format',
+              nameField,
+              {},
+              '\n',
+              {},
+              ['concat', ['to-string', ['get', 'ele']], ' m'],
+              { 'font-scale': 0.85 },
+            ],
+            nameField,
+          ],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11.5,
+          'text-anchor': 'bottom',
+          'text-offset': [0, -0.4],
+          'symbol-sort-key': ['get', 'rank'],
+          'text-max-width': 9,
+          'text-padding': 6, // fewer names, with air between them: the mountain stays the picture
+        },
+        paint: halo,
+      },
+      {
+        id: 'peak-dots',
+        type: 'circle',
+        source: 'labels',
+        'source-layer': 'mountain_peak',
+        minzoom: 11,
+        filter: ['in', ['get', 'class'], ['literal', ['peak', 'volcano']]],
+        paint: {
+          'circle-radius': 2.2,
+          'circle-color': '#fff',
+          'circle-stroke-color': 'rgba(12,18,28,0.7)',
+          'circle-stroke-width': 1,
+        },
+      },
+      {
+        id: 'place-labels',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
+        layout: {
+          // Towns from afar, villages from zoom 11, hamlets only close in: a valley seen whole is not a list of names.
+          'text-field': [
+            'step',
+            ['zoom'],
+            ['match', ['get', 'class'], ['city', 'town'], nameField, ''],
+            11,
+            ['match', ['get', 'class'], 'hamlet', '', nameField],
+            13,
+            nameField,
+          ],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 13.5, 12],
+          'symbol-sort-key': ['get', 'rank'],
+        },
+        paint: halo,
+      },
+    ],
+    terrain: { source: 'dem', exaggeration: 1 }, // true heights: exaggeration is what makes 3D maps look fake
+    sky: SKY.summer,
+  };
+}
+
+/** Draws the image a layer asks for by name, the first time the map needs it. Null: not one of its own. */
+type ImageMaker = (id: string) => ImageData | null;
+// MapLibre takes one resolver for the whole map; each feature that draws its own icons adds its maker here.
+const imageMakers: ImageMaker[] = [];
+export const drawImages = (make: ImageMaker): void => void imageMakers.push(make);
+
+/** A map icon of white strokes, from SVG paths in a 24 grid. */
+export function pictogram(paths: readonly string[]): ImageData | null {
+  const S = 28;
+  const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.canvas.width = g.canvas.height = S;
+  g.scale(S / 24, S / 24);
+  Object.assign(g, { strokeStyle: '#fff', lineWidth: 2.4, lineCap: 'round', lineJoin: 'round' });
+  for (const d of paths) g.stroke(new Path2D(d));
+  return g.getImageData(0, 0, S, S);
+}
+
+export function createMap(container: string | HTMLElement, view: MapView): MapLibreMap {
+  const map = new maplibregl.Map({
+    container,
+    style: style(),
+    center: view.center,
+    zoom: view.zoom,
+    bearing: view.bearing,
+    pitch: 66,
+    maxPitch: 85,
+    hash: true,
+    attributionControl: { compact: true },
+    fadeDuration: 0,
+    maxZoom: 17.6, // past this the photos have no more detail to give: zooming further only shows blur
+    // Retina screens draw 4× the pixels for little visible gain on a 3D map: 1.5× keeps it sharp and fluid.
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+    // Inside the iPhone app, the tiles it keeps for offline areas are asked through it.
+    transformRequest: (url) => ({ url: viaApp(url) }),
+  });
+  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  map.addControl(
+    new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
+    'top-right',
+  );
+  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  // A tile with no data answers 404 (IGN over Italy, say) and the layer below shows: expected, not an error.
+  map.on('error', (e) => {
+    if ((e.error as { status?: number }).status !== 404) console.error(e.error);
+  });
+  map.setMissingStyleImageResolver((id) => {
+    for (const make of imageMakers) {
+      const image = make(id);
+      if (image) return void map.addImage(id, image, { pixelRatio: 2 }); // drawn at twice the size
+    }
+  });
+  return map;
+}
+
+export function setVisible(map: MapLibreMap, ids: readonly string[], on: boolean): void {
+  for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+}

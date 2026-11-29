@@ -1,0 +1,66 @@
+// Our own server (server/src/api.rs): the itinerary catalogue, the mountain index, and what it fetches for
+// the browser (avalanche bulletins, Camptocamp photos, BRouter profiles).
+import type { Place } from '../types.ts';
+
+/** What a request to the API can carry; an empty value (undefined, null, '') is left out of the address. */
+export type ApiParams = Record<string, string | number | boolean | null | undefined>;
+
+/** Asks the Versant API for JSON the caller knows the shape of; an HTTP error rejects with the server's message. */
+export async function api<T = unknown>(path: string, params: ApiParams = {}, signal?: AbortSignal): Promise<T> {
+  const url = new URL(path, location.origin);
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+  return answer<T>(await fetch(url, { signal }));
+}
+
+async function answer<T>(res: Response): Promise<T> {
+  if (!res.ok)
+    throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `HTTP ${res.status}`);
+  if (res.status === 204) return undefined as T;
+  // A static host (Cloudflare Pages) answers /api/* with the page itself: say so instead of a JSON parse error.
+  if (!res.headers.get('content-type')?.includes('json')) throw new Error('not connected on this address yet');
+  return res.json() as Promise<T>;
+}
+
+/** What the Feedback sheet sends: the message, an email to answer to (may be empty), the page it was sent from. */
+export interface Feedback {
+  message: string;
+  email: string;
+  page: string;
+}
+
+/** A call that changes the roadmap, reads the inbox or signs the owner in or out. The browser sends the
+ *  sign-in cookie itself (same origin, HttpOnly): the page never holds the token after it is typed. */
+export async function owner<T = unknown>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.headers = { 'content-type': 'application/json' };
+    init.body = JSON.stringify(body);
+  }
+  return answer<T>(await fetch(path, init));
+}
+
+/** Sends a message to the people behind Versant; rejects with the server's reason. */
+export async function sendFeedback(f: Feedback): Promise<void> {
+  const body = JSON.stringify(f);
+  await answer(await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
+}
+
+/** What /api/places can be asked: text, a place to rank near, or one place by id. */
+export interface PlaceQuery {
+  q?: string;
+  id?: string;
+  lon?: number | string;
+  lat?: number | string;
+  bias?: number;
+  limit?: number;
+}
+
+// The mountain index (/api/places): summits, passes, huts, lakes... by name, the best known and nearest first.
+export function findPlaces(params: PlaceQuery, signal?: AbortSignal): Promise<Place[]> {
+  return api<Place[]>('/api/places', { ...params }, signal);
+}

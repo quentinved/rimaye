@@ -1,0 +1,89 @@
+# Changelog
+
+What changed in Versant, newest first. The web app shows this file under "What's new" and takes its version
+from the newest entry; `server/Cargo.toml` carries the same version (a server test checks it). The iPhone app
+keeps its own App Store version. Format: [Keep a Changelog](https://keepachangelog.com), versions:
+[semver](https://semver.org).
+
+## [Unreleased]
+
+### Added
+
+- **Huts** on the map: guarded and unguarded huts, gîtes, shelters and bivouac spots from Camptocamp and Skitour,
+  with beds, the winter room and the itineraries from each. **Nearest hut** flies to the closest one wherever
+  the map is, and the arrows beside it hop on from hut to hut.
+- **Parking** on a summit's or a hut's page: the trailheads its itineraries start from, the busiest first, with
+  a "P" on the map and a link to Google Maps or Apple Maps.
+- A short guide on a first visit, and a **?** button at the top of the panel to open it again.
+- A **Feedback** button on the map while Versant is in beta, on every view and on phones.
+- **Mountains near me** in that guide: the map flies to where you are, and opens there on your next visits once
+  your browser lets Versant see your position.
+- **A wind map** under Wind and Fly: the wind's strength as colour on the 3D relief and its flow as streaks that
+  drift with it, turned along the valleys and sped up over the crests. Colour by gusts, hover for the wind at a
+  spot, and a plain summary of the wind in view. The streaks stay still when the system asks for reduced motion;
+  **Animate** sets them moving.
+
+### Changed
+
+- An itinerary or a place opens over the whole window with its **Full screen** button, the F key, or by pulling
+  the panel's edge all the way across; Esc brings the map back.
+- Each card on the map carries the name of its button and folds away with one click. Line colours read as four
+  steps, with the grades of each sport one click further.
+- One place for each thing: **Lines** chooses what the map draws (each activity, and trails or pistes), the
+  tools sit in one dock above the map, and the terrain settings open in their own card. The Photo tab is now
+  Draw. On a phone, the map buttons show their names.
+- A clearer map. Winter shows real satellite passes three times sharper (Sentinel-2, 10 m), glaciers and snowfields
+  have their shape, France's aerial photos match their neighbours' colours, and fewer names cover the valleys. The
+  topographic map uses swisstopo's own maps in and around Switzerland, a winter one in winter, and **Pistes** adds
+  its ski touring routes.
+- Opening an itinerary, from the map or a list, flies the camera to it: tilted, facing the slope it climbs (or
+  across a line that faces every way), with the whole line in view, the top of a face included. The flight runs
+  with reduced motion on too.
+- **Peaks** on the iPhone: the names stay on their mountains when you touch the screen. A ring marks the middle
+  of the screen and the place it points at is named at the bottom, even when its label has no room. A compass a
+  few degrees off is set right by aiming at a summit you know and tapping **Align the compass on it**.
+- Search answers in a few hundredths of a second for most names, instead of over a second.
+- A place's forecast is the one its routes' safety sections read, so the two always agree.
+
+### Fixed
+
+- Skitour outings show the day they were done, not the day before.
+- The safety section compares the avalanche bulletin with every steep part of the line, even a short one, and
+  says nothing about slope angles when the terrain could not be loaded. A forecast left open overnight is
+  asked again.
+- Slope angles no longer fade along the edges of each map tile, and the rock shading is lit from the north-west.
+- Sunrise and sunset are right on the days the clocks change, and Fly's hours keep their own clock time across
+  the change. The daylight check holds when the mountain is in another time zone than you.
+- On a phone, the winter imagery bar keeps its arrows on screen.
+- Mountains along France's borders (Valais, Aosta, Geneva) no longer turn white from zoom 13 to 15: the French
+  photos stop where France does, and the Swiss or world photos show beyond.
+- A take-off no longer shows green when the wind blows from behind it. Its verdict now takes the worse of the
+  forecast and the live station, and only a station close by and at a similar height counts: a calm reading in
+  the valley no longer hides a tailwind at the launch. A site whose launch direction is not known is never green.
+- The wind map's streaks have a dark edge, so they show over snow and glaciers.
+- **With a line** in Filters keeps the itineraries drawn with the GPS track of their best outing, as the map
+  draws them, instead of hiding them.
+- Camptocamp and Skitour both show as on under Filters › Source until you turn one off.
+
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- **Beta**: send feedback from the Beta badge, follow the public roadmap, and see what changed here.
+- **iPhone app** in TestFlight: record a day out with the line to follow, name the peaks around you through the
+  camera, keep your activities and export them as GPX.
+- A new logo, and a preview picture when a link to Versant is shared.
+
+### Changed
+
+- The server is ready for a public address: a health check that reads the database, request timeouts, and
+  fewer calls to Camptocamp at once.
+
+## [0.1.0] - 2026-11-26
+
+### Added
+
+- The 3D map: every Camptocamp and Skitour itinerary and outing, searchable, with photos and conditions.
+- Slope angles, a terrain filter, the sun at any hour, and real winter satellite imagery.
+- A planner that draws along trails or across the terrain, with an elevation profile, a fly-over and GPX.
+- Safety sections, avalanche danger for all of Europe, and Fly: the wind over the mountain and launch cards.

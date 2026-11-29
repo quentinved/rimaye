@@ -1,0 +1,156 @@
+/* The planner, the mountain index in search, and a place's page. Same language as style.css (dark glass,
+   one alpenglow accent); kept in its own file while several people edit style.css. */
+
+/* ---------- Search: places first ---------- */
+.place-hit {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent;
+  border-radius: 12px; padding: 8px 8px 8px 6px;
+}
+.place-hit:hover, #search-results [aria-selected="true"] { background: rgba(255, 255, 255, 0.1); }
+#search-results [aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+.place-hit > svg { width: 34px; height: 34px; padding: 8px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.place-hit span { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.place-hit b { font-family: var(--display); font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-hit small { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-hit em { font-style: normal; color: var(--ink-2); font-size: 12.5px; font-variant-numeric: tabular-nums; flex: none; }
+#search-results .place-row { border-bottom: 0; border-top: 0.5px solid var(--hairline); margin-top: 8px; color: var(--ink-2); font-size: 13px; }
+
+/* ---------- A place's page ---------- */
+.place-names { color: var(--ink-2); margin: 4px 0 0; font-size: 13px; }
+#place .actions { grid-template-columns: repeat(4, 1fr); margin-top: 14px; }
+.place-pin { display: grid; justify-items: center; pointer-events: none; }
+.place-pin b {
+  font-family: var(--display); font-size: 12.5px; font-weight: 600; color: #fff; background: var(--accent); border-radius: 999px;
+  padding: 3px 10px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.place-pin i { width: 2px; height: 22px; background: var(--accent); }
+.place-pin::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); margin-top: -2px; }
+
+.place-kv dd a { color: var(--accent); text-decoration: none; }
+.place-kv dd { font-weight: 550; overflow-wrap: anywhere; }
+.place-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.place-days div { display: grid; gap: 2px; background: var(--card); border-radius: 11px; padding: 9px 10px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.place-days b { font-family: var(--display); font-size: 13.5px; font-weight: 600; color: var(--ink); text-transform: capitalize; }
+.place-days span:first-of-type { color: var(--ink); }
+#place .credit { margin-top: 8px; }
+
+/* ---------- Plan ---------- */
+/* Explore's filters choose what the map lists; the planner has its own activity. */
+body[data-view="plan"] .chips-row, body[data-view="plan"] #filters { display: none; }
+.plan-options summary { cursor: pointer; font-size: 13px; color: var(--ink-2); margin: 2px 2px 8px; }
+.plan-sport { padding: 4px 0 10px; }
+.plan-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 2px; font-size: 13px; color: var(--ink-2); }
+.plan-row .seg { flex: none; }
+.plan-row .seg button { padding: 5px 11px; }
+.plan-note { font-size: 12px; line-height: 1.45; color: var(--ink-3); margin: 8px 2px 14px; }
+
+.plan-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.plan-points li { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 11px; padding: 7px 4px 7px 10px; }
+.plan-points li span { display: grid; min-width: 0; flex: 1; }
+.plan-points li b { font-family: var(--display); font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-points li small { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.plan-points .plan-empty { display: block; padding: 12px 14px; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; box-shadow: inset 0 0 0 1px rgba(255, 106, 61, 0.45); background: var(--accent-soft); }
+.plan-points .plan-empty b { font-family: inherit; display: inline; color: var(--ink); font-size: inherit; }
+
+/* A point of the itinerary, in the list and on the map: A, 2, 3... B. */
+.plan-wp {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; color: #101218; border: 2.5px solid var(--accent); font: 700 11px/1 var(--display); font-style: normal;
+}
+.plan-wp.start { background: #34c759; border-color: #fff; color: #fff; }
+.plan-wp.end { background: #101218; border-color: #fff; color: #fff; }
+.maplibregl-marker.plan-wp { cursor: grab; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+
+.plan-add { position: relative; margin: 6px 0 2px; }
+.plan-add input { width: 100%; border: 0; background: var(--fill); border-radius: 10px; padding: 9px 11px; font-size: 14px; outline: none; }
+.plan-add input::placeholder { color: var(--ink-3); }
+.plan-add input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.plan-suggest { display: grid; gap: 2px; margin-top: 4px; background: var(--card); border-radius: 11px; padding: 4px; }
+.plan-suggest button { display: grid; gap: 1px; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 6px 8px; }
+.plan-suggest button:hover { background: rgba(255, 255, 255, 0.1); }
+.plan-suggest b { font-weight: 600; font-size: 13.5px; }
+.plan-suggest small { color: var(--ink-2); font-size: 12px; }
+.plan-suggest .empty { margin: 6px 8px; }
+.plan-tools .pill { padding: 6px 12px; }
+#reverse { display: inline-flex; align-items: center; gap: 5px; }
+#reverse span { width: 14px; height: 14px; }
+.plan-warning { font-size: 12.5px; line-height: 1.45; color: #ffd9a8; background: rgba(243, 148, 25, 0.16); border-radius: 10px; padding: 8px 10px; margin: 0 0 4px; }
+
+.plan-cruxes { margin: 8px 0 4px; display: grid; gap: 4px; }
+.plan-cruxes h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 4px 2px 2px; }
+.plan-cruxes button { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: var(--card); border-radius: 11px; padding: 7px 10px; }
+.plan-cruxes button:hover { background: rgba(255, 255, 255, 0.1); }
+.plan-cruxes b { font-family: var(--display); font-size: 16px; font-weight: 700; color: #ffb37a; min-width: 36px; font-variant-numeric: tabular-nums; }
+.plan-cruxes span { display: grid; font-size: 13px; }
+.plan-cruxes small { color: var(--ink-3); font-size: 11.5px; }
+
+#plan-stats dd { font-size: 19px; letter-spacing: -0.01em; }
+.plan-more summary, .plan-unfold { cursor: pointer; font-size: 13px; color: var(--ink-2); margin: 2px 2px 8px; }
+.plan-more #plan-more-stats { margin-top: 4px; }
+/* The profile under the map already shows the planner's numbers: on Plan it keeps to the main ones. */
+body[data-view="plan"] .profile-head .more { display: none; }
+
+/* The ways found between the two ends of a leg: the one drawn is pressed, the others are white on the map. */
+.plan-ways { display: grid; gap: 4px; margin: 0 0 10px; }
+.plan-ways h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 0 2px 2px; }
+.plan-ways .plan-note { margin: 0 2px; }
+.plan-ways button { display: grid; gap: 1px; text-align: left; border: 0; background: var(--card); border-radius: 11px; padding: 7px 10px; }
+.plan-ways button:hover { background: rgba(255, 255, 255, 0.1); }
+.plan-ways button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.plan-ways b { font-family: var(--display); font-weight: 600; font-size: 13.5px; }
+.plan-ways em { font-style: normal; font-size: 11px; font-weight: 600; color: #4ade80; margin-left: 4px; }
+.plan-ways span { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* The brief, folded: its verdict and the name of each thing to watch out for. */
+#plan-safety.folded > :not(h3, .safety-level, .safety-cautions, h4:has(+ .safety-cautions)) { display: none; }
+#plan-safety.folded .safety-cautions span { display: none; }
+#plan-safety[hidden] + .plan-unfold { display: none; }
+.plan-unfold { border: 0; background: none; padding: 0; margin: 8px 2px 0; }
+.plan-unfold::before { content: "▸ "; }
+.plan-unfold[aria-expanded="true"]::before { content: "▾ "; }
+.plan-unfold[aria-expanded="false"] span:last-child, .plan-unfold[aria-expanded="true"] span:first-child { display: none; }
+
+/* What to do next, on the map itself. */
+.plan-banner {
+  position: fixed; z-index: 2; top: 66px;
+  left: calc(var(--side) + var(--gap) + (100vw - var(--side) - var(--gap)) / 2); transform: translateX(-50%);
+  border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 550; white-space: nowrap; pointer-events: none;
+  max-width: calc(100vw - var(--side) - 150px); overflow: hidden; text-overflow: ellipsis;
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(255, 106, 61, 0.55);
+}
+.plan-banner.busy { pointer-events: auto; cursor: pointer; } /* a tap gives the search up (planner.ts) */
+.plan-banner.busy::before {
+  content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border-radius: 50%;
+  border: 2px solid var(--accent); border-top-color: transparent; animation: plan-spin 0.8s linear infinite;
+}
+@keyframes plan-spin { to { transform: rotate(360deg); } }
+body.flying .plan-banner { opacity: 0; }
+@media (max-width: 760px) {
+  .plan-banner { top: calc(60px + env(safe-area-inset-top)); left: 10px; transform: none; max-width: calc(100vw - 70px); }
+}
+@media (prefers-reduced-motion: reduce) { .plan-banner.busy::before { animation: none; } }
+
+/* ---------- Avalanche bulletins ---------- */
+.avalanche-card { width: 320px; max-width: calc(100vw - 80px); font-size: 13px; }
+.av-body { display: grid; gap: 6px; }
+.avalanche-card .legend { padding: 0; }
+.avalanche-card h4 { font-family: var(--display); font-size: 17px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
+.avalanche-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.av-title { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); }
+.av-split li { display: flex; align-items: center; gap: 8px; font-weight: 550; }
+.av-level { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font: 700 14px/1 var(--display); background: var(--fill); }
+.av-problems li { color: var(--ink-2); font-size: 12.5px; }
+.av-problems b { color: var(--ink); font-weight: 600; }
+.av-text { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
+.av-note { margin: 0; color: var(--ink-3); font-size: 11.5px; line-height: 1.4; }
+.av-note.past { color: #ffb37a; }
+.av-note a { color: var(--accent); text-decoration: none; }
+/* Eight tools in the dock: tighter until the window is wide enough for them. */
+@media (max-width: 1100px) and (min-width: 761px) { .dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
+@media (max-width: 1020px) and (min-width: 761px) { .dock button:not([aria-pressed="true"]) b { display: none; } }
+@media (max-width: 760px) {
+  .av-body { gap: 4px; }
+  .avalanche-card .av-title { display: none; }
+  .avalanche-card .av-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .avalanche-card .av-problems li:nth-child(n + 3) { display: none; }
+}

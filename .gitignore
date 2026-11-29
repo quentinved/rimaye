@@ -1,0 +1,30 @@
+node_modules/
+.DS_Store
+
+# Build output: the bundled web app, the VM binary and the database dump (180 MB).
+deploy/dist/
+*.dump
+*.log
+*.ipa
+*.xcarchive
+server/target/
+server/target-linux/
+
+# Working notes: market research and comparisons, not part of the project.
+reports/
+research_notes/
+
+# Local editor configuration.
+.vscode/
+
+# Old screenshots of the iPhone app, kept on the Mac only.
+ios/Docs/screenshots/
+
+# Credentials never belong in the repo (server/.env holds SKITOUR_KEY).
+.env*
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+.whisperrc
+!.env.whisper

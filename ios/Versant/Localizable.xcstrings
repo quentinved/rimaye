@@ -1,0 +1,1496 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    " · " : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · "
+          }
+        }
+      }
+    },
+    "%@ km" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ km"
+          }
+        }
+      }
+    },
+    "%@ km left" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encore %@ km"
+          }
+        }
+      }
+    },
+    "%@ km left · %@ m to climb" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encore %@ km · %@ m à monter"
+          }
+        }
+      }
+    },
+    "%@ km · %@ m" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ km · %@ m"
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@"
+          }
+        }
+      }
+    },
+    "15 km each way" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 km de chaque côté"
+          }
+        }
+      }
+    },
+    "Above you" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au-dessus de vous"
+          }
+        }
+      }
+    },
+    "Activities" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activités"
+          }
+        }
+      }
+    },
+    "Aim the middle of the screen at a mountain to read its name. Tap a name for details." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visez une montagne avec le centre de l'écran pour lire son nom. Touchez un nom pour les détails."
+          }
+        }
+      }
+    },
+    "Aim the middle of the screen at it first: the other names then fall on their peaks." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visez-le d'abord avec le centre de l'écran : les autres noms tombent alors sur leurs sommets."
+          }
+        }
+      }
+    },
+    "Align the compass on it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caler la boussole dessus"
+          }
+        }
+      }
+    },
+    "Along the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le long du tracé"
+          }
+        }
+      }
+    },
+    "Altitude" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altitude"
+          }
+        }
+      }
+    },
+    "An area kept here works with no network: the 3D map with its itineraries and huts, the Relief map and the peak finder." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une zone gardée ici fonctionne sans réseau : la carte 3D avec ses itinéraires et ses refuges, la carte Relief et le repérage des sommets."
+          }
+        }
+      }
+    },
+    "Around me" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autour de moi"
+          }
+        }
+      }
+    },
+    "Arrival" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrivée"
+          }
+        }
+      }
+    },
+    "Ascent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dénivelé +"
+          }
+        }
+      }
+    },
+    "Average speed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse moyenne"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour"
+          }
+        }
+      }
+    },
+    "Below you" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dessous de vous"
+          }
+        }
+      }
+    },
+    "Best on Wi-Fi: with its photos, an area 30 km across takes about 200 MB." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De préférence en Wi-Fi : avec ses photos, une zone de 30 km de côté prend environ 200 Mo."
+          }
+        }
+      }
+    },
+    "Camera access is off: slide to look around, or allow it in Settings." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'accès à la caméra est coupé : glissez pour regarder autour, ou autorisez-le dans Réglages."
+          }
+        }
+      }
+    },
+    "Camptocamp itineraries: %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itinéraires Camptocamp : %lld"
+          }
+        }
+      }
+    },
+    "Can't reach Versant" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versant est injoignable"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler"
+          }
+        }
+      }
+    },
+    "Centre on my position" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centrer sur ma position"
+          }
+        }
+      }
+    },
+    "Climb rate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse asc."
+          }
+        }
+      }
+    },
+    "Climbing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escalade"
+          }
+        }
+      }
+    },
+    "Compass reset" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser la boussole"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer"
+          }
+        }
+      }
+    },
+    "Delete this activity?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette activité ?"
+          }
+        }
+      }
+    },
+    "Departure" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Départ"
+          }
+        }
+      }
+    },
+    "Descent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dénivelé −"
+          }
+        }
+      }
+    },
+    "Direction" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direction"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer"
+          }
+        }
+      }
+    },
+    "Discard this recording" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cet enregistrement"
+          }
+        }
+      }
+    },
+    "Discard this recording?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cet enregistrement ?"
+          }
+        }
+      }
+    },
+    "Distance" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Elevation" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
+          }
+        }
+      }
+    },
+    "Elevation profile" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil altimétrique"
+          }
+        }
+      }
+    },
+    "Export GPX" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter en GPX"
+          }
+        }
+      }
+    },
+    "Fetching the area…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récupération de la zone…"
+          }
+        }
+      }
+    },
+    "Find an itinerary" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouvez un itinéraire"
+          }
+        }
+      }
+    },
+    "Finish" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminer"
+          }
+        }
+      }
+    },
+    "Floor" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base"
+          }
+        }
+      }
+    },
+    "Follow an itinerary" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivre un itinéraire"
+          }
+        }
+      }
+    },
+    "Follow this line while recording" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivre ce tracé pendant l'enregistrement"
+          }
+        }
+      }
+    },
+    "GPS ±%lld m" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPS ±%lld m"
+          }
+        }
+      }
+    },
+    "Highest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point haut"
+          }
+        }
+      }
+    },
+    "Hiking" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Randonnée"
+          }
+        }
+      }
+    },
+    "Hut" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuge"
+          }
+        }
+      }
+    },
+    "Import a GPX file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer un fichier GPX"
+          }
+        }
+      }
+    },
+    "Import failed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import impossible"
+          }
+        }
+      }
+    },
+    "Itineraries: %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itinéraires : %lld"
+          }
+        }
+      }
+    },
+    "Keep an area" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder une zone"
+          }
+        }
+      }
+    },
+    "Kept on this phone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardé sur ce téléphone"
+          }
+        }
+      }
+    },
+    "Lines on this phone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tracés sur ce téléphone"
+          }
+        }
+      }
+    },
+    "Location is off" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Localisation désactivée"
+          }
+        }
+      }
+    },
+    "Looking for GPS" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche du GPS"
+          }
+        }
+      }
+    },
+    "Lowest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point bas"
+          }
+        }
+      }
+    },
+    "Map" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carte"
+          }
+        }
+      }
+    },
+    "Map style" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fond de carte"
+          }
+        }
+      }
+    },
+    "Metres climbed per week, last twelve weeks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dénivelé positif par semaine, douze dernières semaines"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        }
+      }
+    },
+    "Mountain biking" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VTT"
+          }
+        }
+      }
+    },
+    "Mountaineering" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alpinisme"
+          }
+        }
+      }
+    },
+    "Move the Record map to the place first" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacez d'abord la carte d'enregistrement sur le lieu"
+          }
+        }
+      }
+    },
+    "Moving time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En mouvement"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom"
+          }
+        }
+      }
+    },
+    "No activity yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune activité pour l'instant"
+          }
+        }
+      }
+    },
+    "No itineraries: keep it again once our server can be reached" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans itinéraires : gardez-la de nouveau quand notre serveur répondra"
+          }
+        }
+      }
+    },
+    "No line to follow yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de tracé à suivre"
+          }
+        }
+      }
+    },
+    "No network. The 3D map, its itineraries, the Relief map and the peak finder work in the areas kept below." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de réseau. La carte 3D, ses itinéraires, la carte Relief et le repérage des sommets fonctionnent dans les zones gardées ci-dessous."
+          }
+        }
+      }
+    },
+    "No network. The areas kept from the Offline sheet (Record tab) work without it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de réseau. Les zones gardées depuis la fiche Hors ligne (onglet Enregistrer) fonctionnent sans."
+          }
+        }
+      }
+    },
+    "No summit of the list in view from here." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun sommet de la liste n'est visible d'ici."
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Off the line · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors tracé · %@"
+          }
+        }
+      }
+    },
+    "Offline" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors ligne"
+          }
+        }
+      }
+    },
+    "Offline area" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zone hors ligne"
+          }
+        }
+      }
+    },
+    "On the Map tab, open an itinerary or draw a line with Plan. Then come back here and take it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans l'onglet Carte, ouvrez un itinéraire ou tracez une ligne avec Plan. Revenez ensuite ici pour la reprendre."
+          }
+        }
+      }
+    },
+    "On this phone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ce téléphone"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir les réglages"
+          }
+        }
+      }
+    },
+    "Open on Camptocamp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir sur Camptocamp"
+          }
+        }
+      }
+    },
+    "Open the offline map" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir la carte hors ligne"
+          }
+        }
+      }
+    },
+    "Other" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre"
+          }
+        }
+      }
+    },
+    "Outings" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorties"
+          }
+        }
+      }
+    },
+    "Pass" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Col"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pause"
+          }
+        }
+      }
+    },
+    "Peaks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommets"
+          }
+        }
+      }
+    },
+    "Progress along the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progression sur le tracé"
+          }
+        }
+      }
+    },
+    "Reading the line…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture du tracé…"
+          }
+        }
+      }
+    },
+    "Reading the terrain around you" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture du relief autour de vous"
+          }
+        }
+      }
+    },
+    "Record" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer"
+          }
+        }
+      }
+    },
+    "Record a day out, or bring in a GPX file from a watch or another app." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrez une sortie, ou importez un fichier GPX depuis une montre ou une autre app."
+          }
+        }
+      }
+    },
+    "Recovered recording" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrement récupéré"
+          }
+        }
+      }
+    },
+    "Relief, works offline" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relief, fonctionne hors ligne"
+          }
+        }
+      }
+    },
+    "Remove all the maps kept on this phone?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer toutes les cartes gardées sur ce téléphone ?"
+          }
+        }
+      }
+    },
+    "Remove everything" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout supprimer"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre"
+          }
+        }
+      }
+    },
+    "Satellite" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Satellite"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer"
+          }
+        }
+      }
+    },
+    "Save activity" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer l'activité"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chercher"
+          }
+        }
+      }
+    },
+    "Search a summit or a route. Its line shows on the map while you record." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherchez un sommet ou un itinéraire. Son tracé s'affiche sur la carte pendant l'enregistrement."
+          }
+        }
+      }
+    },
+    "See on the 3D map" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir sur la carte 3D"
+          }
+        }
+      }
+    },
+    "Share the GPX file" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager le fichier GPX"
+          }
+        }
+      }
+    },
+    "Show all the numbers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher tous les chiffres"
+          }
+        }
+      }
+    },
+    "Show fewer numbers" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher moins de chiffres"
+          }
+        }
+      }
+    },
+    "Ski touring" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ski de randonnée"
+          }
+        }
+      }
+    },
+    "Slide a finger along the profile" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glissez un doigt sur le profil"
+          }
+        }
+      }
+    },
+    "Slide to look around. Tap a name for details." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glissez pour regarder autour. Touchez un nom pour les détails."
+          }
+        }
+      }
+    },
+    "Snowshoeing" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raquettes"
+          }
+        }
+      }
+    },
+    "Speed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse"
+          }
+        }
+      }
+    },
+    "Sport" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sport"
+          }
+        }
+      }
+    },
+    "Standard" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrer"
+          }
+        }
+      }
+    },
+    "Stop following" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus suivre"
+          }
+        }
+      }
+    },
+    "Summit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommet"
+          }
+        }
+      }
+    },
+    "Summit, route, place" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommet, itinéraire, lieu"
+          }
+        }
+      }
+    },
+    "Summits, passes and huts: Camptocamp, CC BY-SA" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommets, cols et refuges : Camptocamp, CC BY-SA"
+          }
+        }
+      }
+    },
+    "Terrain not loaded (no network): summits hidden behind a ridge are named too." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relief non chargé (pas de réseau) : les sommets cachés derrière une crête sont nommés aussi."
+          }
+        }
+      }
+    },
+    "The download stopped before the end. What arrived is kept: try again to finish it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le téléchargement s'est arrêté avant la fin. Ce qui est arrivé est gardé : réessayez pour le terminer."
+          }
+        }
+      }
+    },
+    "The line is %@ away" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tracé est à %@"
+          }
+        }
+      }
+    },
+    "The map of this area is kept, but not its itineraries: our server could not be reached. Keep the area again later." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La carte de cette zone est gardée, mais pas ses itinéraires : notre serveur n'a pas répondu. Gardez la zone de nouveau plus tard."
+          }
+        }
+      }
+    },
+    "The terrain the app loads while you look at a map is kept too, and the itinerary pages you open. Satellite pictures outside France and Switzerland, forecasts and avalanche bulletins need the network: their terms forbid keeping them, or they change by the hour. Slopes are coloured from 30°: yellow, orange from 35°, red from 40°, purple from 45°. A reading aid, drawn from a 13 m grid: it smooths what is steeper and smaller than that.\nTerrain: Mapterhorn, from open national surveys and Copernicus. Photos: © IGN (France), © swisstopo (Switzerland). Names and paths: OpenFreeMap, © OpenStreetMap contributors. Itineraries: Camptocamp and Skitour contributors." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le relief que l'app charge quand vous regardez une carte est gardé aussi, et les pages d'itinéraires que vous ouvrez. Les images satellite hors de France et de Suisse, les prévisions et les bulletins d'avalanche demandent le réseau : leurs conditions interdisent de les garder, ou ils changent d'heure en heure. Les pentes sont colorées à partir de 30° : jaune, orange dès 35°, rouge dès 40°, violet dès 45°. Une aide à la lecture, tirée d'une grille de 13 m : elle lisse ce qui est plus raide et plus petit.\nRelief : Mapterhorn, d'après les relevés nationaux ouverts et Copernicus. Photos : © IGN (France), © swisstopo (Suisse). Noms et sentiers : OpenFreeMap, © contributeurs OpenStreetMap. Itinéraires : contributeurs Camptocamp et Skitour."
+          }
+        }
+      }
+    },
+    "The trace of this activity could not be read." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La trace de cette activité est illisible."
+          }
+        }
+      }
+    },
+    "The trace will be deleted for good." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La trace sera supprimée définitivement."
+          }
+        }
+      }
+    },
+    "The trace will be deleted for good. Export it as GPX first if you want a copy." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La trace sera supprimée définitivement. Exportez-la d'abord en GPX si vous voulez en garder une copie."
+          }
+        }
+      }
+    },
+    "The Versant server is not online yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur de Versant n'est pas encore en ligne."
+          }
+        }
+      }
+    },
+    "This area is too large to keep. Zoom in and try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette zone est trop grande pour être gardée. Zoomez et réessayez."
+          }
+        }
+      }
+    },
+    "This file could not be read as a GPX track." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n'a pas pu être lu comme une trace GPX."
+          }
+        }
+      }
+    },
+    "This itinerary has no line to follow." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet itinéraire n'a pas de tracé à suivre."
+          }
+        }
+      }
+    },
+    "This year" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette année"
+          }
+        }
+      }
+    },
+    "Time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps"
+          }
+        }
+      }
+    },
+    "Total time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps total"
+          }
+        }
+      }
+    },
+    "Trail running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trail"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        }
+      }
+    },
+    "Turn the map with me" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orienter la carte dans mon sens"
+          }
+        }
+      }
+    },
+    "Use the line from the map" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre le tracé de la carte"
+          }
+        }
+      }
+    },
+    "Versant needs your location to name what you see." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versant a besoin de votre position pour nommer ce que vous voyez."
+          }
+        }
+      }
+    },
+    "Versant needs your location to record a trace." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versant a besoin de votre position pour enregistrer une trace."
+          }
+        }
+      }
+    },
+    "Week" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semaine"
+          }
+        }
+      }
+    },
+    "What the map shows" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que montre la carte"
+          }
+        }
+      }
+    },
+    "You are at %@ m" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous êtes à %@ m"
+          }
+        }
+      }
+    },
+    "Your position" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre position"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,26 @@
+/* An itinerary's numbers and its difficulty (src/difficulty.ts, catalog.ts statTiles, profile.ts). Same language
+   as style.css; its own file while several people edit style.css. */
+
+/* A grade in its difficulty's colour. The white ring is what the white casing is to a line on the map: it keeps
+   "very hard" (black) readable on the dark panels. */
+.facts .grade[data-d]:not([data-d="0"]) { color: #fff; }
+.facts .grade[data-d="4"], .dot.ring, .legend.ringed i { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+
+.detail .stat-grid { margin: 12px 0 6px; }
+.stat-grid:empty { display: none; }
+.stat-grid .difficulty { grid-column: 1 / -1; }
+.difficulty dd:first-of-type { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 17px; }
+.difficulty .steps { display: flex; gap: 3px; }
+.difficulty .steps i { width: 24px; height: 6px; border-radius: 3px; opacity: 0.22; }
+.difficulty .steps i.on { opacity: 1; }
+.difficulty .steps i:last-child { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.stat-grid .difficulty .grades { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font: 400 12px/1.5 inherit; color: var(--ink-2); }
+.difficulty .grades b { color: var(--ink); font-weight: 650; }
+
+/* The profile's header: each number under its name instead of one dotted line. */
+.profile-head { gap: 0 14px; }
+.profile-head span { color: var(--ink); }
+.profile-head span small { color: var(--ink-3); font-size: 11px; margin-right: 5px; }
+@media (max-width: 760px) {
+  .profile-head .more { display: none; }
+}

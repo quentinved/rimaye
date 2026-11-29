@@ -1,0 +1,96 @@
+// How hard an itinerary is, on one scale of four steps for every activity, read from the grade its source gives
+// it. The steps take the colours of ski pistes (green, blue, red, black): the colour of its line on the map and
+// of its grade wherever it is written.
+import { escapeHtml } from './ui.ts';
+
+export const DIFFICULTY = [
+  { label: 'Not graded', color: '#8b93a1' },
+  { label: 'Easy', color: '#22a35a' },
+  { label: 'Moderate', color: '#2f6fec' },
+  { label: 'Hard', color: '#e0344c' },
+  { label: 'Very hard', color: '#15171c' },
+] as const;
+/** An index into DIFFICULTY. */
+type Step = 0 | 1 | 2 | 3 | 4;
+
+const ALPINE = ['F', 'PD', 'AD']; // then D, TD, ED: very hard
+const step = (n: number): Step => (n <= 1 ? 1 : n === 2 ? 2 : n === 3 ? 3 : 4);
+
+// 1 easy to 4 very hard, 0 when nothing grades it. `grade` is the headline grade the server builds
+// (server/src/c2c.rs `grade`): "2.3 · PD+", "T3", "6a+", "AD-", "K4", "V2", "4+" (ice).
+export function difficulty(activity: string | undefined, grade: string | null | undefined): Step {
+  const g = grade?.split(' · ')[0]?.trim() ?? '';
+  const ski = /^(\d)\.\d$/.exec(g)?.[1]; // 1.1 to 5.6
+  if (ski) return step(+ski);
+  const lettered = /^[TRKVM](\d)/.exec(g)?.[1]; // hiking T, snowshoe R, via ferrata K, mountain bike V and M
+  if (lettered) return step(+lettered);
+  const alpine = /^(F|PD|AD|D|TD|ED)/.exec(g)?.[1];
+  if (alpine) return step(ALPINE.indexOf(alpine) + 1 || 4);
+  const digit = /^(\d)/.exec(g)?.[1];
+  if (!digit) return 0;
+  const n = +digit;
+  // Ice: 2 is a snow gully, 5 is vertical. Rock (free grade): up to 4c, the 5s, the 6s, 7a and harder.
+  return activity === 'ice_climbing' ? step(n - 1) : n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : 4;
+}
+
+// The grade as a chip in its difficulty's colour.
+export function gradeChip(activity: string | undefined, grade: string | null | undefined): string {
+  if (!grade) return '';
+  const d = difficulty(activity, grade);
+  const { color, label } = DIFFICULTY[d];
+  return `<span class="grade" data-d="${d}"${d ? ` style="background:${color}" title="${label}"` : ''}>${escapeHtml(grade)}</span>`;
+}
+
+// What each grade of a document measures, in words: Camptocamp's rating keys.
+const RATINGS: Record<string, string> = {
+  ski_rating: 'Ski',
+  labande_global_rating: 'Overall',
+  labande_ski_rating: 'Steepest part',
+  ski_exposition: 'Exposure',
+  snowshoe_rating: 'Snowshoe',
+  hiking_rating: 'Hiking',
+  global_rating: 'Overall',
+  rock_free_rating: 'Free climbing',
+  rock_required_rating: 'Obligatory',
+  aid_rating: 'Aid',
+  ice_rating: 'Ice',
+  mixed_rating: 'Mixed',
+  engagement_rating: 'Commitment',
+  risk_rating: 'Objective danger',
+  equipment_rating: 'Fixed gear',
+  exposition_rock_rating: 'Protection',
+  via_ferrata_rating: 'Via ferrata',
+  mtb_down_rating: 'Descent',
+  mtb_up_rating: 'Climb',
+};
+export const gradeNames = (ratings: Record<string, string> | null | undefined): [string, string][] =>
+  Object.entries(RATINGS).flatMap(([k, name]): [string, string][] => {
+    const grade = ratings?.[k];
+    return grade ? [[name, grade]] : [];
+  });
+
+// The grades behind each step, per grading scale, easy to very hard: the same cuts as difficulty() above.
+export const SCALES: { name: string; acts: string[]; steps: [string, string, string, string] }[] = [
+  { name: 'Ski', acts: ['skitouring'], steps: ['1.1 – 1.3', '2.1 – 2.3', '3.1 – 3.3', '4.1 +'] },
+  { name: 'Snowshoe', acts: ['snowshoeing'], steps: ['R1', 'R2', 'R3', 'R4 +'] },
+  { name: 'Hiking', acts: ['hiking'], steps: ['T1', 'T2', 'T3', 'T4 +'] },
+  { name: 'MTB', acts: ['mountain_biking'], steps: ['V1', 'V2', 'V3', 'V4 +'] },
+  { name: 'Alpine', acts: ['mountain_climbing', 'snow_ice_mixed'], steps: ['F', 'PD', 'AD', 'D +'] },
+  { name: 'Rock', acts: ['rock_climbing'], steps: ['≤ 4c', '5a – 5c', '6a – 6c', '7a +'] },
+  { name: 'Ice', acts: ['ice_climbing'], steps: ['1 – 2', '3', '4', '5 +'] },
+  { name: 'Ferrata', acts: ['via_ferrata'], steps: ['K1', 'K2', 'K3', 'K4 +'] },
+];
+
+// What the colours of the lines mean: the four steps, then, folded, a small table (style.css .legend.grades) with
+// one row per grading scale of the activities shown and the grades that fall in each step.
+export function legend(acts: string[] = []): string {
+  const head = DIFFICULTY.slice(1)
+    .map((d) => `<span><i style="background:${d.color}"></i>${d.label}</span>`)
+    .join('');
+  const rows = SCALES.filter((s) => s.acts.some((a) => acts.includes(a)))
+    .map((s) => `<b>${s.name}</b>${s.steps.map((g) => `<span>${g}</span>`).join('')}`)
+    .join('');
+  return `<p class="legend-lead">A line’s colour says how hard it is.</p>
+    <div class="legend ringed">${head}<span><i style="background:${DIFFICULTY[0].color}"></i>${DIFFICULTY[0].label}</span></div>
+    ${rows ? `<details class="legend-more"><summary>Grades for each sport</summary><div class="legend ringed grades"><b></b>${head}${rows}</div></details>` : ''}`;
+}

@@ -1,0 +1,1074 @@
+//! HTTP API for the web app, plus the web app itself (static files). A handler checks what the request
+//! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
+use crate::geo::Bbox;
+use crate::store::{Kind, Line};
+use crate::{avalanche, brouter, c2c, store};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use sqlx::PgPool;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::net::TcpListener;
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::Mutex;
+use tokio::task::JoinSet;
+use tower_http::compression::CompressionLayer;
+use tower_http::services::ServeDir;
+use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
+use tracing::{error, info, warn};
+
+const STATS_KEPT: Duration = Duration::from_mins(5);
+
+#[derive(Clone)]
+struct App {
+    pool: PgPool,
+    c2c: Arc<c2c::Client>,
+    /// The last `/api/stats` answer and when it was computed (a scan of the whole table).
+    stats: Arc<Mutex<Option<(Instant, Value)>>>,
+    /// What lets a request change the roadmap; None leaves it read only.
+    owner: Option<Arc<str>>,
+}
+
+pub async fn serve(
+    pool: PgPool,
+    addr: SocketAddr,
+    web: &std::path::Path,
+    owner_token: Option<String>,
+) -> anyhow::Result<()> {
+    // Short enough to be guessed by trying: better a read-only roadmap.
+    let owner = owner_token.filter(|t| {
+        let long = t.len() >= 32;
+        if !long {
+            warn!("VERSANT_OWNER_TOKEN is shorter than 32 characters: the roadmap stays read only");
+        }
+        // It travels in a cookie, which cannot carry spaces, quotes, commas or semicolons.
+        let fits = t.bytes().all(|b| b.is_ascii_graphic() && !b"\",;\\".contains(&b));
+        if !fits {
+            warn!("VERSANT_OWNER_TOKEN has characters a cookie cannot carry: the roadmap stays read only");
+        }
+        long && fits
+    });
+    let app =
+        App { pool, c2c: Arc::new(c2c::Client::new()?), stats: Arc::default(), owner: owner.map(Arc::from) };
+    let router = Router::new()
+        .route("/api/health", get(health))
+        .route("/api/version", get(|| async { Json(json!({ "version": env!("CARGO_PKG_VERSION") })) }))
+        .route("/api/board", get(board))
+        .route("/api/board/session", get(session).post(sign_in).delete(sign_out))
+        .route("/api/board/inbox", get(inbox))
+        .route("/api/board/inbox/{id}", patch(file_feedback))
+        .route("/api/board/cards", post(add_card))
+        .route("/api/board/cards/{id}", put(save_card).delete(delete_card))
+        .route("/api/stats", get(stats))
+        .route("/api/map", get(map))
+        .route("/api/search", get(search))
+        .route("/api/places", get(places))
+        .route("/api/crags", get(crags))
+        .route("/api/stays", get(stays))
+        .route("/api/area", get(area))
+        .route("/api/stays/near", get(stays_near))
+        .route("/api/place/{source}/{id}", get(place))
+        .route("/api/hiking-profile", get(brouter::hiking_profile))
+        .route("/api/avalanche/ratings", get(avalanche::ratings))
+        .route("/api/avalanche/bulletin", get(avalanche::bulletin))
+        .route("/api/doc/{source}/{kind}/{id}", get(doc))
+        .route("/api/photos", get(photos))
+        .route("/api/covers", get(covers))
+        .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
+        .fallback_service(ServeDir::new(web))
+        .layer(CompressionLayer::new())
+        .layer(axum::middleware::from_fn(cache_assets))
+        // Revalidate every time (cheap 304s): a new deploy must never run next to stale cached modules.
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("SAMEORIGIN"),
+        ))
+        // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
+        .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
+        .with_state(app);
+    info!(%addr, web = %web.display(), "listening");
+    axum::serve(TcpListener::bind(addr).await?, router).with_graceful_shutdown(stop_asked()).await?;
+    Ok(())
+}
+
+/// What the deploy and an uptime check ask: the server answers and so does its database.
+async fn health(State(app): State<App>) -> Result<&'static str, ApiError> {
+    store::ping(&app.pool).await?;
+    Ok("ok")
+}
+
+/// Ctrl-C, or the SIGTERM systemd sends for a stop or a deploy: requests being answered finish first.
+async fn stop_asked() {
+    let mut terminate = signal(SignalKind::terminate()).expect("a SIGTERM handler");
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = terminate.recv() => {}
+    }
+}
+
+/// Files under /assets/ carry a version or a content hash in their name (see build.ts), so a browser keeps
+/// them for a year without asking again. Everything else falls through to the no-cache layer.
+async fn cache_assets(req: Request, next: Next) -> Response {
+    let named_by_content = req.uri().path().starts_with("/assets/");
+    let mut res = next.run(req).await;
+    if named_by_content && res.status().is_success() {
+        res.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    }
+    res
+}
+
+/// What a request that fails is answered: a status and `{ "error": ... }`.
+pub struct ApiError(pub StatusCode, pub String);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({ "error": self.1 }))).into_response()
+    }
+}
+
+impl From<sqlx::Error> for ApiError {
+    fn from(e: sqlx::Error) -> Self {
+        error!(error = %e, "database");
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, "database error".into())
+    }
+}
+
+// axum's own extractors, refusing a request in the API's shape instead of plain text.
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Query), rejection(ApiError))]
+pub struct Query<T>(pub T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(ApiError))]
+pub struct Path<T>(pub T);
+
+/// A JSON request body.
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(ApiError))]
+pub struct JsonBody<T>(pub T);
+
+impl From<QueryRejection> for ApiError {
+    fn from(r: QueryRejection) -> Self {
+        ApiError(r.status(), r.body_text())
+    }
+}
+
+impl From<PathRejection> for ApiError {
+    fn from(r: PathRejection) -> Self {
+        ApiError(r.status(), r.body_text())
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(r: JsonRejection) -> Self {
+        ApiError(r.status(), r.body_text())
+    }
+}
+
+pub fn bad(msg: &str) -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, msg.into())
+}
+
+fn not_found() -> ApiError {
+    ApiError(StatusCode::NOT_FOUND, "not found".into())
+}
+
+/// What was typed in a search box, trimmed and cut to `max` characters.
+fn typed(q: Option<&str>, max: usize) -> String {
+    q.map_or("", str::trim).chars().take(max).collect()
+}
+
+#[derive(Deserialize)]
+struct Filters {
+    bbox: Option<String>,
+    z: Option<f64>,
+    act: Option<String>,
+    kind: Option<String>,
+    since: Option<chrono::NaiveDate>,
+    q: Option<String>,
+    limit: Option<i64>,
+    #[serde(default)]
+    sort: store::Sort,
+    /// Itinerary filters: ascent (D+) and top altitude ranges in metres, aspects (N,NE...), max ski or hiking grade.
+    dmin: Option<i32>,
+    dmax: Option<i32>,
+    emin: Option<i32>,
+    emax: Option<i32>,
+    asp: Option<String>,
+    ski_max: Option<String>,
+    hike_max: Option<String>,
+    /// Max free climbing grade (6a) and max alpine grade (D+).
+    rock_max: Option<String>,
+    alp_max: Option<String>,
+    /// Sources to keep (c2c, skitour), and whether the document has a line to follow (GPX) or not.
+    src: Option<String>,
+    line: Option<bool>,
+    /// /api/photos only: the pictures of one category.
+    cat: Option<PhotoCategory>,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum PhotoCategory {
+    /// What Camptocamp files as topos: a face with its lines drawn.
+    Topo,
+}
+
+const SOURCES: [&str; 2] = ["c2c", "skitour"];
+const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/// A comma-separated list whose items are all in `allowed`. None when the parameter is absent or empty.
+fn list_of(raw: Option<&str>, allowed: &[&str], expected: &str) -> Result<Option<Vec<String>>, ApiError> {
+    let Some(raw) = raw.filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let list: Vec<String> = raw.split(',').map(str::to_string).collect();
+    if list.iter().any(|item| !allowed.contains(&item.as_str())) {
+        return Err(bad(expected));
+    }
+    Ok(Some(list))
+}
+
+/// A grade, kept when `valid` knows it. None when the parameter is absent or empty.
+fn grade(
+    raw: Option<&str>,
+    valid: impl Fn(&str) -> bool,
+    expected: &str,
+) -> Result<Option<String>, ApiError> {
+    match raw.filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(g) if valid(g) => Ok(Some(g.to_string())),
+        Some(_) => Err(bad(expected)),
+    }
+}
+
+impl Filters {
+    /// Checked: it goes straight into SQL as numbers. At most 3° high, and as wide as 3° of latitude are long:
+    /// the largest box the web asks for is the zoomed-out map's, 300 km across (`viewBbox` in catalog.ts).
+    fn bbox(&self) -> Result<Option<Bbox>, ApiError> {
+        let Some(raw) = &self.bbox else {
+            return Ok(None);
+        };
+        let refused = || bad("bbox: w,s,e,n in degrees, at most about 300 km across");
+        let numbers: Vec<f64> =
+            raw.split(',').map(|p| p.trim().parse()).collect::<Result<_, _>>().map_err(|_| refused())?;
+        let [w, s, e, n] = numbers[..] else { return Err(refused()) };
+        let valid = numbers.iter().all(|x| x.is_finite())
+            && (-180.0..=e).contains(&w)
+            && e <= 180.0
+            && (-90.0..=n).contains(&s)
+            && n <= 90.0
+            && n - s <= 3.0
+            && (e - w) * f64::midpoint(s, n).to_radians().cos() <= 3.0;
+        if valid { Ok(Some([w, s, e, n])) } else { Err(refused()) }
+    }
+
+    fn activities(&self) -> Result<Option<Vec<String>>, ApiError> {
+        let Some(raw) = self.act.as_deref().filter(|s| !s.is_empty()) else {
+            return Ok(None);
+        };
+        let list: Vec<String> = raw.split(',').map(str::to_string).collect();
+        let is_id = |a: &String| {
+            !a.is_empty() && a.len() <= 30 && a.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        };
+        if !list.iter().all(is_id) {
+            return Err(bad("act: comma-separated activity ids"));
+        }
+        Ok(Some(list))
+    }
+
+    /// The itinerary filters, checked: the store puts them in its SQL.
+    fn extra(&self) -> Result<store::Extra, ApiError> {
+        let metres = |v: Option<i32>, name: &str| match v {
+            Some(m) if !(0..=9000).contains(&m) => Err(bad(&format!("{name}: 0 to 9000 m"))),
+            _ => Ok(v),
+        };
+        // Ski and hiking grades have the shape of the stored ratings ("3.2", "T4"), so comparing them as text
+        // orders them.
+        let ski = |s: &str| matches!(s.as_bytes(), [b'1'..=b'5', b'.', b'1'..=b'6']);
+        let hike = |s: &str| matches!(s.as_bytes(), [b'T', b'1'..=b'6']);
+        Ok(store::Extra {
+            dmin: metres(self.dmin, "dmin")?,
+            dmax: metres(self.dmax, "dmax")?,
+            emin: metres(self.emin, "emin")?,
+            emax: metres(self.emax, "emax")?,
+            asp: list_of(self.asp.as_deref(), &ASPECTS, "asp: comma-separated N, NE, E, SE, S, SW, W, NW")?,
+            ski_max: grade(self.ski_max.as_deref(), ski, "ski_max: a ski rating, 1.1 to 5.6")?,
+            hike_max: grade(self.hike_max.as_deref(), hike, "hike_max: a hiking rating, T1 to T6")?,
+            rock_max: grade(
+                self.rock_max.as_deref(),
+                |s| store::ROCK.contains(&s),
+                "rock_max: a free climbing grade, 2 to 9c",
+            )?,
+            alp_max: grade(
+                self.alp_max.as_deref(),
+                |s| store::ALPINE.contains(&s),
+                "alp_max: an alpine grade, F to ED7",
+            )?,
+            src: list_of(self.src.as_deref(), &SOURCES, "src: comma-separated c2c, skitour")?,
+            line: self.line,
+        })
+    }
+
+    fn kinds(&self) -> Result<Vec<Kind>, ApiError> {
+        let raw = self.kind.as_deref().unwrap_or("route,outing");
+        raw.split(',').map(|k| Kind::parse(k).ok_or_else(|| bad("kind: route and/or outing"))).collect()
+    }
+
+    /// Which documents the request asks for, every value checked.
+    fn wanted(&self) -> Result<store::Wanted, ApiError> {
+        Ok(store::Wanted {
+            activities: self.activities()?,
+            kinds: self.kinds()?,
+            since: self.since,
+            extra: self.extra()?,
+        })
+    }
+}
+
+/// Counts for the home page, kept five minutes: every page load asks, and it reads the whole table. The
+/// lock is held while counting, so requests arriving together wait for one scan instead of each starting one.
+async fn stats(State(app): State<App>) -> Result<Json<Value>, ApiError> {
+    let mut kept = app.stats.lock().await;
+    if let Some((_, v)) = kept.as_ref().filter(|(at, _)| at.elapsed() < STATS_KEPT) {
+        return Ok(Json(v.clone()));
+    }
+    let v = store::stats(&app.pool).await?;
+    *kept = Some((Instant::now(), v.clone()));
+    Ok(Json(v))
+}
+
+/// Features in view: points when zoomed out, drawn lines (or a point when a document has none) closer in.
+async fn map(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::map_features(&app.pool, b, f.z.unwrap_or(12.0), f.wanted()?).await?))
+}
+
+/// Text search over titles and areas (accents and case ignored, every word must match), best matches first,
+/// nearer the map centre when a bbox is given. With no text: the best documents in view.
+async fn search(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let q = typed(f.q.as_deref(), 120);
+    let b = f.bbox()?;
+    let limit = f.limit.unwrap_or(40).clamp(1, 100);
+    if q.is_empty() && b.is_none() {
+        return Err(bad("q or bbox required"));
+    }
+    if too_short(&q, b.is_some()) {
+        return Ok(Json(json!([])));
+    }
+    Ok(Json(store::search(&app.pool, &q, b, f.sort, limit, f.wanted()?).await?))
+}
+
+/// A text search that could only scan every itinerary for nothing: one letter is in most titles, and without a
+/// box, words all under three letters can't use the trigram index (the place search answers "K2" fast).
+fn too_short(q: &str, boxed: bool) -> bool {
+    q.chars().count() == 1
+        || (!boxed && !q.is_empty() && !q.split_whitespace().any(|w| w.chars().count() >= 3))
+}
+
+#[derive(Deserialize)]
+struct PlaceQuery {
+    /// What is typed: part of a name, in any language.
+    q: Option<String>,
+    /// One place, as "c2c/37558".
+    id: Option<String>,
+    /// The map centre (nearer places first), or with no `q` the point whose nearest places are asked.
+    lon: Option<f64>,
+    lat: Option<f64>,
+    /// How much being near `lon`/`lat` counts against a better name match: 3 for a search of the whole
+    /// index, more when building a route (the Nid d'Aigle hut 5 km away, not the summit of that name 40 km off).
+    bias: Option<f64>,
+    limit: Option<i64>,
+}
+
+/// The mountain index. `q`: places by name as it is typed, the best known first (an exact name, then names
+/// starting with it; summits, high ones and those with many itineraries before the rest), and names a
+/// letter or two off when nothing matches. `id`: one place. `lon`/`lat` alone: named places within ~500 m.
+async fn places(State(app): State<App>, Query(f): Query<PlaceQuery>) -> Result<Json<Value>, ApiError> {
+    let limit = f.limit.unwrap_or(8).clamp(1, 30);
+    if f.lon.is_some_and(|v| !(-180.0..=180.0).contains(&v))
+        || f.lat.is_some_and(|v| !(-90.0..=90.0).contains(&v))
+    {
+        return Err(bad("lon, lat: degrees"));
+    }
+    if let Some(id) = &f.id {
+        let (source, id) = id
+            .split_once('/')
+            .and_then(|(s, i)| Some((s, i.parse::<i64>().ok()?)))
+            .ok_or_else(|| bad("id: source/number"))?;
+        return Ok(Json(store::places_by_id(&app.pool, source, id).await?));
+    }
+    let q = typed(f.q.as_deref(), 80);
+    if q.is_empty() {
+        let (Some(lon), Some(lat)) = (f.lon, f.lat) else {
+            return Err(bad("q, id or lon and lat required"));
+        };
+        return Ok(Json(store::places_near(&app.pool, lon, lat, limit).await?));
+    }
+    if q.chars().count() < 2 {
+        return Ok(Json(json!([])));
+    }
+    Ok(Json(
+        store::places_named(&app.pool, &q, f.lon, f.lat, f.bias.unwrap_or(3.0).clamp(0.0, 20.0), limit)
+            .await?,
+    ))
+}
+
+/// The crags in view with the count and grades of their routes; `rock_max` keeps those with a route that easy.
+async fn crags(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::crags(&app.pool, b, f.extra()?.rock_max).await?))
+}
+
+/// The huts, gîtes, shelters, bivouac spots and camps in view, with who keeps each hut.
+async fn stays(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::stays(&app.pool, b).await?))
+}
+
+/// Everything the iPhone app keeps of an area to answer the map with no network: the itineraries in it and its
+/// places to sleep. Built from the store alone, so a download sends Camptocamp nothing.
+async fn area(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    if !kept_area(b) {
+        return Err(bad("bbox: an area at most 3° wide and 2° high"));
+    }
+    let (routes, stays) = tokio::try_join!(store::area_routes(&app.pool, b), store::stays(&app.pool, b))?;
+    Ok(Json(json!({ "routes": routes, "stays": stays })))
+}
+
+/// The largest area the app keeps is about 150 km across (`Offline.limit` on the phone).
+fn kept_area(b: Bbox) -> bool {
+    b[2] - b[0] <= 3.0 && b[3] - b[1] <= 2.0
+}
+
+#[derive(Deserialize)]
+struct NearQuery {
+    lon: f64,
+    lat: f64,
+    limit: Option<i64>,
+}
+
+/// The places to sleep nearest the point however far, the nearest first: where to look when none is in view.
+async fn stays_near(State(app): State<App>, Query(f): Query<NearQuery>) -> Result<Json<Value>, ApiError> {
+    if !(-180.0..=180.0).contains(&f.lon) || !(-90.0..=90.0).contains(&f.lat) {
+        return Err(bad("lon, lat: degrees"));
+    }
+    Ok(Json(store::stays_near(&app.pool, f.lon, f.lat, f.limit.unwrap_or(12).clamp(1, 30)).await?))
+}
+
+/// One place with what only the source has right now: its description and photos, a hut's beds and phone,
+/// and the itineraries Camptocamp links to it (those we hold, as cards). A refuge Skitour lists brings
+/// what Skitour says of it (`stay`). `parking`: where to leave the car for it (`store::parking_for`).
+async fn place(
+    State(app): State<App>,
+    Path((source, id)): Path<(String, i64)>,
+) -> Result<Json<Value>, ApiError> {
+    let mut p = store::place(&app.pool, &source, id).await?.ok_or_else(not_found)?;
+    let live = if source == "c2c" { app.c2c.waypoint(id).await } else { None };
+    let routes = live.as_ref().map(c2c::linked_routes).unwrap_or_default();
+    if let Some(live) = &live {
+        p["live"] = c2c::place_live(live);
+        p["linked"] = store::route_cards(&app.pool, "c2c", &routes).await?;
+    }
+    // A trailhead is its own parking.
+    if let (Some(lon), Some(lat)) = (p["lon"].as_f64(), p["lat"].as_f64())
+        && p["kind"] != "access"
+    {
+        p["parking"] = store::parking_for(&app.pool, &routes, lon, lat).await.unwrap_or_else(|e| {
+            error!(error = %e, "parking");
+            Value::Null
+        });
+    }
+    Ok(Json(p))
+}
+
+/// A Camptocamp document's line and a card saying whose it is: the stored one, else (`ask`) the live one,
+/// stored for next time.
+async fn c2c_line(app: &App, kind: Kind, id: i64, ask: bool) -> Option<(Value, Value)> {
+    let stored = logged(store::line(&app.pool, "c2c", kind, id).await, "stored line")?;
+    if stored.is_some() || !ask {
+        return stored;
+    }
+    logged(store::upsert(&app.pool, &app.c2c.doc(kind, id).await?).await, "store live line")?;
+    logged(store::line(&app.pool, "c2c", kind, id).await, "stored line")?
+}
+
+/// The value, or None with the error logged: for what a page can do without.
+fn logged<T>(r: Result<T, impl std::fmt::Display>, what: &str) -> Option<T> {
+    r.map_err(|e| error!(error = %e, "{what}")).ok()
+}
+
+/// The line the store already knows for a document that has none of its own (`store::borrowed_line`), into
+/// `doc` with `line_from` naming it. False when there is none.
+async fn stored_track(app: &App, source: &str, kind: Kind, id: i64, doc: &mut Value) -> bool {
+    match store::borrowed_line(&app.pool, source, kind, id).await {
+        Ok(Some((line, from))) => {
+            (doc["line"], doc["line_from"]) = (line, from);
+            true
+        }
+        Ok(None) => false,
+        Err(e) => {
+            error!(error = %e, "stored track");
+            false
+        }
+    }
+}
+
+/// A Camptocamp route or outing without a line of its own, and none in the store (`stored_track`), asks
+/// Camptocamp: for an outing the drawn line of its route, then the GPS track of the best outing on the same
+/// route (`c2c::Client::tracks_on`), which the route then keeps (`line_from`) so the map draws it too.
+/// `outings_checked` says how many outings were looked at when none has a track.
+async fn borrow_line(
+    app: &App,
+    kind: Kind,
+    id: i64,
+    doc: &mut Value,
+    live: Option<&Value>,
+    first_page: Option<Value>,
+) -> Option<()> {
+    let (route, up, page) = match kind {
+        Kind::Route => (id, doc["height_diff_up"].as_i64(), first_page),
+        Kind::Outing => {
+            let (route, up) = c2c::only_route(live?)?;
+            if let Some((line, from)) = c2c_line(app, Kind::Route, route, false).await {
+                (doc["line"], doc["line_from"]) = (line, from);
+                return Some(());
+            }
+            (route, up, app.c2c.outings_on(route, 0).await)
+        }
+    };
+    let (tracked, checked) = app.c2c.tracks_on(route, up, page).await;
+    doc["outings_checked"] = checked.into();
+    for outing in tracked.into_iter().take(3) {
+        if let Some((line, from)) = c2c_line(app, Kind::Outing, outing, true).await {
+            (doc["line"], doc["line_from"]) = (line, from);
+            if let Err(e) = store::keep_line_from(&app.pool, "c2c", route, outing).await {
+                error!(error = %e, "keep borrowed track");
+            }
+            return Some(());
+        }
+    }
+    None
+}
+
+/// One document with its full line, plus what only the source has right now: description, photos, the
+/// latest outings on a route.
+async fn doc(
+    State(app): State<App>,
+    Path((source, kind, id)): Path<(String, String, i64)>,
+) -> Result<Json<Value>, ApiError> {
+    let kind = Kind::parse(&kind).ok_or_else(|| bad("kind"))?;
+    let (mut doc, line_pending) = store::doc(&app.pool, &source, kind, id).await?.ok_or_else(not_found)?;
+
+    let mut trailheads = Vec::new();
+    if source == "c2c" {
+        let (live, outings) = match kind {
+            Kind::Route => tokio::join!(app.c2c.page(kind, id), app.c2c.outings_on(id, 0)),
+            Kind::Outing => (app.c2c.page(kind, id).await, None),
+        };
+        // Not fetched by the backfill yet: the live document has the line, so store it now.
+        if line_pending && let Some(d) = live.as_ref().and_then(|v| c2c::parse(kind, v, true)) {
+            if let Err(e) = store::upsert(&app.pool, &d).await {
+                error!(error = %e, "store live line");
+            }
+            doc["line"] = match d.line {
+                Line::Fetched(Some(geometry)) => geometry,
+                _ => Value::Null,
+            };
+        }
+        doc["recent_outings"] = outings.as_ref().map_or(Value::Null, c2c::recent_outings);
+        if doc["line"].is_null() && !stored_track(&app, &source, kind, id, &mut doc).await {
+            borrow_line(&app, kind, id, &mut doc, live.as_ref(), outings).await;
+        }
+        trailheads = live.as_ref().map(c2c::linked_trailheads).unwrap_or_default();
+        doc["live"] = live.as_ref().map_or(Value::Null, c2c::live_fields);
+    } else if doc["line"].is_null() {
+        stored_track(&app, &source, kind, id, &mut doc).await;
+    }
+    // Last resort: other itineraries whose line passes around the same spot. Suggestions, not this route's line.
+    if doc["line"].is_null() {
+        let around = logged(store::lines_around(&app.pool, &source, kind, id).await, "lines around");
+        doc["around"] = around.flatten().unwrap_or(Value::Null);
+    }
+    doc["has_line"] = Value::Bool(!doc["line"].is_null());
+    doc["parking"] = parking(&app, &trailheads, &doc["line"]).await;
+    Ok(Json(doc))
+}
+
+/// Where to leave the car, as places of the mountain index: the trailheads Camptocamp links to the route,
+/// else (Skitour, a route with none linked) those within ~500 m of where the line starts.
+/// The nearest to that start first, four at most.
+async fn parking(app: &App, linked: &[i64], line: &Value) -> Value {
+    // A line in several parts starts with its first part.
+    let start =
+        line.pointer("/coordinates/0/0").filter(|p| p.is_array()).or_else(|| line.pointer("/coordinates/0"));
+    let (lon, lat) = (start.and_then(|p| p[0].as_f64()), start.and_then(|p| p[1].as_f64()));
+    store::parking(&app.pool, linked, lon, lat).await.unwrap_or_else(|e| {
+        error!(error = %e, "parking");
+        Value::Null
+    })
+}
+
+/// Real photos taken in view, from Camptocamp, as GeoJSON points.
+async fn photos(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    let features = app.c2c.photos(b, f.cat == Some(PhotoCategory::Topo)).await;
+    Ok(Json(json!({ "type": "FeatureCollection", "features": features })))
+}
+
+#[derive(Deserialize)]
+struct CoversQuery {
+    kind: String,
+    /// Camptocamp ids, separated by commas: the cards on screen.
+    ids: String,
+}
+
+/// The photo of each card, as {id: thumbnail or null}. A document never read in full is fetched from Camptocamp
+/// once and stored, so only the cards someone looks at cost a call.
+async fn covers(State(app): State<App>, Query(q): Query<CoversQuery>) -> Result<Json<Value>, ApiError> {
+    let kind = Kind::parse(&q.kind).ok_or_else(|| bad("kind"))?;
+    let ids: Vec<i64> = q.ids.split(',').map(str::parse).collect::<Result<_, _>>().map_err(|_| bad("ids"))?;
+    if !(1..=25).contains(&ids.len()) {
+        return Err(bad("1 to 25 ids"));
+    }
+    let mut found = Map::new();
+    let mut todo = JoinSet::new();
+    for (id, photo, checked) in store::photos(&app.pool, kind, &ids).await? {
+        if checked {
+            found.insert(id.to_string(), photo.into());
+            continue;
+        }
+        let app = app.clone();
+        todo.spawn(async move {
+            let d = app.c2c.doc(kind, id).await?;
+            if let Err(e) = store::upsert(&app.pool, &d).await {
+                error!(error = %e, "store cover");
+            }
+            Some((id, d.photo))
+        });
+    }
+    while let Some(done) = todo.join_next().await {
+        if let Ok(Some((id, photo))) = done {
+            found.insert(id.to_string(), photo.into());
+        }
+    }
+    Ok(Json(Value::Object(found)))
+}
+
+/// What the Feedback sheet sends: the message, an email to answer to if given, the page it was sent from.
+#[derive(Deserialize)]
+struct FeedbackForm {
+    message: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    page: String,
+}
+
+impl FeedbackForm {
+    /// Refuses an empty or overlong message and an email that cannot be one; a long page address is cut.
+    fn checked(&self, agent: Option<&str>) -> Result<store::Feedback, ApiError> {
+        let message = self.message.trim();
+        if message.is_empty() || message.chars().count() > 4000 {
+            return Err(bad("write a message of up to 4,000 characters"));
+        }
+        let email = self.email.trim();
+        let plausible = email.len() <= 254
+            && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'));
+        if !email.is_empty() && !plausible {
+            return Err(bad("this email address does not look right"));
+        }
+        let given = |s: String| (!s.is_empty()).then_some(s);
+        Ok(store::Feedback {
+            message: message.to_owned(),
+            email: given(email.to_owned()),
+            // A shared plan carries its whole line in the address.
+            page: given(typed(Some(&self.page), 4000)),
+            agent: given(typed(agent, 300)),
+        })
+    }
+}
+
+async fn feedback(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<FeedbackForm>,
+) -> Result<Json<Value>, ApiError> {
+    let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
+    if !store::add_feedback(&app.pool, &form.checked(agent)?).await? {
+        return Err(ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many messages this hour, try again later".into(),
+        ));
+    }
+    Ok(Json(json!({ "sent": true })))
+}
+
+const OWNER_COOKIE: &str = "versant_owner";
+/// How long the owner stays signed in, in seconds: 30 days.
+const SIGNED_IN: u32 = 30 * 24 * 3600;
+
+/// Lets a request through when it carries the owner's token: the sign-in cookie, or a Bearer header (scripts).
+fn owner(app: &App, headers: &HeaderMap) -> Result<(), ApiError> {
+    let bearer = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    is_owner(app, &[bearer, cookie(headers, OWNER_COOKIE)])
+}
+
+fn is_owner(app: &App, given: &[Option<&str>]) -> Result<(), ApiError> {
+    let Some(token) = app.owner.as_deref() else {
+        return Err(ApiError(StatusCode::FORBIDDEN, "this server has no owner token".into()));
+    };
+    if given.iter().flatten().any(|g| same(g, token)) {
+        Ok(())
+    } else {
+        Err(ApiError(StatusCode::UNAUTHORIZED, "wrong owner token".into()))
+    }
+}
+
+/// The value of cookie `name`; a browser may send several Cookie headers, each with several cookies.
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.split_once('='))
+        .find_map(|(n, v)| (n.trim() == name).then(|| v.trim()))
+}
+
+/// The sign-in cookie: sent only to the board's API and out of reach of the page's scripts. Secure when the
+/// front proxy says the request came over HTTPS, so plain HTTP on localhost keeps working.
+fn owner_cookie(headers: &HeaderMap, value: &str, max_age: u32) -> String {
+    let https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|p| p.trim().eq_ignore_ascii_case("https"));
+    let secure = if https { "; Secure" } else { "" };
+    format!("{OWNER_COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/api/board; Max-Age={max_age}{secure}")
+}
+
+/// What the board asks on opening: whether this browser is signed in as the owner.
+async fn session(State(app): State<App>, headers: HeaderMap) -> Json<Value> {
+    Json(json!({ "owner": owner(&app, &headers).is_ok() }))
+}
+
+#[derive(Deserialize)]
+struct SignIn {
+    token: String,
+}
+
+/// Trades the token, typed once, for a cookie no script on the page can read.
+async fn sign_in(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<SignIn>,
+) -> Result<impl IntoResponse, ApiError> {
+    let token = form.token.trim();
+    is_owner(&app, &[Some(token)])?;
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, owner_cookie(&headers, token, SIGNED_IN))]))
+}
+
+async fn sign_out(headers: HeaderMap) -> impl IntoResponse {
+    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, owner_cookie(&headers, "", 0))])
+}
+
+/// Takes as long wherever the first difference is, so a token cannot be found one character at a time.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+/// A card as the owner sends it; `from` is the message it is made from, if any.
+#[derive(Deserialize)]
+struct CardForm {
+    lane: String,
+    title: String,
+    #[serde(default)]
+    body: String,
+    position: f64,
+    from: Option<i64>,
+}
+
+impl CardForm {
+    fn checked(&self) -> Result<store::Card, ApiError> {
+        let lane = store::Lane::parse(&self.lane).ok_or_else(|| bad("unknown lane"))?;
+        let title = self.title.trim();
+        if title.is_empty() || title.chars().count() > 120 {
+            return Err(bad("a title of up to 120 characters"));
+        }
+        let body = self.body.trim();
+        if body.chars().count() > 2000 {
+            return Err(bad("a text of up to 2,000 characters"));
+        }
+        if !self.position.is_finite() {
+            return Err(bad("position must be a number"));
+        }
+        Ok(store::Card { lane, title: title.to_owned(), body: body.to_owned(), position: self.position })
+    }
+}
+
+async fn board(State(app): State<App>) -> Result<Json<Value>, ApiError> {
+    Ok(Json(store::board(&app.pool).await?))
+}
+
+async fn inbox(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    Ok(Json(store::inbox(&app.pool).await?))
+}
+
+async fn add_card(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<CardForm>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    let id = store::add_card(&app.pool, &form.checked()?, form.from).await?;
+    Ok(Json(json!({ "id": id })))
+}
+
+async fn save_card(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    JsonBody(form): JsonBody<CardForm>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    if !store::save_card(&app.pool, id, &form.checked()?).await? {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "saved": true })))
+}
+
+async fn delete_card(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    if !store::delete_card(&app.pool, id).await? {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "deleted": true })))
+}
+
+/// Where the owner files a message: on a card, or aside (`card` null).
+#[derive(Deserialize)]
+struct Filing {
+    card: Option<i64>,
+}
+
+async fn file_feedback(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    JsonBody(f): JsonBody<Filing>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    if !store::file_feedback(&app.pool, id, f.card).await? {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "filed": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query(q: &str) -> Filters {
+        axum::extract::Query::<Filters>::try_from_uri(&format!("/api/map?{q}").parse().unwrap()).unwrap().0
+    }
+
+    #[test]
+    fn itinerary_filters_are_checked() {
+        let x = query("dmin=500&emax=3000&asp=N,NE&ski_max=3.2&hike_max=T3&rock_max=6a&alp_max=D%2B&src=skitour&line=false").extra().ok().unwrap();
+        assert_eq!((x.rock_max.as_deref(), x.alp_max.as_deref()), (Some("6a"), Some("D+")));
+        assert_eq!((x.src, x.line), (Some(vec!["skitour".to_string()]), Some(false)));
+        assert_eq!((x.dmin, x.dmax, x.emax), (Some(500), None, Some(3000)));
+        assert_eq!(x.asp, Some(vec!["N".to_string(), "NE".to_string()]));
+        assert_eq!((x.ski_max.as_deref(), x.hike_max.as_deref()), (Some("3.2"), Some("T3")));
+        for bad in [
+            "dmin=-1",
+            "emax=12000",
+            "asp=N,UP",
+            "ski_max=6.1",
+            "ski_max=3.2;",
+            "hike_max=T7",
+            "hike_max=t3",
+            "rock_max=6d",
+            "alp_max=D%2B'",
+            "src=c2c,strava",
+        ] {
+            assert!(query(bad).extra().is_err(), "{bad} should be refused");
+        }
+        assert!(query("asp=&ski_max=").extra().ok().unwrap().asp.is_none());
+    }
+
+    #[test]
+    fn a_bbox_is_four_ordered_numbers() {
+        assert_eq!(query("bbox=6.5,45.5,7,46").bbox().ok().unwrap(), Some([6.5, 45.5, 7.0, 46.0]));
+        assert!(query("").bbox().ok().unwrap().is_none());
+        // Seven degrees of longitude are 250 km in Lyngen, at 70° N.
+        assert!(query("bbox=17,68.8,24,70.2").bbox().is_ok());
+        for bad in ["bbox=7,45,6,46", "bbox=6,45,7", "bbox=6,45,7,91", "bbox=6,45,7,NaN", "bbox=a,b,c,d"] {
+            assert!(query(bad).bbox().is_err(), "{bad} should be refused");
+        }
+        for too_big in ["bbox=-181,45,-180,46", "bbox=-180,-90,180,90", "bbox=4,44,10,46", "bbox=6,43,7,47"] {
+            assert!(query(too_big).bbox().is_err(), "{too_big} should be refused");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_malformed_query_is_refused_in_the_api_shape() {
+        for (uri, named) in [("/api/search?limit=many", "limit"), ("/api/search?sort=newest", "sort")] {
+            let (mut parts, ()) = axum::http::Request::builder().uri(uri).body(()).unwrap().into_parts();
+            let Err(ApiError(status, error)) = Query::<Filters>::from_request_parts(&mut parts, &()).await
+            else {
+                panic!("{uri} should be refused");
+            };
+            assert!(status == StatusCode::BAD_REQUEST && error.contains(named), "{status} {error}");
+        }
+    }
+
+    #[test]
+    fn short_words_search_only_inside_a_box() {
+        assert!(too_short("e", true) && too_short("ab", false) && too_short("k2 ab", false));
+        assert!(!too_short("ab", true) && !too_short("la meije", false) && !too_short("", true));
+    }
+
+    #[test]
+    fn a_kept_area_is_at_most_three_degrees_by_two() {
+        assert!(kept_area([6.5, 45.5, 9.5, 47.5]));
+        assert!(!kept_area([6.0, 45.5, 9.5, 46.0]));
+        assert!(!kept_area([6.5, 45.0, 7.0, 47.5]));
+    }
+
+    #[test]
+    fn feedback_needs_a_message_and_a_real_looking_email() {
+        let form = |message: &str, email: &str| FeedbackForm {
+            message: message.into(),
+            email: email.into(),
+            page: String::new(),
+        };
+        let f = form("  The Cervin is in Italy too \n", "").checked(Some("Safari")).ok().unwrap();
+        assert_eq!(f.message, "The Cervin is in Italy too");
+        assert_eq!((f.email, f.page, f.agent.as_deref()), (None, None, Some("Safari")));
+        assert_eq!(form("x", " a@b.ch ").checked(None).ok().unwrap().email.as_deref(), Some("a@b.ch"));
+        let long = "x".repeat(4001);
+        for (message, email) in
+            [("  ", ""), (long.as_str(), ""), ("x", "nobody"), ("x", "@b.ch"), ("x", "a@local")]
+        {
+            assert!(form(message, email).checked(None).is_err(), "{message:.9} {email} should be refused");
+        }
+    }
+
+    #[test]
+    fn a_card_needs_a_known_lane_and_a_short_title() {
+        let card = |lane: &str, title: &str, position: f64| CardForm {
+            lane: lane.into(),
+            title: title.into(),
+            body: " Every screen. ".into(),
+            position,
+            from: None,
+        };
+        let c = card("planned", " French interface ", 2.5).checked().ok().unwrap();
+        assert_eq!(
+            (c.lane, c.title.as_str(), c.body.as_str()),
+            (store::Lane::Planned, "French interface", "Every screen.")
+        );
+        let long = "x".repeat(121);
+        for (lane, title, position) in
+            [("later", "x", 1.0), ("idea", " ", 1.0), ("idea", long.as_str(), 1.0), ("idea", "x", f64::NAN)]
+        {
+            assert!(
+                card(lane, title, position).checked().is_err(),
+                "{lane} {title:.9} {position} should be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn the_owner_token_must_match_exactly() {
+        assert!(same("4f1c-token", "4f1c-token"));
+        assert!(!same("4f1c-token", "4f1c-tokeN") && !same("4f1c", "4f1c-token") && !same("", "x"));
+    }
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (name, value) in pairs {
+            h.append(*name, value.parse().unwrap());
+        }
+        h
+    }
+
+    #[test]
+    fn the_owner_cookie_is_found_among_the_others() {
+        let one = headers(&[("cookie", "theme=dark;versant_owner= 4f1c ; lang=fr")]);
+        let split = headers(&[("cookie", "theme=dark"), ("cookie", "lang=fr; versant_owner=4f1c")]);
+        assert_eq!((cookie(&one, OWNER_COOKIE), cookie(&split, OWNER_COOKIE)), (Some("4f1c"), Some("4f1c")));
+        for other in ["", "theme=dark", "versant_owner", "old_versant_owner=4f1c", "versant_owner_2=4f1c"] {
+            assert_eq!(cookie(&headers(&[("cookie", other)]), OWNER_COOKIE), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_sign_in_cookie_is_secure_only_behind_https() {
+        assert_eq!(
+            owner_cookie(&HeaderMap::new(), "4f1c", 60),
+            "versant_owner=4f1c; HttpOnly; SameSite=Strict; Path=/api/board; Max-Age=60"
+        );
+        assert!(owner_cookie(&headers(&[("x-forwarded-proto", "https")]), "4f1c", 60).ends_with("; Secure"));
+        assert!(!owner_cookie(&headers(&[("x-forwarded-proto", "http")]), "4f1c", 60).contains("Secure"));
+    }
+
+    #[tokio::test]
+    async fn the_owner_is_known_by_the_cookie_or_the_bearer_header() {
+        let token = "4f1c".repeat(8);
+        let app = App {
+            pool: PgPool::connect_lazy("postgres://localhost/versant").unwrap(),
+            c2c: Arc::new(c2c::Client::new().unwrap()),
+            stats: Arc::default(),
+            owner: Some(Arc::from(token.as_str())),
+        };
+        let refused = |app: &App, h: &HeaderMap| owner(app, h).err().map(|ApiError(status, _)| status);
+        let by_cookie = headers(&[("cookie", &format!("lang=fr; versant_owner={token}"))]);
+        assert_eq!(refused(&app, &by_cookie), None);
+        assert_eq!(refused(&app, &headers(&[("authorization", &format!("Bearer {token}"))])), None);
+        assert_eq!(refused(&app, &HeaderMap::new()), Some(StatusCode::UNAUTHORIZED));
+        let wrong = headers(&[("cookie", "versant_owner=4f1c"), ("authorization", "Bearer 4f1c")]);
+        assert_eq!(refused(&app, &wrong), Some(StatusCode::UNAUTHORIZED));
+        assert_eq!(refused(&App { owner: None, ..app.clone() }, &by_cookie), Some(StatusCode::FORBIDDEN));
+    }
+
+    #[test]
+    fn the_changelog_starts_with_this_version() {
+        let changelog = include_str!("../../CHANGELOG.md");
+        let newest = changelog.lines().find(|l| l.starts_with("## [") && !l.starts_with("## [Unreleased]"));
+        let expected = format!("## [{}]", env!("CARGO_PKG_VERSION"));
+        assert!(
+            newest.is_some_and(|l| l.starts_with(&expected)),
+            "server/Cargo.toml and CHANGELOG.md disagree: {newest:?}"
+        );
+    }
+}

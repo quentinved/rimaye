@@ -1,0 +1,1145 @@
+// The itinerary catalogue (Camptocamp, Skitour) from the Versant API: map layers, Explore lists, search and
+// the detail view.
+import {
+  $,
+  closest,
+  escapeHtml,
+  toast,
+  fmtM,
+  fmtKm,
+  relDays,
+  fmtDate,
+  activityColor,
+  activityLabel,
+  CONDITIONS,
+  ICON,
+  renderText,
+  sourceBadge,
+  parkingRow,
+  fitPadding,
+  heroPhotos,
+  onPhone,
+  setUrlParams,
+  share,
+  focusHeading,
+  asOptions,
+} from './ui.ts';
+import { DIFFICULTY, difficulty, gradeChip, gradeNames, legend } from './difficulty.ts';
+import {
+  disciplineOf,
+  driveLinks,
+  facing,
+  formatDuration,
+  frameRelief,
+  lineLength,
+  lineParts,
+  resample,
+  viewBearing,
+} from './geo.ts';
+import { terrainAt } from './terrain.ts';
+import { searchPlace } from './sites/nominatim.ts';
+import { driveBetween } from './sites/osrm.ts';
+import { api } from './sites/versant.ts';
+import { flyAlong } from './flyover.ts';
+import { showBrief, terrainOf } from './safety.ts';
+import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
+import { CRAG_ICON, foldCrags, withoutCragRoutes } from './crags.ts';
+import type {
+  DataDrivenPropertyValueSpecification,
+  ExpressionSpecification,
+  LngLatLike,
+  Map as MapLibreMap,
+  MapGeoJSONFeature,
+  MapLayerMouseEvent,
+  MapMouseEvent,
+  Point,
+  Popup,
+} from 'maplibre-gl';
+import type { LngLat } from './geo.ts';
+import type { Profile, ProfileStats } from './profile.ts';
+import type { Planner } from './planner.ts';
+import type { Places } from './places.ts';
+import type {
+  DocCard,
+  DocDetail,
+  DocLive,
+  MapCragCollection,
+  MapCragProperties,
+  MapDocCollection,
+  MapDocProperties,
+  Navigate,
+} from './types.ts';
+import { shareable } from './sites/phone.ts';
+
+const NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
+
+/** What names a document, enough to open it: a link or a card's button carries no more. `kind` is as written
+ *  there ('route' or 'outing'; the server refuses anything else). */
+export interface DocLink {
+  source: string;
+  kind: string;
+  id: number;
+  title?: string;
+}
+
+/** What a card shows of a document: its reference, and whatever else is known of it. */
+export interface CardDoc extends DocLink {
+  activities?: (string | undefined)[] | null;
+  areas?: string[] | null;
+  elevation_max?: number | null;
+  height_diff_up?: number | null;
+  grade?: string | null;
+  orientations?: string[] | null;
+  date?: string | null;
+  condition?: string | null;
+  author?: string | null;
+  has_line?: boolean | null;
+  summary?: string | null;
+  /** A thumbnail URL, once Camptocamp's full document was read. */
+  photo?: string | null;
+}
+
+/** The document open in the detail view: what its link or card said of it, then all of /api/doc. */
+interface OpenDoc extends DocLink, Partial<Omit<DocDetail, keyof DocLink>> {}
+
+/** A document as the detail view draws it: the credit line always has a licence and a link to write. */
+interface ShownDoc extends OpenDoc {
+  license: string;
+  url: string;
+}
+
+/** A catalogue line or dot under the pointer: its properties are what /api/map said of the document. */
+interface DocFeature extends MapGeoJSONFeature {
+  properties: MapDocProperties;
+}
+/** A crag of the mountain index on the map (/api/crags): it opens the crag's page. */
+interface CragFeature extends MapGeoJSONFeature {
+  properties: MapCragProperties;
+}
+const isCrag = (f: DocFeature | CragFeature): f is CragFeature => f.properties.kind === 'crag';
+
+/** A dot of the zoomed-out overview standing for several documents, as MapLibre clusters them. */
+interface ClusterFeature extends MapGeoJSONFeature {
+  geometry: { type: 'Point'; coordinates: LngLat };
+  properties: { cluster_id: number };
+}
+
+/** What the lists and the map ask the API for: the activities ticked in Lines, and the Explore filters. */
+export interface CatalogFilters {
+  /** Activities, as Camptocamp names them, separated by commas. */
+  act: string;
+  routes: boolean;
+  outings: boolean;
+  /** Climbing alone: also draw the outings that left a GPS track, asked apart from the routes. */
+  tracks?: boolean;
+  /** Outings on the map: from this ISO day on ('' for all). */
+  since: string;
+  /** Outings in the Explore list: from this ISO day on, which is `recentDays` days ago. */
+  recentSince: string;
+  recentDays: number;
+  /** The itinerary filters, named as the API's own params; null is no limit. */
+  doc: Record<string, string | number | boolean | null>;
+}
+
+/** What the catalogue needs from the rest of the app. */
+export interface CatalogOptions {
+  profile: Profile;
+  planner: Planner;
+  places: Places;
+  filters: () => CatalogFilters;
+  navigate: Navigate;
+  /** True while a click on the map belongs to the planner or to Fly. */
+  inPlanMode: () => boolean;
+  /** True when a photo dot is under this point of the screen. */
+  photoAt: (pt: Point) => boolean;
+  /** The first row of the search results when what is typed asks for an outing rather than a name, or ''. */
+  wish: (q: string) => string;
+}
+
+/** The itinerary catalogue, as the app drives it. */
+export interface Catalog {
+  refreshMap(): Promise<void>;
+  refreshExplore(): Promise<void>;
+  search(q: string): Promise<void>;
+  open(d: DocLink, options?: { fly?: boolean }): Promise<void>;
+  close(): void;
+  stopFlight(): void;
+  /** Keeps these itineraries bright on the map while the others step back; null brings every line back. */
+  spotlight(docs: readonly DocLink[] | null): void;
+}
+
+const ref = (d: DocLink): string => `${d.source}/${d.kind}/${d.id}`;
+const link = ({ source, kind, id, title }: MapDocProperties): DocLink => ({ source, kind, id, title });
+const cragTip = (p: MapCragProperties): string =>
+  `<i class="tip-bar" style="background:${activityColor(p.activity)}"></i>
+  <small class="tip-kind" style="color:${activityColor(p.activity)}">${p.n ? `Crag · ${p.n} routes` : 'Crag'}${sourceBadge(p.source, true)}</small>
+  <b>${escapeHtml(p.title)}</b>
+  ${p.grades ? `<span class="facts"><span>${escapeHtml(p.grades)}</span></span>` : ''}
+  <small class="tip-hint">Click for its page: grades, routes, topos</small>`;
+const facts = (d: CardDoc): string =>
+  [
+    gradeChip(d.activities?.[0], d.grade),
+    d.height_diff_up && `<span>↑ ${fmtM(d.height_diff_up)}</span>`,
+    d.elevation_max && `<span>▲ ${fmtM(d.elevation_max)}</span>`,
+    d.orientations?.length && `<span>${escapeHtml(d.orientations.join(' '))}</span>`,
+  ]
+    .filter(Boolean)
+    .join('');
+
+// A map feature's properties, in the shape the cards take.
+const fromMap = (p: MapDocProperties): CardDoc => ({
+  ...p,
+  activities: [p.activity ?? undefined],
+  height_diff_up: p.up,
+  elevation_max: p.top,
+  orientations: p.asp ? p.asp.split(' ') : [],
+  has_line: p.line,
+});
+
+export function card(d: CardDoc): string {
+  const color = activityColor(d.activities?.[0]);
+  const cond = CONDITIONS[d.condition ?? ''];
+  const sub =
+    d.kind === 'outing'
+      ? [relDays(d.date), d.author && `by ${escapeHtml(d.author)}`, d.has_line && 'GPS track']
+          .filter(Boolean)
+          .join(' · ')
+      : [escapeHtml(activityLabel(d.activities?.[0] ?? '')), escapeHtml(d.areas?.[0] ?? '')]
+          .filter(Boolean)
+          .join(' · ');
+  return `<button type="button" class="card" data-doc="${escapeHtml(ref(d))}">
+    <span class="card-bar" style="background:${color}"></span>
+    <span class="card-body">
+      <b>${cond ? `<i class="dot" style="background:${cond.color}" title="${cond.label} conditions, as rated by the author of this outing"></i>` : ''}${escapeHtml(d.title)}</b>
+      <small>${sub}</small>
+      <span class="facts">${facts(d)}</span>
+    </span>
+    ${d.photo ? cardPhoto(d.photo) : ''}
+    ${sourceBadge(d.source)}
+  </button>`;
+}
+const cardPhoto = (src: string): string => `<img class="card-photo" src="${escapeHtml(src)}" alt="" loading="lazy">`;
+
+// Summaries are plain text from Camptocamp, but Skitour's join paragraphs with <br>.
+const plainSummary = (s: string | null | undefined): string =>
+  (s ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export function createCatalog(
+  map: MapLibreMap,
+  { profile, planner, places, filters, navigate, inPlanMode, photoAt, wish }: CatalogOptions,
+): Catalog {
+  let mapAbort: AbortController | null = null;
+  let tip: Popup | null = null;
+  let hoverId: string | number | null = null;
+  let selected: OpenDoc | null = null; // the doc open in the detail view
+  let stopFlight: (() => void) | null = null;
+  let flightEndedAt = 0;
+  let framing = 0; // the latest frameLine: one still waiting for the terrain must not move the camera after it
+  let picker: Popup | null = null; // the list shown when a click lands on several itineraries
+  let crags = new Map<number, MapDocProperties[]>(); // the routes of each crag marker on the map (crags.ts)
+
+  // ---- Map data ----
+  async function refreshMap(): Promise<void> {
+    mapAbort?.abort();
+    const f = filters();
+    showLegend(f.act);
+    const z = map.getZoom();
+    const kinds = [f.routes && 'route', f.outings && 'outing'].filter(Boolean);
+    if (z < 7.5 || !kinds.length) {
+      geojsonSource(map, 'catalog').setData(EMPTY);
+      geojsonSource(map, 'catalog-overview').setData(EMPTY);
+      return;
+    }
+    const abort = (mapAbort = new AbortController());
+    const overview = z < 10;
+    try {
+      const ask = (kind: string, doc: CatalogFilters['doc']): Promise<MapDocCollection> =>
+        api<MapDocCollection>(
+          '/api/map',
+          {
+            bbox: overview ? viewBbox(map, 1.3, 150) : viewBbox(map),
+            z: z.toFixed(1),
+            act: f.act,
+            kind,
+            since: f.since,
+            ...doc,
+          },
+          abort.signal,
+        );
+      // Climbing: the server keeps drawn lines first under its cap, and most crag routes have none, so in a busy
+      // massif they were the ones left out. Asked apart, each gets the whole cap.
+      const apart = f.tracks && !overview && f.doc.line == null;
+      const climbing = !overview && f.routes && f.act.split(',').includes('rock_climbing');
+      const [data, tracks, dots, spots] = await Promise.all([
+        ask(kinds.join(','), apart ? { ...f.doc, line: true } : f.doc),
+        f.tracks && !overview ? ask('outing', { ...f.doc, line: true }) : null,
+        apart ? ask(kinds.join(','), { ...f.doc, line: false }) : null,
+        climbing
+          ? api<MapCragCollection>('/api/crags', { bbox: viewBbox(map), rock_max: f.doc.rock_max }, abort.signal)
+          : null,
+      ]);
+      for (const more of [tracks, dots]) if (more) data.features.push(...more.features);
+      // The colour of a line is its difficulty (map.ts difficultyColor).
+      for (const { properties: p } of [...data.features, ...(spots?.features ?? [])])
+        p.diff = difficulty(p.activity ?? undefined, p.grade);
+      if (spots) data.features = withoutCragRoutes(data.features, spots.features);
+      if (!overview) ({ features: data.features, routes: crags } = foldCrags(data.features));
+      geojsonSource(map, overview ? 'catalog-overview' : 'catalog').setData({
+        type: 'FeatureCollection',
+        features: [...data.features, ...(spots?.features ?? [])],
+      });
+      geojsonSource(map, overview ? 'catalog' : 'catalog-overview').setData(EMPTY);
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) console.warn('catalogue', err);
+    }
+  }
+
+  let mapTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleMap = (): void => {
+    clearTimeout(mapTimer);
+    mapTimer = setTimeout(refreshMap, 250);
+  };
+  map.on('moveend', scheduleMap);
+  // What the line colours mean, for the activities shown: a card on the map (#lines-card), and above the lists on
+  // phones, where the map is too small for it.
+  $('#explore-hint').insertAdjacentHTML(
+    'beforebegin',
+    '<details class="lines-fold"><summary>What the line colours mean</summary><div class="lines-legend"></div></details>',
+  );
+  // Below it, what the round marks are: a white circle is a group seen from afar, a badge is a climbing spot.
+  const crag = `<svg viewBox="0 0 24 24" aria-hidden="true">${CRAG_ICON.rock.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+  const marks = (acts: string): string =>
+    `<div class="legend marks"><span><i class="mark-cluster">12</i>Several itineraries close together: zoom in to see them</span>${
+      /climbing|snow_ice/.test(acts)
+        ? `<span><i class="mark-crag">${crag}</i>A crag: open it for its routes. Its colour is their middle grade</span>`
+        : ''
+    }</div>`;
+  // Drawn again only when the activities change: a map move must not close the grades someone opened.
+  let legendFor: string | null = null;
+  const showLegend = (acts: string): void => {
+    if (acts === legendFor) return;
+    legendFor = acts;
+    document.querySelectorAll('.lines-legend').forEach((el) => (el.innerHTML = legend(acts.split(',')) + marks(acts)));
+  };
+
+  // ---- Hover and click on the map ----
+  const setHover = (id: string | number | null): void => {
+    if (id === hoverId) return;
+    if (hoverId !== null) map.setFeatureState({ source: 'catalog', id: hoverId }, { hover: false });
+    hoverId = id;
+    if (id !== null) map.setFeatureState({ source: 'catalog', id }, { hover: true });
+  };
+  // Over 3D terrain MapLibre finds no line under an exact point, so look in a small box around the pointer
+  // (which also makes thin lines easy to catch). Lines win over dots, routes over outings.
+  const HIT = ['catalog-routes', 'catalog-outings', 'catalog-points', 'catalog-crags'];
+  const featuresAt = (pt: Point): (DocFeature | CragFeature)[] => {
+    const found = map.queryRenderedFeatures(
+      [
+        [pt.x - 9, pt.y - 9],
+        [pt.x + 9, pt.y + 9],
+      ],
+      { layers: HIT.filter((id) => map.getLayer(id)) },
+    ) as (DocFeature | CragFeature)[];
+    const seen = new Set<string>(); // a line crossing a tile edge comes back once per tile
+    return found
+      .sort((a, b) => HIT.indexOf(a.layer.id) - HIT.indexOf(b.layer.id))
+      .filter((f) => !seen.has(ref(f.properties)) && seen.add(ref(f.properties)));
+  };
+
+  // With an itinerary open the others step back, so the open one reads at a glance. Hovering still lights them.
+  const DIM: Record<string, [prop: 'line-opacity' | 'circle-opacity' | 'icon-opacity', faint: number]> = {
+    'catalog-casing': ['line-opacity', 0.1],
+    'catalog-routes': ['line-opacity', 0.3],
+    'catalog-outings': ['line-opacity', 0.3],
+    'catalog-points': ['circle-opacity', 0.35],
+    'catalog-crags': ['circle-opacity', 0.35],
+    'catalog-crag-icons': ['icon-opacity', 0.35],
+  };
+  const lit: Record<string, DataDrivenPropertyValueSpecification<number> | undefined> = {};
+  const hovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
+  // A place's page keeps the ways up it bright, unless one of them is open.
+  let spotlit: number[] = [];
+  function dimOthers(on: boolean): void {
+    const keep: ExpressionSpecification =
+      selected || !spotlit.length ? hovered : ['any', hovered, ['boolean', ['feature-state', 'spot'], false]];
+    for (const [layer, [prop, faint]] of Object.entries(DIM)) {
+      lit[layer] ??= map.getPaintProperty(layer, prop);
+      const dim: ExpressionSpecification = ['case', keep, 1, faint];
+      // A value that follows the zoom must keep following it: the tiles already drawn hold a zoom binder, and
+      // MapLibre throws on every frame ("interpolationFactor is not a function") if it gets a flat one.
+      const byZoom = JSON.stringify(lit[layer] ?? null).includes('["zoom"]');
+      const faded: ExpressionSpecification = byZoom ? ['interpolate', ['linear'], ['zoom'], 0, dim, 24, dim] : dim;
+      map.setPaintProperty(layer, prop, on ? faded : lit[layer]);
+    }
+  }
+  // The feature id the server gives a document on the map (store.rs map_features).
+  const featureId = (d: DocLink): number =>
+    d.source === 'c2c' ? d.id : d.id + (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000);
+  function spotlight(docs: readonly DocLink[] | null): void {
+    for (const id of spotlit) map.setFeatureState({ source: 'catalog', id }, { spot: false });
+    spotlit = (docs ?? []).map(featureId);
+    for (const id of spotlit) map.setFeatureState({ source: 'catalog', id }, { spot: true });
+    if (!selected) dimOthers(spotlit.length > 0);
+  }
+
+  // Several itineraries under one click: the person chooses, the app does not guess.
+  function pick(
+    lngLat: LngLatLike,
+    hits: MapDocProperties[],
+    heading = `${hits.length} itineraries here, choose one`,
+  ): void {
+    const html = `<small class="tip-kind">${escapeHtml(heading)}</small>${hits.map((p) => card(fromMap(p))).join('')}`;
+    // Phones: the bottom sheet would cover a popup on the map, so the choices take the sheet (Back leaves them).
+    if (onPhone()) {
+      if (selected) close();
+      navigate('detail');
+      $('#detail').innerHTML = `<div class="list">${html}</div>`;
+      return;
+    }
+    picker = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      className: 'map-tip map-pick',
+      offset: 10,
+      maxWidth: '330px',
+    })
+      .setLngLat(lngLat)
+      .setHTML(html)
+      .addTo(map);
+    if (selected)
+      picker
+        .getElement()
+        .querySelector(`[data-doc="${CSS.escape(ref(selected))}"]`)
+        ?.setAttribute('aria-current', 'true');
+  }
+  const clearHover = (): void => {
+    if (hoverId === null && !tip?.isOpen()) return;
+    if (!inPlanMode()) map.getCanvas().style.cursor = '';
+    setHover(null);
+    tip?.remove();
+  };
+  let hoverAt = 0;
+  map.on('mousemove', (e: MapMouseEvent) => {
+    if (inPlanMode() || performance.now() - hoverAt < 40) return;
+    hoverAt = performance.now();
+    if (picker?.isOpen()) return clearHover();
+    const hits = featuresAt(e.point);
+    const f = hits[0];
+    if (!f) return clearHover();
+    map.getCanvas().style.cursor = 'pointer';
+    setHover(f.id ?? null);
+    const p = f.properties;
+    if (p.kind === 'crag') return showTip(e.lngLat, cragTip(p));
+    const cond = CONDITIONS[p.condition ?? ''];
+    const crag = (p.n ?? 0) > 1;
+    const hint =
+      hits.length > 1
+        ? `${hits.length} itineraries here · click to choose`
+        : crag
+          ? 'Click for the list of its routes, easiest first'
+          : selected && ref(selected) === ref(p)
+            ? 'Open now · click the map beside it to unselect'
+            : p.line
+              ? 'Click to open · line, profile, fly-over'
+              : 'Click to open';
+    const kind = crag
+      ? `${p.activity === 'rock_climbing' ? 'Crag' : 'Climbing spot'} · ${p.n} routes`
+      : p.kind === 'outing'
+        ? ['Outing', relDays(p.date), p.author && `by ${p.author}`].filter(Boolean).join(' · ')
+        : `${activityLabel(p.activity ?? '')} itinerary`;
+    const photo = crag ? null : covers.get(ref(p));
+    const html = `${photo ? `<img class="tip-photo" src="${escapeHtml(photo)}" alt="">` : ''}<i class="tip-bar" style="background:${activityColor(p.activity)}"></i>
+      <small class="tip-kind" style="color:${activityColor(p.activity)}">${escapeHtml(kind)}${sourceBadge(p.source, true)}</small>
+      <b>${escapeHtml(p.title)}</b>
+      <span class="facts">${crag ? (p.grades ? `<span>${escapeHtml(p.grades)}</span>` : '') : facts(fromMap(p))}${cond ? `<span><i class="dot" style="background:${cond.color}"></i>Reported: ${cond.label}</span>` : ''}</span>
+      <small class="tip-hint">${hint}</small>`;
+    showTip(e.lngLat, html);
+  });
+  let tipHtml = '';
+  // The same tip under the pointer only follows it: addTo would take it off the map and put it back.
+  function showTip(at: LngLatLike, html: string): void {
+    tip ??= new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      className: 'map-tip',
+      offset: 14,
+      maxWidth: '300px',
+    });
+    tip.setLngLat(at);
+    if (html !== tipHtml) tip.setHTML(html);
+    tipHtml = html;
+    if (!tip.isOpen()) tip.addTo(map);
+  }
+  map.on('mouseout', clearHover);
+  // The pictogram inside a crag marker (map.ts catalog-crag-icons): white strokes.
+  drawImages((id) => {
+    const paths = id === 'crag-rock' ? CRAG_ICON.rock : id === 'crag-alpine' ? CRAG_ICON.alpine : null;
+    return paths && pictogram(paths);
+  });
+  map.on('click', (e: MapMouseEvent) => {
+    if (inPlanMode() || e.defaultPrevented || photoAt(e.point)) return; // a photo dot under the pointer opens the photo
+    if (performance.now() - flightEndedAt < 600) return; // this click only stopped the fly-over
+    const found = featuresAt(e.point);
+    const place = found.find(isCrag)?.properties;
+    // A crag marker stands for its routes: the choice is among them.
+    const hits = found
+      .filter((f): f is DocFeature => !isCrag(f))
+      .flatMap((f) => ((f.properties.n ?? 0) > 1 ? (crags.get(Number(f.id)) ?? []) : [f.properties]));
+    const hadPicker = picker?.isOpen();
+    picker?.remove();
+    clearHover();
+    // A crag of the mountain index opens its own page, which lists its routes.
+    if (place) return void places.open({ source: place.source, id: place.id }, { fly: false });
+    if (hits.length > 1) {
+      const c = found.length === 1 ? found[0]?.properties : null;
+      return pick(e.lngLat, hits, c ? `${c.title} · ${c.n} routes${c.grades ? ` · ${c.grades}` : ''}` : undefined);
+    }
+    // Even a line already on screen gets the camera brought round to it: the view it was clicked in rarely shows it.
+    const [hit] = hits;
+    if (hit) return open(link(hit));
+    // A click on the bare map lets go of the open itinerary (or only closes the list of choices).
+    if (
+      document.body.dataset.view === 'detail' &&
+      !hadPicker &&
+      !map.queryRenderedFeatures(e.point, { layers: ['overview-points', 'overview-clusters'] }).length
+    )
+      $('#detail-back').click();
+  });
+  map.on('click', 'overview-points', (e: MapLayerMouseEvent) => {
+    const [hit] = e.features as DocFeature[];
+    if (hit) open(link(hit.properties));
+  });
+  map.on('click', 'overview-clusters', (e: MapLayerMouseEvent) => {
+    const [f] = e.features as ClusterFeature[];
+    if (!f) return;
+    geojsonSource(map, 'catalog-overview')
+      .getClusterExpansionZoom(f.properties.cluster_id)
+      .then(
+        (zoom) => map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(zoom, 10.5), duration: 900 }),
+        () => {}, // the clusters were redrawn since the click: this one is gone
+      );
+  });
+  for (const layer of ['overview-points', 'overview-clusters']) {
+    map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
+    map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
+  }
+
+  // ---- Photos on the cards ----
+  // Camptocamp lists no images, so a card whose document was never read in full asks for its photo once it
+  // scrolls into sight: only what someone looks at costs the server a call to Camptocamp. null: it has none.
+  const covers = new Map<string, string | null>();
+  const queued = new Set<string>();
+  let coverTimer: ReturnType<typeof setTimeout> | undefined;
+  const sighted = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting || !(e.target instanceof HTMLElement)) continue;
+      sighted.unobserve(e.target);
+      if (e.target.dataset.doc) queued.add(e.target.dataset.doc);
+    }
+    clearTimeout(coverTimer);
+    coverTimer = setTimeout(() => void askCovers(), 120);
+  });
+  function watchCovers(): void {
+    sighted.disconnect();
+    for (const el of document.querySelectorAll<HTMLElement>('.view[data-view="explore"] .card[data-doc^="c2c/"]'))
+      if (!el.querySelector('.card-photo') && !covers.has(el.dataset.doc ?? '')) sighted.observe(el);
+  }
+  async function askCovers(): Promise<void> {
+    const byKind = new Map<string, string[]>();
+    for (const r of queued) {
+      const kind = r.split('/')[1] ?? '';
+      byKind.set(kind, [...(byKind.get(kind) ?? []), r]);
+    }
+    queued.clear();
+    for (const [kind, refs] of byKind)
+      for (let i = 0; i < refs.length; i += 25) {
+        const batch = refs.slice(i, i + 25);
+        const found = await api<Record<string, string | null>>('/api/covers', {
+          kind,
+          ids: batch.map((r) => r.split('/')[2]).join(','),
+        }).catch(() => ({}) as Record<string, string | null>);
+        for (const r of batch) {
+          const id = r.split('/')[2] ?? '';
+          if (!Object.hasOwn(found, id)) continue; // Camptocamp did not answer: asked again next time
+          const photo = found[id] ?? null;
+          covers.set(r, photo);
+          const d = shown.get(r);
+          if (d) d.photo = photo;
+          if (photo)
+            for (const el of document.querySelectorAll(`.card[data-doc="${CSS.escape(r)}"]`))
+              if (!el.querySelector('.card-photo'))
+                el.querySelector('.card-body')?.insertAdjacentHTML('afterend', cardPhoto(photo));
+        }
+      }
+  }
+
+  // ---- Explore: what is around ----
+  let exploreAbort: AbortController | null = null;
+  // The API gives at most 100; "Show more" asks for the next 25.
+  let routeLimit = 25;
+  // What each card drawn in Explore said, for the preview beside the panel.
+  const shown = new Map<string, CardDoc>();
+  async function refreshExplore(): Promise<void> {
+    exploreAbort?.abort();
+    const routesEl = $('#explore-routes');
+    const outingsEl = $('#explore-outings');
+    const f = filters();
+    showLegend(f.act); // here too: the panel comes up before the map does
+    // A kind switched off in Filters leaves the lists as it leaves the map.
+    routesEl.hidden = (routesEl.previousElementSibling as HTMLElement).hidden = !f.routes;
+    outingsEl.hidden = (outingsEl.previousElementSibling as HTMLElement).hidden = !f.outings;
+    if (map.getZoom() < 9) {
+      $('#explore-hint').hidden = false;
+      routesEl.innerHTML = outingsEl.innerHTML = '';
+      return;
+    }
+    $('#explore-hint').hidden = true;
+    const abort = (exploreAbort = new AbortController());
+    const bbox = viewBbox(map, 1.1);
+    const skeleton = '<div class="card ghost"></div>'.repeat(3);
+    if (!routesEl.children.length) routesEl.innerHTML = skeleton;
+    if (!outingsEl.children.length) outingsEl.innerHTML = skeleton;
+    try {
+      const [routes, outings] = await Promise.all([
+        api<DocCard[]>('/api/search', { bbox, act: f.act, kind: 'route', limit: routeLimit, ...f.doc }, abort.signal),
+        api<DocCard[]>(
+          '/api/search',
+          { bbox, act: f.act, kind: 'outing', since: f.recentSince, sort: 'date', limit: 12, ...f.doc },
+          abort.signal,
+        ),
+      ]);
+      const filtered = Object.values(f.doc).some((v) => v != null && v !== '');
+      const known = (d: DocCard): CardDoc => ({ ...d, photo: d.photo ?? covers.get(ref(d)) });
+      shown.clear();
+      for (const d of [...routes, ...outings]) {
+        if (d.photo) covers.set(ref(d), d.photo);
+        shown.set(ref(d), known(d));
+      }
+      routesEl.innerHTML = routes.length
+        ? routes.map((d) => card(known(d))).join('') +
+          (routes.length === routeLimit && routeLimit < 100
+            ? '<button type="button" class="pill more" data-more-routes>Show more itineraries</button>'
+            : '')
+        : `<p class="empty">No itineraries ${filtered ? 'match your filters' : 'for this activity'} in view.</p>`;
+      outingsEl.innerHTML = outings.length
+        ? outings.map((d) => card(known(d))).join('')
+        : `<p class="empty">No outings ${filtered ? 'matching your filters ' : ''}reported here in the last ${f.recentDays} days.</p>`;
+      peek(null); // its card was just replaced
+      watchCovers();
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      routesEl.innerHTML = `<p class="empty">The itinerary catalogue is offline (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
+      outingsEl.innerHTML = '';
+    }
+  }
+  let exploreTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleExplore = (): void => {
+    clearTimeout(exploreTimer);
+    exploreTimer = setTimeout(() => document.body.dataset.view === 'explore' && refreshExplore(), 450);
+  };
+  map.on('moveend', scheduleExplore);
+
+  // ---- Search ----
+  let searchAbort: AbortController | null = null;
+  async function search(q: string): Promise<void> {
+    searchAbort?.abort();
+    const box = $('#search-results');
+    if (!q) {
+      box.innerHTML = '';
+      delete box.dataset.q;
+      return;
+    }
+    const abort = (searchAbort = new AbortController());
+    const f = filters();
+    // The mountain itself first (places.ts): it comes from a small index in milliseconds, so it shows at
+    // once; the itineraries and outings named like it fill in when their slower search answers.
+    const docsAsked = api<DocCard[]>(
+      '/api/search',
+      { q, bbox: viewBbox(map, 1), act: f.act, limit: 30, ...f.doc },
+      abort.signal,
+    ).catch((): DocCard[] => []);
+    const asked = await places.search(q, abort.signal);
+    const found = asked ?? [];
+    const show = (docs: DocCard[] | null): void => {
+      if (abort.signal.aborted) return;
+      const routes = (docs ?? []).filter((d) => d.kind === 'route');
+      const outings = (docs ?? []).filter((d) => d.kind === 'outing');
+      const wished = wish(q);
+      // No answer is not the same as nothing found: the static copy of the site has no index to ask.
+      const none = asked
+        ? 'Nothing by that name in the mountain index. Try a summit, a hut, a valley or a route name.'
+        : 'The mountain index cannot be reached from this address.';
+      box.innerHTML = `
+        ${wished}
+        ${found.length ? `<h3>Mountains and places</h3>${found.map(places.row).join('')}` : ''}
+        ${routes.length ? `<h3>Itineraries</h3>${routes.map(card).join('')}` : ''}
+        ${outings.length ? `<h3>Outings</h3>${outings.map(card).join('')}` : ''}
+        ${docs ? '' : '<div class="card ghost"></div><div class="card ghost"></div>'}
+        ${!docs || docs.length || found.length || wished ? '' : `<p class="empty">${none}</p>`}
+        <button type="button" class="place-row" data-place="${escapeHtml(q)}">${ICON.search}<span>Look for “${escapeHtml(q)}” on the world map (towns, streets: OpenStreetMap)</span></button>`;
+      asOptions(box);
+    };
+    // Enter may open the first result as soon as places, or a wish, are there (app.ts reads data-q).
+    if ((found.length || wish(q)) && !abort.signal.aborted) {
+      box.dataset.q = q;
+      show(null);
+    }
+    const docs = await docsAsked;
+    if (abort.signal.aborted) return;
+    // Someone already walking the list with the arrows keeps their place.
+    const active = box.querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.placeId;
+    box.dataset.q = q;
+    show(docs);
+    if (active) box.querySelector(`[data-place-id="${CSS.escape(active)}"]`)?.setAttribute('aria-selected', 'true');
+  }
+
+  /** Flies to a town or a street by name (OpenStreetMap), outside the mountain index. */
+  async function searchPlaces(q: string): Promise<void> {
+    try {
+      const [hit] = await searchPlace(q);
+      if (!hit) return toast(`No place named “${q}”`);
+      const [south, north, west, east] = hit.boundingbox;
+      const [s, n, w, e] = [Number(south), Number(north), Number(west), Number(east)];
+      if (Math.abs(n - s) > 0.05 || Math.abs(e - w) > 0.05)
+        map.fitBounds(
+          [
+            [w, s],
+            [e, n],
+          ],
+          { maxZoom: 13, padding: fitPadding(), duration: 2500 },
+        );
+      else map.flyTo({ center: [Number(hit.lon), Number(hit.lat)], zoom: 13.5, pitch: 62, duration: 2500 });
+      navigate('explore');
+    } catch (err) {
+      toast(`Place search failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // ---- Detail ----
+
+  /** The height of the map the phone's bottom sheet covers; none on a wide screen. */
+  const sheetCover = (): number => (onPhone() ? window.innerHeight - $('#sidebar').getBoundingClientRect().top : 0);
+
+  /** Flies the camera to the whole line, relief included, in the part of the map no panel covers, turned to
+   *  `bearing` (null: to the ground under the line, see viewBearing). The end of a fly-over uses it too. */
+  async function frameLine(
+    parts: LngLat[][],
+    duration = 2400,
+    bearing: number | null = map.getBearing(),
+  ): Promise<void> {
+    const mine = ++framing;
+    const length = parts.reduce((sum, p) => sum + lineLength(p), 0);
+    const points = parts.flatMap((p) => resample(p, Math.max(10, length / 80)));
+    // A drive to the car park only needs the shape of the land, not its detail.
+    const z = length > 20000 ? 9 : 12;
+    const lift = map.getTerrain()?.exaggeration ?? 0;
+    const terrain = await terrainAt(
+      points.map((p) => [p.lng, p.lat]),
+      z,
+    );
+    if (mine !== framing) return;
+    const ground = points.map((p, i) => {
+      const t = terrain[i];
+      return { lng: p.lng, lat: p.lat, e: (t?.e ?? NaN) * lift, slope: t?.slope ?? NaN, aspect: t?.aspect };
+    });
+    const turned = bearing ?? viewBearing(ground, map.getBearing()) ?? map.getBearing();
+    // Phones: the profile (about 150 px) sits above the sheet, and the line has to fit in the strip of map that
+    // is left, at least 60 px of it. MapLibre's camera padding aims the camera at the middle of that strip; close()
+    // gives the camera its whole screen back.
+    const top = fitPadding().top;
+    const phone = onPhone();
+    const bottom = phone ? Math.min(sheetCover() + 150, window.innerHeight - top - 60) : 230;
+    const padding = phone ? { ...NO_PAD, bottom } : NO_PAD;
+    const c = map.getCanvas();
+    const view = {
+      bearing: turned,
+      pitch: 58,
+      fov: map.getVerticalFieldOfView(),
+      width: c.clientWidth,
+      height: c.clientHeight,
+      padding,
+      box: phone ? { top, bottom: bottom + 10, left: 30, right: 30 } : { ...fitPadding(), bottom },
+      maxZoom: 15,
+    };
+    const fit = await frameRelief(ground, view, async (at) => (await terrainAt(at, z)).map((t) => t.e * lift));
+    if (!fit || mine !== framing) return;
+    // The flight shows where the line is, so it runs with Reduce Motion on too, as a place's does.
+    map.flyTo({ ...fit, bearing: turned, pitch: 58, padding, duration, essential: true });
+  }
+
+  function showSelected(doc: DocDetail, move = true): void {
+    const parts = lineParts(doc.line);
+    geojsonSource(map, 'selected').setData({
+      type: 'Feature',
+      properties: {},
+      geometry: parts.length
+        ? { type: 'MultiLineString', coordinates: parts }
+        : { type: 'Point', coordinates: [doc.lon, doc.lat] },
+    });
+    dimOthers(true);
+    // The camera faces the route's wall or slope, as you would stand to look at it: the aspect the route lists,
+    // else the ground under its line.
+    const bearing = facing(doc.orientations);
+    if (parts.length) {
+      if (move) void frameLine(parts, 2400, bearing);
+      const activity = disciplineOf(doc.activities?.[0]) ?? 'hike';
+      profile.show(parts, { activity, title: doc.title }).then((stats) => {
+        if (!stats || selected !== doc) return; // another itinerary was opened meanwhile
+        // The tiles and the safety section again, now that the terrain under the line is known.
+        $('#detail-stats').innerHTML = statTiles(doc, stats);
+        showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
+      });
+    } else {
+      profile.hide();
+      if (move)
+        map.flyTo({
+          center: [doc.lon, doc.lat],
+          zoom: 13.2,
+          pitch: 62,
+          bearing: bearing ?? map.getBearing(),
+          duration: 2400,
+          essential: true,
+          ...(onPhone() && { padding: { ...NO_PAD, bottom: sheetCover() } }),
+        });
+    }
+  }
+
+  function section(title: string, md: string | null | undefined): string {
+    const html = renderText(md);
+    return html ? `<section class="text"><h3>${title}</h3>${html}</section>` : '';
+  }
+
+  function conditionsBlock(doc: OpenDoc, live: DocLive | null | undefined): string {
+    if (doc.kind !== 'outing') return '';
+    const cond = CONDITIONS[doc.condition ?? ''];
+    const rows = [
+      cond && ['Conditions', `<i class="dot" style="background:${cond.color}"></i>${cond.label}`],
+      live?.snow_quality && ['Snow quality', escapeHtml(live.snow_quality)],
+      live?.snow_quantity && ['Snow cover', escapeHtml(live.snow_quantity)],
+      live?.elevation_up_snow && ['Skis on from', fmtM(live.elevation_up_snow)],
+      live?.elevation_down_snow && ['Skis off at', fmtM(live.elevation_down_snow)],
+      live?.avalanche_signs?.length && [
+        'Avalanche signs',
+        escapeHtml(live.avalanche_signs.filter((s) => s !== 'no').join(', ') || 'none seen'),
+      ],
+    ].filter((row): row is string[] => Boolean(row));
+    // The mark is the author's own (Camptocamp's condition_rating), so say whose it is and of which day.
+    const how = cond
+      ? `<p class="note">How we know: ${doc.author ? escapeHtml(doc.author) : 'the author of this outing'} rated the conditions <b>${cond.label.toLowerCase()}</b> in their Camptocamp report${doc.date ? ` of ${fmtDate(doc.date, { year: 'always' })}` : ''}, on a scale of ${Object.keys(CONDITIONS).join(', ')}. One person's view of one day, not a forecast.</p>`
+      : '';
+    return rows.length
+      ? `<dl class="kv">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${how}`
+      : '';
+  }
+
+  function credit(doc: ShownDoc): string {
+    const who = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
+    const by = doc.kind === 'outing' && doc.author ? `${escapeHtml(doc.author)} on ${who}` : `${who} contributors`;
+    return `<p class="credit">© ${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Always check conditions and the avalanche bulletin before you go.</p>`;
+  }
+
+  // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
+  function lineNote(doc: OpenDoc, loading: boolean): string {
+    const from = doc.line_from;
+    if (from) {
+      const what =
+        from.kind === 'route'
+          ? 'the line of its route'
+          : `the GPS track of an outing on ${doc.kind === 'route' ? 'it' : 'the same route'}`;
+      const by = [
+        from.kind === 'outing' && from.author,
+        from.date && fmtDate(from.date, { year: 'always' }),
+        from.license?.replace(/-/g, ' '),
+      ]
+        .filter(Boolean)
+        .map(escapeHtml)
+        .join(' · ');
+      return `<p class="note">${doc.kind === 'route' ? 'No line drawn on this route' : 'No GPS track on this outing'}: showing ${what}, <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}"><b>${escapeHtml(from.title)}</b></button> (${by}). Check it against the description.</p>`;
+    }
+    if (doc.line) return '';
+    if (loading) return '<p class="note">Loading the line…</p>';
+    const n = doc.outings_checked;
+    return `<p class="note">No line drawn for this one${n ? `, and none of the ${n === 1 ? 'one outing' : `${n} latest outings`} on ${doc.kind === 'route' ? 'it' : 'its route'} has a GPS track` : ''}: the marker shows where it is.</p>`;
+  }
+
+  // The numbers of an itinerary as labelled tiles, its difficulty first: the word, where it sits on the four
+  // steps, and every grade with what it measures. `stats` (profile.ts) come once the terrain under the line is read.
+  function statTiles(doc: OpenDoc, stats?: ProfileStats): string {
+    const d = difficulty(doc.activities?.[0], doc.grade);
+    const grades = gradeNames(doc.ratings);
+    if (!grades.length && doc.grade) grades.push(['Grade', doc.grade]);
+    const up = doc.height_diff_up ?? stats?.gain;
+    const top = doc.elevation_max ?? stats?.max;
+    const km = stats?.distance ?? doc.live?.route_length;
+    const tiles = [
+      ['Ascent', up && fmtM(up)],
+      ['Highest point', top && fmtM(top)],
+      ['Aspect', doc.orientations?.length && escapeHtml(doc.orientations.join(' '))],
+      ['Distance', km && fmtKm(km)],
+      ['Time', stats && `≈ ${formatDuration(stats.hours)}`],
+      ['Steepest slope', stats && `${Math.round(stats.steepest)}°`],
+    ].filter(([, v]) => v);
+    const steps = DIFFICULTY.slice(1)
+      .map((s, i) => `<i${i < d ? ' class="on"' : ''} style="background:${s.color}"></i>`)
+      .join('');
+    return (
+      (doc.activities
+        ? `<div class="difficulty"><dt>Difficulty</dt>
+      <dd><span><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}</span><span class="steps" aria-hidden="true">${steps}</span></dd>
+      ${grades.length ? `<dd class="grades">${grades.map(([k, v]) => `<span>${k} <b>${escapeHtml(v)}</b></span>`).join('')}</dd>` : ''}</div>`
+        : '') + tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+    );
+  }
+
+  // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
+  // else where the line starts (usually the car park, but a hut on a route that begins at one).
+  function parkingBlock(doc: ShownDoc): string {
+    const start = lineParts(doc.line)[0]?.[0];
+    const rows = doc.parking?.length
+      ? doc.parking.map((p) => parkingRow(p.name, p.elevation ? fmtM(p.elevation) : '', [p.lon, p.lat]))
+      : start
+        ? [parkingRow('Start of the line', 'No trailhead on record here', start, doc.title)]
+        : [];
+    return rows.length ? `<section><h3>Parking</h3>${rows.join('')}</section>` : '';
+  }
+
+  /** Where the car stops: the trailhead nearest the start of the line (the server sends them nearest first),
+   *  else the start of the line, else the itinerary's own point. */
+  function carPark(doc: OpenDoc): { at: LngLat; name: string } | null {
+    const [p] = doc.parking ?? [];
+    if (p) return { at: [p.lon, p.lat], name: p.name };
+    const start = lineParts(doc.line)[0]?.[0];
+    if (start) return { at: start, name: 'the start of the line' };
+    return doc.lon !== undefined && doc.lat !== undefined
+      ? { at: [doc.lon, doc.lat], name: doc.title ?? 'the itinerary' }
+      : null;
+  }
+
+  // Drive there: from where you are to the car park by road, drawn on the map with the line, and the
+  // turn-by-turn in Google Maps or Apple Maps one click away.
+  async function driveThere(doc: OpenDoc): Promise<void> {
+    const park = carPark(doc);
+    const box = document.querySelector<HTMLElement>('#detail-drive');
+    if (!park || !box) return;
+    const show = (title: string, sub: string, from?: LngLat): void => {
+      const { google, apple } = driveLinks(park.at, from);
+      box.innerHTML = `<section><h3>Drive</h3><div class="park"><span><b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small></span>
+        <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a></div></section>`;
+    };
+    show('Finding your position…', `To ${park.name}`);
+    const pos = await new Promise<GeolocationPosition | null>((done) =>
+      navigator.geolocation.getCurrentPosition(done, () => done(null), { timeout: 10000, maximumAge: 600000 }),
+    );
+    if (selected !== doc) return;
+    // Without a position the links still work: the maps app starts from wherever the phone is.
+    if (!pos) return show('Your position is not available', `The maps app starts from where you are, to ${park.name}`);
+    const you: LngLat = [pos.coords.longitude, pos.coords.latitude];
+    show('Finding the road…', `To ${park.name}`, you);
+    try {
+      const drive = await driveBetween(you, park.at);
+      if (selected !== doc) return;
+      const road = drive.geometry.coordinates;
+      geojsonSource(map, 'drive').setData({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: road },
+      });
+      show(
+        `${formatDuration(drive.duration / 3600)} · ${fmtKm(drive.distance)} by car`,
+        `From your position to ${park.name}, OpenStreetMap roads without traffic`,
+        you,
+      );
+      void frameLine([road, ...lineParts(doc.line)]);
+    } catch (err) {
+      if (selected !== doc) return;
+      show(`No road found: ${err instanceof Error ? err.message : String(err)}`, `To ${park.name}`, you);
+    }
+  }
+
+  function renderDetail(doc: ShownDoc, loading: boolean): void {
+    const live = doc.live;
+    const act = doc.activities?.[0];
+    const recent = (doc.recent_outings ?? [])
+      .map((o) => card({ ...o, source: 'c2c', kind: 'outing', activities: [act] }))
+      .join('');
+    $('#detail').innerHTML = `
+      ${heroPhotos(live?.images)}
+      <header class="detail-head">
+        <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${doc.kind === 'outing' ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
+        <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
+        <p class="from">${sourceBadge(doc.source, true)}</p>
+        <p class="sub">${escapeHtml((doc.areas ?? []).join(' · '))}</p>
+        <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
+      </header>
+      <div class="actions six">
+        <button type="button" class="action" data-action="drive" ${loading ? 'disabled' : ''}>${ICON.car}<span>Drive</span></button>
+        <button type="button" class="action" data-action="fly" ${doc.line ? '' : 'disabled'}>${ICON.fly}<span>Fly over</span></button>
+        <button type="button" class="action" data-action="plan" ${doc.line ? '' : 'disabled'}>${ICON.plan}<span>Plan</span></button>
+        <button type="button" class="action" data-action="gpx" ${doc.line ? '' : 'disabled'}>${ICON.download}<span>GPX</span></button>
+        <button type="button" class="action" data-action="share">${ICON.share}<span>Share</span></button>
+        <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${doc.source === 'c2c' ? 'Camptocamp' : 'Skitour'}</span></a>
+      </div>
+      ${lineNote(doc, loading)}
+      <div id="detail-drive"></div>
+      ${parkingBlock(doc)}
+      ${conditionsBlock(doc, live)}
+      <section id="detail-safety" class="safety"></section>
+      ${loading ? '<div class="skeleton"></div><div class="skeleton short"></div>' : ''}
+      ${section(doc.source === 'skitour' && doc.kind === 'outing' ? 'Report' : 'Overview', live?.summary ?? doc.summary)}
+      ${section(doc.kind === 'outing' ? 'Report' : 'Route', live?.description)}
+      ${section('Conditions', live?.conditions)}
+      ${section('Avalanches', live?.avalanches)}
+      ${section('Weather', live?.weather)}
+      ${section('Timing', live?.timing)}
+      ${section('Access', live?.access)}
+      ${section('Gear', live?.gear)}
+      ${section('Remarks', live?.remarks)}
+      ${recent ? `<section><h3>Latest outings on this route</h3>${recent}</section>` : ''}
+      ${doc.around?.length ? `<section><h3>Other lines around here</h3>${doc.around.map(card).join('')}</section>` : ''}
+      ${credit(doc)}`;
+    focusHeading($('#detail'));
+    if (!loading) showBrief($('#detail-safety'), doc);
+  }
+
+  async function open(d: DocLink, { fly = true }: { fly?: boolean } = {}): Promise<void> {
+    picker?.remove();
+    if (selected?.url && ref(selected) === ref(d)) return navigate('detail'); // already open and loaded: nothing to reload
+    stopFlight?.();
+    framing++; // the camera is this itinerary's now, whatever the last one's framing still waits for
+    navigate('detail');
+    setUrlParams({ doc: ref(d) });
+    geojsonSource(map, 'drive').setData(EMPTY);
+    // What `selected` holds for as long as this call is the latest: a slow answer must not draw over a newer page.
+    let mine: OpenDoc = { ...d, live: null };
+    selected = mine;
+    renderDetail({ license: '', url: '#', areas: [], ...d }, true);
+    try {
+      const doc = await api<DocDetail>(`/api/doc/${ref(d)}`);
+      if (selected !== mine) return;
+      selected = mine = doc;
+      renderDetail(doc, false);
+      showSelected(doc, fly);
+    } catch (err) {
+      if (selected !== mine) return;
+      $('#detail').innerHTML =
+        `<p class="empty">Could not open this itinerary (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
+    }
+  }
+
+  function close(): void {
+    stopFlight?.();
+    framing++;
+    selected = null;
+    picker?.remove();
+    dimOthers(spotlit.length > 0);
+    geojsonSource(map, 'selected').setData(EMPTY);
+    geojsonSource(map, 'drive').setData(EMPTY);
+    profile.hide();
+    // Phones: the camera gets its whole screen back, after any flight already under way (stopping one to do it
+    // would cancel a search's fly-to), and unless another itinerary was opened meanwhile.
+    const unpad = (): void => {
+      if (!selected && map.getPadding().bottom) map.easeTo({ padding: NO_PAD, duration: 300 });
+    };
+    if (map.isMoving()) map.once('moveend', unpad);
+    else unpad();
+    setUrlParams({ doc: null });
+  }
+
+  $('#detail').addEventListener('click', (e) => {
+    const large = closest(e, '[data-large]')?.dataset.large;
+    if (large) {
+      $<HTMLImageElement>('#detail .hero img').src = large;
+      return;
+    }
+    const action = closest(e, '[data-action]')?.dataset.action;
+    if (!action || !selected) return;
+    const parts = lineParts(selected.line);
+    // The fly-over and the planner frame the whole screen themselves.
+    if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
+    if (action === 'fly') {
+      document.body.classList.add('flying');
+      stopFlight = flyAlong(map, parts.flat(), {
+        onEnd: (finished) => {
+          flightEndedAt = performance.now();
+          document.body.classList.remove('flying');
+          // The flight ends on the whole line, pulled back slowly.
+          if (finished) void frameLine(parts, 3000);
+        },
+      });
+    } else if (action === 'plan') {
+      planner.load(parts, selected.title, selected.activities?.[0]);
+      navigate('plan', { keepSelection: true });
+    } else if (action === 'drive') {
+      void driveThere(selected);
+    } else if (action === 'gpx') {
+      planner.exportGpx(parts, selected.title ?? '');
+    } else if (action === 'share') {
+      share(selected.title ?? '', shareable());
+    }
+  });
+
+  // A card under the mouse lights its line on the map: a list reads against the mountain.
+  for (const type of ['pointerover', 'pointerout'] as const)
+    $('#sidebar').addEventListener(type, (e) => {
+      const el = closest(e, '.card[data-doc]');
+      if (!el || e.pointerType !== 'mouse' || (e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) return;
+      const [source = '', kind = '', id] = (el.dataset.doc ?? '').split('/');
+      setHover(type === 'pointerover' ? featureId({ source, kind, id: Number(id) }) : null);
+      peek(type === 'pointerover' ? el : null);
+    });
+
+  // And beside the panel, a closer look at it: the photo, and what its author says of it.
+  const peekEl = document.createElement('aside');
+  peekEl.className = 'peek';
+  peekEl.hidden = true;
+  document.body.append(peekEl);
+  function peek(el: HTMLElement | null): void {
+    const d = el ? shown.get(el.dataset.doc ?? '') : undefined;
+    const summary = plainSummary(d?.summary);
+    if (!el || !d || (!d.photo && !summary) || onPhone()) {
+      peekEl.hidden = true;
+      return;
+    }
+    const cut = (d.summary?.length ?? 0) >= 280 ? '…' : '';
+    peekEl.innerHTML = `${d.photo ? `<img src="${escapeHtml(d.photo)}" alt="">` : ''}
+      <b>${escapeHtml(d.title)}</b>
+      ${summary ? `<p>${escapeHtml(summary)}${cut}</p>` : ''}
+      <small>Click to open: the line, its profile, the fly-over</small>`;
+    peekEl.style.left = `${$('#sidebar').getBoundingClientRect().right + 12}px`;
+    peekEl.hidden = false;
+    const top = el.getBoundingClientRect().top;
+    peekEl.style.top = `${Math.max(12, Math.min(top, innerHeight - peekEl.offsetHeight - 12))}px`;
+  }
+  $('.views').addEventListener('scroll', () => peek(null), { passive: true });
+  $('#explore-routes').addEventListener('click', (e) => {
+    if (!closest(e, '[data-more-routes]')) return;
+    routeLimit = Math.min(routeLimit + 25, 100);
+    void refreshExplore();
+  });
+
+  // Cards anywhere in the sidebar open their itinerary.
+  document.addEventListener('click', (e) => {
+    const el = closest(e, '[data-doc]');
+    if (el) {
+      peek(null);
+      const [source, kind, id] = (el.dataset.doc ?? '').split('/');
+      if (source && kind) open({ source, kind, id: Number(id), title: el.querySelector('b')?.textContent ?? '' });
+      return;
+    }
+    const place = closest(e, '[data-place]')?.dataset.place;
+    if (place) searchPlaces(place);
+  });
+
+  return {
+    refreshMap,
+    refreshExplore,
+    search,
+    open,
+    close,
+    stopFlight: () => stopFlight?.(),
+    spotlight,
+  };
+}

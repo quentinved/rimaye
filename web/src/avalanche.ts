@@ -1,0 +1,305 @@
+// Today's avalanche danger, region by region: the warning regions of the European services (EAWS) tinted
+// by their danger level, and the bulletin of the region in the middle of the map on a card. The regions are
+// EAWS's own (CC0, vector tiles from avalanche.report); levels and bulletins come through our server
+// (/api/avalanche, see server/src/avalanche.rs), each written by the service named on the card.
+// A bulletin is where reading the day starts, not a verdict on one slope.
+import type {
+  Map as MapLibreMap,
+  FilterSpecification,
+  ExpressionSpecification,
+  VectorSourceSpecification,
+} from 'maplibre-gl';
+import { $, escapeHtml } from './ui.ts';
+import { api } from './sites/versant.ts';
+import { REGIONS, fetchRegionNames } from './sites/eaws.ts';
+
+const SOURCE = 'avalanche';
+export const LAYER = 'micro-regions';
+
+/** Danger levels 1 to 5, in avalanche.report's map colours and EAWS's words. */
+const LEVELS = [
+  { color: '#ccff66', word: 'Low' },
+  { color: '#ffff00', word: 'Moderate' },
+  { color: '#ff9900', word: 'Considerable' },
+  { color: '#ff0000', word: 'High' },
+  { color: '#000000', word: 'Very high' },
+] as const;
+const BY_WORD: Record<string, number> = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
+const PROBLEMS: Record<string, string> = {
+  new_snow: 'New snow',
+  wind_slab: 'Wind slab',
+  persistent_weak_layers: 'Persistent weak layers',
+  wet_snow: 'Wet snow',
+  gliding_snow: 'Gliding snow',
+  cornices: 'Cornices',
+  no_distinct_avalanche_problem: 'No distinct problem',
+  favourable_situation: 'Favourable situation',
+};
+
+export interface Elevation {
+  lowerBound?: string;
+  upperBound?: string;
+}
+interface DangerRating {
+  mainValue: string;
+  elevation?: Elevation;
+  validTimePeriod?: 'all_day' | 'earlier' | 'later';
+}
+export interface Problem {
+  problemType: string;
+  elevation?: Elevation;
+  aspects?: string[];
+}
+/** A bulletin as its service wrote it (CAAML v6), the parts shown here. */
+export interface Bulletin {
+  dangerRatings?: DangerRating[];
+  avalancheProblems?: Problem[];
+  avalancheActivity?: { highlights?: string; comment?: string };
+  publicationTime?: string;
+  validTime?: { startTime?: string; endTime?: string };
+  source?: { provider?: { name?: string; website?: string } };
+}
+export interface Ratings {
+  date: string;
+  /** Per region id, and per "id:am", "id:pm", "id:high", "id:low": 1 to 5, 0 no snow, -1 not rated. */
+  ratings: Record<string, number>;
+}
+
+export interface Avalanche {
+  readonly on: boolean;
+  toggle(): void;
+}
+
+/** "above 1 800 m", "below 2 200 m", "above the treeline"; '' for every altitude. */
+function where(e?: Elevation): string {
+  const fmt = (v: string): string => (/^\d+$/.test(v) ? `${Number(v).toLocaleString('fr-FR')} m` : 'the treeline');
+  if (e?.lowerBound && e.upperBound) return `${fmt(e.lowerBound)} to ${fmt(e.upperBound)}`;
+  if (e?.lowerBound) return `above ${fmt(e.lowerBound)}`;
+  if (e?.upperBound) return `below ${fmt(e.upperBound)}`;
+  return '';
+}
+
+export const problemName = (p: Problem): string => PROBLEMS[p.problemType] ?? p.problemType.replace(/_/g, ' ');
+/** Where a problem sits: its altitudes, then its aspects unless it names all eight. */
+export function problemWhere(p: Problem): string[] {
+  const facing = p.aspects?.length && p.aspects.length < 8 ? `facing ${p.aspects.join(' ')}` : '';
+  return [where(p.elevation), facing].filter(Boolean);
+}
+
+/** EAWS's warning regions as a map source: a region's id is its feature's id. */
+export const regionSource = (): VectorSourceSpecification => ({
+  type: 'vector',
+  tiles: [REGIONS],
+  maxzoom: 10,
+  promoteId: { [LAYER]: 'id' },
+  attribution:
+    'Avalanche regions <a href="https://www.avalanches.org">EAWS</a>, bulletins via <a href="https://avalanche.report">avalanche.report</a>',
+});
+
+const bulletins = new Map<string, Promise<Bulletin | null>>();
+/** A region's bulletin for a day, asked once. Null when it has none, or when the server did not answer:
+ *  the next call then asks again. */
+export function bulletinFor(date: string, id: string): Promise<Bulletin | null> {
+  const key = `${date}/${id}`;
+  let asked = bulletins.get(key);
+  if (!asked) {
+    asked = api<Bulletin | null>('/api/avalanche/bulletin', { date, id }, AbortSignal.timeout(15000)).catch(() => {
+      bulletins.delete(key);
+      return null;
+    });
+    bulletins.set(key, asked);
+  }
+  return asked;
+}
+
+const badge = (level: number): string => {
+  const l = LEVELS[level - 1];
+  return l
+    ? `<b class="av-level" style="background:${l.color};color:${level === 5 ? '#fff' : '#101218'}">${level}</b>`
+    : '<b class="av-level">–</b>';
+};
+const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'No snow' : 'Not rated');
+
+export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () => void }): Avalanche {
+  const card = $('#avalanche-card');
+  const body = $('#avalanche-body', card);
+  let on = false;
+  let day: Ratings | null = null;
+  let names: Record<string, string> = {};
+  let shown: string | null = null; // the region whose bulletin is on the card
+
+  // Regions change every autumn and the tiles keep the old ones: only those in force today.
+  function addLayers(today: string): void {
+    if (map.getSource(SOURCE)) return;
+    map.addSource(SOURCE, regionSource());
+    const inForce: FilterSpecification = [
+      'all',
+      ['any', ['!', ['has', 'start_date']], ['<=', ['get', 'start_date'], today]],
+      ['any', ['!', ['has', 'end_date']], ['>', ['get', 'end_date'], today]],
+    ];
+    const tint: ExpressionSpecification = [
+      'match',
+      ['coalesce', ['feature-state', 'level'], 0],
+      1,
+      LEVELS[0].color,
+      2,
+      LEVELS[1].color,
+      3,
+      LEVELS[2].color,
+      4,
+      LEVELS[3].color,
+      5,
+      LEVELS[4].color,
+      'rgba(0,0,0,0)',
+    ];
+    // Under the itineraries: the tint is the background they are read against.
+    const below = map.getLayer('overview-clusters') ? 'overview-clusters' : undefined;
+    map.addLayer(
+      {
+        id: 'avalanche-fill',
+        type: 'fill',
+        source: SOURCE,
+        'source-layer': LAYER,
+        filter: inForce,
+        // The tint is the zoomed-out reading: it fades where slope shading takes over (its layer starts at zoom 10).
+        paint: { 'fill-color': tint, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.38, 10.5, 0] },
+      },
+      below,
+    );
+    map.addLayer(
+      {
+        id: 'avalanche-line',
+        type: 'line',
+        source: SOURCE,
+        'source-layer': LAYER,
+        filter: inForce,
+        paint: { 'line-color': '#fff', 'line-opacity': 0.55, 'line-width': 1 },
+      },
+      below,
+    );
+  }
+
+  function paint(): void {
+    if (!day) return;
+    for (const [id, level] of Object.entries(day.ratings)) {
+      if (!id.includes(':')) map.setFeatureState({ source: SOURCE, sourceLayer: LAYER, id }, { level });
+    }
+  }
+
+  const legend = `<div class="legend">${LEVELS.map((l, i) => `<span><i style="background:${l.color}"></i>${i + 1} ${l.word}</span>`).join('')}</div>`;
+
+  function render(id: string | null, b?: Bulletin | null): void {
+    if (!day) return void (body.innerHTML = '<p class="av-note">Loading today’s bulletins…</p>');
+    const date = new Date(`${day.date}T12:00`).toLocaleDateString(undefined, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    });
+    if (!id) {
+      body.innerHTML = `<p class="av-title">${escapeHtml(date)}</p>${legend}
+        <p class="av-note">Bring a massif to the middle of the map to read its bulletin, and zoom in for its slope angles. No outline: no bulletin there today.</p>`;
+      return;
+    }
+    const level = day.ratings[id] ?? -1;
+    // What the bulletin splits: by altitude, by time of day. Without one, the day's levels above and below.
+    const split = b?.dangerRatings?.length
+      ? b.dangerRatings
+          .map((r) => {
+            const n = BY_WORD[r.mainValue] ?? -1;
+            const when =
+              r.validTimePeriod === 'earlier'
+                ? ' in the morning'
+                : r.validTimePeriod === 'later'
+                  ? ' in the afternoon'
+                  : '';
+            return `<li>${badge(n)}<span>${word(n)} ${escapeHtml(where(r.elevation))}${when}</span></li>`;
+          })
+          .join('')
+      : `<li>${badge(level)}<span>${word(level)}</span></li>`;
+    const problems = (b?.avalancheProblems ?? [])
+      .map((p) => {
+        const detail = problemWhere(p).join(', ');
+        return `<li><b>${escapeHtml(problemName(p))}</b>${detail ? ` <span>${escapeHtml(detail)}</span>` : ''}</li>`;
+      })
+      .join('');
+    const text = (b?.avalancheActivity?.highlights ?? b?.avalancheActivity?.comment ?? '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const end = b?.validTime?.endTime ? new Date(b.validTime.endTime) : null;
+    const past = !!end && end.getTime() < Date.now();
+    const provider = b?.source?.provider;
+    const site = provider?.website && /^https?:\/\//.test(provider.website) ? provider.website : null;
+    body.innerHTML = `<p class="av-title">${escapeHtml(date)}</p>
+      <h4>${escapeHtml(names[id] ?? id)}</h4>
+      <ul class="av-split">${split}</ul>
+      ${problems ? `<ul class="av-problems">${problems}</ul>` : ''}
+      ${text ? `<p class="av-text">${escapeHtml(text.length > 260 ? `${text.slice(0, 260).replace(/\s\S*$/, '')}…` : text)}</p>` : ''}
+      ${b === undefined ? '<p class="av-note">Loading the bulletin…</p>' : ''}
+      ${end ? `<p class="av-note${past ? ' past' : ''}">${past ? 'This bulletin ended' : 'Valid until'} ${escapeHtml(end.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}
+      <p class="av-note">${provider?.name ? `By ${escapeHtml(provider.name)}. ` : ''}${site ? `<a href="${escapeHtml(site)}" target="_blank" rel="noopener">Read the full bulletin</a>` : ''}</p>`;
+  }
+
+  // The region under the middle of the map left free by the panel.
+  function regionAtCentre(): string | null {
+    if (!map.getLayer('avalanche-fill')) return null;
+    const c = map.getCanvas();
+    const x = window.innerWidth < 760 ? c.clientWidth / 2 : (c.clientWidth + 400) / 2;
+    const y = window.innerWidth < 760 ? c.clientHeight * 0.25 : c.clientHeight / 2;
+    const id = map.queryRenderedFeatures([x, y], { layers: ['avalanche-fill'] })[0]?.id;
+    return typeof id === 'string' ? id : null;
+  }
+
+  function update(): void {
+    if (!on || !day) return; // no bulletins (yet): the card keeps its loading or failure note
+    const id = regionAtCentre();
+    if (id === shown && id !== null) return;
+    shown = id;
+    render(id);
+    if (id) void bulletinFor(day.date, id).then((b) => shown === id && on && render(id, b));
+  }
+  map.on('moveend', update);
+  map.on('idle', update); // the tiles of a new place arrive after the move ends
+
+  async function load(): Promise<void> {
+    try {
+      const [r, n] = await Promise.all([
+        api<Ratings>('/api/avalanche/ratings', {}, AbortSignal.timeout(15000)),
+        fetchRegionNames().catch(() => ({})),
+      ]);
+      day = r;
+      names = n;
+      if (!on) return;
+      addLayers(r.date);
+      paint();
+      shown = null;
+      update();
+    } catch {
+      // Stay on: the slope shading this tool also turns on needs no bulletin.
+      if (on)
+        body.innerHTML =
+          '<p class="av-note">The avalanche bulletins did not answer: turn Slope off and on to ask again. Slope angles still show when you zoom in.</p>';
+    }
+  }
+
+  function toggle(): void {
+    on = !on;
+    card.hidden = !on;
+    for (const id of ['avalanche-fill', 'avalanche-line'])
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    if (on) {
+      shown = null;
+      render(null);
+      // Bulletins are rewritten through the day: ask again each time the layer is turned on (the server keeps 30 min).
+      void load();
+    }
+    onToggle();
+  }
+
+  return {
+    get on() {
+      return on;
+    },
+    toggle,
+  };
+}

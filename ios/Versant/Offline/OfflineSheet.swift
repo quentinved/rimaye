@@ -1,0 +1,106 @@
+import SwiftUI
+import VersantKit
+
+/// What the phone keeps for the days without signal: areas to add, the ones already there, the room they take.
+struct OfflineSheet: View {
+    @Environment(Offline.self) private var offline
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.dismiss) private var dismiss
+    /// What the Record map shows.
+    let visible: Bounds?
+    @State private var confirmingRemoval = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Label {
+                        if offline.online {
+                            Text("An area kept here works with no network: the 3D map with its itineraries and huts, the Relief map and the peak finder.")
+                        } else {
+                            Text("No network. The 3D map, its itineraries, the Relief map and the peak finder work in the areas kept below.")
+                        }
+                    } icon: {
+                        Image(systemName: offline.online ? "arrow.down.circle.fill" : "wifi.slash")
+                            .foregroundStyle(offline.online ? Theme.accent : .yellow)
+                    }
+                    .font(.subheadline)
+                }
+                Section {
+                    if let progress = offline.progress {
+                        ProgressView(value: progress) { Text("Fetching the area…") }
+                    } else {
+                        if let here = recorder.latest?.point {
+                            choice("Around me", Text("15 km each way"), "location.fill", Bounds(around: [here])?.grown(by: 15000))
+                        }
+                        if let guide = recorder.guide {
+                            choice("Along the line", Text(verbatim: guide.title), "point.topleft.down.to.point.bottomright.curvepath.fill",
+                                   Bounds(around: guide.line.flatMap { $0 })?.grown(by: 3000), name: guide.title)
+                        }
+                        choice("What the map shows", Text("Move the Record map to the place first"), "map.fill", visible)
+                    }
+                    if let failure = offline.failure {
+                        Text(failure).font(.footnote).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Keep an area")
+                } footer: {
+                    Text("Best on Wi-Fi: with its photos, an area 30 km across takes about 200 MB.")
+                }
+                .disabled(!offline.online)
+                if !offline.areas.isEmpty {
+                    Section("On this phone") {
+                        ForEach(offline.areas) { area in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(area.name).font(.subheadline.weight(.semibold))
+                                Text("\(size(area.bytes)) · \(area.created.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if let routes = area.routes {
+                                    Text("Itineraries: \(routes)").font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Text("No itineraries: keep it again once our server can be reached").font(.caption).foregroundStyle(.orange)
+                                }
+                            }
+                        }
+                        .onDelete { rows in rows.map { offline.areas[$0] }.forEach(offline.remove) }
+                    }
+                }
+                Section {
+                    LabeledContent("Kept on this phone", value: size(offline.bytes))
+                    Button("Remove everything", role: .destructive) { confirmingRemoval = true }
+                        .disabled(offline.bytes == 0)
+                } footer: {
+                    Text("The terrain the app loads while you look at a map is kept too, and the itinerary pages you open. Satellite pictures outside France and Switzerland, forecasts and avalanche bulletins need the network: their terms forbid keeping them, or they change by the hour. Slopes are coloured from 30°: yellow, orange from 35°, red from 40°, purple from 45°. A reading aid, drawn from a 13 m grid: it smooths what is steeper and smaller than that.\nTerrain: Mapterhorn, from open national surveys and Copernicus. Photos: © IGN (France), © swisstopo (Switzerland). Names and paths: OpenFreeMap, © OpenStreetMap contributors. Itineraries: Camptocamp and Skitour contributors.")
+                }
+            }
+            .navigationTitle("Offline")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Remove all the maps kept on this phone?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                Button("Remove everything", role: .destructive) { offline.removeAll() }
+            }
+        }
+    }
+
+    private func choice(_ title: LocalizedStringKey, _ detail: Text, _ symbol: String, _ bounds: Bounds?, name: String? = nil) -> some View {
+        Button {
+            guard let bounds else { return }
+            Task { await offline.keep(name ?? Offline.name(for: bounds), bounds) }
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(.primary)
+                    detail.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            } icon: {
+                Image(systemName: symbol)
+            }
+        }
+        .disabled(bounds == nil)
+    }
+
+    private func size(_ bytes: Int) -> String {
+        Int64(bytes).formatted(.byteCount(style: .file))
+    }
+}

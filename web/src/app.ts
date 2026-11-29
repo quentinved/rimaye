@@ -1,0 +1,562 @@
+import {
+  $,
+  $$,
+  ICON,
+  fmtM,
+  activityColor,
+  closest,
+  escapeHtml,
+  onPhone,
+  readStored,
+  setUrlParams,
+  toast,
+  writeStored,
+} from './ui.ts';
+import type { IconName } from './ui.ts';
+import { formatSlope } from './geo.ts';
+import type { Discipline } from './geo.ts';
+import { terrainAt } from './terrain.ts';
+import { createMap } from './map.ts';
+import type { MapView } from './map.ts';
+import { createProfile } from './profile.ts';
+import { createPlanner } from './planner.ts';
+import { createPlaces } from './places.ts';
+import { createCatalog } from './catalog.ts';
+import { api } from './sites/versant.ts';
+import { createFly } from './fly.ts';
+import { createAvalanche } from './avalanche.ts';
+import { createHuts } from './huts.ts';
+import { createTopo } from './topo.ts';
+import { createSafety } from './safety.ts';
+import { createFeedback } from './feedback.ts';
+import { createBoard } from './board.ts';
+import { createWelcome } from './welcome.ts';
+import { createDock } from './dock.ts';
+import type { Base } from './dock.ts';
+import { createFilters, describe, docQuery, NO_FILTERS, scaleOf } from './filters.ts';
+import type { DocFilters, Period, Scale } from './filters.ts';
+import { createPanel } from './panel.ts';
+import { climbingOnly, ticked } from './activities.ts';
+import type { Chip } from './activities.ts';
+import { fits, hardestWithin, readWish } from './wish.ts';
+import type { Limits, Wish } from './wish.ts';
+import { searchPlace } from './sites/nominatim.ts';
+import type { CatalogStats, DocCard, Season, View } from './types.ts';
+
+/** What the app remembers on this device (localStorage). */
+interface Prefs {
+  season: Season;
+  /** The activities ticked in the Lines menu, as chip ids of the season; null is all of them. */
+  sports: string[] | null;
+  /** null: follows the season. */
+  base: Base | null;
+  routes: boolean;
+  outings: boolean;
+  period: Period;
+  filters: DocFilters;
+}
+
+const HOME: MapView = { center: [6.875, 45.875], zoom: 12.2, bearing: 165 }; // Mont Blanc from Chamonix
+
+// Activity filters per season, as Camptocamp names activities. Wind and its flying sites are for paragliding, which
+// has the Fly tab: no activity here uses them.
+const LOOK = ['sun', 'photos', 'lines'];
+const SNOW = [...LOOK, 'avalanche', 'terrain', 'trails', 'huts'];
+const ALPINE = [...LOOK, 'avalanche', 'huts'];
+const CHIPS: Record<Season, [Chip, ...Chip[]]> = {
+  summer: [
+    {
+      id: 'all',
+      label: 'All',
+      acts: ['hiking', 'mountain_biking', 'mountain_climbing', 'snow_ice_mixed', 'rock_climbing', 'via_ferrata'],
+    },
+    { id: 'hiking', label: 'Hiking', acts: ['hiking'], uses: [...LOOK, 'trails', 'huts'] },
+    { id: 'mtb', label: 'Mountain bike', acts: ['mountain_biking'], uses: [...LOOK, 'trails'] },
+    { id: 'alpine', label: 'Mountaineering', acts: ['mountain_climbing', 'snow_ice_mixed'], uses: ALPINE },
+    { id: 'rock', label: 'Climbing', acts: ['rock_climbing'], uses: LOOK },
+    { id: 'ferrata', label: 'Via ferrata', acts: ['via_ferrata'], uses: [...LOOK, 'trails'] },
+  ],
+  winter: [
+    { id: 'all', label: 'All', acts: ['skitouring', 'snowshoeing', 'snow_ice_mixed', 'ice_climbing'] },
+    { id: 'ski', label: 'Ski touring', acts: ['skitouring'], uses: SNOW },
+    { id: 'snowshoe', label: 'Snowshoe', acts: ['snowshoeing'], uses: SNOW },
+    { id: 'alpine', label: 'Alpine', acts: ['snow_ice_mixed'], uses: ALPINE },
+    { id: 'ice', label: 'Ice', acts: ['ice_climbing'], uses: [...LOOK, 'avalanche'] },
+  ],
+};
+
+const PREFS = 'versant.prefs';
+const month = new Date().getMonth();
+// `chip`, where prefs hold it, is one activity ticked alone.
+const { chip: oldChip, ...stored } = readStored<Partial<Prefs> & { chip?: string }>(PREFS, {});
+const prefs: Prefs = {
+  season: month >= 10 || month <= 3 ? 'winter' : 'summer',
+  sports: oldChip && oldChip !== 'all' ? [oldChip] : null,
+  base: null, // follows the season unless chosen
+  routes: true,
+  outings: true,
+  period: '30',
+  ...stored,
+  filters: { ...NO_FILTERS, ...stored.filters },
+};
+const savePrefs = (): void => {
+  writeStored(PREFS, prefs);
+};
+
+const isoDaysAgo = (n: number): string => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+function seasonStart(): string {
+  const now = new Date();
+  // Winter season from 1 October, summer from 1 April.
+  const startMonth = prefs.season === 'winter' ? 9 : 3;
+  const year = now.getMonth() >= startMonth ? now.getFullYear() : now.getFullYear() - 1;
+  return `${year}-${String(startMonth + 1).padStart(2, '0')}-01`;
+}
+
+const chip = (): Chip => ticked(CHIPS[prefs.season], prefs.sports);
+const otherSeason = (): Season => (prefs.season === 'winter' ? 'summer' : 'winter');
+// Every activity once, in whichever season has it, this season's first.
+const SPORTS = [...CHIPS[prefs.season], ...CHIPS[otherSeason()]].filter(
+  (c, i, all) => c.id !== 'all' && all.findIndex((o) => o.id === c.id) === i,
+);
+const scale = (): Scale | undefined => scaleOf(chip().id);
+const plannerActivity = (): Discipline => {
+  const a = chip().acts[0];
+  return a === 'skitouring' || (prefs.season === 'winter' && a !== 'mountain_biking')
+    ? 'skitour'
+    : a === 'mountain_biking'
+      ? 'mtb'
+      : 'hike';
+};
+
+$$('[data-icon]').forEach((el) => (el.innerHTML = ICON[el.dataset.icon as IconName] ?? ''));
+
+const searchBox = $<HTMLInputElement>('#search');
+
+const initialHash = location.hash.length > 1;
+// Read before the sheets a link opens (?roadmap, ?plan) take their parameter off the address.
+const linked = new URLSearchParams(location.search);
+const map = createMap('map', HOME);
+const panel = createPanel({ reading });
+const profile = createProfile(map);
+// Before the planner and the catalogue: its map click handler must run first (a wind station under the finger
+// wins over a line or a new planner point).
+const fly = createFly(map, {
+  navigate: (v) => navigate(v),
+  isActive: () => view === 'fly',
+  onToggle: () => dock.sync(),
+});
+const planner = createPlanner(map, profile, {
+  defaultDiscipline: plannerActivity,
+  onOpenSaved: () => navigate('plan'),
+});
+// Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
+const huts = createHuts(map, {
+  open: (p) => void places.open(p),
+  busy: () => view === 'plan' || view === 'fly',
+  onToggle: () => dock.sync(),
+});
+const places = createPlaces(map, {
+  navigate: (v) => navigate(v),
+  planner,
+  showPhotos: (list, i) => dock.photos?.open(list, i),
+  wanted: () => wanted(),
+  spotlight: (docs) => catalog.spotlight(docs),
+});
+const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
+createTopo(map);
+createSafety(map, { showSlope: () => dock.setSlope(true) });
+createFeedback();
+// Before the Beta sheet, which takes ?roadmap off the address: a link to it is not a first visit's guide.
+createWelcome(SPORTS.map((c) => ({ id: c.id, label: c.label, color: activityColor(c.acts[0]) })));
+createBoard();
+
+let view: View = 'explore';
+let previous: View = 'explore';
+const catalog = createCatalog(map, {
+  profile,
+  planner,
+  places,
+  inPlanMode: () => view === 'plan' || view === 'fly', // in Fly a tap on the map reads the wind there
+  photoAt: (pt) => !!dock.photos?.hit(pt),
+  wish: (q) => wishRow(q),
+  navigate: (v, opts) => navigate(v, opts),
+  filters: () => ({
+    act: chip().acts.join(','),
+    routes: prefs.routes,
+    outings: prefs.outings,
+    tracks: climbing(),
+    since: prefs.period === '30' ? isoDaysAgo(30) : prefs.period === 'season' ? seasonStart() : '',
+    recentSince: isoDaysAgo(30),
+    recentDays: 30,
+    doc: docQuery(prefs.filters, scale()),
+  }),
+});
+const dock = createDock(map, { prefs, save: savePrefs, chip, planning: () => view === 'plan', fly, huts, avalanche });
+const filters = createFilters({ prefs, save: savePrefs, chip, onChange: refresh });
+
+const climbing = (): boolean => climbingOnly(chip().acts);
+
+// ---- Views and tabs ----
+
+function navigate(next: View, { keepSelection = false }: { keepSelection?: boolean } = {}): void {
+  if (next === view) return;
+  if (view === 'detail' && !keepSelection) catalog.close();
+  // A place stays pinned while one of its itineraries is open: Back returns to it.
+  if (next !== 'place' && next !== 'detail') {
+    places.close();
+    panel.setFull(false); // full screen is for reading a page; the lists and tools need the map beside them
+  }
+  if (next === 'detail' && view !== 'detail') previous = view;
+  view = next;
+  document.body.dataset.view = next;
+  $$('.view').forEach((s) => (s.hidden = s.dataset.view !== next));
+  const tab = ['plan', 'saved', 'fly'].includes(next) ? next : 'explore';
+  $$('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
+  searchBox.setAttribute('aria-expanded', String(next === 'search'));
+  if (next !== 'search') searchBox.removeAttribute('aria-activedescendant');
+  planner.setActive(next === 'plan');
+  dock.drawLines();
+  fly.setActive(next === 'fly');
+  if (next === 'explore') catalog.refreshExplore();
+  if (next === 'saved') planner.renderSaved();
+  if (next !== 'plan' && next !== 'detail') profile.hide();
+  $('.views').scrollTop = 0;
+  panel.expand();
+}
+
+$$('[data-tab]').forEach((b) =>
+  b.addEventListener('click', () => {
+    if (b.dataset.tab === 'explore') searchBox.value = '';
+    if (b.dataset.tab === 'fly' && view === 'fly') fly.back(); // the tab again: back to the list
+    navigate(b.dataset.tab as View);
+  }),
+);
+$('#detail-back').addEventListener('click', () =>
+  navigate(
+    previous === 'place' ? 'place' : searchBox.value.trim() ? 'search' : previous === 'detail' ? 'explore' : previous,
+  ),
+);
+$('#place-back').addEventListener('click', () => navigate(searchBox.value.trim() ? 'search' : 'explore'));
+
+// ---- Search ----
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+searchBox.addEventListener('input', () => {
+  const q = searchBox.value.trim();
+  searchBox.removeAttribute('aria-activedescendant');
+  clearTimeout(searchTimer);
+  if (!q) return navigate('explore');
+  navigate('search');
+  searchTimer = setTimeout(() => catalog.search(q), 200);
+});
+// Arrows walk the results, Enter opens the one walked to, or the first: the mountain when there is one.
+searchBox.addEventListener('keydown', (e) => {
+  const rows = $$('#search-results button');
+  const at = rows.findIndex((r) => r.getAttribute('aria-selected') === 'true');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!rows.length) return;
+    e.preventDefault();
+    rows[at]?.setAttribute('aria-selected', 'false');
+    const next = rows[(at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + rows.length) % rows.length]!;
+    next.setAttribute('aria-selected', 'true');
+    searchBox.setAttribute('aria-activedescendant', next.id);
+    next.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    const q = searchBox.value.trim();
+    if (!q) return;
+    clearTimeout(searchTimer);
+    const open = (): void =>
+      (
+        document.querySelector<HTMLElement>('#search-results [aria-selected="true"]') ??
+        document.querySelector<HTMLElement>('#search-results button')
+      )?.click();
+    // Enter typed faster than the results come: wait for the results of what is typed now.
+    if ($('#search-results').dataset.q === q) open();
+    else catalog.search(q).then(open);
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const active = document.activeElement;
+  const typing = active instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+  if ((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault();
+    searchBox.focus();
+    searchBox.select();
+  } else if ((e.key === 'f' || e.key === 'F') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && reading()) {
+    panel.setFull(!panel.full);
+  } else if (e.key === 'Escape') {
+    if (document.body.classList.contains('flying')) return;
+    if (dock.close() || filters.close()) return;
+    if (panel.full) return panel.setFull(false);
+    if (view === 'detail') $('#detail-back').click();
+    else if (view === 'place') $('#place-back').click();
+    else if (view === 'fly') fly.back();
+    else if (view === 'plan' && planner.cancel())
+      return; // a search in flight: Escape stops that first
+    else if (view === 'search' && !searchBox.value.trim())
+      navigate('explore'); // the recent places: Escape closes them
+    else if (typing) active.blur();
+    else if (view === 'plan') navigate('explore'); // out of drawing: the line stays, the Plan tab comes back to it
+  }
+});
+
+// ---- Season and activities ----
+
+// The Lines menu: one switch per activity of the season. Drawn again only when the season changes.
+function renderLines(): void {
+  $('#sports').innerHTML = CHIPS[prefs.season]
+    .slice(1)
+    .map(
+      (c) =>
+        `<label class="row-toggle"><span><i class="dot" style="background:${activityColor(c.acts[0])}"></i>${escapeHtml(c.label)}</span><input type="checkbox" class="switch" data-chip="${c.id}"></label>`,
+    )
+    .join('');
+  syncLines();
+}
+function syncLines(): void {
+  $$<HTMLInputElement>('#sports input').forEach(
+    (i) => (i.checked = !prefs.sports || prefs.sports.includes(i.dataset.chip ?? '')),
+  );
+  const c = chip();
+  $('#explore-acts').textContent = c.id === 'all' ? 'All activities' : c.label;
+  filters.render();
+  dock.sync();
+}
+function setSports(ids: string[] | null): void {
+  prefs.sports = ids;
+  savePrefs();
+  syncLines();
+  dock.drawLines();
+  refresh();
+}
+$('#sports').addEventListener('change', () => {
+  const on = $$<HTMLInputElement>('#sports input:checked').map((i) => i.dataset.chip ?? '');
+  setSports(on.length === CHIPS[prefs.season].length - 1 ? null : on);
+});
+// The welcome's first question; paragliding is the Fly tab.
+document.addEventListener('click', (e) => {
+  const id = closest(e, '[data-pick]')?.dataset.pick;
+  if (!id) return;
+  if (id === 'fly' || id === 'all') {
+    setSports(null);
+    if (id === 'fly') navigate('fly');
+    return;
+  }
+  if (!CHIPS[prefs.season].some((c) => c.id === id)) setSeason(otherSeason());
+  setSports([id]);
+});
+
+function setSeason(season: Season, { initial = false }: { initial?: boolean } = {}): void {
+  if (!initial && prefs.season !== season) {
+    prefs.sports = null;
+    prefs.base = null;
+  }
+  prefs.season = season;
+  savePrefs();
+  document.body.dataset.season = season;
+  $$('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === season)));
+  renderLines();
+  dock.followSeason();
+  if (!initial) refresh();
+}
+$$('button[data-season]').forEach((b) => b.addEventListener('click', () => setSeason(b.dataset.season as Season)));
+
+function refresh(): void {
+  catalog.refreshMap();
+  if (view === 'explore') catalog.refreshExplore();
+  if (view === 'search') catalog.search(searchBox.value.trim());
+  places.refresh();
+}
+
+// ---- Itinerary filters ----
+
+/** The activities a place's page lists first, and the filters its itineraries are checked against: the ones
+ *  ticked in Lines, and the Explore filters. */
+function wanted(): { acts: string[]; fits: (d: DocCard) => boolean } {
+  const f = prefs.filters;
+  const s = scale();
+  const max = s && f[s.param];
+  const l: Limits = { ...f, grade: s && max ? { max, values: s.values, acts: chip().acts } : null };
+  return { acts: chip().acts, fits: (d) => fits(d, l) };
+}
+
+// ---- An outing asked for in words (wish.ts) ----
+
+/** The season, activity and filters a wish asks for. It starts from no filter: only the sources chosen stay. */
+function fromWish(w: Wish): { season: Season; chip: Chip; filters: DocFilters; scale: Scale | undefined } {
+  const season = w.season ?? prefs.season;
+  const c = w.chip
+    ? (CHIPS[season].find((x) => x.id === w.chip) ?? CHIPS[season][0])
+    : season === prefs.season
+      ? chip()
+      : CHIPS[season][0];
+  const s = scaleOf(c.id);
+  const filters: DocFilters = {
+    ...NO_FILTERS,
+    src: prefs.filters.src,
+    dmin: w.dmin ?? null,
+    dmax: w.dmax ?? null,
+    asp: w.asp ?? [],
+    line: w.line ?? null,
+  };
+  if (s && w.level && c.acts[0]) filters[s.param] = hardestWithin(s.values, c.acts[0], w.level);
+  return { season, chip: c, filters, scale: s };
+}
+
+let wished: Wish | null = null;
+// The first search result when the box holds a wish: what will be kept, and where.
+function wishRow(q: string): string {
+  wished = readWish(q);
+  if (!wished) return '';
+  const { chip: c, filters, scale: s } = fromWish(wished);
+  const where = wished.near ? `around ${wished.near}` : wished.nearMe ? 'around you' : 'in view';
+  const unscaled = wished.level && !s ? ' · difficulty is not filtered for this activity' : '';
+  return `<button type="button" class="place-hit" data-wish>${ICON.filter}<span><b>${escapeHtml(describe(c, filters, s) || 'All itineraries')}</b><small>Show the itineraries ${escapeHtml(where)}${unscaled}</small></span></button>`;
+}
+
+// Close enough to see the itineraries of a valley or two (Explore lists from zoom 9).
+function flyNear(center: [number, number]): void {
+  map.flyTo({ center, zoom: 11, pitch: 50, duration: 2400, essential: true });
+}
+
+/** Flies to where the browser says the visitor is; `unavailable` is the toast when it cannot say. */
+function nearMe(unavailable: string): void {
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => flyNear([coords.longitude, coords.latitude]),
+    () => toast(unavailable),
+  );
+}
+
+async function applyWish(w: Wish): Promise<void> {
+  const { season, chip: c, filters: wishFilters } = fromWish(w);
+  if (season !== prefs.season) setSeason(season);
+  if (w.chip) prefs.sports = c.id === 'all' ? null : [c.id];
+  prefs.routes = true;
+  syncLines();
+  dock.drawLines();
+  filters.set(wishFilters);
+  searchBox.value = '';
+  navigate('explore');
+  if (w.nearMe) nearMe('Your position is not available: the itineraries are those in view.');
+  else if (w.near) {
+    const name = w.near;
+    const [hit] = (await places.search(name)) ?? [];
+    const osm = hit ? null : (await searchPlace(name).catch(() => []))[0];
+    if (hit) flyNear([hit.lon, hit.lat]);
+    else if (osm) flyNear([Number(osm.lon), Number(osm.lat)]);
+    else toast(`No place named “${name}”: the itineraries are those in view.`);
+  } else if (map.getZoom() < 9) map.easeTo({ zoom: 10, duration: 900 });
+}
+
+document.addEventListener('click', (e) => {
+  if (closest(e, '[data-wish]') && wished) void applyWish(wished);
+  else if (closest(e, '[data-filters-clear]')) $('#filters-reset').click();
+  else if (closest(e, '[data-near-me]')) nearMe('Your position is not available: the map stays where it is.');
+});
+
+// ---- The map ----
+
+// What is under the pointer: altitude, slope and the way the ground faces.
+let probeAt = 0;
+let probeSeq = 0;
+map.on('mousemove', (e) => {
+  const now = performance.now();
+  if (now - probeAt < 70) return;
+  probeAt = now;
+  const seq = ++probeSeq;
+  terrainAt([[e.lngLat.lng, e.lngLat.lat]]).then(([t]) => {
+    if (seq !== probeSeq || !t || !Number.isFinite(t.e)) return;
+    $('#probe').hidden = false;
+    $('#probe').innerHTML = `<b>${fmtM(t.e)}</b><span>${formatSlope(t.slope)}</span><span>faces ${t.aspect}</span>`;
+  });
+});
+map.on('mouseout', () => {
+  probeSeq++;
+  $('#probe').hidden = true;
+});
+
+// Which map cards someone folded, kept across visits: once the colours are learned, the map stays clear.
+const FOLDED = 'versant.folded';
+const folded = new Set(readStored<string[]>(FOLDED, []));
+for (const card of $$<HTMLDetailsElement>('.tray > details')) {
+  card.open = !folded.has(card.id);
+  card.addEventListener('toggle', () => {
+    if (card.open) folded.delete(card.id);
+    else folded.add(card.id);
+    writeStored(FOLDED, [...folded]);
+  });
+}
+
+$('#stop-flight').addEventListener('click', () => catalog.stopFlight());
+
+/** A page is open in the panel: the only views that go full screen. */
+function reading(): boolean {
+  return view === 'detail' || view === 'place';
+}
+searchBox.addEventListener('focus', () => panel.expand());
+// Before a letter is typed: the places opened lately.
+searchBox.addEventListener('focus', () => {
+  if (view === 'explore' && !searchBox.value.trim() && places.showRecent()) navigate('search');
+});
+
+// ---- Start ----
+
+// The panel does not wait for the map (tiles can be slow): chips, lists and stats come up at once.
+document.body.dataset.season = prefs.season;
+$$('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === prefs.season)));
+renderLines();
+catalog.refreshExplore();
+api<CatalogStats>('/api/stats')
+  .then((s) => {
+    $('#catalog-stats').textContent =
+      `${s.routes.toLocaleString('fr-FR')} itineraries and ${s.outings.toLocaleString('fr-FR')} outings from Camptocamp${s.sources?.skitour ? ' and Skitour' : ''}, ${s.lines.toLocaleString('fr-FR')} with their line so far.`;
+  })
+  .catch(
+    () =>
+      ($('#catalog-stats').textContent =
+        'The itinerary catalogue is not connected here yet. The map, its layers, Plan and Fly work without it.'),
+  );
+
+const start = (): void => {
+  document.body.dataset.ready = 'true';
+  // Phones: credits fold into their (i) button instead of covering a third of the map.
+  const foldCredits = (): void => {
+    if (onPhone()) document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+  };
+  foldCredits();
+  map.once('idle', foldCredits); // MapLibre opens them again once sources report their credits
+  dock.start();
+  setSeason(prefs.season, { initial: true });
+  fly.start();
+  catalog.refreshMap();
+  const doc = linked.get('doc');
+  // A shared link carries the camera in its #hash; a bare ?doc= link flies to the itinerary.
+  if (doc) {
+    const [source, kind, id] = doc.split('/');
+    if (source && kind) catalog.open({ source, kind, id: Number(id) }, { fly: !initialHash });
+  }
+  // An itinerary someone planned and shared: the line travels in the link itself.
+  const plan = linked.get('plan');
+  if (plan) {
+    setUrlParams({ plan: null, name: null }); // read once: a reload or a later Share must not bring it back
+    navigate('plan');
+    planner.openShared(plan, linked.get('name'));
+  }
+  const place = linked.get('place');
+  if (place && !doc) {
+    const [source, id] = place.split('/');
+    if (source) places.open({ source, id: Number(id) }, { fly: !initialHash });
+  }
+  // Someone who already let Versant see where they are opens around it, unless the link says where to look.
+  if (!initialHash && !linked.toString())
+    navigator.permissions
+      ?.query({ name: 'geolocation' })
+      .then(({ state }) => {
+        if (state === 'granted') nearMe('Your position is not available: here is Mont Blanc.');
+      })
+      .catch(() => {});
+};
+// The style is enough: 'load' would also wait for every visible tile, and slow servers hold it back.
+map.once('style.load', start);
+
+window.versant = { map, catalog, planner, prefs };

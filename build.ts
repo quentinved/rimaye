@@ -1,0 +1,125 @@
+// Builds web/ (HTML, CSS, TypeScript in web/src) into deploy/dist/web, the folder the server serves, here and
+// in production: the app as one minified script and one stylesheet whose names carry a content hash, so
+// /assets/* is cached for a year and a new build never mixes with an old one.
+//   node build.ts           one build, on top of what is there
+//   node build.ts --clean   one build from an empty folder: what to publish (what `npm run build` runs)
+//   node build.ts --watch   rebuild whenever a file under web/ changes (what `npm run dev` runs)
+// It does not check types: esbuild only strips them. `npm run typecheck` does.
+import { build } from 'esbuild';
+import type { BuildOptions } from 'esbuild';
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { basename, sep } from 'node:path';
+
+const src = 'web';
+const out = 'deploy/dist/web';
+const WORKER_REF = "'./terrain-worker.ts'";
+const APP_REF = 'src="src/app.ts"';
+const HASHED = /-[A-Z0-9]{8}\.(js|css)(\.map)?$/;
+
+const options: BuildOptions = {
+  bundle: true,
+  minify: true,
+  sourcemap: true,
+  format: 'esm',
+  outdir: `${out}/assets`,
+  metafile: true,
+  logLevel: 'warning',
+  loader: { '.md': 'text' }, // CHANGELOG.md, for What's new
+};
+/** Builds one entry and gives the name of the file it wrote (with its hash). */
+const emit = async (extra: BuildOptions): Promise<string> => {
+  const { metafile } = await build({ ...options, ...extra });
+  const file = Object.keys(metafile?.outputs ?? {}).find((f) => !f.endsWith('.map'));
+  if (!file) throw new Error('esbuild wrote no file');
+  return basename(file);
+};
+
+/** One build; gives the names of the app, worker and stylesheet files. */
+async function run(): Promise<string[]> {
+  // Nothing is deleted first, so a page reloaded during a build never finds a file missing.
+  // Not the sources, and not the temporary files editors and tools leave while they save.
+  cpSync(src, out, {
+    recursive: true,
+    filter: (f) => !f.startsWith(`${src}${sep}src`) && !/\.tmp\b/.test(basename(f)),
+  });
+
+  const worker = await emit({ entryPoints: [`${src}/src/terrain-worker.ts`], entryNames: '[name]-[hash]' });
+  const app = await emit({
+    entryPoints: [`${src}/src/app.ts`],
+    entryNames: '[name]-[hash]',
+    // esbuild leaves `new URL('./terrain-worker.ts', import.meta.url)` alone: point it at the built worker.
+    plugins: [
+      {
+        name: 'hashed-worker',
+        setup(b) {
+          b.onLoad({ filter: /[\\/]terrain\.ts$/ }, ({ path }) => {
+            const code = readFileSync(path, 'utf8');
+            assert(code.includes(WORKER_REF), `${path} no longer starts its worker with ${WORKER_REF}`);
+            return { contents: code.replace(WORKER_REF, `'./${worker}'`), loader: 'ts' };
+          });
+        },
+      },
+    ],
+  });
+
+  // Every local stylesheet the page links, in the page's order, becomes one file where the first one was.
+  let html = readFileSync(`${src}/index.html`, 'utf8');
+  const sheets = [...html.matchAll(/^ *<link rel="stylesheet" href="(?!https?:)([^"]+)">\n/gm)];
+  assert(sheets.length, 'web/index.html links no local stylesheet');
+  const css = await emit({
+    stdin: { contents: sheets.map(([, href]) => `@import "./${href}";`).join('\n'), resolveDir: src, loader: 'css' },
+    entryNames: 'style-[hash]',
+  });
+  sheets.forEach(([tag], i) => {
+    html = html.replace(tag, i ? '' : `  <link rel="stylesheet" href="assets/${css}">\n`);
+  });
+
+  assert(html.includes(APP_REF), `web/index.html no longer contains: ${APP_REF}`);
+  html = html.replace(APP_REF, `src="assets/${app}"`);
+  writeFileSync(`${out}/index.html`, html);
+
+  // Cloudflare Pages reads this; the Rust server sets the same header itself (cache_assets in server/src/api.rs).
+  writeFileSync(`${out}/_headers`, '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n');
+
+  // Self-check: the page only points at files that exist, and the app starts the worker that was built.
+  for (const [, ref] of html.matchAll(/(?:src|href)="(?!https?:|data:|\/|#)([^"]+)"/g)) {
+    assert(existsSync(`${out}/${ref}`), `index.html points to a missing file: ${ref}`);
+  }
+  assert(
+    readFileSync(`${out}/assets/${app}`, 'utf8').includes(worker),
+    'the app bundle does not start the hashed worker',
+  );
+
+  // Earlier builds' files go once they are an hour old: by then no open page or parallel build needs them.
+  const current = [app, worker, css].flatMap((f) => [f, `${f}.map`]);
+  for (const f of readdirSync(`${out}/assets`)) {
+    const path = `${out}/assets/${f}`;
+    if (HASHED.test(f) && !current.includes(f) && Date.now() - statSync(path).mtimeMs > 3600e3) rmSync(path);
+  }
+  return [app, worker, css];
+}
+
+const report = (files: readonly string[]): string =>
+  files.map((f) => `${f} ${(statSync(`${out}/assets/${f}`).size / 1024).toFixed(1)} KB`).join(', ');
+
+if (!process.argv.includes('--watch')) {
+  if (process.argv.includes('--clean')) rmSync(out, { recursive: true, force: true });
+  console.log(`${out}: ${report(await run())}`);
+} else {
+  // A half-saved file fails the build: say why and keep watching, the next save fixes it.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const rebuild = (): Promise<void> =>
+    run().then(
+      (files) => console.log(`${new Date().toLocaleTimeString()} built ${report(files)}`),
+      (e: unknown) =>
+        console.error(`${new Date().toLocaleTimeString()} build failed: ${e instanceof Error ? e.message : String(e)}`),
+    );
+  // One build at a time: two at once can finish out of order and leave the older one's page in place.
+  let building = rebuild();
+  await building;
+  watch(src, { recursive: true }, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (building = building.then(rebuild)), 80);
+  });
+}

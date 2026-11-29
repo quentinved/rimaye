@@ -1,0 +1,428 @@
+import Charts
+import SwiftUI
+import VersantKit
+
+/// The Record tab: the map with the trace growing on it, the line to follow, the numbers of the day, and start,
+/// pause, finish or throw away.
+struct RecordScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Recorder.self) private var recorder
+    @Environment(LocationFeed.self) private var feed
+    @Environment(Offline.self) private var offline
+
+    /// The map keeps the position centred until the map is moved by hand.
+    @State private var following = true
+    /// The map turns with the direction of travel, so the line ahead points up the screen.
+    @State private var headingUp = false
+    @State private var style = MapStyle.satellite
+    @State private var visible: Bounds?
+    @State private var managingOffline = false
+    @State private var panelHeight: CGFloat = 0
+    /// The panel shows everything, or folds to one line to leave the map the screen.
+    @State private var expanded = true
+    @State private var saving = false
+    @State private var pickingGuide = false
+    @State private var confirmingDiscard = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            map.ignoresSafeArea(edges: .top)
+            VStack(spacing: 8) {
+                topBar
+                guidance
+                Spacer(minLength: 0)
+                panel
+            }
+        }
+        .background(Theme.background)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: recorder.phase)
+        .sensoryFeedback(trigger: recorder.isOffRoute) { _, off in off && recorder.phase == .recording ? .warning : nil }
+        .sheet(isPresented: $saving) { SaveSheet() }
+        .sheet(isPresented: $pickingGuide) { GuidePicker() }
+        .sheet(isPresented: $managingOffline) { OfflineSheet(visible: visible) }
+        .discardConfirmation(isPresented: $confirmingDiscard) { app.discardRecording() }
+        .onAppear {
+            app.wantLocation()
+            if app.options.saveSheet { saving = true }
+            if app.options.pickGuide != nil { pickingGuide = true }
+            if app.options.offlineSheet { managingOffline = true }
+            if let asked = app.options.style.flatMap(MapStyle.init(rawValue:)) { style = asked }
+            if !offline.online { style = .relief }
+        }
+        .onDisappear { app.releaseLocation() }
+        // Apple's maps are blank without network: the relief drawn on the phone takes over.
+        .onChange(of: offline.online) { _, online in
+            if !online { style = .relief }
+        }
+    }
+
+    // MARK: Map
+
+    private static let guideColour = Color(RecordMap.guideColour)
+
+    private var map: some View {
+        RecordMap(style: style, guide: recorder.guide, segments: recorder.segments, fix: recorder.latest, headingUp: headingUp,
+                  framesGuide: recorder.phase == .idle,
+                  covered: UIEdgeInsets(top: recorder.guide == nil ? 100 : 150, left: 0, bottom: panelHeight, right: 0),
+                  following: $following, visible: $visible)
+    }
+
+    // MARK: Top
+
+    private var topBar: some View {
+        HStack(alignment: .top) {
+            gpsChip
+            Spacer()
+            VStack(spacing: 10) {
+                Menu {
+                    Picker("Map style", selection: $style) {
+                        ForEach(MapStyle.allCases) { Label(String(localized: $0.label), systemImage: $0.symbol).tag($0) }
+                    }
+                } label: {
+                    mapSymbol(style.symbol)
+                }
+                .accessibilityLabel("Map style")
+                mapButton(offline.online ? "arrow.down.circle" : "wifi.slash", "Offline", on: !offline.online) { managingOffline = true }
+                mapButton(headingUp ? "location.north.line.fill" : "location.north.line", "Turn the map with me", on: headingUp) {
+                    headingUp.toggle()
+                    following = true
+                }
+                if !following {
+                    mapButton("location.fill", "Centre on my position") { following = true }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+    }
+
+    private var gpsChip: some View {
+        let accuracy = recorder.latest?.accuracy
+        let colour: Color = switch accuracy {
+        case .some(0...12): .green
+        case .some(12...40): .yellow
+        case .some: .red
+        case nil: .gray
+        }
+        return HStack(spacing: 7) {
+            Circle().fill(colour).frame(width: 8, height: 8)
+            if let accuracy, accuracy >= 0 {
+                Text("GPS ±\(Int(accuracy.rounded())) m")
+            } else {
+                Text(feed.denied ? "Location is off" : "Looking for GPS")
+            }
+        }
+        .font(.footnote.weight(.semibold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func mapButton(_ symbol: String, _ label: LocalizedStringKey, on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { mapSymbol(symbol, on: on) }
+            .accessibilityLabel(label)
+    }
+
+    private func mapSymbol(_ symbol: String, on: Bool = false) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .frame(width: 44, height: 44)
+            .background(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial), in: Circle())
+            .foregroundStyle(Color.primary)
+    }
+
+    /// Where the walker stands on the line followed: off it and by how much, or what is left of it.
+    @ViewBuilder private var guidance: some View {
+        if recorder.guide != nil, let progress = recorder.progress {
+            let off = recorder.isOffRoute
+            HStack(spacing: 8) {
+                Image(systemName: off ? "exclamationmark.triangle.fill" : "point.topleft.down.to.point.bottomright.curvepath.fill")
+                if off, recorder.phase == .idle {
+                    Text("The line is \(distance(progress.offRoute)) away")
+                } else if off {
+                    Text("Off the line · \(distance(progress.offRoute))")
+                } else if let climb = progress.remainingAscent, climb >= 10 {
+                    Text("\(Format.km(progress.remaining)) km left · \(Format.metres(climb)) m to climb")
+                } else {
+                    Text("\(Format.km(progress.remaining)) km left")
+                }
+            }
+            .font(.subheadline.weight(.bold))
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+            .background(off && recorder.phase != .idle ? AnyShapeStyle(Color.red) : AnyShapeStyle(Theme.background.opacity(0.85)),
+                        in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline))
+            .foregroundStyle(off && recorder.phase == .idle ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
+            .animation(.snappy, value: off)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func distance(_ metres: Double) -> String {
+        metres < 1000 ? "\(Format.metres((metres / 10).rounded() * 10)) m" : "\(Format.km(metres)) km"
+    }
+
+    // MARK: Panel
+
+    private var panel: some View {
+        VStack(spacing: 14) {
+            switch recorder.phase {
+            case .idle: idlePanel
+            case .recording, .paused: livePanel
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, recorder.phase == .idle ? 16 : 8)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
+        // The web app's dark surface over the blur: numbers stay readable on snow.
+        .background(Theme.background.opacity(0.8), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline))
+        .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+        .animation(.snappy, value: recorder.phase)
+        .animation(.snappy, value: expanded)
+    }
+
+    @ViewBuilder private var idlePanel: some View {
+        if feed.denied {
+            VStack(spacing: 10) {
+                Text("Versant needs your location to record a trace.")
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Sport.allCases) { sport in
+                        let chosen = sport == recorder.sport
+                        Button { recorder.sport = sport } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: sport.symbol)
+                                if chosen { Text(sport.label) }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, chosen ? 14 : 0)
+                            .frame(minWidth: 42, minHeight: 42)
+                            .background(chosen ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.hairline))
+                        }
+                        .foregroundStyle(.white)
+                        .accessibilityLabel(Text(sport.label))
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollClipDisabled()
+            .sensoryFeedback(.selection, trigger: recorder.sport)
+            if let guide = recorder.guide {
+                HStack(spacing: 12) {
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
+                        .font(.title3)
+                        .foregroundStyle(Self.guideColour)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(guide.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(guideSummary).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Stop following", systemImage: "xmark.circle.fill") { recorder.guide = nil }
+                        .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .card(padding: 12)
+            } else {
+                HStack(spacing: 8) {
+                    // The itinerary open on the Map tab, or the line drawn there with Plan.
+                    Button { app.web.takeLine() } label: {
+                        if app.web.taking {
+                            chip("map.fill", Text("Reading the line…"))
+                        } else {
+                            chip("map.fill", Text("Use the line from the map"))
+                        }
+                    }
+                    .disabled(app.web.taking)
+                    Button { pickingGuide = true } label: { chip("magnifyingglass", Text("Search")) }
+                        .frame(maxWidth: 116)
+                }
+                .foregroundStyle(.primary)
+            }
+            Button {
+                app.startRecording()
+                following = true // back on the position, after looking at an itinerary
+            } label: {
+                Text("Start")
+                    .font(.system(size: 19, weight: .heavy))
+                    .textCase(.uppercase)
+                    .kerning(1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6) // "Démarrer" is longer than "Start"
+                    .padding(.horizontal, 8)
+                    .foregroundStyle(.white)
+                    .frame(width: 92, height: 92)
+                    .background(Theme.accent.gradient, in: Circle())
+                    .padding(7)
+                    .overlay(Circle().strokeBorder(Theme.accent.opacity(0.55), lineWidth: 2))
+                    .padding(7)
+                    .overlay(Circle().strokeBorder(Theme.accent.opacity(0.2), lineWidth: 2))
+                    .shadow(color: Theme.accent.opacity(0.5), radius: 20, y: 6)
+            }
+            .accessibilityIdentifier("start")
+        }
+    }
+
+    private var guideSummary: String {
+        var parts = [String]()
+        if let length = recorder.guideLength { parts.append("\(Format.km(length)) km") }
+        if let climb = recorder.guideAscent, climb >= 10 { parts.append("↑ \(Format.metres(climb)) m") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func chip(_ symbol: String, _ text: Text) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+            text.lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 14)
+        .frame(height: 42)
+        .frame(maxWidth: .infinity)
+        .background(Theme.card, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.hairline))
+    }
+
+    @ViewBuilder private var livePanel: some View {
+        let stats = recorder.stats
+        let paused = recorder.phase == .paused
+        Button { expanded.toggle() } label: {
+            Capsule().fill(.white.opacity(0.3)).frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(expanded ? "Show fewer numbers" : "Show all the numbers")
+        if expanded {
+            VStack(spacing: 2) {
+                clock(size: 64)
+                Text(paused ? "Paused" : "Time")
+                    .font(.caption2.weight(.semibold))
+                    .textCase(.uppercase)
+                    .kerning(0.6)
+                    .foregroundStyle(paused ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary))
+            }
+            if let progress = recorder.progress, let length = recorder.guideLength, length > 0 {
+                ProgressView(value: min(1, max(0, progress.along / length)))
+                    .tint(Self.guideColour)
+                    .accessibilityLabel("Progress along the line")
+            }
+            Grid(horizontalSpacing: 12, verticalSpacing: 14) {
+                GridRow {
+                    StatTile(label: "Distance", value: Format.km(stats.distance), unit: "km")
+                    StatTile(label: "Ascent", value: Format.metres(stats.ascent), unit: "m")
+                    StatTile(label: "Altitude", value: Format.metres(recorder.latest?.point.ele), unit: "m")
+                }
+                GridRow {
+                    StatTile(label: "Speed", value: Format.kmh(paused ? 0 : recorder.latest?.speed ?? 0), unit: "km/h")
+                    StatTile(label: "Climb rate", value: recorder.climbRate.map(Format.metres) ?? "–", unit: "m/h")
+                    StatTile(label: "Descent", value: Format.metres(stats.descent), unit: "m")
+                }
+            }
+            sparkline
+            HStack(spacing: 10) {
+                if paused {
+                    Button {
+                        if recorder.hasPoints { confirmingDiscard = true } else { app.discardRecording() }
+                    } label: {
+                        Image(systemName: "trash.fill")
+                            .font(.headline)
+                            .frame(width: 54, height: 54)
+                            .background(Color.red.opacity(0.18), in: Circle())
+                            .overlay(Circle().strokeBorder(Color.red.opacity(0.4)))
+                    }
+                    .foregroundStyle(.red)
+                    .accessibilityLabel("Discard this recording")
+                    bigButton("Resume", "play.fill", filled: false) { recorder.resume() }
+                    bigButton("Finish", "flag.checkered", filled: true) { saving = true }
+                } else {
+                    bigButton("Pause", "pause.fill", filled: false) { recorder.pause() }
+                }
+            }
+        } else {
+            HStack(spacing: 14) {
+                clock(size: 34)
+                Spacer(minLength: 0)
+                compact(Format.km(stats.distance), "km")
+                compact(Format.metres(stats.ascent), "m ↑")
+                Button { paused ? recorder.resume() : recorder.pause() } label: {
+                    Image(systemName: paused ? "play.fill" : "pause.fill")
+                        .font(.headline)
+                        .frame(width: 46, height: 46)
+                        .background(paused ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card), in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.hairline))
+                }
+                .foregroundStyle(.white)
+                .accessibilityLabel(paused ? "Resume" : "Pause")
+            }
+        }
+    }
+
+    // The clock is read from the time, never counted, so it is right after an hour in a pocket.
+    private func clock(size: CGFloat) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Text(Format.clock(recorder.elapsed(at: context.date)))
+                .font(Theme.number(size))
+                .kerning(size > 40 ? -1.5 : -0.5)
+                .foregroundStyle(recorder.phase == .paused ? .secondary : .primary)
+        }
+    }
+
+    private func compact(_ value: String, _ unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value).font(Theme.number(20))
+            Text(unit).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        }
+    }
+
+    /// The climb so far, drawn small: the shape of the day at a glance.
+    @ViewBuilder private var sparkline: some View {
+        let samples = profile(recorder.segments, samples: 70)
+        if samples.count > 8, let low = samples.map(\.ele).min(), let high = samples.map(\.ele).max(), high - low > 15 {
+            Chart(samples) { sample in
+                AreaMark(x: .value("Distance", sample.distance), yStart: .value("Floor", low), yEnd: .value("Altitude", sample.ele))
+                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.5), Theme.accent.opacity(0.03)],
+                                                    startPoint: .top, endPoint: .bottom))
+                LineMark(x: .value("Distance", sample.distance), y: .value("Altitude", sample.ele))
+                    .foregroundStyle(Theme.accent)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartYScale(domain: low...high)
+            .frame(height: 40)
+            .accessibilityLabel("Elevation profile")
+        }
+    }
+
+    private func bigButton(_ title: LocalizedStringKey, _ symbol: String, filled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(filled ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card), in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.hairline))
+        }
+        .foregroundStyle(.white)
+    }
+}

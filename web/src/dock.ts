@@ -1,0 +1,254 @@
+// The tools on the map: the dock's buttons, the Layers popover and the Lines menu. From them the map draws its base,
+// relief shading, slope, trails and itinerary lines.
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { $, $$, closest } from './ui.ts';
+import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
+import { setVisible, SHADE, SKY } from './map.ts';
+import { createSun } from './sun.ts';
+import type { Sun } from './sun.ts';
+import { createPhotos } from './photos.ts';
+import type { Photos } from './photos.ts';
+import { createWinterImagery } from './winter.ts';
+import type { WinterImagery } from './winter.ts';
+import { createTerrainFilter } from './terrain-filter.ts';
+import { climbingOnly } from './activities.ts';
+import type { Chip } from './activities.ts';
+import { checked, input, popover, valueOf } from './controls.ts';
+import type { Season } from './types.ts';
+
+/** The base map: aerial photos, the winter satellite imagery, or the topographic map. */
+export type Base = 'satellite' | 'winter' | 'topo';
+
+/** A layer a dock button turns on and off. */
+interface Tool {
+  readonly on: boolean;
+  toggle(): void;
+}
+
+export interface DockOptions {
+  /** The app's prefs: the dock reads the season and the activities ticked, and keeps the base map chosen. */
+  prefs: { readonly season: Season; readonly sports: readonly string[] | null; base: Base | null };
+  save: () => void;
+  /** The activities ticked in Lines, as one chip: the tools it uses and the lines it draws. */
+  chip: () => Chip;
+  /** True while drawing a line. */
+  planning: () => boolean;
+  fly: Tool;
+  huts: Tool;
+  avalanche: Tool;
+}
+
+export interface Dock {
+  /** The tools that draw on the style (sun, photos, winter imagery), once it is in. */
+  start(): void;
+  /** The photos taken in view, once started. */
+  readonly photos: Photos | null;
+  /** Every button's pressed state, the tools the activities ticked leave out, and the slope shading. */
+  sync(): void;
+  /** The base map, trails, lines and sky of the season in prefs. */
+  followSeason(): void;
+  /** The itinerary lines, trails and pistes, for the activities ticked and the view. */
+  drawLines(): void;
+  /** The slope shading alone, without the avalanche danger. */
+  setSlope(on: boolean): void;
+  /** Closes the Layers popover or the Lines menu; false when neither was open. */
+  close(): boolean;
+}
+
+// Nothing ticked is the bare mountain, to read a face; climbing alone shows its dots and names from further out.
+const LINE_LAYERS = [
+  'catalog-casing',
+  'catalog-routes',
+  'catalog-outings',
+  'catalog-points',
+  'catalog-crags',
+  'catalog-crag-icons',
+  'overview-clusters',
+  'overview-count',
+  'overview-points',
+];
+
+export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly, huts, avalanche }: DockOptions): Dock {
+  let winter: WinterImagery | null = null;
+  let sun: Sun | null = null;
+  let photos: Photos | null = null;
+  const terrain = createTerrainFilter(map, { onToggle: () => syncDock() });
+  const climbing = (): boolean => climbingOnly(chip().acts);
+
+  // The dock: the tools people reach for, on the map itself.
+  let slopeOn = false; // the shading alone, without the winter avalanche danger
+  let trailsOn = false;
+  function syncDock(): void {
+    $('[data-tool="terrain"]').setAttribute('aria-pressed', String(terrain.on));
+    $('[data-tool="lines"]').setAttribute('aria-pressed', String(prefs.sports?.length !== 0));
+    $('[data-tool="sun"]').setAttribute('aria-pressed', String(!!sun?.on));
+    $('[data-tool="wind"]').setAttribute('aria-pressed', String(fly.on));
+    $('[data-tool="avalanche"]').setAttribute('aria-pressed', String(avalanche.on || slopeOn));
+    $('[data-tool="photos"]').setAttribute('aria-pressed', String(!!photos?.on));
+    $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
+    // One activity ticked: only what it uses. A tool still on stays until it is turned off, the tab open stays.
+    const uses = chip().uses;
+    for (const b of $$('.dock [data-tool], [data-tab="fly"]')) {
+      const on = b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'page';
+      b.hidden = !!uses && !uses.includes(b.dataset.tool ?? b.dataset.tab ?? '') && !on;
+    }
+  }
+  $('.dock').addEventListener('click', (e) => {
+    const b = closest(e, '[data-tool]');
+    const tool = b?.dataset.tool;
+    if (!b || !tool) return;
+    if (tool === 'sun') return sun?.toggle();
+    if (tool === 'wind') return fly.toggle();
+    // Slope: with the day's avalanche danger in winter; the shading alone in summer, or when it was on already.
+    if (tool === 'avalanche')
+      return avalanche.on || (prefs.season === 'winter' && !slopeOn) ? avalanche.toggle() : setSlope(!slopeOn);
+    if (tool === 'photos') return photos?.toggle();
+    if (tool === 'huts') return huts.toggle();
+    if (tool === 'terrain') return terrain.toggle();
+    if (tool === 'lines') toggleLinesMenu();
+  });
+
+  const toggleLinesMenu = popover($('#lines-menu'), $('[data-tool="lines"]'));
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('#lines-menu').hidden && !closest(e, '#lines-menu, [data-tool="lines"], [data-lines]'))
+      toggleLinesMenu(false);
+  });
+  // The Explore list's activities are the map's: its button opens the same Lines menu.
+  $('#explore-acts').addEventListener('click', () => toggleLinesMenu(undefined, $('#explore-acts')));
+  $('#trails').addEventListener('change', (e) => {
+    trailsOn = checked(e);
+    applyTrails();
+  });
+
+  let climbView = false;
+  function applyLines(): void {
+    const on = prefs.sports?.length !== 0;
+    $('#lines-card').hidden = !on; // no lines, no legend of their colours
+    setVisible(map, LINE_LAYERS, on);
+    setVisible(map, ['catalog-names'], on && climbing());
+    // Before the style is in, the layers are not: followSeason() comes back here once it is.
+    if (climbing() === climbView || !map.getLayer('catalog-points')) return;
+    climbView = climbing();
+    photos?.setTopo(climbView);
+    for (const id of ['catalog-points', 'catalog-crags', 'catalog-crag-icons'])
+      map.setLayerZoomRange(id, climbView ? 10 : 12, 24);
+  }
+
+  function setBase(base: Base, { remember = true }: { remember?: boolean } = {}): void {
+    if (remember) {
+      prefs.base = base;
+      save();
+    }
+    setVisible(map, ['satellite-base', 'satellite', 'swissimage', 'basemap-at', 'ign-ortho'], base !== 'topo');
+    setVisible(map, ['topo', 'ign-plan'], base === 'topo');
+    setVisible(map, ['swiss-map'], base === 'topo' && prefs.season === 'summer');
+    setVisible(map, ['swiss-map-winter'], base === 'topo' && prefs.season === 'winter');
+    const shade = SHADE[base === 'winter' ? 'winter' : 'photo'];
+    for (const name of Object.keys(shade) as (keyof typeof shade)[])
+      map.setPaintProperty('hillshade', name, shade[name]);
+    applyShade();
+    winter?.setEnabled(base === 'winter');
+    $$('[data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === base)));
+  }
+  $$('[data-base]').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base as Base)));
+
+  // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
+  // The sun dial brings its own light.
+  function applyShade(): void {
+    setVisible(map, ['hillshade'], (prefs.base ?? 'photo') !== 'topo' && !sun?.on);
+    // Off unless asked for: drawn shading on top of the photo reads as fake rock.
+    setVisible(map, ['rock'], input('#rock').checked && (prefs.base ?? 'photo') !== 'topo');
+  }
+
+  function applyTrails(): void {
+    const w = prefs.season === 'winter';
+    setVisible(map, ['pistes', 'ign-winter-trails', 'swiss-ski-routes'], trailsOn && w);
+    setVisible(map, ['hiking'], trailsOn && !w && chip().id !== 'mtb');
+    setVisible(map, ['mtb'], trailsOn && !w && chip().id === 'mtb');
+    // While planning, the paths a line can follow are on the map, so the line is seen to follow them.
+    setVisible(map, ['osm-paths-casing', 'osm-paths'], (trailsOn && !w) || planning());
+  }
+
+  // Slope shading has two owners: the shading alone, and the winter avalanche tool, whose region tint fades into it
+  // as you zoom in. Under Avalanche the legend waits for zoom 10, where the slope layer starts to draw.
+  function setSlope(on: boolean): void {
+    slopeOn = on;
+    syncSlope();
+    syncDock();
+  }
+  function syncSlope(): void {
+    setVisible(map, ['slope'], slopeOn || avalanche.on);
+    $('#slope-card').hidden = !slopeOn && !(avalanche.on && map.getZoom() >= 10);
+  }
+  map.on('zoomend', syncSlope);
+  $('#slope-legend').innerHTML =
+    SLOPE_CLASSES.map(
+      (c) =>
+        `<span><i style="background:rgb(${c.rgb})"></i>${formatSlopeRange(c.min, c.max === 90 ? null : c.max)}</span>`,
+    ).join('') +
+    '<small>Measured from laser scans in the Alps (a coarser 30 m grid elsewhere), in the colours of IGN’s slope map.</small>';
+
+  $('#rock').addEventListener('change', applyShade);
+  $('#relief').addEventListener('input', (e) => {
+    const v = Number(valueOf(e));
+    $('#relief-value').textContent = v === 0 ? 'Flat' : v === 1 ? 'True heights' : `${v.toFixed(2)}×`;
+  });
+  // On release only: MapLibre builds the terrain again on each call, and through 0 it fetches every tile again.
+  $('#relief').addEventListener('change', (e) => {
+    const v = Number(valueOf(e));
+    map.setTerrain(v === 0 ? null : { source: 'dem', exaggeration: v });
+    if (v === 0) map.easeTo({ pitch: 0, duration: 600 });
+  });
+
+  const toggleLayers = popover($('#layers'), $('#layers-button'));
+  $('.maplibregl-ctrl-top-right').prepend($('#layers-ctrl')); // with the zoom buttons, on top of them
+  $('#layers-button').addEventListener('click', () => toggleLayers());
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('#layers').hidden && !closest(e, '#layers, #layers-button')) toggleLayers(false);
+  });
+
+  return {
+    start() {
+      winter = createWinterImagery(map);
+      photos = createPhotos(map, { onToggle: syncDock });
+      sun = createSun(map, {
+        onToggle: () => {
+          syncDock();
+          applyShade();
+        },
+        restoreSky: () => map.setSky(SKY[prefs.season]),
+      });
+    },
+    get photos() {
+      return photos;
+    },
+    sync() {
+      syncDock();
+      syncSlope();
+    },
+    followSeason() {
+      const season = prefs.season;
+      // Summer has no bulletins to read: the Slope button's avalanche half hands over to the shading alone.
+      if (season === 'summer' && avalanche.on) {
+        avalanche.toggle();
+        setSlope(true);
+      }
+      setBase(prefs.base ?? (season === 'winter' ? 'winter' : 'satellite'), { remember: false });
+      $('#trails-label').textContent = season === 'winter' ? 'Pistes and lifts' : 'Trails';
+      applyTrails();
+      applyLines();
+      if (!sun?.on) map.setSky(SKY[season]);
+    },
+    drawLines() {
+      applyTrails();
+      applyLines();
+    },
+    setSlope,
+    close() {
+      if (!$('#layers').hidden) toggleLayers(false);
+      else if (!$('#lines-menu').hidden) toggleLinesMenu(false);
+      else return false;
+      return true;
+    },
+  };
+}

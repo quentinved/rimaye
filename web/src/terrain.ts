@@ -1,0 +1,157 @@
+// Terrain beyond the 3D mesh (which MapLibre loads itself, in its workers): slope and winter snow raster tiles drawn
+// by a worker, and elevation/slope lookups along lines for profiles and fly-overs.
+import type * as MapLibre from 'maplibre-gl';
+import { createDemLoader, DEM_SIZE } from './dem.ts';
+import { slopeAt, aspectAt, ASPECTS, metersPerPixel, lngLatToTile } from './geo.ts';
+import type { Aspect, Coord, LngLat, TerrainFilter } from './geo.ts';
+import type { PathJob } from './pathfind.ts';
+import type { Lattice, Relief } from './flow.ts';
+
+const loadDem = createDemLoader(16);
+
+/** One raster tile for the worker to draw. */
+export type TileJob =
+  | { kind: 'slope' | 'rock'; z: number; x: number; y: number }
+  /** `date`: the satellite pass, as YYYYMMDD; 0 for none, the snowline alone. */
+  | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
+  | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter };
+/** What the page asks the terrain worker: a tile, a line across open terrain, or the relief under the wind map. */
+export type WorkerJob = TileJob | ({ kind: 'path' } & PathJob) | { kind: 'relief'; lattice: Lattice };
+export type WorkerRequest = WorkerJob & { id: number };
+/** The page no longer needs the answer to request `cancel` (MapLibre dropped the tile). */
+export interface WorkerCancel {
+  cancel: number;
+}
+/** What the worker answers, under the id of the request. */
+export type WorkerReply =
+  | { id: number; png: ArrayBuffer }
+  | { id: number; path: LngLat[] | null }
+  | { id: number; relief: Relief }
+  | { id: number; error: string };
+
+/** Elevation (m), slope (degrees) and aspect of the terrain at a point; NaN where there is no data. */
+export interface TerrainPoint {
+  e: number;
+  slope: number;
+  aspect?: Aspect;
+}
+
+interface Pending {
+  resolve: (reply: WorkerReply) => void;
+  reject: (error: Error) => void;
+}
+
+let askWorker: (job: WorkerJob, signal?: AbortSignal) => Promise<WorkerReply> = () =>
+  Promise.reject(new Error('terrain worker not started'));
+
+// A line across open terrain from `from` to `to`, found in the worker (see pathfind.ts terrainPath): null
+// when there is none.
+export const findTerrainPath = (job: PathJob): Promise<LngLat[] | null> =>
+  askWorker({ kind: 'path', ...job }).then((r) => ('path' in r ? r.path : null));
+
+// How the ground under a lattice meets the wind (flow.ts reliefShape), read in the worker.
+export async function reliefUnder(lattice: Lattice): Promise<Relief> {
+  const reply = await askWorker({ kind: 'relief', lattice });
+  if (!('relief' in reply)) throw new Error('terrain worker: no relief');
+  return reply.relief;
+}
+
+// Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`,
+// `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
+// it draws (terrain-worker.ts).
+export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
+  const worker = new Worker(new URL('./terrain-worker.ts', import.meta.url), { type: 'module' });
+  const pending = new Map<number, Pending>();
+  let next = 0;
+  worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+    const p = pending.get(data.id);
+    pending.delete(data.id);
+    if ('error' in data && data.error) p?.reject(new Error(data.error));
+    else p?.resolve(data);
+  };
+  // A worker that does not load, or dies, answers nothing: whoever waits is told, not left waiting, and so is
+  // whoever asks later.
+  let failed: Error | null = null;
+  worker.onerror = (e) => {
+    failed = new Error(e.message || 'the terrain worker stopped');
+    for (const p of pending.values()) p.reject(failed);
+    pending.clear();
+  };
+  askWorker = (job, signal) =>
+    new Promise((resolve, reject) => {
+      if (failed) return reject(failed);
+      const id = next++;
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, ...job } satisfies WorkerRequest);
+      signal?.addEventListener(
+        'abort',
+        () => {
+          if (!pending.delete(id)) return;
+          worker.postMessage({ cancel: id } satisfies WorkerCancel);
+          reject(signal.reason);
+        },
+        { once: true },
+      );
+    });
+  const ask = async (job: TileJob, { signal }: AbortController): Promise<{ data: ArrayBuffer }> => {
+    const reply = await askWorker(job, signal);
+    if (!('png' in reply)) throw new Error(`terrain worker: no image for a ${job.kind} tile`);
+    return { data: reply.png };
+  };
+  // A tile URL's numbers, one per call, in the order its scheme writes them. A URL with fewer than its
+  // layer takes is not a tile: reading past its end throws, and MapLibre reports the tile as failed.
+  const numbers = (url: string, scheme: string): (() => number) => {
+    const parts = url.slice(scheme.length + 3).split('/');
+    let at = 0;
+    return () => {
+      const part = parts[at++];
+      if (part === undefined) throw new Error(`not a ${scheme} tile: ${url}`);
+      return Number(part);
+    };
+  };
+  maplibregl.addProtocol('slope', ({ url }, abort) => {
+    const next = numbers(url, 'slope');
+    return ask({ kind: 'slope', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('rock', ({ url }, abort) => {
+    const next = numbers(url, 'rock');
+    return ask({ kind: 'rock', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('winter', ({ url }, abort) => {
+    const next = numbers(url, 'winter');
+    return ask({ kind: 'winter', z: next(), x: next(), y: next(), snowline: next(), date: next() }, abort);
+  });
+  maplibregl.addProtocol('filter', ({ url }, abort) => {
+    const next = numbers(url, 'filter');
+    return ask(
+      {
+        kind: 'filter',
+        z: next(),
+        x: next(),
+        y: next(),
+        filter: { smin: next(), smax: next(), mask: next(), emin: next(), emax: next() },
+      },
+      abort,
+    );
+  });
+}
+
+// Elevation (m) and terrain slope (deg) for each [lng, lat], from zoom-12 tiles (~13 m pixels in the Alps).
+export async function terrainAt(points: readonly Coord[], z = 12): Promise<TerrainPoint[]> {
+  return Promise.all(
+    points.map(async ([lng, lat]): Promise<TerrainPoint> => {
+      const t = lngLatToTile(lng, lat, z, DEM_SIZE);
+      try {
+        const dem = await loadDem(z, t.x, t.y);
+        const cell = metersPerPixel(lat, z, DEM_SIZE);
+        return {
+          e: dem[t.py * DEM_SIZE + t.px]!,
+          slope: slopeAt(dem, DEM_SIZE, t.px, t.py, cell),
+          aspect: ASPECTS[aspectAt(dem, DEM_SIZE, t.px, t.py, cell)],
+        };
+      } catch {
+        return { e: NaN, slope: NaN };
+      }
+    }),
+  );
+}

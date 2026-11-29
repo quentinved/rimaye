@@ -1,0 +1,70 @@
+/* Draw your line on a photo (js/topo.js). Same language as style.css; its own file while several people edit style.css. */
+.topo { position: fixed; inset: 0; z-index: 20; background: #0b0d11; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.topo[hidden], .topo [hidden] { display: none; }
+.topo-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 0.5px solid var(--hairline); }
+.topo-bar h2 { flex: 1; margin: 0; font: 600 17px/1.2 var(--display); letter-spacing: -0.01em; }
+.topo-bar .back svg { width: 20px; height: 20px; }
+.topo-bar .icon-btn { width: 36px; height: 36px; padding: 8px; }
+
+.topo-home { flex: 1; overflow-y: auto; padding: 4px 16px 24px; width: 100%; max-width: 980px; margin: 0 auto; }
+.topo-search { display: flex; gap: 8px; }
+.topo-search input, .topo-name, .topo-by { flex: 1; min-width: 0; border: 0; background: var(--fill); border-radius: 10px; padding: 9px 11px; font-size: 16px; color: var(--ink); outline: none; }
+.topo-search input::placeholder, .topo-name::placeholder, .topo-by::placeholder { color: var(--ink-3); }
+.topo-search input:focus, .topo-name:focus, .topo-by:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.topo a.pill { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+.topo a.pill svg { width: 14px; height: 14px; }
+.topo .footnote { margin-top: 0; }
+.topo .footnote b { color: var(--ink-2); font-weight: 600; }
+
+.topo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.topo-grid .empty { grid-column: 1 / -1; }
+.topo-card { position: relative; }
+.topo-card > button:first-child { display: grid; gap: 5px; width: 100%; border: 0; padding: 0; background: transparent; text-align: left; }
+.topo-card img, .topo-card canvas { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: var(--fill); display: block; }
+.topo-card b { font-size: 12px; font-weight: 500; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo-card > button:first-child:hover img, .topo-card > button:first-child:hover canvas { box-shadow: 0 0 0 2px var(--accent); }
+.topo-card .icon-btn { position: absolute; top: 6px; right: 6px; background: rgba(10, 12, 16, 0.7); color: #fff; }
+
+.topo-edit { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* minmax(0, 1fr): a definite cell, so the photo's max-height has something to be a percentage of. */
+.topo-stage { position: relative; overflow: hidden; flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 10px; }
+/* touch-action: a finger on the photo draws, it must not scroll or zoom the page. */
+.topo-stage canvas { max-width: 100%; max-height: 100%; border-radius: 8px; touch-action: none; transform-origin: 0 0; }
+.topo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-top: 0.5px solid var(--hairline); }
+.topo-colors { display: flex; gap: 6px; }
+.topo-colors button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); padding: 0; }
+.topo-colors button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.topo-name, .topo-by { flex: 1 1 180px; }
+.topo-tools + .topo-tools { border-top: 0; padding-top: 0; }
+.topo-tip { font-size: 12.5px; color: var(--ink-2); flex: 1 1 180px; }
+.topo-logo { position: relative; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+/* Why the logo is there: a bubble on hover, and for a few seconds when it is switched off. */
+.topo-why {
+  position: absolute; bottom: calc(100% + 10px); right: 0; width: 250px; padding: 10px 12px; border-radius: 12px;
+  background: #f4f4f5; color: #101218; font-size: 12.5px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  opacity: 0; pointer-events: none; transition: opacity 0.15s;
+}
+.topo-logo:hover .topo-why, .topo-logo:has(input:focus-visible) .topo-why, .topo-why.show { opacity: 1; }
+
+/* On the photo: the hint, the wheel of tools a tap opens, the field text is typed in. */
+.topo-hint { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); margin: 0; padding: 7px 14px; border-radius: 999px; background: rgba(10, 12, 16, 0.85); font-size: 13px; white-space: nowrap; pointer-events: none; }
+.topo-wheel { position: absolute; width: 0; height: 0; z-index: 2; }
+.topo-wheel i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--accent), 0 1px 6px rgba(0, 0, 0, 0.6); }
+.topo-wheel button {
+  position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-content: center; justify-items: center; gap: 1px; background: rgba(16, 18, 24, 0.95); color: var(--ink);
+  font-size: 10px; box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.topo-wheel button svg { width: 20px; height: 20px; }
+.topo-wheel button b { font: 700 15px/20px var(--display); }
+.topo-wheel button.on { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55), inset 0 0 0 2px var(--accent); }
+.topo-wheel button:hover, .topo-wheel button:focus-visible { background: var(--accent); color: #fff; }
+.topo-type {
+  position: absolute; z-index: 2; transform: translate(-50%, -50%); width: 220px; text-align: center; border: 0; outline: none;
+  border-radius: 10px; padding: 8px 10px; font: 600 16px var(--display); color: #fff; background: rgba(10, 12, 16, 0.85); box-shadow: 0 0 0 2px var(--accent);
+}
+.topo-credit { padding: 0 14px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo-zoom { position: absolute; right: 16px; bottom: 16px; z-index: 1; display: grid; gap: 1px; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+.topo-zoom button { width: 36px; height: 36px; border: 0; padding: 0; background: rgba(16, 18, 24, 0.92); color: var(--ink); font-size: 20px; line-height: 1; }
+.topo-zoom button:hover { background: var(--accent); color: #fff; }
+.topo-hint.low { top: auto; bottom: 20px; }

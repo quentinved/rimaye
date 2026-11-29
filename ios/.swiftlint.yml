@@ -1,0 +1,22 @@
+# SwiftLint's default rules, tuned where this code has a reason to differ. Run `swiftlint` from ios/.
+included:
+  - Versant
+  - Packages/VersantKit/Sources
+
+identifier_name:
+  min_length: 1          # geometry keeps the letters of its formulas: p, a, b, x, y
+line_length: 140         # a chain of modifiers or a sentence of the interface reads better unbroken
+large_tuple:             # a small labelled tuple says as much as a struct would
+  warning: 4
+  error: 5
+cyclomatic_complexity:   # a switch over XML tags or a run of guards is flat, not tangled
+  warning: 12
+type_body_length:        # a screen keeps its private pieces in one struct
+  warning: 450
+  error: 600
+file_length:
+  warning: 500
+nesting:
+  type_level: 2          # the CodingKeys of a type declared where it is used
+trailing_comma:
+  mandatory_comma: true  # a new element is then a one-line change

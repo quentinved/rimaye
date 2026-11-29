@@ -1,0 +1,71 @@
+name: CI
+
+# The web app and the server, on Linux. The iPhone app has its own workflow (ios.yml), on macOS.
+# CHANGELOG.md is not just prose: the web app bundles it and a server test reads its version.
+on:
+  push:
+    branches: [main]
+    paths: ["**", "!ios/**", "!**/*.md", "CHANGELOG.md"]
+  pull_request:
+    paths: ["**", "!ios/**", "!**/*.md", "CHANGELOG.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web app (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"  # runs build.ts and the tests as TypeScript, no compile step
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      # Types (tsc, no `any`), the tests, then the bundle that gets published.
+      - run: npm run build
+
+  server:
+    name: Server (Rust)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17  # the version on the VM
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: versant
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup update stable && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - name: Format
+        run: cargo fmt --check
+      # The lints are chosen in Cargo.toml ([lints]); here a warning fails the build.
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      # The server applies its migrations when it starts, and a deploy does that to production,
+      # where nothing undoes them. So: every migration on an empty database, then a request.
+      - name: Start on an empty database
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/versant
+        run: |
+          cargo build --locked
+          ./target/debug/versant serve --addr 127.0.0.1:8787 --web "$RUNNER_TEMP" &
+          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/api/health

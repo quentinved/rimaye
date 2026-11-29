@@ -1,0 +1,209 @@
+//! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour into Postgres.
+//!
+//!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
+//!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
+//!   versant sync c2c-waypoints    the mountain index: summits, passes, huts, lakes (~10 min)
+//!   versant sync c2c-lines        fetch missing lines for N minutes
+//!   versant sync c2c-crags        each crag's route count and grades, from its own page (~40 min the first time)
+//!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, Skitour
+mod api;
+mod avalanche;
+mod brouter;
+mod c2c;
+mod geo;
+mod skitour;
+mod store;
+
+use anyhow::{Result, bail};
+use clap::{Parser, Subcommand, ValueEnum};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{Connection, PgConnection, PgPool};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+use store::Kind;
+use tracing::{error, info};
+use tracing_subscriber::EnvFilter;
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    #[arg(long, env = "DATABASE_URL", default_value = "postgres://localhost/versant")]
+    database_url: String,
+    /// The key Skitour gives on a profile page. Without it the Skitour sync is left out.
+    #[arg(long, env = "SKITOUR_KEY", hide_env_values = true, global = true)]
+    skitour_key: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Serve the web app and the API.
+    Serve {
+        #[arg(long, env = "VERSANT_ADDR", default_value = "127.0.0.1:8787")]
+        addr: SocketAddr,
+        #[arg(long, env = "VERSANT_WEB", default_value = "../deploy/dist/web")]
+        web: PathBuf,
+        /// What the owner types on the roadmap page to manage it (`openssl rand -hex 32`). Without it the
+        /// roadmap can be read but not changed.
+        #[arg(long, env = "VERSANT_OWNER_TOKEN", hide_env_values = true)]
+        owner_token: Option<String>,
+    },
+    /// Import or refresh itineraries.
+    Sync {
+        #[command(subcommand)]
+        job: Job,
+    },
+}
+
+#[derive(Subcommand)]
+enum Job {
+    /// Every Camptocamp route and outing with a location (list data, no lines).
+    C2cList {
+        #[arg(long, value_enum, default_value_t = ListKind::All)]
+        kind: ListKind,
+    },
+    /// The mountain index: every Camptocamp waypoint (summits, passes, huts, lakes...), ~10 minutes.
+    C2cWaypoints,
+    /// Missing Camptocamp lines, best documents first.
+    C2cLines {
+        #[arg(long, default_value_t = 30)]
+        minutes: u64,
+    },
+    /// The count and grades of each crag's routes, from its own page: unread crags first, then monthly.
+    C2cCrags {
+        #[arg(long, default_value_t = 60)]
+        minutes: u64,
+    },
+    /// Camptocamp documents changed since the last run.
+    C2cChanges,
+    /// Skitour refuges (weekly), topos, outings and GPX lines (needs SKITOUR_KEY).
+    Skitour,
+    /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
+    Cron {
+        #[arg(long, default_value_t = 40)]
+        lines_minutes: u64,
+    },
+}
+
+/// Enough for ~750 crag pages an hour: the first fill takes a few runs, a month's refresh one.
+const CRON_CRAG_MINUTES: u64 = 5;
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ListKind {
+    Route,
+    Outing,
+    All,
+}
+
+impl ListKind {
+    fn kinds(self) -> &'static [Kind] {
+        match self {
+            Self::Route => &[Kind::Route],
+            Self::Outing => &[Kind::Outing],
+            Self::All => &[Kind::Route, Kind::Outing],
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    tracing_subscriber::fmt().with_env_filter(filter).init();
+    let cli = Cli::parse();
+    let db: PgConnectOptions = cli.database_url.parse()?;
+    let mut conn = PgConnection::connect_with(&db).await?;
+    sqlx::migrate!("./migrations").run(&mut conn).await?;
+    conn.close().await?;
+    // A visitor's query stops at 10 s, past the page's own patience; a sync job's run as long as they need.
+    let db = match cli.cmd {
+        Cmd::Serve { .. } => db.options([("statement_timeout", "10s")]),
+        Cmd::Sync { .. } => db,
+    };
+    let pool = PgPoolOptions::new().max_connections(8).connect_with(db).await?;
+
+    match cli.cmd {
+        Cmd::Serve { addr, web, owner_token } => api::serve(pool, addr, &web, owner_token).await,
+        Cmd::Sync { job } => sync(&pool, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
+    }
+}
+
+async fn sync(pool: &PgPool, job: Job, skitour_key: Option<String>) -> Result<()> {
+    // One sync at a time: the timer may fire while a long import is still running.
+    let Some(_lock) = store::sync_lock(pool).await? else {
+        info!("another sync is running, skipping");
+        return Ok(());
+    };
+    let c = c2c::Client::new()?;
+    let mut failed = None;
+    match job {
+        Job::C2cList { kind } => {
+            for &kind in kind.kinds() {
+                let n = c2c::sync_list(pool, &c, kind).await?;
+                info!(kind = kind.as_str(), saved = n, "list import done");
+            }
+        }
+        Job::C2cWaypoints => run_waypoints(pool, &c).await?,
+        Job::C2cLines { minutes } => run_lines(pool, &c, minutes).await?,
+        Job::C2cCrags { minutes } => run_crags(pool, &c, minutes).await?,
+        Job::C2cChanges => run_changes(pool, &c).await?,
+        Job::Skitour => {
+            let Some(key) = skitour_key else {
+                bail!("SKITOUR_KEY is not set (get one from your skitour.fr profile page)");
+            };
+            run_skitour(pool, key).await?;
+        }
+        Job::Cron { lines_minutes } => {
+            // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
+            let mut step = |name: &str, done: Result<()>| {
+                if let Err(e) = done {
+                    error!(step = name, error = %e, "sync step failed");
+                    failed.get_or_insert(e);
+                }
+            };
+            step("changes", run_changes(pool, &c).await);
+            if c2c::waypoints_are_stale(pool).await? {
+                step("waypoints", run_waypoints(pool, &c).await);
+            }
+            step("lines", run_lines(pool, &c, lines_minutes).await);
+            step("crags", run_crags(pool, &c, CRON_CRAG_MINUTES).await);
+            if let Some(key) = skitour_key {
+                step("skitour", run_skitour(pool, key).await);
+            }
+        }
+    }
+    let n = store::link_tracks(pool).await?;
+    info!(routes = n, "routes without a line given an outing's track");
+    failed.map_or(Ok(()), Err)
+}
+
+async fn run_waypoints(pool: &PgPool, c: &c2c::Client) -> Result<()> {
+    let n = c2c::sync_waypoints(pool, c).await?;
+    info!(saved = n, "mountain index done");
+    Ok(())
+}
+
+async fn run_lines(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
+    let n = c2c::sync_lines(pool, c, Duration::from_secs(minutes * 60)).await?;
+    info!(fetched = n, "lines done");
+    Ok(())
+}
+
+async fn run_crags(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
+    let n = c2c::sync_crags(pool, c, Duration::from_secs(minutes * 60)).await?;
+    info!(read = n, "crags done");
+    Ok(())
+}
+
+async fn run_changes(pool: &PgPool, c: &c2c::Client) -> Result<()> {
+    let n = c2c::sync_changes(pool, c).await?;
+    info!(refreshed = n, "changes done");
+    Ok(())
+}
+
+async fn run_skitour(pool: &PgPool, key: String) -> Result<()> {
+    let n = skitour::sync(pool, key).await?;
+    info!(saved = n, "skitour done");
+    Ok(())
+}

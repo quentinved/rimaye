@@ -1,0 +1,133 @@
+# What Versant does
+
+- **Sun dial** (the Sun button on the map): pick an hour, or press play, and the 3D terrain is lit from where
+  the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
+  Faces are shaded by their angle to the sun; ridges do not cast shadows across valleys yet.
+- **Tools on the map**: Sun, Slope, Terrain, Photos, Lines, Huts and Wind sit in a dock at the top right, the
+  base maps under the Layers button beside it. Lines chooses what the map draws: a switch per activity of the
+  season, and trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
+  %) and aspect under the pointer show at the top of the map. Hovering an itinerary
+  line shows a card (activity, title, grade, ascent, top altitude, aspect).
+
+- **Explore** the area on screen: the latest outings (with how conditions were), and the itineraries in
+  view, of the season and the activities ticked in Lines (ski touring, snowshoe, hiking, MTB, mountaineering, climbing…),
+  and by ascent, top altitude, aspect, max difficulty (ski touring and hiking scales), source (Camptocamp,
+  Skitour) and with or without a line to follow (GPX), on the map too. The same Filters sheet shows or
+  hides itineraries and outings, and sets how far back outings go on the map (30 days, season, all time).
+- **Huts** (in the dock): every place to spend the night, coloured by the night it offers: guarded huts,
+  huts open without a warden (unguarded, a winter room, or a key to fetch), gîtes, and bivouac spots and camps.
+  Camptocamp's huts and Skitour's refuges in one layer, a refuge both list shown once (`match_refuges` in
+  `store.rs`). A hut's page adds its beds with and without the warden, phone, website, what its winter room holds
+  (places, mattresses, blankets, stove, wood or gas), how to get there, and the itineraries from it.
+  **Nearest hut** in its card flies to the place to sleep nearest the middle of the map, however far
+  (`/api/stays/near`); the arrows then hop to the nearest one not seen yet and back the way they came.
+- **Climbing**: with only climbing or alpine activities ticked in Lines, their routes show as dots with their
+  names from further out (most have no line drawn), with the GPS tracks recorded on them, and
+  every crag Camptocamp knows (5,300, 271 in Haute-Savoie) as one badge with its number of routes and their
+  grades ("39 routes · 4c–8a"), coloured by its median grade. A crag's page adds the height of its routes and
+  the way it faces, and in Haute-Savoie a link to its topo on escalade-74.com.
+- **Select on the map**: click a line to open it (the others fade, the camera stays if the line is on
+  screen); where several lines overlap, a list lets you choose; click another line to switch; click the
+  bare map, press Esc or Back to unselect. On a phone the list of choices opens in the bottom sheet and
+  the open line is framed in the strip of map above the sheet and the profile.
+- **Search**: type a mountain and the map flies to it. The mountain index (48,800 summits, passes, huts,
+  lakes and trailheads, each with its name in every language: "Matterhorn" finds the Cervin, so does
+  "matterhron") comes first, then itineraries and outings; arrows and Enter work, pasted coordinates too.
+  A place has its own page: photos and what Camptocamp says of it, altitude and prominence, a hut's beds,
+  phone, website and season, where to leave the car (the trailheads the lines of its itineraries start from,
+  busiest first, else the nearest ones, each pinned "P" on the map and in Google or Apple Maps), a three-day
+  forecast at its own altitude (Open-Meteo), the ways up it, the latest outings around, "Plan a route", a link to share (`?place=c2c/37558`). The ways up are the itineraries
+  linked to it, grouped by activity (the one chosen in Explore first), those within your filters before the
+  others and the easiest first; the map keeps them bright while the other lines step back, and a card under
+  the mouse lights its own line. A summit's name on the map opens its page too, and the empty search box
+  offers the places opened lately. Towns and streets: the last row asks OpenStreetMap.
+- **Ask in words**: type what you are after instead of a name, "a small ski tour, no more than 1000 m+",
+  "easy hike near me", "rando à ski facile moins de 1000 m autour d'Annecy". The first result says what it
+  understood (activity, ascent, easy or moderate, aspect, a line to follow, where); Enter sets the season,
+  the activity and the filters, flies there, and lists the itineraries that match before the outings. The
+  reading is `web/src/wish.ts`, tested; anything it cannot read leaves the text to the name search.
+- **Avalanche** (the Slope tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
+  and the bulletin of the region in the middle of the map on a card: levels by altitude and time of day,
+  the avalanche problems, until when it holds, who wrote it and a link to the full text.
+- **Open an itinerary**: photos, grade, ascent, top altitude, aspect, the full route description, the
+  latest outings on that route with their conditions, the line on the 3D map and its elevation profile
+  coloured by the slope of the terrain under it. **Drive** takes your position, finds the road to the
+  car park nearest the start of the line (else the start itself), draws it on the map with the line, says how
+  long it takes without traffic, and opens the turn-by-turn in Google Maps or Apple Maps: open an itinerary,
+  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D, **Plan** (edit it), export
+  **GPX**, **Share** a link (`?doc=c2c/route/123`, with the camera in the `#hash`) or open the source.
+  A route with no drawn line (four Camptocamp routes in five, most Skitour topos) gets the GPS track of
+  the best outing reported on it (on that route alone, ascent close to the route's, best written, latest),
+  on the map too; an outing without a track gets the line of its route or of a sister outing. The page
+  names whose line it is. When there is none anywhere it says how many outings were checked and lists
+  other itineraries whose line passes around the same spot.
+- **Safety** (`web/src/safety.ts`): every itinerary, and every line drawn in Plan, carries a safety section:
+  who it is for (beginner terrain, some experience, experienced parties, from the grades and exposure ratings),
+  what to watch out for (how much of the line crosses slopes of 30° and more, on which aspects and altitudes;
+  glacier; exposure; daylight against the time it takes; fresh snow, wind, thaw, cold and thunderstorms from
+  the forecast at the top; today's avalanche danger for its own warning region, with whether the aspects and
+  altitudes the bulletin names meet the steep parts of the line; a route nobody reported on for three weeks),
+  the weather there for three days, a "Tell someone your plan" message to share, and what to bring, with the items nobody leaves
+  without first (transceiver/DVA, shovel and probe on snow). The shield beside the season switch opens
+  **Safety basics** for beginners: checks before leaving, the avalanche danger scale, reading a slope, kit per
+  activity, emergency numbers and what to say. Thresholds and wording live in `brief()`; it is a reading aid
+  computed from community grades, a terrain model and a forecast, never a go.
+- **Winter**: the sharp aerial photos with snow laid where a real satellite pass saw it (Copernicus
+  Sentinel-2). Its short-wave infrared tells snow from cloud and bare ground, so valleys without snow stay
+  green and a cloud is never drawn as snow; the laser terrain keeps cliffs bare, and where cloud hid the
+  ground, snow lies above the snowline read from the same pass (shown on the date chip). For the area in
+  view the app ranks every pass of the last winter and opens on the clearest; step through the others, or
+  switch to **Latest** to see the snow as it is now. Rules in `web/src/geo.ts` (`snowCover`, `winterRGBA`)
+  and `web/src/winter.ts` (`snowline`), tested.
+- **Plan**: choose the activity (hike, trail run, MTB, ski tour, snowshoe), then give points by clicking the
+  map or by typing a summit, a hut or a village; the map says what the next click does. Each leg is drawn
+  as that activity moves: along **Trails** (BRouter on OpenStreetMap; where a point is off the paths the gap
+  is crossed over the terrain, dashed), across the **Terrain** (a least-cost line over the elevation model:
+  a ski track at a gentle angle that zigzags when it steepens, kept off slopes over 30, 35 or 40° as you
+  choose, drawn towards known itineraries), or **Straight**. A few seconds after a leg is drawn, the other
+  ways BRouter finds between its ends (up to three, along paths) are listed with their distance, ascent and
+  time and drawn in white on the map: a click on either takes that way. Drag a point, click the line to
+  bend it, undo and redo, reverse, out and back. Distance, ascent and time up front (DIN 33466 on foot,
+  Munter on skis: 4 up, 10 down), descent, highest point and steepest slope folded under More details, how
+  much of the line is over your slope limit; save on the device, GPX in and out.
+  On foot, "Paths up to T2 … T6" sets the hardest path the line may take (the stock routing stops at T3,
+  so alpine paths did not exist for it). On snow, the steepest passages of the line are listed: slope,
+  length, altitude, aspect, a click flies to each. **Share link** puts the line in the link itself
+  (`?plan=…`): it opens in any browser, no account.
+  A drawn line is a suggestion from maps and terrain data, never a checked route.
+- **Fly** (its own tab, and the Wind button on the map): for when the way down is a wing, built like a wind
+  map. The forecast wind lies on the 3D relief: its strength (or its gusts) as colour, where it goes as streaks
+  that drift with it, at ground level or at 2 000, 3 000 and 4 000 m (left out where the mountain stands above
+  the level), with a time bar (yesterday to three days ahead, play to watch it turn) and, under the pointer, the
+  wind at that spot. The model is yours to pick (Auto, AROME, ICON-D2, ICON-CH, IFS, UKMO, GFS; the launch card
+  follows it). Its mesh is 1 km at best, so the ground wind is steered by the relief it smooths away
+  (`web/src/flow.ts`, tested): a valley's walls hold back the wind that crosses them and what is left runs along
+  it, a crest speeds it up, a hollow slows it. An estimate, said so on screen. Live
+  wind stations (balises: FFVL, OpenWindMap/Pioupiou, Holfuy, MeteoSwiss, SLF…) are discs with their speed;
+  the official FFVL take-offs are wind roses, ringed green, amber or red for the hour shown. A gold ring marks
+  ground that could be launched from in the wind drawn there: a slope of 15 to 35°, the wind coming
+  up it at 5 to 15 km/h without strong gusts, in daylight. Tap a take-off,
+  or any slope: the launch card says which wind that spot needs (its facing and angle are read from the
+  terrain) and checks the chosen hour line by line: direction, strength, gusts, the wind higher up and
+  whether the slope sits in its lee, slope angle, sun or shade on the slope, cloud base, rain or storm, cold.
+  Below, four days hour by hour (tap an hour to read it), what the nearest station measured, and FFVL's own
+  notes on the site. Verdicts are an indication (rules in `web/src/wind.ts`, tested), never a go.
+- Map layers: satellite, winter (satellite snow over the photos), topo; slope angle (30–35–40–45°); a terrain filter (slope,
+  aspect and elevation ranges in one colour, like FATMAP's custom layer); trails or ski pistes;
+  relief.
+- **Beta sheet** (the Beta badge beside the name, `?roadmap`, `?whats-new`): the public **roadmap**, four lanes
+  like a Trello board (Suggested, Planned, In progress, Shipped), each card saying how many people asked for
+  it; **What's new**, read from `CHANGELOG.md`, with a dot on the badge while a new version is unread; and the
+  versions running (web, server, and the iPhone app when the page is inside it).
+- **Feedback** (the Feedback button on the map while Versant is in beta, the Beta sheet, the line under Explore):
+  a message, and an email if they want an answer.
+  It is kept on our server with the address of what was on screen (`POST /api/feedback`, the `feedback`
+  table, at most 100 an hour) and never shown to anyone else. The owner signs in at `?roadmap=owner` with
+  `VERSANT_OWNER_TOKEN` (kept as an HttpOnly cookie for 30 days; scripts send it as `Authorization: Bearer`): an Inbox lane appears, where each message becomes a card (in the owner's words),
+  joins one, or is set aside; cards are written, moved and dragged there.
+
+## Not built yet
+
+Offline maps in the browser (the iPhone app has them), accounts and sync between devices, dark mode, a native 3D map on iOS (MapLibre Native still has no
+3D terrain), sharper national LiDAR terrain, a French interface, webcams, OpenStreetMap's small summits and
+ski-tour pistes in the index and the routing. `deploy/README.md` lists what is left before a public launch.

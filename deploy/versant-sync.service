@@ -1,0 +1,17 @@
+[Unit]
+Description=Versant - refresh itineraries from Camptocamp (and Skitour when a key is set)
+After=network-online.target postgresql-17.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=versant
+Group=versant
+WorkingDirectory=/opt/versant
+EnvironmentFile=/opt/versant/.env
+# Changes since the last run, then missing lines for up to 40 minutes (polite: one request at a time).
+ExecStart=/opt/versant/versant sync cron --lines-minutes 40
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

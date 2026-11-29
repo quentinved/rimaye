@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { escapeHtml, renderMarkdown, fmtKm, placeKind } from '../web/src/ui.ts';
+
+test('escapeHtml leaves nothing a browser would read as markup', () => {
+  assert.equal(
+    escapeHtml(`<img src=x onerror="a('b')"> & co`),
+    '&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt; &amp; co',
+  );
+  assert.equal(escapeHtml(null), '');
+  assert.equal(escapeHtml(1200), '1200');
+});
+
+test('text from a source keeps its paragraphs, lists and links, and none of its own tags', () => {
+  assert.equal(
+    renderMarkdown('## Approach\nFrom the **hut**, *north*.\n- rope\n- <script>alert(1)</script>'),
+    '<h4>Approach</h4><p>From the <strong>hut</strong>, <em>north</em>.</p>' +
+      '<ul><li>rope</li><li>&lt;script&gt;alert(1)&lt;/script&gt;</li></ul>',
+  );
+  assert.equal(renderMarkdown('L# | 5c | 30 m'), '<ul><li>5c · 30 m</li></ul>');
+  assert.equal(renderMarkdown('[img=123 right]A photo[/img]Above the col.'), '<p>Above the col.</p>');
+  assert.equal(renderMarkdown(null), '');
+});
+
+test('a link in a source text opens only what starts with http, and cannot break out of its attribute', () => {
+  assert.equal(
+    renderMarkdown('[topo](https://example.org/a?b=1&c=2)'),
+    '<p><a href="https://example.org/a?b=1&amp;c=2" target="_blank" rel="noopener">topo</a></p>',
+  );
+  assert.equal(
+    renderMarkdown('[[routes/53957/fr|Voie normale]]'),
+    '<p><a href="https://www.camptocamp.org/routes/53957" target="_blank" rel="noopener">Voie normale</a></p>',
+  );
+  assert.ok(!renderMarkdown('[x](javascript:alert(1))').includes('<a'));
+  assert.ok(!renderMarkdown('[x](https://a.org/"onmouseover="alert(1))').includes('"onmouseover'));
+});
+
+test('distances read in metres under a kilometre, then in kilometres', () => {
+  assert.equal(fmtKm(840), '840 m');
+  assert.equal(fmtKm(8440), '8.4 km');
+  assert.equal(fmtKm(12600), '13 km');
+});
+
+test('a waypoint type the app has no word for is a place', () => {
+  assert.equal(placeKind('access'), 'Trailhead');
+  assert.equal(placeKind('virtual'), 'Place');
+});
