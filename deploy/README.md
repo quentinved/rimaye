@@ -77,12 +77,31 @@ Settings, Secrets and variables, Actions (or `gh secret set NAME`):
 |---|---|---|---|
 | `ci.yml` | every push and pull request outside `ios/` | web: types, tests, bundle. Server: tests, then every migration on an empty Postgres 17 and a request | none |
 | `ios.yml` | pushes and pull requests that touch `ios/` | VersantKit tests, simulator build, French strings | none |
-| `deploy.yml` | by hand | tests, builds for the VM, installs the binary, web app and systemd units, restarts, checks `/api/health` | `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` |
+| `deploy.yml` | by hand | tests, builds for the VM, installs the binary, web app and systemd units, restarts, checks `/api/health` | `WHISPER_PASSPHRASE` (the rest is in Whisper, below) |
 | `pages.yml` | by hand | publishes the web app to versant.pages.dev | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
 | `testflight.yml` | a tag `ios-v1.0.1`, or by hand | archives, signs with the API key, uploads to App Store Connect | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` |
 
 `deploy.yml` replaces the "From your Mac" and "Back on the VM" steps above, the first time too; steps 1
 and 2 (database, user, `.env`) are done by hand, once. Start it with `gh workflow run deploy.yml --ref main`.
+
+### The deploy's secrets, in Whisper
+
+The VM's address, the SSH user and its key are kept in [Whisper](https://github.com/quentinved/Whisper), end-to-end
+encrypted: `deploy/.env.whisper` names them, and the [Whisper Secrets action](https://github.com/quentinved/Whisper#use-in-github-actions)
+loads them for the steps that copy to the VM. GitHub holds only the team passphrase. Set it up once, from `deploy/`
+(`whisper-secrets` 1.1 or later):
+
+```bash
+whisper-secrets init                       # .whisperrc (gitignored) and an invite link for whoever else deploys
+printf 'DEPLOY_HOST=%s\nDEPLOY_USER=opc\nDEPLOY_SSH_KEY_B64=%s\n' '<vm address>' \
+  "$(base64 < ~/.ssh/<deploy key> | tr -d '\n')" > .env   # Whisper keeps one-line values: the key goes base64
+whisper-secrets import && rm .env
+jq -r .passphrase .whisperrc | gh secret set WHISPER_PASSPHRASE
+git add .env.whisper                       # names and ids only, never values
+```
+
+A new key or address: `whisper-secrets rotate DEPLOY_SSH_KEY_B64` (or `DEPLOY_HOST`), nothing to commit. Whisper runs
+on the same VM, so a deploy also needs whisper.quentinvedrenne.com to answer.
 
 ## Public address
 

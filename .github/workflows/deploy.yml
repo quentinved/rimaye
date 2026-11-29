@@ -4,7 +4,8 @@ name: Deploy
 # Actions tab, or `gh workflow run deploy.yml --ref main`. Never on a push: it restarts production
 # and the server applies new database migrations when it starts, which nothing undoes.
 #
-# Secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY.
+# Secret: WHISPER_PASSPHRASE. The VM's address, user and SSH key live in Whisper, named by deploy/.env.whisper
+# (deploy/README.md, "Updates from GitHub"); they reach the job only for the steps that copy to the VM.
 # Before the first run, steps 1 and 2 of deploy/README.md are done once on the VM (database,
 # `versant` user, /opt/versant/.env). This workflow never touches that .env.
 on:
@@ -40,16 +41,17 @@ jobs:
       # does not start on the VM. The script builds inside an oraclelinux:9 container.
       - name: Build the server for the VM
         run: ./deploy/build-linux.sh
+      - name: Deploy secrets from Whisper
+        uses: quentinved/whisper@main
+        with:
+          passphrase: ${{ secrets.WHISPER_PASSPHRASE }}
+          working-directory: deploy
+          names: DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY_B64
       - name: Copy to the VM
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
-          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] && [ -n "$DEPLOY_SSH_KEY" ] ||
-            { echo "::error::set the DEPLOY_HOST, DEPLOY_USER and DEPLOY_SSH_KEY secrets"; exit 1; }
           install -m 700 -d ~/.ssh
-          (umask 077; printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy)
+          # Whisper keeps one-line values: the key is stored base64-encoded.
+          (umask 077; printf '%s' "$DEPLOY_SSH_KEY_B64" | base64 -d > ~/.ssh/deploy)
           # shortcut: trusts whatever host key answers today; pin it in a DEPLOY_KNOWN_HOSTS secret
           # once the VM's key is known.
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
