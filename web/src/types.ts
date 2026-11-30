@@ -280,10 +280,10 @@ export interface Stay {
   notes: string | null;
 }
 
-/** One place in full (/api/place): `live` and `linked` only when Camptocamp answered. */
+/** One place in full (/api/place): `live` only when Camptocamp answered. */
 export interface PlaceDetail extends Place {
   live?: PlaceLive;
-  /** The itineraries Camptocamp links to it, among those the catalogue holds. */
+  /** The itineraries Camptocamp links to it, among those the catalogue holds, then Skitour's topos up it. */
   linked?: DocCard[];
   /** Who keeps a hut, in Camptocamp's words: wardened, always_accessible, no_warden, key_needed. */
   warden?: string | null;

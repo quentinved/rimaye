@@ -491,9 +491,22 @@ async fn place(
     let mut p = store::place(&app.pool, &source, id).await?.ok_or_else(not_found)?;
     let live = if source == "c2c" { app.c2c.waypoint(id).await } else { None };
     let routes = live.as_ref().map(c2c::linked_routes).unwrap_or_default();
+    let mut linked = Vec::new();
     if let Some(live) = &live {
         p["live"] = c2c::place_live(live);
-        p["linked"] = store::route_cards(&app.pool, "c2c", &routes).await?;
+        if let Value::Array(cards) = store::route_cards(&app.pool, "c2c", &routes).await? {
+            linked = cards;
+        }
+    }
+    // Skitour links no topo to a Camptocamp place: its topos come by the summit's name.
+    if source == "c2c"
+        && let (Some(name), Some(lon), Some(lat)) = (p["name"].as_str(), p["lon"].as_f64(), p["lat"].as_f64())
+        && let Value::Array(topos) = store::skitour_topos(&app.pool, name, lon, lat).await?
+    {
+        linked.extend(topos);
+    }
+    if !linked.is_empty() {
+        p["linked"] = Value::Array(linked);
     }
     // A trailhead is its own parking.
     if let (Some(lon), Some(lat)) = (p["lon"].as_f64(), p["lat"].as_f64())

@@ -923,6 +923,24 @@ pub async fn route_cards(pool: &PgPool, source: &str, ids: &[i64]) -> sqlx::Resu
     .await
 }
 
+/// Skitour's topos up a place, as cards. Skitour gives a topo's start, not its summit, but names the summit
+/// before a comma ("Tête Pelouse, Face S depuis la Giettaz"): a topo is the place's when that name reads like
+/// the place's and it starts within 8 km.
+/// shortcut: two places of one name within 8 km of a start both list its topo; keep the nearer if that is seen.
+pub async fn skitour_topos(pool: &PgPool, name: &str, lon: f64, lat: f64) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT coalesce(json_agg({CARD} ORDER BY rank DESC, id), '[]'::json) FROM docs
+         WHERE source = 'skitour' AND kind = 'route'
+           AND bbox && box(point($2 - 0.072 / cos(radians($3)), $3 - 0.072), point($2 + 0.072 / cos(radians($3)), $3 + 0.072))
+           AND similarity(lower(unaccent(split_part(title, ',', 1))), lower(unaccent($1))) >= 0.6"
+    )))
+    .bind(name)
+    .bind(lon)
+    .bind(lat)
+    .fetch_one(pool)
+    .await
+}
+
 /// One document as a card, with its full line, its ratings and its whole summary; and whether the source has a
 /// line for it that was never fetched.
 pub async fn doc(pool: &PgPool, source: &str, kind: Kind, id: i64) -> sqlx::Result<Option<(Value, bool)>> {
@@ -1376,6 +1394,22 @@ mod tests {
         set_line(&pool, "skitour", Kind::Route, -1, None, None).await.unwrap();
         mark_line_gone(&pool, "skitour", Kind::Route, -1).await.unwrap();
         keep_line_from(&pool, "skitour", -1, -1).await.unwrap();
+    }
+
+    /// A summit's page lists Skitour's topos up it, found by the name before their comma, not by where they start.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn skitour_topos_are_found_by_their_summit_name() {
+        let pool = PgPool::connect("postgres://localhost/versant").await.unwrap();
+        // Tête Pelouse in the Aravis; another Tête Pelouse stands 20 km away, above Sixt.
+        let topos = skitour_topos(&pool, "Tête Pelouse", 6.50944, 45.90917).await.unwrap();
+        let topos = topos.as_array().unwrap();
+        assert!(!topos.is_empty(), "Skitour has topos up Tête Pelouse");
+        for t in topos {
+            assert_eq!(t["source"], "skitour");
+            assert!(t["title"].as_str().unwrap().starts_with("Tête Pelouse"), "{t}");
+            assert!(!t["title"].as_str().unwrap().contains("Sixt"), "{t}");
+        }
     }
 
     /// The pack the iPhone app keeps for an area: every route carries what its offline answers read.
