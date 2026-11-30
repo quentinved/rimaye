@@ -414,8 +414,17 @@ export function createCatalog(
     tip?.remove();
   };
   let hoverAt = 0;
+  let hoverLate: ReturnType<typeof setTimeout> | undefined;
+  // One look every 40 ms, the last move kept for the end of it: a pointer that stops in between would otherwise
+  // leave the tip of the marker it left, or none on the one it rests on.
   map.on('mousemove', (e: MapMouseEvent) => {
-    if (inPlanMode() || performance.now() - hoverAt < 40) return;
+    clearTimeout(hoverLate);
+    const wait = hoverAt + 40 - performance.now();
+    if (wait > 0) hoverLate = setTimeout(() => hover(e), wait);
+    else hover(e);
+  });
+  function hover(e: MapMouseEvent): void {
+    if (inPlanMode()) return;
     hoverAt = performance.now();
     if (picker?.isOpen()) return clearHover();
     const hits = featuresAt(e.point);
@@ -449,7 +458,7 @@ export function createCatalog(
       <span class="facts">${crag ? (p.grades ? `<span>${escapeHtml(p.grades)}</span>` : '') : facts(fromMap(p))}${cond ? `<span><i class="dot" style="background:${cond.color}"></i>Reported: ${cond.label}</span>` : ''}</span>
       <small class="tip-hint">${hint}</small>`;
     showTip(e.lngLat, html);
-  });
+  }
   let tipHtml = '';
   // The same tip under the pointer only follows it: addTo would take it off the map and put it back.
   function showTip(at: LngLatLike, html: string): void {
@@ -465,7 +474,10 @@ export function createCatalog(
     tipHtml = html;
     if (!tip.isOpen()) tip.addTo(map);
   }
-  map.on('mouseout', clearHover);
+  map.on('mouseout', () => {
+    clearTimeout(hoverLate);
+    clearHover();
+  });
   // The pictogram inside a crag marker (map.ts catalog-crag-icons): white strokes.
   drawImages((id) => {
     const paths = id === 'crag-rock' ? CRAG_ICON.rock : id === 'crag-alpine' ? CRAG_ICON.alpine : null;
