@@ -13,9 +13,12 @@
     "typecheck": "tsc && tsc -p tsconfig.node.json && node no-any.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test \"test/*.test.*\""
+    "test": "node --test \"test/*.test.*\"",
+    "e2e": "playwright test",
+    "test:all": "npm run build && cd server && cargo test --locked && cargo build --locked && cd .. && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.7",
     "esbuild": "^0.28.2",
     "maplibre-gl": "6.19.0",

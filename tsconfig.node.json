@@ -1,7 +1,15 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["test", "build.ts", "no-any.ts"]
+  "include": [
+    "test",
+    "e2e",
+    "build.ts",
+    "no-any.ts",
+    "playwright.config.ts"
+  ]
 }

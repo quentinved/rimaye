@@ -30,6 +30,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [dir, recursive] of [
     ['web/src', true],
     ['test', true],
+    ['e2e', true],
     ['.', false],
   ] as const) {
     for (const name of readdirSync(dir, { recursive, encoding: 'utf8' })) {

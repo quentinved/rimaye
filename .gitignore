@@ -28,3 +28,7 @@ ios/Docs/screenshots/
 *.mobileprovision
 .whisperrc
 !.env.whisper
+
+# Playwright: the last run's report and the traces of failed tests.
+playwright-report/
+test-results/
