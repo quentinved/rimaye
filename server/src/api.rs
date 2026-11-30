@@ -43,6 +43,7 @@ pub async fn serve(
     addr: SocketAddr,
     web: &std::path::Path,
     owner_token: Option<String>,
+    c2c: c2c::Client,
 ) -> anyhow::Result<()> {
     // Short enough to be guessed by trying: better a read-only roadmap.
     let owner = owner_token.filter(|t| {
@@ -57,8 +58,7 @@ pub async fn serve(
         }
         long && fits
     });
-    let app =
-        App { pool, c2c: Arc::new(c2c::Client::new()?), stats: Arc::default(), owner: owner.map(Arc::from) };
+    let app = App { pool, c2c: Arc::new(c2c), stats: Arc::default(), owner: owner.map(Arc::from) };
     let router = Router::new()
         .route("/api/health", get(health))
         .route("/api/version", get(|| async { Json(json!({ "version": env!("CARGO_PKG_VERSION") })) }))
@@ -1012,6 +1012,7 @@ async fn file_feedback(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     fn query(q: &str) -> Filters {
         axum::extract::Query::<Filters>::try_from_uri(&format!("/api/map?{q}").parse().unwrap()).unwrap().0
@@ -1025,21 +1026,22 @@ mod tests {
         assert_eq!((x.dmin, x.dmax, x.emax), (Some(500), None, Some(3000)));
         assert_eq!(x.asp, Some(vec!["N".to_string(), "NE".to_string()]));
         assert_eq!((x.ski_max.as_deref(), x.hike_max.as_deref()), (Some("3.2"), Some("T3")));
-        for bad in [
-            "dmin=-1",
-            "emax=12000",
-            "asp=N,UP",
-            "ski_max=6.1",
-            "ski_max=3.2;",
-            "hike_max=T7",
-            "hike_max=t3",
-            "rock_max=6d",
-            "alp_max=D%2B'",
-            "src=c2c,strava",
-        ] {
-            assert!(query(bad).extra().is_err(), "{bad} should be refused");
-        }
         assert!(query("asp=&ski_max=").extra().ok().unwrap().asp.is_none());
+    }
+
+    #[rstest]
+    #[case::a_negative_ascent("dmin=-1")]
+    #[case::an_altitude_above_every_summit("emax=12000")]
+    #[case::an_aspect_that_is_not_a_compass_point("asp=N,UP")]
+    #[case::a_ski_grade_past_the_scale("ski_max=6.1")]
+    #[case::a_ski_grade_with_a_tail("ski_max=3.2;")]
+    #[case::a_hiking_grade_past_t6("hike_max=T7")]
+    #[case::a_hiking_grade_in_lower_case("hike_max=t3")]
+    #[case::a_rock_grade_off_the_scale("rock_max=6d")]
+    #[case::an_alpine_grade_with_a_quote("alp_max=D%2B'")]
+    #[case::a_source_we_do_not_read("src=c2c,strava")]
+    fn an_itinerary_filter_off_its_scale_is_refused(#[case] bad: &str) {
+        assert!(query(bad).extra().is_err(), "{bad} should be refused");
     }
 
     #[test]
@@ -1048,12 +1050,20 @@ mod tests {
         assert!(query("").bbox().ok().unwrap().is_none());
         // Seven degrees of longitude are 250 km in Lyngen, at 70° N.
         assert!(query("bbox=17,68.8,24,70.2").bbox().is_ok());
-        for bad in ["bbox=7,45,6,46", "bbox=6,45,7", "bbox=6,45,7,91", "bbox=6,45,7,NaN", "bbox=a,b,c,d"] {
-            assert!(query(bad).bbox().is_err(), "{bad} should be refused");
-        }
-        for too_big in ["bbox=-181,45,-180,46", "bbox=-180,-90,180,90", "bbox=4,44,10,46", "bbox=6,43,7,47"] {
-            assert!(query(too_big).bbox().is_err(), "{too_big} should be refused");
-        }
+    }
+
+    #[rstest]
+    #[case::west_past_east("bbox=7,45,6,46")]
+    #[case::three_numbers("bbox=6,45,7")]
+    #[case::north_of_the_pole("bbox=6,45,7,91")]
+    #[case::not_a_number("bbox=6,45,7,NaN")]
+    #[case::letters("bbox=a,b,c,d")]
+    #[case::west_of_the_antimeridian("bbox=-181,45,-180,46")]
+    #[case::the_whole_world("bbox=-180,-90,180,90")]
+    #[case::six_degrees_wide("bbox=4,44,10,46")]
+    #[case::four_degrees_high("bbox=6,43,7,47")]
+    fn a_bbox_that_is_no_map_view_is_refused(#[case] bad: &str) {
+        assert!(query(bad).bbox().is_err(), "{bad} should be refused");
     }
 
     #[tokio::test]
@@ -1081,48 +1091,61 @@ mod tests {
         assert!(!kept_area([6.5, 45.0, 7.0, 47.5]));
     }
 
-    #[test]
-    fn feedback_needs_a_message_and_a_real_looking_email() {
-        let form = |message: &str, email: &str| FeedbackForm {
-            message: message.into(),
-            email: email.into(),
-            page: String::new(),
-        };
-        let f = form("  The Cervin is in Italy too \n", "").checked(Some("Safari")).ok().unwrap();
-        assert_eq!(f.message, "The Cervin is in Italy too");
-        assert_eq!((f.email, f.page, f.agent.as_deref()), (None, None, Some("Safari")));
-        assert_eq!(form("x", " a@b.ch ").checked(None).ok().unwrap().email.as_deref(), Some("a@b.ch"));
-        let long = "x".repeat(4001);
-        for (message, email) in
-            [("  ", ""), (long.as_str(), ""), ("x", "nobody"), ("x", "@b.ch"), ("x", "a@local")]
-        {
-            assert!(form(message, email).checked(None).is_err(), "{message:.9} {email} should be refused");
-        }
+    fn feedback(message: &str, email: &str) -> FeedbackForm {
+        FeedbackForm { message: message.into(), email: email.into(), page: String::new() }
     }
 
     #[test]
-    fn a_card_needs_a_known_lane_and_a_short_title() {
-        let card = |lane: &str, title: &str, position: f64| CardForm {
+    fn feedback_keeps_the_message_and_the_email_trimmed() {
+        let f = feedback("  The Cervin is in Italy too \n", "").checked(Some("Safari")).ok().unwrap();
+        assert_eq!(f.message, "The Cervin is in Italy too");
+        assert_eq!((f.email, f.page, f.agent.as_deref()), (None, None, Some("Safari")));
+        assert_eq!(feedback("x", " a@b.ch ").checked(None).ok().unwrap().email.as_deref(), Some("a@b.ch"));
+    }
+
+    #[rstest]
+    #[case::a_blank_message("  ", "")]
+    #[case::a_message_past_4000_characters(&"x".repeat(4001), "")]
+    #[case::an_email_without_an_at("x", "nobody")]
+    #[case::an_email_without_a_name("x", "@b.ch")]
+    #[case::an_email_without_a_domain("x", "a@local")]
+    fn feedback_needs_a_message_and_a_real_looking_email(#[case] message: &str, #[case] email: &str) {
+        assert!(feedback(message, email).checked(None).is_err(), "{message:.9} {email} should be refused");
+    }
+
+    fn card(lane: &str, title: &str, position: f64) -> CardForm {
+        CardForm {
             lane: lane.into(),
             title: title.into(),
             body: " Every screen. ".into(),
             position,
             from: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_card_keeps_its_lane_and_its_trimmed_text() {
         let c = card("planned", " French interface ", 2.5).checked().ok().unwrap();
         assert_eq!(
             (c.lane, c.title.as_str(), c.body.as_str()),
             (store::Lane::Planned, "French interface", "Every screen.")
         );
-        let long = "x".repeat(121);
-        for (lane, title, position) in
-            [("later", "x", 1.0), ("idea", " ", 1.0), ("idea", long.as_str(), 1.0), ("idea", "x", f64::NAN)]
-        {
-            assert!(
-                card(lane, title, position).checked().is_err(),
-                "{lane} {title:.9} {position} should be refused"
-            );
-        }
+    }
+
+    #[rstest]
+    #[case::a_lane_the_board_has_not("later", "x", 1.0)]
+    #[case::a_blank_title("idea", " ", 1.0)]
+    #[case::a_title_past_120_characters("idea", &"x".repeat(121), 1.0)]
+    #[case::no_place_in_the_lane("idea", "x", f64::NAN)]
+    fn a_card_needs_a_known_lane_and_a_short_title(
+        #[case] lane: &str,
+        #[case] title: &str,
+        #[case] position: f64,
+    ) {
+        assert!(
+            card(lane, title, position).checked().is_err(),
+            "{lane} {title:.9} {position} should be refused"
+        );
     }
 
     #[test]
@@ -1144,9 +1167,16 @@ mod tests {
         let one = headers(&[("cookie", "theme=dark;versant_owner= 4f1c ; lang=fr")]);
         let split = headers(&[("cookie", "theme=dark"), ("cookie", "lang=fr; versant_owner=4f1c")]);
         assert_eq!((cookie(&one, OWNER_COOKIE), cookie(&split, OWNER_COOKIE)), (Some("4f1c"), Some("4f1c")));
-        for other in ["", "theme=dark", "versant_owner", "old_versant_owner=4f1c", "versant_owner_2=4f1c"] {
-            assert_eq!(cookie(&headers(&[("cookie", other)]), OWNER_COOKIE), None, "{other}");
-        }
+    }
+
+    #[rstest]
+    #[case::no_cookie("")]
+    #[case::another_cookie("theme=dark")]
+    #[case::the_name_without_a_value("versant_owner")]
+    #[case::a_name_that_ends_like_it("old_versant_owner=4f1c")]
+    #[case::a_name_that_starts_like_it("versant_owner_2=4f1c")]
+    fn only_the_owner_cookie_itself_counts(#[case] other: &str) {
+        assert_eq!(cookie(&headers(&[("cookie", other)]), OWNER_COOKIE), None, "{other}");
     }
 
     #[test]
@@ -1164,7 +1194,7 @@ mod tests {
         let token = "4f1c".repeat(8);
         let app = App {
             pool: PgPool::connect_lazy("postgres://localhost/versant").unwrap(),
-            c2c: Arc::new(c2c::Client::new().unwrap()),
+            c2c: Arc::new(c2c::Client::new(c2c::API).unwrap()),
             stats: Arc::default(),
             owner: Some(Arc::from(token.as_str())),
         };

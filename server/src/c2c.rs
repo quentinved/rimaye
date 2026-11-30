@@ -12,7 +12,8 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio::time::Instant;
 use tracing::{info, warn};
 
-const API: &str = "https://api.camptocamp.org";
+/// Camptocamp's API. The functional tests point the client at a fake one (`--c2c-api`).
+pub const API: &str = "https://api.camptocamp.org";
 const MEDIA: &str = "https://media.camptocamp.org/c2corg-active";
 const PAGE: u64 = 100;
 /// The API refuses offset + limit > 10 000, so bigger result sets are split by area.
@@ -29,6 +30,8 @@ const PRIORITY_ACTIVITIES: &[&str] =
 
 pub struct Client {
     http: reqwest::Client,
+    /// Where the API answers: `API`, but for a test.
+    api: String,
     /// When the next request may leave.
     next: Mutex<Instant>,
     /// Calls made for visitors at once: page views must never become a crawl of Camptocamp.
@@ -43,7 +46,7 @@ enum Fetched {
 }
 
 impl Client {
-    pub fn new() -> Result<Self> {
+    pub fn new(api: &str) -> Result<Self> {
         let http = reqwest::Client::builder()
             .user_agent(concat!(
                 "versant-sync/",
@@ -54,6 +57,7 @@ impl Client {
             .build()?;
         Ok(Self {
             http,
+            api: api.trim_end_matches('/').to_string(),
             next: Mutex::new(Instant::now()),
             live: Semaphore::new(4),
             live_next: Mutex::new(Instant::now()),
@@ -62,7 +66,7 @@ impl Client {
 
     /// A document or list, retried while Camptocamp fails. Err: Camptocamp could not be reached.
     async fn get(&self, path: &str) -> Result<Fetched> {
-        let url = format!("{API}{path}");
+        let url = format!("{}{path}", self.api);
         let mut wait = Duration::from_secs(2);
         for attempt in 1..=6 {
             if attempt > 1 {
@@ -103,7 +107,8 @@ impl Client {
             tokio::time::sleep_until(*next).await;
             *next = Instant::now() + LIVE_INTERVAL;
         }
-        let r = self.http.get(format!("{API}{path}")).timeout(Duration::from_secs(8)).send().await.ok()?;
+        let r =
+            self.http.get(format!("{}{path}", self.api)).timeout(Duration::from_secs(8)).send().await.ok()?;
         r.error_for_status().ok()?.json().await.ok()
     }
 }
@@ -834,25 +839,45 @@ pub fn recent_outings(page: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::{fixture, rstest};
 
-    #[test]
-    fn a_feed_page_gives_the_routes_and_outings_written_since_the_mark() {
-        let page = json!({ "feed": [
+    /// A page of `/feed`: an outing, a waypoint's photos, a route, then an outing of the day before.
+    #[fixture]
+    fn feed() -> Value {
+        json!({ "feed": [
             { "time": "2026-11-30T14:10:57+00:00", "document": { "type": "o", "document_id": 3 } },
             { "time": "2026-11-30T13:37:07+00:00", "document": { "type": "w", "document_id": 9 } },
             { "time": "2026-11-30T13:35:52+00:00", "document": { "type": "r", "document_id": 2 } },
             { "time": "2026-11-29T08:00:00+00:00", "document": { "type": "o", "document_id": 1 } },
-        ]});
-        let (docs, first, reached) = feed_page(&page, "time", Some("2026-11-30T00:00:00+00:00"));
-        assert_eq!(docs, [(Kind::Outing, 3), (Kind::Route, 2)]);
+        ]})
+    }
+
+    #[rstest]
+    #[case::since_this_morning_it_stops_at_yesterday(
+        Some("2026-11-30T00:00:00+00:00"),
+        &[(Kind::Outing, 3), (Kind::Route, 2)],
+        true
+    )]
+    #[case::since_the_first_of_the_month_the_next_page_is_wanted(
+        Some("2026-11-01T00:00:00+00:00"),
+        &[(Kind::Outing, 3), (Kind::Route, 2), (Kind::Outing, 1)],
+        false
+    )]
+    #[case::a_first_run_only_notes_where_the_feed_is(None, &[], true)]
+    fn a_feed_page_gives_the_routes_and_outings_written_since_the_mark(
+        feed: Value,
+        #[case] since: Option<&str>,
+        #[case] docs: &[(Kind, i64)],
+        #[case] reached: bool,
+    ) {
+        let (read, first, done) = feed_page(&feed, "time", since);
+        assert_eq!((read.as_slice(), done), (docs, reached));
         assert_eq!(first.as_deref(), Some("2026-11-30T14:10:57+00:00"));
-        assert!(reached, "the outing of the 29th is older than the mark");
-        let (docs, _, reached) = feed_page(&page, "time", Some("2026-11-01T00:00:00+00:00"));
-        assert_eq!(docs.len(), 3);
-        assert!(!reached, "the next page may still be newer than the mark");
-        let (docs, first, reached) = feed_page(&page, "time", None);
-        assert!(docs.is_empty() && reached && first.is_some(), "a first run only notes where the feed is");
-        assert!(feed_page(&json!({ "feed": [] }), "time", Some("x")).2, "an empty page ends the walk");
+    }
+
+    #[test]
+    fn an_empty_feed_page_ends_the_walk() {
+        assert!(feed_page(&json!({ "feed": [] }), "time", Some("x")).2);
     }
 
     #[test]

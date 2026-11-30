@@ -34,3 +34,12 @@ must_use_candidate = "allow"
 doc_markdown = "allow"
 # w, s, e, n are what the sides of a box are called.
 many_single_char_names = "allow"
+
+[dev-dependencies]
+cucumber = "0.23.0"
+rstest = "0.29.1"
+
+# The cucumber features run their own main (tests/features.rs), not the test harness.
+[[test]]
+name = "features"
+harness = false

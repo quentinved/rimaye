@@ -34,6 +34,9 @@ struct Cli {
     /// The key Skitour gives on a profile page. Without it the Skitour sync is left out.
     #[arg(long, env = "SKITOUR_KEY", hide_env_values = true, global = true)]
     skitour_key: Option<String>,
+    /// Camptocamp's API. The functional tests give the address of a fake one.
+    #[arg(long, env = "VERSANT_C2C_API", default_value = c2c::API, global = true)]
+    c2c_api: String,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -124,31 +127,31 @@ async fn main() -> Result<()> {
     };
     let pool = PgPoolOptions::new().max_connections(8).connect_with(db).await?;
 
+    let c2c = c2c::Client::new(&cli.c2c_api)?;
     match cli.cmd {
-        Cmd::Serve { addr, web, owner_token } => api::serve(pool, addr, &web, owner_token).await,
-        Cmd::Sync { job } => sync(&pool, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
+        Cmd::Serve { addr, web, owner_token } => api::serve(pool, addr, &web, owner_token, c2c).await,
+        Cmd::Sync { job } => sync(&pool, &c2c, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
     }
 }
 
-async fn sync(pool: &PgPool, job: Job, skitour_key: Option<String>) -> Result<()> {
+async fn sync(pool: &PgPool, c: &c2c::Client, job: Job, skitour_key: Option<String>) -> Result<()> {
     // One sync at a time: the timer may fire while a long import is still running.
     let Some(_lock) = store::sync_lock(pool).await? else {
         info!("another sync is running, skipping");
         return Ok(());
     };
-    let c = c2c::Client::new()?;
     let mut failed = None;
     match job {
         Job::C2cList { kind } => {
             for &kind in kind.kinds() {
-                let n = c2c::sync_list(pool, &c, kind).await?;
+                let n = c2c::sync_list(pool, c, kind).await?;
                 info!(kind = kind.as_str(), saved = n, "list import done");
             }
         }
-        Job::C2cWaypoints => run_waypoints(pool, &c).await?,
-        Job::C2cLines { minutes } => run_lines(pool, &c, minutes).await?,
-        Job::C2cCrags { minutes } => run_crags(pool, &c, minutes).await?,
-        Job::C2cChanges => run_changes(pool, &c).await?,
+        Job::C2cWaypoints => run_waypoints(pool, c).await?,
+        Job::C2cLines { minutes } => run_lines(pool, c, minutes).await?,
+        Job::C2cCrags { minutes } => run_crags(pool, c, minutes).await?,
+        Job::C2cChanges => run_changes(pool, c).await?,
         Job::Skitour => {
             let Some(key) = skitour_key else {
                 bail!("SKITOUR_KEY is not set (get one from your skitour.fr profile page)");
@@ -163,12 +166,12 @@ async fn sync(pool: &PgPool, job: Job, skitour_key: Option<String>) -> Result<()
                     failed.get_or_insert(e);
                 }
             };
-            step("changes", run_changes(pool, &c).await);
+            step("changes", run_changes(pool, c).await);
             if c2c::waypoints_are_stale(pool).await? {
-                step("waypoints", run_waypoints(pool, &c).await);
+                step("waypoints", run_waypoints(pool, c).await);
             }
-            step("lines", run_lines(pool, &c, lines_minutes).await);
-            step("crags", run_crags(pool, &c, CRON_CRAG_MINUTES).await);
+            step("lines", run_lines(pool, c, lines_minutes).await);
+            step("crags", run_crags(pool, c, CRON_CRAG_MINUTES).await);
             if let Some(key) = skitour_key {
                 step("skitour", run_skitour(pool, key).await);
             }

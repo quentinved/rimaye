@@ -1,0 +1,253 @@
+//! The API as people meet it, told in `tests/features/*.feature`: the server runs on a throwaway database, in
+//! front of a fake Camptocamp. It needs a Postgres where it may create that database, named by
+//! `VERSANT_TEST_DATABASE_URL` (CI sets it); without it the features are skipped.
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::{Json, Router, routing::get};
+use cucumber::gherkin::Step;
+use cucumber::writer::Stats as _;
+use cucumber::{World, given, then, when};
+use serde_json::{Value, json};
+use sqlx::postgres::PgConnectOptions;
+use sqlx::{AssertSqlSafe, ConnectOptions as _, Connection as _, PgConnection, PgPool};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+use tokio::process::Command;
+
+/// What every scenario shares: the server under test, its database, and the fake Camptocamp it asks.
+struct Harness {
+    base: String,
+    pool: PgPool,
+    camptocamp: Arc<Camptocamp>,
+    http: reqwest::Client,
+}
+
+/// The fake Camptocamp: the summits it knows, each with the routes it links to it.
+#[derive(Default)]
+struct Camptocamp {
+    down: AtomicBool,
+    links: Mutex<HashMap<i64, Vec<i64>>>,
+}
+
+static HARNESS: OnceLock<Harness> = OnceLock::new();
+static NEXT_ID: AtomicI64 = AtomicI64::new(1);
+
+fn harness() -> &'static Harness {
+    HARNESS.get().expect("the harness starts before the features")
+}
+
+/// One scenario: the last answer the server gave.
+#[derive(Debug, Default, World)]
+#[world(init = Self::new)]
+struct Versant {
+    status: u16,
+    answer: Value,
+}
+
+impl Versant {
+    /// Every scenario starts on empty tables, with a Camptocamp that answers.
+    async fn new() -> Self {
+        let h = harness();
+        sqlx::query("TRUNCATE docs, places").execute(&h.pool).await.expect("empty the tables");
+        h.camptocamp.down.store(false, Ordering::SeqCst);
+        h.camptocamp.links.lock().unwrap().clear();
+        Self::default()
+    }
+
+    async fn get(&mut self, path: &str) {
+        let h = harness();
+        let r = h.http.get(format!("{}{path}", h.base)).send().await.expect("the server answers");
+        self.status = r.status().as_u16();
+        self.answer = r.json().await.unwrap_or(Value::Null);
+    }
+}
+
+async fn summit_at(id: i64) -> (f64, f64) {
+    sqlx::query_as("SELECT lon, lat FROM places WHERE source = 'c2c' AND id = $1")
+        .bind(id)
+        .fetch_one(&harness().pool)
+        .await
+        .expect("the summit was given first")
+}
+
+/// A route as the sync stores it, with the fields a card shows; its id comes back.
+async fn route(source: &str, title: &str, lon: f64, lat: f64) -> i64 {
+    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    sqlx::query(
+        "INSERT INTO docs (source, kind, id, title, activities, lon, lat, bbox, license, url, search, quality, rank)
+         VALUES ($1, 'route', $2, $3, '{skitouring}', $4, $5, box(point($4, $5), point($4, $5)), 'CC-BY-SA-4.0',
+                 $6, lower(unaccent($3)), 'fine', 3)",
+    )
+    .bind(source)
+    .bind(id)
+    .bind(title)
+    .bind(lon)
+    .bind(lat)
+    .bind(format!("https://example.org/{source}/{id}"))
+    .execute(&harness().pool)
+    .await
+    .expect("insert the route");
+    id
+}
+
+/// The (source, title) of each card, in the order the server gave them.
+fn cards(v: &Value) -> Vec<(String, String)> {
+    let text = |d: &Value, k: &str| d[k].as_str().unwrap_or_default().to_string();
+    v.as_array().into_iter().flatten().map(|d| (text(d, "source"), text(d, "title"))).collect()
+}
+
+/// The rows of a step's table, under its header.
+fn rows(step: &Step) -> Vec<(String, String)> {
+    let table = step.table.as_ref().expect("the step has a table");
+    table.rows.iter().skip(1).map(|r| (r[0].clone(), r[1].clone())).collect()
+}
+
+#[given(expr = "Camptocamp's summit {int} {string} at {float}, {float}")]
+async fn summit(_: &mut Versant, id: i64, name: String, lon: f64, lat: f64) {
+    sqlx::query(
+        "INSERT INTO places (source, id, kind, name, names, folded, search, lon, lat, url)
+         VALUES ('c2c', $1, 'summit', $2, ARRAY[$2], ARRAY[lower(unaccent($2))], lower(unaccent($2)), $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(&name)
+    .bind(lon)
+    .bind(lat)
+    .bind(format!("https://www.camptocamp.org/waypoints/{id}"))
+    .execute(&harness().pool)
+    .await
+    .expect("insert the summit");
+    harness().camptocamp.links.lock().unwrap().entry(id).or_default();
+}
+
+#[given(expr = "Camptocamp's route {string} up summit {int}")]
+async fn camptocamp_route(_: &mut Versant, title: String, summit: i64) {
+    let (lon, lat) = summit_at(summit).await;
+    let id = route("c2c", &title, lon, lat).await;
+    harness().camptocamp.links.lock().unwrap().entry(summit).or_default().push(id);
+}
+
+#[given(expr = "Skitour's topo {string} starting at {float}, {float}")]
+async fn skitour_topo(_: &mut Versant, title: String, lon: f64, lat: f64) {
+    route("skitour", &title, lon, lat).await;
+}
+
+#[given("Camptocamp does not answer")]
+fn camptocamp_down(_: &mut Versant) {
+    harness().camptocamp.down.store(true, Ordering::SeqCst);
+}
+
+#[when(expr = "I open the page of summit {int}")]
+async fn open_summit(w: &mut Versant, id: i64) {
+    w.get(&format!("/api/place/c2c/{id}")).await;
+}
+
+#[when(expr = "I look for {string} routes around summit {int}")]
+async fn search_around(w: &mut Versant, src: String, summit: i64) {
+    let (lon, lat) = summit_at(summit).await;
+    let bbox = format!("{},{},{},{}", lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05);
+    w.get(&format!("/api/search?bbox={bbox}&kind=route&src={src}&limit=12")).await;
+}
+
+#[then("its ways up are:")]
+fn ways_up(w: &mut Versant, step: &Step) {
+    assert_eq!(w.status, 200, "{}", w.answer);
+    assert_eq!(cards(&w.answer["linked"]), rows(step));
+}
+
+#[then("it lists no way up")]
+fn no_way_up(w: &mut Versant) {
+    assert_eq!(w.status, 200, "{}", w.answer);
+    assert!(cards(&w.answer["linked"]).is_empty(), "{}", w.answer["linked"]);
+}
+
+#[then("I get:")]
+fn found(w: &mut Versant, step: &Step) {
+    assert_eq!(w.status, 200, "{}", w.answer);
+    assert_eq!(cards(&w.answer), rows(step));
+}
+
+#[then(expr = "the request is refused, naming {string}")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn refused(w: &mut Versant, field: String) {
+    assert_eq!(w.status, 400, "{}", w.answer);
+    assert!(w.answer["error"].as_str().is_some_and(|e| e.contains(&field)), "{}", w.answer);
+}
+
+/// What the fake Camptocamp says of a waypoint: the routes it links to it, as `c2c::linked_routes` reads them.
+async fn waypoint(State(c): State<Arc<Camptocamp>>, Path(id): Path<i64>) -> Result<Json<Value>, StatusCode> {
+    if c.down.load(Ordering::SeqCst) {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let routes = c.links.lock().unwrap().get(&id).cloned().ok_or(StatusCode::NOT_FOUND)?;
+    let documents: Vec<Value> = routes.iter().map(|r| json!({ "document_id": r })).collect();
+    Ok(Json(
+        json!({ "document_id": id, "waypoint_type": "summit", "associations": { "all_routes": { "documents": documents } } }),
+    ))
+}
+
+#[tokio::main]
+async fn main() {
+    let Ok(admin) = std::env::var("VERSANT_TEST_DATABASE_URL") else {
+        eprintln!(
+            "features skipped: VERSANT_TEST_DATABASE_URL names no Postgres to create their database on"
+        );
+        return;
+    };
+    let admin: PgConnectOptions = admin.parse().expect("VERSANT_TEST_DATABASE_URL is a Postgres URL");
+    let name = format!("versant_features_{}", std::process::id());
+    let mut conn = PgConnection::connect_with(&admin).await.expect("reach the test Postgres");
+    sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {name}")))
+        .execute(&mut conn)
+        .await
+        .expect("create the database");
+    let db = admin.clone().database(&name);
+
+    let camptocamp = Arc::new(Camptocamp::default());
+    let fake = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let fake_api = format!("http://{}", fake.local_addr().unwrap());
+    let app = Router::new().route("/waypoints/{id}", get(waypoint)).with_state(camptocamp.clone());
+    tokio::spawn(async move { axum::serve(fake, app).await });
+
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut server = Command::new(env!("CARGO_BIN_EXE_versant"))
+        .args(["serve", "--addr", &format!("127.0.0.1:{port}"), "--web"])
+        .arg(std::env::temp_dir())
+        .env("DATABASE_URL", db.to_url_lossy().as_str())
+        .env("VERSANT_C2C_API", &fake_api)
+        .env("RUST_LOG", "warn")
+        .kill_on_drop(true)
+        .spawn()
+        .expect("start the server");
+    let base = format!("http://127.0.0.1:{port}");
+    let http = reqwest::Client::new();
+    // The server applies every migration before it listens.
+    let mut up = false;
+    for _ in 0..120 {
+        if http.get(format!("{base}/api/health")).send().await.is_ok_and(|r| r.status().is_success()) {
+            up = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(up, "the server did not answer /api/health within 30 s");
+    let pool = PgPool::connect_with(db).await.expect("reach the test database");
+    if HARNESS.set(Harness { base, pool, camptocamp, http }).is_err() {
+        unreachable!("the harness starts once");
+    }
+
+    // One scenario at a time: each starts by emptying the tables the others fill.
+    let run = Versant::cucumber().max_concurrent_scenarios(1).fail_on_skipped().run("tests/features").await;
+
+    server.kill().await.ok();
+    harness().pool.close().await;
+    sqlx::query(AssertSqlSafe(format!("DROP DATABASE {name} WITH (FORCE)")))
+        .execute(&mut conn)
+        .await
+        .expect("drop the database");
+    if run.execution_has_failed() {
+        std::process::exit(1);
+    }
+}
