@@ -259,7 +259,9 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const sport = DISCIPLINES[planner.discipline()].label.toLowerCase();
     if (!from && !to)
       return `<p class="hint">Type a place or ${tap().toLowerCase()} the map. <b>Both ends</b>: the lines that join them. <b>A mountain alone</b>: the car parks it is climbed from. <b>A car park alone</b>: where its lines go.</p>`;
-    if (failed) return `<p class="empty">The lines could not be read: ${escapeHtml(failed)}.</p>`;
+    // Without the catalogue (the static preview, a phone offline) Versant can still draw its own line.
+    if (failed)
+      return `<p class="empty">The lines of Camptocamp and Skitour could not be read: ${escapeHtml(failed)}.</p>${from && to ? GUESS : ''}`;
     if (!found) return '<div class="skeleton"></div><div class="skeleton short"></div><div class="skeleton"></div>';
     const cards = (list: ListName, opts: { first?: boolean; from?: boolean } = {}): string =>
       found?.[list].map((w, i) => wayCard(w, `${list}.${i}`, { ...opts, first: !!opts.first && i === 0 })).join('') ??
