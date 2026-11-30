@@ -156,6 +156,7 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
   // The sun dial brings its own light.
   function applyShade(): void {
     setVisible(map, ['hillshade'], (prefs.base ?? 'photo') !== 'topo' && !sun?.on);
+    setVisible(map, ['wall'], (prefs.base ?? 'photo') !== 'topo');
     // Off unless asked for: drawn shading on top of the photo reads as fake rock.
     setVisible(map, ['rock'], input('#rock').checked && (prefs.base ?? 'photo') !== 'topo');
   }

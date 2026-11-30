@@ -241,6 +241,8 @@ function style(): StyleSpecification {
       // Drawn in a worker from the same terrain, 512 px like it. `rock`: steep faces from the laser terrain
       // (geo.ts rockRGBA), at its full 0.5–1 m detail.
       rock: { type: 'raster', tiles: ['rock://{z}/{x}/{y}'], tileSize: 512, minzoom: 13, maxzoom: 16 },
+      // `wall`: plain rock on the steepest ground (geo.ts wallRGBA), where the photo would streak.
+      wall: { type: 'raster', tiles: ['wall://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 14 },
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, maxzoom: 14 },
       'terrain-filter': {
         type: 'raster',
@@ -319,6 +321,14 @@ function style(): StyleSpecification {
       // Winter snow over the photos, under the relief shading: painted snow takes the shape of the ground like
       // real snow on a photo.
       { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 200 } },
+      // Under the shading, which gives the plain rock its shape.
+      {
+        id: 'wall',
+        type: 'raster',
+        source: 'wall',
+        layout: hidden,
+        paint: { 'raster-opacity': 0.7, 'raster-fade-duration': 0 },
+      },
       {
         id: 'hillshade',
         type: 'hillshade',

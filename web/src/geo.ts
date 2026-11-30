@@ -922,6 +922,26 @@ export function rockRGBA(dem: Grid, size: number, cell: number, pad = 0): Rgba {
   return out;
 }
 
+// ---- Walls: plain rock where the photo is smeared ----
+
+// A photo from above has a few pixels for a whole wall, and the 3D map stretches them into vertical streaks.
+// Plain rock goes over the steepest ground instead, fading in from 50° to 65°: smooth, so nothing streaks, and the
+// relief shading above it gives the wall its shape. Slopes as slopeGrid gives them, at the 12 m scale.
+const WALL_FROM = 50;
+const WALL_FULL = 65;
+export const WALL_RGB: Rgb = [146, 143, 136];
+
+export function wallRGBA(slopes: Grid): Rgba {
+  const out = new Uint8ClampedArray(slopes.length * 4);
+  for (let i = 0; i < slopes.length; i++) {
+    const cover = Math.min(1, Math.max(0, (slopes[i]! - WALL_FROM) / (WALL_FULL - WALL_FROM)));
+    if (cover === 0) continue;
+    out.set(WALL_RGB, i * 4);
+    out[i * 4 + 3] = Math.round(cover * 255);
+  }
+  return out;
+}
+
 // ---- Tiles that paint "no data" white ----
 
 const WHITE = 250; // a JPEG blurs pure white a little

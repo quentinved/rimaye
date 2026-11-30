@@ -25,6 +25,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Cliffs read as rock** in 3D: an aerial photo has only a few pixels for a wall and the map stretched them into
+  streaks; the steepest faces now get plain rock, shaped by the relief shading.
 - **Plan** starts from what people have done. Say where you start, where you are going, or both: it lists the
   lines Camptocamp and Skitour hold for that day, a line both sites tell shown once, the ones people reported on
   lately first. A mountain alone shows the car parks it is climbed from; a car park alone, where its lines go.

@@ -21,6 +21,8 @@ import {
   boxBlur,
   sunPosition,
   rockRGBA,
+  wallRGBA,
+  WALL_RGB,
   slopeAt,
   slopeClass,
   toGPX,
@@ -248,6 +250,12 @@ test('rockRGBA: clear on gentle ground, a gully on a steep face reads dark', () 
   });
   assert.equal(at(32, 32).c, 0); // black: the gully bed
   assert.ok(at(32, 32).a > 60);
+});
+
+test('wallRGBA: only walls turn to rock, fading in from 50° to full at 65°', () => {
+  const alpha = (out: Uint8ClampedArray): number[] => [...out].filter((_, i) => i % 4 === 3);
+  assert.deepEqual(alpha(wallRGBA(Float32Array.of(30, 50, 57.5, 65, 80))), [0, 0, 128, 255, 255]);
+  assert.deepEqual([...wallRGBA(Float32Array.of(70)).slice(0, 3)], WALL_RGB);
 });
 
 test('rock relief is lit from the north-west: a face turned to it is light, one turned away is dark', () => {

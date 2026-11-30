@@ -1,4 +1,4 @@
-// Draws the slope, winter snow, rock and terrain-filter raster tiles, finds lines across open terrain and reads the
+// Draws the slope, winter snow, rock, wall and terrain-filter raster tiles, finds lines across open terrain and reads the
 // relief under the wind map, off the main thread: panning the 3D map never waits on them.
 import { createDemLoader, DEM_SIZE, latticeElevations, paddedTile } from './dem.ts';
 import { reliefShape } from './flow.ts';
@@ -14,6 +14,7 @@ import {
   upsampleQuadrant,
   filterRGBA,
   rockRGBA,
+  wallRGBA,
   metersPerPixel,
   tileCenterLat,
   SLOPE_SCALE_M,
@@ -119,7 +120,9 @@ scope.onmessage = async ({ data }) => {
         ? winterRGBA(dem, slopes, seen, data.snowline)
         : data.kind === 'filter'
           ? filterRGBA(dem, slopes, aspectGrid(smooth, side, cell, pad), data.filter)
-          : slopeRGBA(slopes);
+          : data.kind === 'wall'
+            ? wallRGBA(slopes)
+            : slopeRGBA(slopes);
     const png = await toPng(rgba);
     scope.postMessage({ id, png }, [png]);
   } catch (err) {

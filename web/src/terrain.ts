@@ -11,7 +11,7 @@ const loadDem = createDemLoader(16);
 
 /** One raster tile for the worker to draw. */
 export type TileJob =
-  | { kind: 'slope' | 'rock'; z: number; x: number; y: number }
+  | { kind: 'slope' | 'rock' | 'wall'; z: number; x: number; y: number }
   /** `date`: the satellite pass, as YYYYMMDD; 0 for none, the snowline alone. */
   | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
   | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter };
@@ -56,7 +56,7 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
   return reply.relief;
 }
 
-// Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`,
+// Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
 // it draws (terrain-worker.ts).
 export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
@@ -116,6 +116,10 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   maplibregl.addProtocol('rock', ({ url }, abort) => {
     const next = numbers(url, 'rock');
     return ask({ kind: 'rock', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('wall', ({ url }, abort) => {
+    const next = numbers(url, 'wall');
+    return ask({ kind: 'wall', z: next(), x: next(), y: next() }, abort);
   });
   maplibregl.addProtocol('winter', ({ url }, abort) => {
     const next = numbers(url, 'winter');
