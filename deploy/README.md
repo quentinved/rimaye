@@ -111,10 +111,29 @@ it in Pages (project `versant`, Custom domains), then:
 
 1. Cloudflare DNS: replace that CNAME with a proxied record `versant` pointing at the VM. Turn on Always Use
    HTTPS and HSTS.
-2. The VM's front proxy: send `versant.quentinvedrenne.com` to `http://127.0.0.1:8787`. To see which proxy
-   runs: `sudo ss -tlnp | grep -E ':(80|443) '`. It must pass `X-Forwarded-Proto` (Caddy does; nginx needs
-   `proxy_set_header X-Forwarded-Proto $scheme;`), or the owner's sign-in cookie is not marked Secure. With nginx
-   or httpd, SELinux must let it reach the app: `sudo setsebool -P httpd_can_network_connect 1`.
+2. The VM's front proxy is nginx on port 80, behind Cloudflare, which ends TLS (nothing listens on 443).
+   nginx forwards the `X-Forwarded-Proto` Cloudflare sends, not its own `$scheme` (always `http` here), or the
+   owner's sign-in cookie is not marked Secure. SELinux must let nginx reach the app. On the VM:
+
+   ```bash
+   sudo tee /etc/nginx/conf.d/versant.conf >/dev/null <<'EOF'
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name versant.quentinvedrenne.com;
+       location / {
+           proxy_pass http://127.0.0.1:8787;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+       }
+   }
+   EOF
+   sudo setsebool -P httpd_can_network_connect 1
+   sudo nginx -t && sudo systemctl reload nginx     # a bad file stops at -t: Whisper keeps its config
+   curl -fsS -H 'Host: versant.quentinvedrenne.com' http://127.0.0.1/api/health
+   ```
+
 3. Check: `curl -fsS https://versant.quentinvedrenne.com/api/health`.
 
 ## First import
