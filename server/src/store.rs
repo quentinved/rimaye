@@ -324,6 +324,26 @@ pub async fn link_tracks(pool: &PgPool) -> Result<u64> {
     Ok(done.rows_affected())
 }
 
+/// Gives every Skitour topo without a top altitude the summit altitude its outings name most, counting only
+/// outings on that topo alone. Skitour's topo list names no summit, only the start (`skitour::parse_topo`).
+/// Returns how many topos changed. Run after a sync: a topo read again from the list loses its top until then.
+// shortcut: a topo nobody reported on keeps no top; read its own page (one request each, against 1000 a day)
+// if those matter.
+pub async fn skitour_tops_from_outings(db: impl sqlx::PgExecutor<'_>) -> Result<u64> {
+    let done = sqlx::query(
+        "UPDATE docs t SET elevation_max = named.top
+         FROM (SELECT DISTINCT ON (routes[1]) routes[1] AS topo, elevation_max AS top
+               FROM docs
+               WHERE source = 'skitour' AND kind = 'outing' AND cardinality(routes) = 1 AND elevation_max IS NOT NULL
+               GROUP BY routes[1], elevation_max
+               ORDER BY routes[1], count(*) DESC, elevation_max DESC) named
+         WHERE t.source = 'skitour' AND t.kind = 'route' AND t.id = named.topo AND t.elevation_max IS NULL",
+    )
+    .execute(db)
+    .await?;
+    Ok(done.rows_affected())
+}
+
 /// The source no longer serves this document's line (deleted, made private): stop asking for it.
 pub async fn mark_line_gone(pool: &PgPool, source: &str, kind: Kind, id: i64) -> Result<()> {
     sqlx::query(
@@ -1410,6 +1430,29 @@ mod tests {
             assert!(t["title"].as_str().unwrap().starts_with("Tête Pelouse"), "{t}");
             assert!(!t["title"].as_str().unwrap().contains("Sixt"), "{t}");
         }
+    }
+
+    /// Skitour's topo list names no summit: a topo's top comes from what its outings name.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn skitour_topos_take_the_summit_their_outings_name() {
+        let pool = PgPool::connect("postgres://localhost/versant").await.unwrap();
+        let mut tx = pool.begin().await.unwrap(); // rolled back when dropped: the test writes nothing
+        sqlx::query(
+            "UPDATE docs SET elevation_max = NULL WHERE source = 'skitour' AND kind = 'route' AND id = 2",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        skitour_tops_from_outings(&mut *tx).await.unwrap();
+        let top: Option<i32> = sqlx::query_scalar(
+            "SELECT elevation_max FROM docs WHERE source = 'skitour' AND kind = 'route' AND id = 2",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        // Col de la Balmette, Versant Est: 62 outings name 2667 m, two name another summit.
+        assert_eq!(top, Some(2667));
     }
 
     /// The pack the iPhone app keeps for an area: every route carries what its offline answers read.

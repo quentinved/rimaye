@@ -176,6 +176,8 @@ async fn sync(pool: &PgPool, job: Job, skitour_key: Option<String>) -> Result<()
     }
     let n = store::link_tracks(pool).await?;
     info!(routes = n, "routes without a line given an outing's track");
+    let n = store::skitour_tops_from_outings(pool).await?;
+    info!(topos = n, "Skitour topos given the summit their outings name");
     failed.map_or(Ok(()), Err)
 }
 

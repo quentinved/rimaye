@@ -54,6 +54,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 ### Fixed
 
 - Skitour outings show the day they were done, not the day before.
+- Skitour topos have a top altitude, taken from the summit their outings name, so the top altitude filter finds
+  them.
 - The safety section compares the avalanche bulletin with every steep part of the line, even a short one, and
   says nothing about slope angles when the terrain could not be loaded. A forecast left open overnight is
   asked again.
