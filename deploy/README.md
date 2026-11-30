@@ -105,12 +105,12 @@ on the same VM, so a deploy also needs whisper.quentinvedrenne.com to answer.
 
 ## Public address
 
-Since 27 Nov 2026 `versant.quentinvedrenne.com` is a custom domain of the Cloudflare Pages project `versant`
-(the static map, no API: a CNAME `versant` to `versant.pages.dev`). When the server goes online, first remove
-it in Pages (project `versant`, Custom domains), then:
+Since 30 Nov 2026 `versant.quentinvedrenne.com` is the VM: a proxied A record `versant`, the VM's address, as
+`whisper` has. The Pages project `versant` keeps only `versant.pages.dev`, the static map without the API. To set
+it up again:
 
-1. Cloudflare DNS: replace that CNAME with a proxied record `versant` pointing at the VM. Turn on Always Use
-   HTTPS and HSTS.
+1. Cloudflare DNS: a proxied record `versant` pointing at the VM, and no custom domain of that name on Pages.
+   Turn on Always Use HTTPS and HSTS.
 2. The VM's front proxy is nginx on port 80, behind Cloudflare, which ends TLS (nothing listens on 443).
    nginx forwards the `X-Forwarded-Proto` Cloudflare sends, not its own `$scheme` (always `http` here), or the
    owner's sign-in cookie is not marked Secure. SELinux must let nginx reach the app. On the VM:
