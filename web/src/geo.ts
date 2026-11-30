@@ -189,6 +189,25 @@ export function climbStats(elevations: readonly number[], threshold = 4): ClimbS
   return { gain, loss, min: Math.min(...valid), max: Math.max(...valid) };
 }
 
+/** The ascent done at each sample of a profile, counted as `climbStats` counts it (the same dead band, from
+ *  the start of each piece), so the last value is the line's ascent. */
+export function climbedSoFar(samples: readonly Pick<ProfileSample, 'e' | 'part'>[], threshold = 4): number[] {
+  let gain = 0;
+  let ref: number | undefined;
+  let part: number | undefined;
+  return samples.map(({ e, part: p }) => {
+    if (p !== part) [part, ref] = [p, undefined];
+    if (!Number.isFinite(e)) return gain;
+    ref ??= e;
+    const d = e - ref;
+    if (d >= threshold) {
+      gain += d;
+      ref = e;
+    } else if (d <= -threshold) ref = e;
+    return gain;
+  });
+}
+
 // Hours. Hike: DIN 33466 (4 km/h, 300 m/h up, 500 m/h down); snowshoes a quarter slower, running twice as
 // fast. Ski tour: Munter, 4 units/h skinning up and 10 skiing down, the way split as the climb and the
 // drop are. MTB: 12 km/h + 600 m/h of climbing.

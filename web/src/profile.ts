@@ -3,6 +3,7 @@ import {
   lineLength,
   resample,
   climbStats,
+  climbedSoFar,
   lineGrades,
   estimateHours,
   formatDuration,
@@ -103,9 +104,13 @@ export function createProfile(map: MapLibreMap): Profile {
   const readout = $('#profile-readout');
   const head = $('#profile-head');
   let samples: ProfileSample[] = [];
+  /** The ascent done at each sample. */
+  let climbed: number[] = [];
   let stats: ProfileStats | null = null;
   let token = 0;
   let hoverMarker: Marker | null = null;
+  /** The point shown came from the pointer on the map, not on the graph. */
+  let fromMap = false;
 
   function draw(hover = -1): void {
     const end = samples.at(-1);
@@ -180,6 +185,28 @@ export function createProfile(map: MapLibreMap): Profile {
     }
   }
 
+  // One point of the line, on the graph and on the map, with what it took to get there.
+  function showPoint(i: number): void {
+    const s = samples[i];
+    if (!s || !stats) return;
+    draw(i);
+    const done = climbed[i] ?? 0;
+    readout.textContent = `${fmtKm(s.d)} · ${fmtM(s.e)} · ↑ ${fmtM(done)} climbed of ${fmtM(stats.gain)} · ${formatSlope(s.slope)}`;
+    if (!hoverMarker) {
+      const el = document.createElement('div');
+      el.className = 'hover-dot';
+      hoverMarker = new maplibregl.Marker({ element: el, opacityWhenCovered: '1' });
+    }
+    hoverMarker.setLngLat([s.lng, s.lat]).addTo(map);
+  }
+
+  function clearPoint(): void {
+    fromMap = false;
+    hoverMarker?.remove();
+    readout.textContent = '';
+    draw();
+  }
+
   function hoverAt(e: PointerEvent): void {
     const end = samples.at(-1);
     if (!end || samples.length < 2) return;
@@ -187,24 +214,34 @@ export function createProfile(map: MapLibreMap): Profile {
     const d = ((e.clientX - rect.left - PAD.l) / (rect.width - PAD.l - PAD.r)) * end.d;
     let i = 0;
     while (i < samples.length - 1 && samples[i + 1]!.d <= d) i++;
-    const s = samples[i]!;
-    draw(i);
-    readout.textContent = `${fmtKm(s.d)} · ${fmtM(s.e)} · ${formatSlope(s.slope)}`;
-    if (!hoverMarker) {
-      const el = document.createElement('div');
-      el.className = 'hover-dot';
-      hoverMarker = new maplibregl.Marker({ element: el });
-    }
-    hoverMarker.setLngLat([s.lng, s.lat]).addTo(map);
+    fromMap = false;
+    showPoint(i);
   }
 
   canvas.addEventListener('pointermove', hoverAt);
   canvas.addEventListener('pointerdown', hoverAt);
-  canvas.addEventListener('pointerleave', () => {
-    hoverMarker?.remove();
-    readout.textContent = '';
-    draw();
+  canvas.addEventListener('pointerleave', clearPoint);
+
+  // The pointer on the map near the line: where that is on the graph. Measured on screen, so it works the
+  // same tilted and flat; a loop picks the pass nearest the pointer.
+  const NEAR_PX = 24;
+  let mapHoverAt = 0;
+  map.on('mousemove', (e) => {
+    if (panel.hidden || samples.length < 2 || map.isMoving() || performance.now() - mapHoverAt < 30) return;
+    mapHoverAt = performance.now();
+    let best = -1;
+    let bestD = NEAR_PX * NEAR_PX;
+    for (const [i, s] of samples.entries()) {
+      const p = map.project([s.lng, s.lat]);
+      const d = (p.x - e.point.x) ** 2 + (p.y - e.point.y) ** 2;
+      if (d < bestD) [best, bestD] = [i, d];
+    }
+    if (best >= 0) {
+      fromMap = true;
+      showPoint(best);
+    } else if (fromMap) clearPoint();
   });
+  map.on('mouseout', () => fromMap && clearPoint());
   window.addEventListener('resize', () => draw());
   $('#profile-close').addEventListener('click', hide);
 
@@ -213,8 +250,11 @@ export function createProfile(map: MapLibreMap): Profile {
     panel.hidden = true;
     document.body.classList.remove('has-profile');
     samples = [];
+    climbed = [];
     stats = null;
+    fromMap = false;
     hoverMarker?.remove();
+    readout.textContent = '';
   }
 
   return {
@@ -230,6 +270,7 @@ export function createProfile(map: MapLibreMap): Profile {
         return null;
       }
       ({ samples, stats } = r);
+      climbed = climbedSoFar(samples);
       const pct = (v: number): string => `${Math.round(v)} %`;
       // Each number with its name. `more`: left out on a phone, where the panel has one short row.
       const stat = (label: string, value: string, more = false): string =>

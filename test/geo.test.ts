@@ -12,6 +12,7 @@ import {
   lineLength,
   resample,
   climbStats,
+  climbedSoFar,
   estimateHours,
   formatDuration,
   lngLatToTile,
@@ -75,6 +76,17 @@ test('resample keeps both ends and the total length', () => {
 
 test('climbStats ignores noise below the threshold', () => {
   assert.deepEqual(climbStats([1000, 1002, 999, 1001, 1100, 1050]), { gain: 100, loss: 50, min: 999, max: 1100 });
+});
+
+test('the ascent done along a profile ends on the ascent of the whole line', () => {
+  const at = (e: number, part = 0): { e: number; part: number } => ({ e, part });
+  // Two pieces: the jump between them is not climbed, and a missing elevation keeps what was done.
+  const samples = [at(1000), at(1002), at(1050), at(NaN), at(1040), at(1100), at(1300, 1), at(1310, 1)];
+  const done = climbedSoFar(samples);
+  assert.deepEqual(done, [0, 0, 50, 50, 50, 110, 110, 120]);
+  const whole = climbStats([1000, 1002, 1050, 1040, 1100]).gain + climbStats([1300, 1310]).gain;
+  assert.equal(done.at(-1), whole);
+  assert.deepEqual(climbedSoFar([]), []);
 });
 
 test('estimateHours follows DIN 33466 for hikes', () => {
