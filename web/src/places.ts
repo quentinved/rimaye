@@ -11,6 +11,7 @@ import {
   fmtM,
   heroPhotos,
   ICON,
+  inTurn,
   onPhone,
   parkingRow,
   placeKind,
@@ -422,13 +423,16 @@ export function createPlaces(
     };
     const quiet = <T>(promise: T | Promise<T>, fallback: T): Promise<T | Awaited<T>> =>
       Promise.resolve(promise).catch(() => fallback);
-    const [full, around, outings, days, pictures] = await Promise.all([
+    // From a hut the day often ends on a summit further out than from a summit's foot.
+    const near = (src: string): Promise<DocCard[]> =>
+      quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', src, limit: 12 }), []);
+    const [full, c2cAround, skitourAround, outings, days, pictures] = await Promise.all([
       quiet<Pick<PlaceDetail, 'live' | 'linked' | 'stay' | 'parking'>>(
         p.source === 'at' ? {} : api<PlaceDetail>(`/api/place/${ref(p)}`),
         {},
       ),
-      // From a hut the day often ends on a summit further out than from a summit's foot.
-      quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', limit: 12 }), []),
+      near('c2c'),
+      near('skitour'),
       quiet(api<DocCard[]>('/api/search', { bbox: box(3), kind: 'outing', sort: 'date', limit: 6 }), []),
       quiet<Day[] | null>(
         forecast(p.lat, p.lon, p.elevation ?? null).then((w) => w.days),
@@ -440,11 +444,14 @@ export function createPlaces(
     // By source too: a Skitour itinerary may carry the number of a Camptocamp one.
     const key = (d: DocCard): string => `${d.source}/${d.id}`;
     const linked = new Set(named.map(key));
+    const unlinked = (docs: DocCard[]): DocCard[] => docs.filter((d) => !linked.has(key(d)));
     return {
       live: full.live,
       stay: full.stay,
       named,
-      around: around.filter((d) => !linked.has(key(d))),
+      // Each source's best in turn: Skitour's topos rank below Camptocamp's best-written routes and would never
+      // make a list of the best of both.
+      around: inTurn(unlinked(c2cAround), unlinked(skitourAround)).slice(0, 12),
       outings,
       days,
       topos: pictures.features.map((f) => f.properties),

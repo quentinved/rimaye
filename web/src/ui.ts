@@ -128,6 +128,18 @@ export function share(title: string, url: string, copied = 'Link copied'): void 
   else toast(url);
 }
 
+/** The lists' items taken in turn, the first of each, then the second of each: one list's best never hides
+ * another's. */
+export function inTurn<T>(...lists: readonly (readonly T[])[]): T[] {
+  const out: T[] = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++)
+    for (const l of lists) {
+      const item = l[i];
+      if (item !== undefined) out.push(item);
+    }
+  return out;
+}
+
 /** The photos of a page: the first one large, and every one as a thumbnail that swaps it in ([data-large]). */
 export function heroPhotos(images: readonly LiveImage[] | null | undefined): string {
   const [first] = images ?? [];

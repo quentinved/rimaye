@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, renderMarkdown, fmtKm, placeKind } from '../web/src/ui.ts';
+import { escapeHtml, renderMarkdown, fmtKm, inTurn, placeKind } from '../web/src/ui.ts';
 
 test('escapeHtml leaves nothing a browser would read as markup', () => {
   assert.equal(
@@ -44,4 +44,10 @@ test('distances read in metres under a kilometre, then in kilometres', () => {
 test('a waypoint type the app has no word for is a place', () => {
   assert.equal(placeKind('access'), 'Trailhead');
   assert.equal(placeKind('virtual'), 'Place');
+});
+
+test('lists taken in turn keep a shorter one near the top', () => {
+  assert.deepEqual(inTurn(['c1', 'c2', 'c3'], ['s1']), ['c1', 's1', 'c2', 'c3']);
+  assert.deepEqual(inTurn([], ['s1', 's2']), ['s1', 's2']);
+  assert.deepEqual(inTurn<string>(), []);
 });
