@@ -528,38 +528,60 @@ pub async fn sync_lines(pool: &PgPool, c: &Client, budget: Duration) -> Result<u
     Ok(done)
 }
 
-/// New and edited documents since the last run, from the site's change feed.
+/// New and edited documents since the last run. Routes come from the change feed; outings only from the
+/// activity feed, which the change feed leaves out.
 pub async fn sync_changes(pool: &PgPool, c: &Client) -> Result<usize> {
-    const KEY: &str = "c2c.changes.since";
-    let since = store::get_state(pool, KEY).await?;
-    let mut newest: Option<String> = None;
-    let mut token: Option<String> = None;
+    const CHANGES: &str = "c2c.changes.since";
+    const FEED: &str = "c2c.feed.since";
+    let changes_since = store::get_state(pool, CHANGES).await?;
+    // First read of the activity feed: a week back, past the end of the outing list import.
+    let feed_since = match store::get_state(pool, FEED).await? {
+        Some(s) => s,
+        None => (chrono::Utc::now() - chrono::Duration::days(7)).to_rfc3339(),
+    };
+    let (mut todo, changes_newest) =
+        read_feed(c, "/documents/changes", "written_at", changes_since.as_deref()).await?;
+    let (outings, feed_newest) = read_feed(c, "/feed", "time", Some(&feed_since)).await?;
+    for d in outings {
+        if !todo.contains(&d) {
+            todo.push(d);
+        }
+    }
+    // A refresh that fails leaves both marks where they were: the next run reads these changes again.
+    for &(kind, id) in &todo {
+        refresh(pool, c, kind, id).await?;
+    }
+    if let Some(n) = changes_newest {
+        store::set_state(pool, CHANGES, &n).await?;
+    }
+    if let Some(n) = feed_newest {
+        store::set_state(pool, FEED, &n).await?;
+    }
+    Ok(todo.len())
+}
+
+/// The routes and outings a feed holds back to `since`, newest first, and the time of its newest item.
+/// Without `since` only that time is read: the list sync already has everything older.
+async fn read_feed(
+    c: &Client,
+    path: &str,
+    at: &str,
+    since: Option<&str>,
+) -> Result<(Vec<(Kind, i64)>, Option<String>)> {
+    let mut newest = None;
     let mut todo: Vec<(Kind, i64)> = Vec::new();
-    'pages: for _ in 0..200 {
-        let path = match &token {
-            Some(t) => format!("/documents/changes?limit=50&token={t}"),
-            None => "/documents/changes?limit=50".to_string(),
+    let mut token: Option<String> = None;
+    for _ in 0..200 {
+        let url = match &token {
+            Some(t) => format!("{path}?limit=50&token={t}"),
+            None => format!("{path}?limit=50"),
         };
-        let page = c.json(&path).await?;
-        let feed = page.get("feed").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-        for item in feed {
-            let at = text(item, "written_at").unwrap_or_default();
-            newest.get_or_insert_with(|| at.clone());
-            // First run: just remember where the feed is; the list sync already has everything.
-            let Some(since) = &since else { break 'pages };
-            if at.as_str() <= since.as_str() {
-                break 'pages;
-            }
-            let doc = item.get("document");
-            let kind = match doc.and_then(|d| text(d, "type")).as_deref() {
-                Some("r") => Kind::Route,
-                Some("o") => Kind::Outing,
-                _ => continue,
-            };
-            if let Some(id) = doc.and_then(|d| d.get("document_id")).and_then(Value::as_i64)
-                && !todo.contains(&(kind, id))
-            {
-                todo.push((kind, id));
+        let page = c.json(&url).await?;
+        let (docs, first, reached) = feed_page(&page, at, since);
+        newest = newest.or(first);
+        for d in docs {
+            if !todo.contains(&d) {
+                todo.push(d);
             }
         }
         let next = page.get("pagination_token").and_then(|t| match t {
@@ -568,18 +590,38 @@ pub async fn sync_changes(pool: &PgPool, c: &Client) -> Result<usize> {
             _ => None,
         });
         match next {
-            Some(t) if !feed.is_empty() => token = Some(t),
+            Some(t) if !reached => token = Some(t),
             _ => break,
         }
     }
-    // A refresh that fails leaves `since` where it was: the next run reads these changes again.
-    for &(kind, id) in &todo {
-        refresh(pool, c, kind, id).await?;
+    Ok((todo, newest))
+}
+
+/// One page of a Camptocamp feed: its routes and outings written after `since`, the time of its first item,
+/// and whether it reached back to `since` (or ran out). `at` is the field saying when: `written_at` in
+/// `/documents/changes`, `time` in `/feed`.
+fn feed_page(page: &Value, at: &str, since: Option<&str>) -> (Vec<(Kind, i64)>, Option<String>, bool) {
+    let feed = page.get("feed").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let first = feed.first().and_then(|item| text(item, at));
+    let Some(since) = since else {
+        return (Vec::new(), first, true);
+    };
+    let mut docs = Vec::new();
+    for item in feed {
+        if text(item, at).is_none_or(|t| t.as_str() <= since) {
+            return (docs, first, true);
+        }
+        let doc = item.get("document");
+        let kind = match doc.and_then(|d| text(d, "type")).as_deref() {
+            Some("r") => Kind::Route,
+            Some("o") => Kind::Outing,
+            _ => continue,
+        };
+        if let Some(id) = doc.and_then(|d| d.get("document_id")).and_then(Value::as_i64) {
+            docs.push((kind, id));
+        }
     }
-    if let Some(n) = newest {
-        store::set_state(pool, KEY, &n).await?;
-    }
-    Ok(todo.len())
+    (docs, first, feed.is_empty())
 }
 
 // ---------- Asked live, while somebody waits for the page ----------
@@ -792,6 +834,26 @@ pub fn recent_outings(page: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_feed_page_gives_the_routes_and_outings_written_since_the_mark() {
+        let page = json!({ "feed": [
+            { "time": "2026-11-30T14:10:57+00:00", "document": { "type": "o", "document_id": 3 } },
+            { "time": "2026-11-30T13:37:07+00:00", "document": { "type": "w", "document_id": 9 } },
+            { "time": "2026-11-30T13:35:52+00:00", "document": { "type": "r", "document_id": 2 } },
+            { "time": "2026-11-29T08:00:00+00:00", "document": { "type": "o", "document_id": 1 } },
+        ]});
+        let (docs, first, reached) = feed_page(&page, "time", Some("2026-11-30T00:00:00+00:00"));
+        assert_eq!(docs, [(Kind::Outing, 3), (Kind::Route, 2)]);
+        assert_eq!(first.as_deref(), Some("2026-11-30T14:10:57+00:00"));
+        assert!(reached, "the outing of the 29th is older than the mark");
+        let (docs, _, reached) = feed_page(&page, "time", Some("2026-11-01T00:00:00+00:00"));
+        assert_eq!(docs.len(), 3);
+        assert!(!reached, "the next page may still be newer than the mark");
+        let (docs, first, reached) = feed_page(&page, "time", None);
+        assert!(docs.is_empty() && reached && first.is_some(), "a first run only notes where the feed is");
+        assert!(feed_page(&json!({ "feed": [] }), "time", Some("x")).2, "an empty page ends the walk");
+    }
 
     #[test]
     fn only_access_waypoints_are_trailheads() {
