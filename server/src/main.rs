@@ -11,6 +11,7 @@ mod avalanche;
 mod brouter;
 mod c2c;
 mod geo;
+mod plan;
 mod skitour;
 mod store;
 

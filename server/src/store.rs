@@ -1,6 +1,7 @@
 //! Postgres, and the only file that writes SQL: the `docs` table (one row per route or outing, whatever the
 //! source) and the `places` table, written by the sync jobs and read by the API.
 use crate::geo::Bbox;
+use crate::plan::Reach;
 use anyhow::Result;
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -1020,6 +1021,97 @@ pub async fn lines_around(pool: &PgPool, source: &str, kind: Kind, id: i64) -> s
     .bind(source)
     .bind(kind.as_str())
     .bind(id)
+    .fetch_one(pool)
+    .await
+}
+
+/// A route as the planner weighs it (`plan::ways`): its card, the line drawn for it (its own, else the track
+/// of its best outing, `line_from` then saying whose), whether its title names the place the trip goes to,
+/// and the outings we hold on it.
+pub struct Known {
+    pub card: Value,
+    pub line: Option<Value>,
+    pub line_from: Option<Value>,
+    pub named: bool,
+    pub reports: i32,
+    pub last_report: Option<NaiveDate>,
+}
+
+type KnownRow = (Value, Option<Value>, Option<Value>, bool, i32, Option<NaiveDate>);
+
+/// The routes a trip may take: those whose line touches the start's box or the goal's, and those without a
+/// line whose title has one of `goal_names` in it, in the wider box. The best documented first, 400 at most.
+pub async fn routes_between(
+    pool: &PgPool,
+    reach: &Reach,
+    goal_names: &[&str],
+    activities: Option<Vec<String>>,
+) -> sqlx::Result<Vec<Known>> {
+    const HERE: &str =
+        "(bbox && box(point($1, $2), point($3, $4)) OR bbox && box(point($5, $6), point($7, $8)))";
+    const NAMED: &str = "EXISTS (SELECT FROM unnest($14::text[]) name
+                                 WHERE lower(unaccent(title)) LIKE '%' || lower(unaccent(name)) || '%')";
+    let side = |b: Option<Bbox>, i: usize| b.map(|b| b[i]);
+    let rows: Vec<KnownRow> = sqlx::query_as(built(format!(
+        "WITH near AS (
+             SELECT source, id FROM docs WHERE kind = 'route' AND {HERE}
+           UNION
+             SELECT r.source, r.id FROM (SELECT source, id FROM docs
+                                         WHERE kind = 'outing' AND line IS NOT NULL AND {HERE}) o
+             JOIN docs r ON r.source = o.source AND r.kind = 'route' AND r.line_from = o.id
+           UNION
+             SELECT source, id FROM docs
+             WHERE kind = 'route' AND line IS NULL AND line_from IS NULL
+               AND bbox && box(point($10, $11), point($12, $13)) AND {NAMED})
+         SELECT {CARD}, coalesce(line, track), CASE WHEN line IS NULL AND track IS NOT NULL THEN track_from END,
+                {NAMED}, reports, last_report
+         FROM (SELECT d.*, t.line AS track, o.reports, o.last_report,
+                      jsonb_build_object('kind', t.kind, 'id', t.id, 'title', t.title, 'author', t.author,
+                          'date', t.date_start, 'license', t.license, 'url', t.url) AS track_from
+               FROM near JOIN docs d ON d.source = near.source AND d.kind = 'route' AND d.id = near.id
+               LEFT JOIN docs t ON t.source = d.source AND t.kind = 'outing' AND t.id = d.line_from
+               CROSS JOIN LATERAL (SELECT count(*)::int4 AS reports, max(date_start) AS last_report FROM docs
+                                   WHERE source = d.source AND kind = 'outing' AND routes @> ARRAY[d.id]) o
+               WHERE $9::text[] IS NULL OR d.activities && $9
+               ORDER BY d.rank DESC, d.id LIMIT 400) docs"
+    )))
+    .bind(side(reach.start, 0))
+    .bind(side(reach.start, 1))
+    .bind(side(reach.start, 2))
+    .bind(side(reach.start, 3))
+    .bind(side(reach.goal, 0))
+    .bind(side(reach.goal, 1))
+    .bind(side(reach.goal, 2))
+    .bind(side(reach.goal, 3))
+    .bind(activities)
+    .bind(side(reach.named, 0))
+    .bind(side(reach.named, 1))
+    .bind(side(reach.named, 2))
+    .bind(side(reach.named, 3))
+    .bind(goal_names.iter().map(|name| like_escaped(name)).collect::<Vec<_>>())
+    .fetch_all(pool)
+    .await?;
+    let known = |(card, line, line_from, named, reports, last_report)| Known {
+        card,
+        line,
+        line_from,
+        named,
+        reports,
+        last_report,
+    };
+    Ok(rows.into_iter().map(known).collect())
+}
+
+/// The latest outings we hold on a route, as cards, the newest first.
+pub async fn outings_on(pool: &PgPool, source: &str, route: i64, limit: i64) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT coalesce(json_agg({CARD} ORDER BY date_start DESC NULLS LAST, id DESC), '[]'::json)
+         FROM (SELECT * FROM docs WHERE source = $1 AND kind = 'outing' AND routes @> ARRAY[$2::bigint]
+               ORDER BY date_start DESC NULLS LAST, id DESC LIMIT $3) docs"
+    )))
+    .bind(source)
+    .bind(route)
+    .bind(limit)
     .fetch_one(pool)
     .await
 }

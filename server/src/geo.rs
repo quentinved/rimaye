@@ -24,7 +24,11 @@ pub fn to_lonlat(x: f64, y: f64) -> Point {
 
 /// Parts of a GeoJSON Point/LineString/MultiLineString string, as (x, y) (extra z/m values dropped).
 pub fn parse_parts(geojson: &str) -> Option<Vec<Vec<Point>>> {
-    let v: Value = serde_json::from_str(geojson).ok()?;
+    parts(&serde_json::from_str(geojson).ok()?)
+}
+
+/// The same, of a geometry already read.
+pub fn parts(v: &Value) -> Option<Vec<Vec<Point>>> {
     let pt = |p: &Value| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?));
     let line = |l: &Value| l.as_array().map(|a| a.iter().filter_map(pt).collect::<Vec<_>>());
     let coords = v.get("coordinates")?;

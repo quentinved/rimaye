@@ -1,8 +1,8 @@
 //! HTTP API for the web app, plus the web app itself (static files). A handler checks what the request
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
-use crate::geo::Bbox;
+use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{avalanche, brouter, c2c, store};
+use crate::{avalanche, brouter, c2c, plan, store};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -81,6 +81,7 @@ pub async fn serve(
         .route("/api/avalanche/ratings", get(avalanche::ratings))
         .route("/api/avalanche/bulletin", get(avalanche::bulletin))
         .route("/api/doc/{source}/{kind}/{id}", get(doc))
+        .route("/api/plan", get(plan))
         .route("/api/photos", get(photos))
         .route("/api/covers", get(covers))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
@@ -261,6 +262,20 @@ fn grade(
     }
 }
 
+/// Activities as Camptocamp names them, comma-separated. None when the parameter is absent or empty.
+fn activity_ids(raw: Option<&str>) -> Result<Option<Vec<String>>, ApiError> {
+    let Some(raw) = raw.filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let list: Vec<String> = raw.split(',').map(str::to_string).collect();
+    let is_id =
+        |a: &String| !a.is_empty() && a.len() <= 30 && a.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+    if !list.iter().all(is_id) {
+        return Err(bad("act: comma-separated activity ids"));
+    }
+    Ok(Some(list))
+}
+
 impl Filters {
     /// Checked: it goes straight into SQL as numbers. At most 3° high, and as wide as 3° of latitude are long:
     /// the largest box the web asks for is the zoomed-out map's, 300 km across (`viewBbox` in catalog.ts).
@@ -283,17 +298,7 @@ impl Filters {
     }
 
     fn activities(&self) -> Result<Option<Vec<String>>, ApiError> {
-        let Some(raw) = self.act.as_deref().filter(|s| !s.is_empty()) else {
-            return Ok(None);
-        };
-        let list: Vec<String> = raw.split(',').map(str::to_string).collect();
-        let is_id = |a: &String| {
-            !a.is_empty() && a.len() <= 30 && a.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-        };
-        if !list.iter().all(is_id) {
-            return Err(bad("act: comma-separated activity ids"));
-        }
-        Ok(Some(list))
+        activity_ids(self.act.as_deref())
     }
 
     /// The itinerary filters, checked: the store puts them in its SQL.
@@ -610,9 +615,106 @@ async fn doc(
         let around = logged(store::lines_around(&app.pool, &source, kind, id).await, "lines around");
         doc["around"] = around.flatten().unwrap_or(Value::Null);
     }
+    // Skitour's outings, and Camptocamp's when it did not answer: the ones we hold.
+    if kind == Kind::Route && doc["recent_outings"].as_array().is_none_or(Vec::is_empty) {
+        let held = logged(store::outings_on(&app.pool, &source, id, 8).await, "outings on a route");
+        doc["recent_outings"] = held.unwrap_or(Value::Null);
+    }
     doc["has_line"] = Value::Bool(!doc["line"].is_null());
     doc["parking"] = parking(&app, &trailheads, &doc["line"]).await;
     Ok(Json(doc))
+}
+
+#[derive(Deserialize)]
+struct PlanQuery {
+    /// Where the day starts and where it goes, each as "lon,lat". One of them is enough.
+    from: Option<String>,
+    to: Option<String>,
+    act: Option<String>,
+}
+
+/// "lon,lat" in degrees. None when the parameter is absent or empty.
+fn lon_lat(raw: Option<&str>, name: &str) -> Result<Option<Point>, ApiError> {
+    let Some(raw) = raw.filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let point =
+        raw.split_once(',').and_then(|(lon, lat)| Some((lon.trim().parse().ok()?, lat.trim().parse().ok()?)));
+    match point {
+        Some((lon, lat)) if (-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat) => {
+            Ok(Some((lon, lat)))
+        }
+        _ => Err(bad(&format!("{name}: lon,lat in degrees"))),
+    }
+}
+
+/// What the itineraries we hold answer to a trip (`plan::ways`). `from` and `to`: the ways from one to the
+/// other, the first being the one to look at first, then what else reaches the goal (`to_goal`) or leaves the
+/// start (`from_start`). `to` alone: every way up it, each with where it starts. `from` alone: where the
+/// lines leaving it go. A way is told by one site or by both (`docs`, the one whose `line` is given first)
+/// and names the trailhead beside its start (`parking`, null when the index has none there). `start` and
+/// `goal`: the place of the mountain index each end is called after.
+async fn plan(State(app): State<App>, Query(q): Query<PlanQuery>) -> Result<Json<Value>, ApiError> {
+    let (from, to) = (lon_lat(q.from.as_deref(), "from")?, lon_lat(q.to.as_deref(), "to")?);
+    if from.is_none() && to.is_none() {
+        return Err(bad("from or to required"));
+    }
+    let activities = activity_ids(q.act.as_deref())?;
+    // A summit shares its spot with a take-off, a cross, a hut: a line to the goal may be named after any.
+    let places_at = async |end: Option<Point>| match end {
+        Some((lon, lat)) => logged(store::places_near(&app.pool, lon, lat, 6).await, "places at an end"),
+        None => None,
+    };
+    let (starts, goals) = (places_at(from).await, places_at(to).await);
+    let there = |p: &&Value| match (p["lon"].as_f64(), p["lat"].as_f64(), to) {
+        (Some(lon), Some(lat), Some(goal)) => plan::at_goal((lon, lat), goal),
+        _ => false,
+    };
+    let names: Vec<&str> = goals
+        .iter()
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter(there)
+        .filter_map(|p| p["name"].as_str())
+        .collect();
+    let known = store::routes_between(&app.pool, &plan::reach(from, to), &names, activities).await?;
+    let found = plan::ways(&known, from, to, chrono::Utc::now().date_naive());
+    let mut answer = Map::new();
+    for (name, ways) in [("joins", found.joins), ("to_goal", found.to_goal), ("from_start", found.from_start)]
+    {
+        let mut list = Vec::with_capacity(ways.len());
+        for way in ways {
+            let lead = &known[way.docs[0]];
+            let (lon, lat) = way.starts_at.unzip();
+            let parking = match way.starts_at {
+                Some(_) => {
+                    logged(store::parking(&app.pool, &[], lon, lat).await, "parking").unwrap_or(Value::Null)
+                }
+                None => Value::Null,
+            };
+            list.push(json!({
+                "docs": way.docs.iter().map(|&i| &known[i].card).collect::<Vec<_>>(),
+                "line": lead.line,
+                "line_from": lead.line_from,
+                "from_gap": way.from_gap.map(f64::round),
+                "to_gap": way.to_gap.map(f64::round),
+                "starts_at": way.starts_at.map(|p| [p.0, p.1]),
+                "ends_at": [way.ends_at.0, way.ends_at.1],
+                "reports": way.reports,
+                "last_report": way.last_report,
+                "parking": parking.get(0),
+            }));
+        }
+        answer.insert(name.into(), list.into());
+    }
+    // The one the most itineraries are named after, the nearest of them.
+    let called = |places: Option<Value>| {
+        let Some(Value::Array(near)) = places else { return Value::Null };
+        near.into_iter().rev().max_by_key(|p| p["routes"].as_i64()).unwrap_or(Value::Null)
+    };
+    answer.insert("start".into(), called(starts));
+    answer.insert("goal".into(), called(goals));
+    Ok(Json(answer.into()))
 }
 
 /// Where to leave the car, as places of the mountain index: the trailheads Camptocamp links to the route,
