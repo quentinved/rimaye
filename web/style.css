@@ -197,6 +197,10 @@ body.side-full .views { padding-inline: max(14px, calc((100% - 860px) / 2)); }
 .full-btn span { width: 15px; height: 15px; }
 .detail .hero { margin: 0 -14px; aspect-ratio: 16 / 10; overflow: hidden; background: var(--fill); }
 .detail .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.detail .hero { position: relative; }
+.hero figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 12px 6px; font-size: 11px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.6)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero figcaption:empty { display: none; }
+.hero figcaption a { color: rgba(255, 255, 255, 0.88); text-decoration: none; }
 .thumbs { display: flex; gap: 6px; overflow-x: auto; margin: 8px -14px 0; padding: 0 14px; scrollbar-width: none; }
 .thumbs button { flex: none; border: 0; padding: 0; border-radius: 8px; overflow: hidden; width: 64px; height: 48px; background: var(--fill); }
 .thumbs img { width: 100%; height: 100%; object-fit: cover; }

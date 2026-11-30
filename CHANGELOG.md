@@ -9,6 +9,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **A hut's page answers first**: whether it is open, the beds, the phone and website, then **What do you want to
+  do here?** with the activities its itineraries are for. Pick one (it sets Lines) for three ideas of a day from
+  the hut: the highest top, the one with less climbing, the easiest grade, each saying why. Then the ways that end
+  at the hut, the car parks with how far below they are, and the **next places to sleep** for a trip from one to
+  the next. A hut with few photos of its own shows others taken around it, from Wikimedia Commons and
+  Camptocamp, each credited.
 - **Huts** on the map: guarded and unguarded huts, gîtes, shelters and bivouac spots from Camptocamp and Skitour,
   with beds, the winter room and the itineraries from each. **Nearest hut** flies to the closest one wherever
   the map is, and the arrows beside it hop on from hut to hut.

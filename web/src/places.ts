@@ -23,16 +23,23 @@ import {
   writeStored,
   focusHeading,
   asOptions,
+  activityColor,
 } from './ui.ts';
+import type { HeroImage } from './ui.ts';
 import { api, findPlaces } from './sites/versant.ts';
+import { photosNear } from './sites/commons.ts';
 import { forecast } from './safety.ts';
 import type { Day } from './safety.ts';
 import { card } from './catalog.ts';
 import { haversine, parseLatLon, rad } from './geo.ts';
 import { waysUp } from './wish.ts';
+import { dayIdeas, endsHere, namesPlace } from './nights.ts';
+import type { DayIdea } from './nights.ts';
+import { commonsPhotos } from './topo.ts';
 import { onCrag } from './map.ts';
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import type { LngLat } from './geo.ts';
+import type { Chip } from './activities.ts';
 import type { DocCard, Navigate, Parking, Place, PlaceDetail, PlaceLive, Stay } from './types.ts';
 import type { Photo } from './photos.ts';
 import { shareable } from './sites/phone.ts';
@@ -68,6 +75,10 @@ interface PlaceMore {
   /** Camptocamp's topo pictures taken within 2 km: a face with its lines drawn. */
   topos: Photo[];
   parking: Parking[];
+  /** Photos others took around a place to sleep with few of its own, asked once the page is drawn. */
+  photos: HeroImage[];
+  /** The places to sleep nearest a place to sleep, itself among them. */
+  next: Place[];
 }
 
 /** What the mountain index needs from the rest of the app. */
@@ -79,6 +90,8 @@ export interface PlacesOptions {
   showPhotos: (list: Photo[], index: number) => void;
   /** What Lines and the Explore filters ask for: the activities, and whether an itinerary passes the filters. */
   wanted: () => { acts: readonly string[]; fits: (d: DocCard) => boolean };
+  /** Every activity the Lines menu has in either season, and the one ticked alone there (null for none or several). */
+  activities: () => { chips: readonly Chip[]; picked: string | null };
   /** Keeps these itineraries bright on the map while the others step back; null brings every line back. */
   spotlight: (docs: readonly DocCard[] | null) => void;
 }
@@ -114,6 +127,27 @@ const ZOOM: Record<string, number | undefined> = { summit: 13.2, pass: 13.8, lak
 
 const ref = (p: PlaceRef): string => `${p.source}/${p.id}`;
 
+/** A box `km` each way around a place, as the API's bbox. */
+function boxAround(p: Pick<Spot, 'lon' | 'lat'>, km: number): string {
+  const dLat = km / 111;
+  const dLon = dLat / Math.cos(rad(p.lat));
+  return [p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat].map((v) => v.toFixed(5)).join(',');
+}
+
+// Each idea for a day says what picked it. `at`: "the hut", "the gîte"...
+// shortcut: the catalogue keeps no duration, so a tour of several days that climbs little can still come up
+// (dayIdeas drops those that climb a lot); store Camptocamp's `durations` with the docs to tell them apart.
+const WHY: Record<DayIdea<DocCard>['why'], (i: DayIdea<DocCard>, at: string) => string> = {
+  highest: (i, at) => `top ${fmtM(i.doc.elevation_max ?? 0)}, ${fmtM(i.above)} above ${at}`,
+  least: (i, at) => `${fmtM(i.above)} above ${at}, the least of the ways from here`,
+  easiest: (i) => `${i.doc.grade ?? ''}, the easiest grade of the ways from here`,
+};
+const IDEA: Record<DayIdea<DocCard>['why'], string> = {
+  highest: 'The highest',
+  least: 'Less climbing',
+  easiest: 'The easiest',
+};
+
 /** The host of a web address, without its "www."; null for text a contributor typed that is not one. */
 function hostOf(url: string): string | null {
   try {
@@ -141,7 +175,7 @@ function coordinates(q: string): Spot | null {
 
 export function createPlaces(
   map: MapLibreMap,
-  { navigate, planTo, showPhotos, wanted, spotlight }: PlacesOptions,
+  { navigate, planTo, showPhotos, wanted, activities, spotlight }: PlacesOptions,
 ): Places {
   let topos: Photo[] = []; // those on the page open
   const known = new Map<string, Spot>(); // places seen in a result list, by reference
@@ -169,9 +203,13 @@ export function createPlaces(
       ...(p.areas ?? []).slice(0, 1),
       other.length && `also ${other.join(', ')}`,
     ].filter(Boolean);
+    return placeRow(p, where.join(' · '));
+  }
+
+  function placeRow(p: Spot, sub: string): string {
     return `<button type="button" class="place-hit" data-place-id="${escapeHtml(ref(p))}">
       ${KIND_ICON[p.kind] ?? ICON.pin}
-      <span><b>${escapeHtml(p.name)}</b><small>${escapeHtml(where.join(' · '))}</small></span>
+      <span><b>${escapeHtml(p.name)}</b><small>${escapeHtml(sub)}</small></span>
       ${p.elevation ? `<em>${fmtM(p.elevation)}</em>` : ''}
     </button>`;
   }
@@ -221,6 +259,7 @@ export function createPlaces(
           ? `${t.starts} itinerar${t.starts > 1 ? 'ies start' : 'y starts'} here`
           : `${fmtKm(haversine([p.lon, p.lat], [t.lon, t.lat]))} away`,
         t.elevation && fmtM(t.elevation),
+        t.elevation && p.elevation && p.elevation - t.elevation >= 50 && `${fmtM(p.elevation - t.elevation)} lower`,
       ];
       return parkingRow(t.name, sub.filter(Boolean).join(' · '), [t.lon, t.lat]);
     });
@@ -303,6 +342,112 @@ export function createPlaces(
       : '';
   }
 
+  const doing =
+    (c: Chip): ((d: DocCard) => boolean) =>
+    (d) =>
+      d.activities.some((a) => c.acts.includes(a));
+
+  // One button per activity there are ways for. A tap ticks it alone in the Lines menu (app.ts reads
+  // [data-pick]), so the map and this page keep one choice; a second tap ticks them all again.
+  function picker(docs: readonly DocCard[]): string {
+    const { chips, picked } = activities();
+    const counted = chips.map((c): [Chip, number] => [c, docs.filter(doing(c)).length]).filter(([, n]) => n > 0);
+    if (!counted.length) return '';
+    const buttons = counted.map(([c, n]) => {
+      const on = c.id === picked;
+      return `<button type="button" class="pill" data-pick="${on ? 'all' : escapeHtml(c.id)}" aria-pressed="${on}"><i class="dot" style="background:${activityColor(c.acts[0])}"></i>${escapeHtml(c.label)} <small>${n}</small></button>`;
+    });
+    return `<section><h3>What do you want to do here?</h3><div class="place-acts">${buttons.join('')}</div></section>`;
+  }
+
+  // Ideas for a day, from the place's own ways only: the others around may start in another valley.
+  function ideas(p: Spot, named: readonly DocCard[]): string {
+    if (!named.length) return '';
+    const { chips, picked } = activities();
+    const chip = chips.find((c) => c.id === picked);
+    if (!chip) return '<p class="hint">Pick one for ideas of a day from here.</p>';
+    const at = `the ${placeKind(p.kind).toLowerCase()}`;
+    const label = escapeHtml(chip.label.toLowerCase());
+    const mine = named.filter(doing(chip));
+    const list = dayIdeas(p.elevation ?? null, mine, wanted().fits);
+    const body = list.length
+      ? list
+          .map(
+            (i) =>
+              `<div class="idea"><p><b>${IDEA[i.why]}</b> · ${escapeHtml(WHY[i.why](i, at))}</p>${card(i.doc)}</div>`,
+          )
+          .join('')
+      : `<p class="empty">${mine.length ? `No ${label} way from here climbs above ${at}.` : `No ${label} way from here in the catalogue.`}</p>`;
+    return `<section class="ideas"><h3>Ideas for a day <small>${label}</small></h3>${body}</section>`;
+  }
+
+  // The ways whose top is the place: how people get up to it, the easiest first.
+  function waysUpHere(p: Spot, named: readonly DocCard[]): string {
+    const up = waysUp(endsHere(p.elevation ?? null, named), wanted().fits).slice(0, 4);
+    return up.length
+      ? `<section><h3>Getting up here <small>ways that end at ${escapeHtml(`the ${placeKind(p.kind).toLowerCase()}`)}</small></h3><div class="list">${up.map(card).join('')}</div></section>`
+      : '';
+  }
+
+  // The nearest other places to sleep, for a trip from one to the next.
+  function nextStays(p: Spot, list: readonly Place[]): string {
+    const rows = list
+      .map((n): [Place, number] => [n, haversine([p.lon, p.lat], [n.lon, n.lat])])
+      // Within 50 m it is the same house, listed twice (a winter room, a second source).
+      .filter(([n, m]) => ref(n) !== ref(p) && m > 50)
+      .slice(0, 3)
+      .map(([n, m]) => {
+        known.set(ref(n), n);
+        const climb = p.elevation && n.elevation ? n.elevation - p.elevation : 0;
+        const sub = [
+          `${fmtKm(m)} away`,
+          Math.abs(climb) >= 50 && `${fmtM(Math.abs(climb))} ${climb > 0 ? 'higher' : 'lower'}`,
+        ];
+        return placeRow(n, sub.filter(Boolean).join(' · '));
+      });
+    return rows.length
+      ? `<section><h3>Next places to sleep <small>as the crow flies</small></h3>${rows.join('')}</section>`
+      : '';
+  }
+
+  // Photos others took around a place to sleep with few of its own. Commons' first, those within 1 km whose
+  // title names the place: the others nearby are as often a beetle or a flower. Then Camptocamp's, kept within
+  // 200 m, since further out they show the climbs above it.
+  async function aroundPhotos(p: Spot, own: readonly HeroImage[]): Promise<HeroImage[]> {
+    const [commons, c2c] = await Promise.all([
+      photosNear(p.lat, p.lon, 1000)
+        .then(commonsPhotos)
+        .catch(() => []),
+      api<{ features: { geometry: { coordinates: LngLat }; properties: Photo }[] }>('/api/photos', {
+        bbox: boxAround(p, 0.2),
+      })
+        .then((r) => r.features)
+        .catch(() => []),
+    ]);
+    const fromCommons = commons
+      .filter((c) => /\.jpe?g$/i.test(c.title) && namesPlace(c.title, p.name)) // drawings and maps are PNG or SVG
+      .map((c): HeroImage => ({
+        title: c.name,
+        large: c.src,
+        thumb: c.src.replace('/960px-', '/120px-'),
+        credit: `Around here · ${c.credit}`,
+        href: `https://commons.wikimedia.org/wiki/${encodeURIComponent(c.title)}`,
+      }));
+    const fromC2c = c2c
+      .map((f): [number, Photo] => [haversine([p.lon, p.lat], f.geometry.coordinates), f.properties])
+      .filter(([m]) => m <= 200)
+      .sort(([a], [b]) => a - b)
+      .map(([, ph]): HeroImage => ({
+        title: ph.title,
+        large: ph.large,
+        thumb: ph.thumb,
+        credit: 'Around here · Camptocamp',
+        href: ph.url,
+      }));
+    const seen = new Set(own.map((im) => im.large));
+    return [...fromCommons, ...fromC2c].filter((im) => !seen.has(im.large)).slice(0, 8 - own.length);
+  }
+
   // Three days of forecast at the place's own altitude, the one the safety brief reads (Open-Meteo: a weather
   // model, not a forecaster).
   function weather(days: Day[] | null | undefined, p: Spot): string {
@@ -369,15 +514,24 @@ export function createPlaces(
       return html ? `<section class="text"><h3>${title}</h3>${html}</section>` : '';
     };
     topos = more?.topos ?? [];
-    const from = p.kind === 'access' || STAY.test(p.kind);
+    const stay = STAY.test(p.kind);
+    const from = p.kind === 'access' || stay;
     const [wayHtml, lit] = more
       ? ways(
           more.named.length ? `Ways ${from ? 'from' : 'up'} ${escapeHtml(p.name)}` : 'Itineraries around',
           more.named.length ? more.named : more.around,
         )
       : ['', []];
+    // A place to sleep answers first what people ask of one: is it open, how to book, what to do from there, how
+    // to get up to it.
+    const night =
+      stay && more
+        ? `${hut(live)}${text('Open', live?.access_period)}
+      ${picker(more.named.length ? more.named : more.around)}${ideas(p, more.named)}
+      ${waysUpHere(p, more.named)}${text('Getting there', live?.access)}${parkingBlock(p, more.parking)}`
+        : '';
     $('#place').innerHTML = `
-      ${heroPhotos(live?.images)}
+      ${heroPhotos([...(live?.images ?? []), ...(more?.photos ?? [])])}
       <header class="detail-head">
         <p class="eyebrow" style="color:var(--accent)">${escapeHtml(placeKind(p.kind))}</p>
         <h2 tabindex="-1">${escapeHtml(p.name)}</h2>
@@ -392,19 +546,20 @@ export function createPlaces(
         ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${p.source === 'skitour' ? 'Skitour' : 'Camptocamp'}</span></a>` : ''}
       </div>
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
+      ${night}
       ${topos.length ? `<section><h3>Topos <small>the lines, drawn on the face</small></h3><div class="thumbs topos">${topos.map((t, i) => `<button type="button" data-topo="${i}" aria-label="${escapeHtml(t.title || `Topo ${i + 1}`)}"><img src="${escapeHtml(t.thumb)}" alt="" loading="lazy"></button>`).join('')}</div></section>` : ''}
       ${p.kind === 'access' ? parkingRow('Open in', '', [p.lon, p.lat], p.name) : ''}
-      ${parkingBlock(p, more?.parking)}
-      ${hut(live)}
+      ${stay ? '' : `${parkingBlock(p, more?.parking)}${hut(live)}`}
       ${p.source === 'skitour' ? skitour(more?.stay, p) : ''}
       ${crag(p, live)}
-      ${text('Open', live?.access_period)}
+      ${stay ? '' : text('Open', live?.access_period)}
       ${weather(more?.days, p)}
       ${text('About', live?.summary ?? live?.description)}
       ${live?.summary ? text('More', live.description) : ''}
-      ${text('Getting there', live?.access)}
+      ${stay ? '' : text('Getting there', live?.access)}
       ${p.source === 'skitour' ? '' : skitour(more?.stay, p)}
       ${wayHtml}
+      ${stay && more ? nextStays(p, more.next) : ''}
       ${more?.named.length ? section('Other itineraries around', more.around) : ''}
       ${more ? section('Latest outings around', more.outings) : ''}
       ${more && !more.named.length && !more.around.length ? '<p class="empty">No itinerary in the catalogue around here yet.</p>' : ''}
@@ -416,17 +571,13 @@ export function createPlaces(
   // Everything the page shows beyond the index's own line: what Camptocamp says of the place and the
   // itineraries it links to it, the best itineraries and the latest outings around, the forecast.
   async function lists(p: Spot): Promise<PlaceMore> {
-    const box = (km: number): string => {
-      const dLat = km / 111;
-      const dLon = dLat / Math.cos(rad(p.lat));
-      return [p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat].map((v) => v.toFixed(5)).join(',');
-    };
+    const box = (km: number): string => boxAround(p, km);
     const quiet = <T>(promise: T | Promise<T>, fallback: T): Promise<T | Awaited<T>> =>
       Promise.resolve(promise).catch(() => fallback);
     // From a hut the day often ends on a summit further out than from a summit's foot.
     const near = (src: string): Promise<DocCard[]> =>
       quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', src, limit: 12 }), []);
-    const [full, c2cAround, skitourAround, outings, days, pictures] = await Promise.all([
+    const [full, c2cAround, skitourAround, outings, days, pictures, next] = await Promise.all([
       quiet<Pick<PlaceDetail, 'live' | 'linked' | 'stay' | 'parking'>>(
         p.source === 'at' ? {} : api<PlaceDetail>(`/api/place/${ref(p)}`),
         {},
@@ -439,6 +590,9 @@ export function createPlaces(
         null,
       ),
       quiet(api<{ features: { properties: Photo }[] }>('/api/photos', { bbox: box(2), cat: 'topo' }), { features: [] }),
+      STAY.test(p.kind)
+        ? quiet(api<Place[]>('/api/stays/near', { lon: p.lon.toFixed(5), lat: p.lat.toFixed(5), limit: 4 }), [])
+        : [],
     ]);
     const named = full.linked ?? [];
     // By source too: a Skitour itinerary may carry the number of a Camptocamp one.
@@ -456,6 +610,8 @@ export function createPlaces(
       days,
       topos: pictures.features.map((f) => f.properties),
       parking: full.parking ?? [],
+      photos: [],
+      next,
     };
   }
 
@@ -540,6 +696,10 @@ export function createPlaces(
     shown = l;
     render(p, l);
     showParking(l.parking);
+    const own = l.live?.images ?? [];
+    if (!STAY.test(p.kind) || own.length >= 3) return;
+    l.photos = await aroundPhotos(p, own);
+    if (selected === p && l.photos.length) render(p, l);
   }
 
   function close(): void {
@@ -558,8 +718,13 @@ export function createPlaces(
     if (hit) return open(hit);
     const topo = closest(e, '#place [data-topo]')?.dataset.topo;
     if (topo) return showPhotos(topos, Number(topo));
-    const large = closest(e, '#place [data-large]')?.dataset.large;
-    if (large) return ($<HTMLImageElement>('#place .hero img').src = large);
+    const thumb = closest(e, '#place [data-large]');
+    if (thumb?.dataset.large) {
+      $<HTMLImageElement>('#place .hero img').src = thumb.dataset.large;
+      const credit = $('#place .hero').querySelector('figcaption');
+      if (credit) credit.innerHTML = thumb.dataset.caption ?? '';
+      return;
+    }
     const action = closest(e, '[data-place-action]')?.dataset.placeAction;
     if (!action || !selected) return;
     if (action === 'fly') flyTo(selected);

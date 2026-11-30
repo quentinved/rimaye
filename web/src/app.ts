@@ -116,9 +116,11 @@ function seasonStart(): string {
 const chip = (): Chip => ticked(CHIPS[prefs.season], prefs.sports);
 const otherSeason = (): Season => (prefs.season === 'winter' ? 'summer' : 'winter');
 // Every activity once, in whichever season has it, this season's first.
-const SPORTS = [...CHIPS[prefs.season], ...CHIPS[otherSeason()]].filter(
-  (c, i, all) => c.id !== 'all' && all.findIndex((o) => o.id === c.id) === i,
-);
+const everySport = (): Chip[] =>
+  [...CHIPS[prefs.season], ...CHIPS[otherSeason()]].filter(
+    (c, i, all) => c.id !== 'all' && all.findIndex((o) => o.id === c.id) === i,
+  );
+const SPORTS = everySport();
 const scale = (): Scale | undefined => scaleOf(chip().id);
 const plannerActivity = (): Discipline => {
   const a = chip().acts[0];
@@ -169,6 +171,7 @@ const places = createPlaces(map, {
   planTo: (place) => ways.goTo(place),
   showPhotos: (list, i) => dock.photos?.open(list, i),
   wanted: () => wanted(),
+  activities: () => ({ chips: everySport(), picked: prefs.sports?.length === 1 ? (prefs.sports[0] ?? null) : null }),
   spotlight: (docs) => catalog.spotlight(docs),
 });
 const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });

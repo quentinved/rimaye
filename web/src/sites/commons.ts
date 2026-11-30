@@ -25,6 +25,13 @@ export function searchPhotos(q: string): Promise<CommonsAnswer> {
   );
 }
 
+/** The 50 photos geotagged nearest a point, within `metres` (10 km at most), 960 px wide. */
+export function photosNear(lat: number, lon: number, metres: number): Promise<CommonsAnswer> {
+  return getJson<CommonsAnswer>(
+    `${API}&generator=geosearch&ggsnamespace=6&ggslimit=50&iiurlwidth=960&ggsradius=${Math.round(metres)}&ggscoord=${lat.toFixed(5)}|${lon.toFixed(5)}`,
+  );
+}
+
 /** One photo by its title, `width` pixels wide: Commons only serves thumbnails at its own widths, never larger than the original. */
 export function photo(title: string, width: number): Promise<CommonsAnswer> {
   return getJson<CommonsAnswer>(`${API}&iiurlwidth=${width}&titles=${encodeURIComponent(title)}`);

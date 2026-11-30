@@ -549,7 +549,7 @@ export function createTopo(map: MapLibre): void {
         ? results
             .map(
               (p, i) =>
-                `<div class="topo-card"><button type="button" data-pick="${i}"><img src="${escapeHtml(p.src)}" alt="" loading="lazy"><b>${escapeHtml(p.name)}</b></button></div>`,
+                `<div class="topo-card"><button type="button" data-photo="${i}"><img src="${escapeHtml(p.src)}" alt="" loading="lazy"><b>${escapeHtml(p.name)}</b></button></div>`,
             )
             .join('')
         : '<p class="empty">No free photo under that name. Try the summit alone, or bring your own photo.</p>';
@@ -966,8 +966,8 @@ export function createTopo(map: MapLibre): void {
       draw();
       return pressed(b);
     }
-    if (d.pick) {
-      const photo = results[Number(d.pick)];
+    if (d.photo) {
+      const photo = results[Number(d.photo)];
       return photo ? void pick(photo) : undefined;
     }
     if (d.open) {

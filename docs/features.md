@@ -18,7 +18,11 @@
   huts open without a warden (unguarded, a winter room, or a key to fetch), gîtes, and bivouac spots and camps.
   Camptocamp's huts and Skitour's refuges in one layer, a refuge both list shown once (`match_refuges` in
   `store.rs`). A hut's page adds its beds with and without the warden, phone, website, what its winter room holds
-  (places, mattresses, blankets, stove, wood or gas), how to get there, and the itineraries from it.
+  (places, mattresses, blankets, stove, wood or gas), how to get there, and the itineraries from it. The page
+  puts what people ask of a hut first: open, beds, booking, then the activities there are ways for (a tap ticks
+  that one in Lines) and three ideas for a day from the hut (`dayIdeas` in `nights.ts`), the ways that end at
+  it, and the nearest other places to sleep. A hut with fewer than three photos borrows those taken around it:
+  Commons photos within 1 km whose title names it, then Camptocamp's within 200 m, each credited.
   **Nearest hut** in its card flies to the place to sleep nearest the middle of the map, however far
   (`/api/stays/near`); the arrows then hop to the nearest one not seen yet and back the way they came.
 - **Climbing**: with only climbing or alpine activities ticked in Lines, their routes show as dots with their
