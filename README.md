@@ -19,8 +19,11 @@ search need the server, which is not online yet.
   or in plain words ("easy hike near me", "rando à ski facile moins de 1000 m").
 - **The terrain read for you**: slope angles, a filter by slope, aspect and altitude, the sun at any hour, and real
   winter satellite snow.
-- **Plan** a line along trails or across the terrain, with its elevation profile, walking or skinning time,
-  GPX in and out, and a link to share.
+- **Plan** a day from where it starts to where it goes: the lines Camptocamp and Skitour hold for it, the same
+  line told by both shown once, with the car park, the arrival and the latest trip reports. A mountain alone
+  gives the car parks it is climbed from, a car park alone where its lines go. Where nobody wrote the line,
+  Versant draws its own along trails or across the terrain, with its elevation profile, walking or skinning
+  time, GPX in and out, and a link to share.
 - **Safety** on every itinerary and planned line: who it suits, its steep ground against today's avalanche
   bulletin, the weather, daylight, what to bring. A reading aid, never a go.
 - **Places** with their own pages: summits, huts with their beds and winter rooms, crags, where to park.

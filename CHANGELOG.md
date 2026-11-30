@@ -25,6 +25,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Plan** starts from what people have done. Say where you start, where you are going, or both: it lists the
+  lines Camptocamp and Skitour hold for that day, a line both sites tell shown once, the ones people reported on
+  lately first. A mountain alone shows the car parks it is climbed from; a car park alone, where its lines go.
+  A line opens with its car park and its arrival on the map and its latest trip reports to read in place. Where
+  nobody wrote the line, **The Versant line** draws a guess, and says it is one.
+- A Skitour itinerary's page lists the latest outings on it.
 - An itinerary or a place opens over the whole window with its **Full screen** button, the F key, or by pulling
   the panel's edge all the way across; Esc brings the map back.
 - Each card on the map carries the name of its button and folds away with one click. Line colours read as four

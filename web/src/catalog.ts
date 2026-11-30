@@ -24,7 +24,7 @@ import {
   focusHeading,
   asOptions,
 } from './ui.ts';
-import { DIFFICULTY, difficulty, gradeChip, gradeNames, legend } from './difficulty.ts';
+import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
   disciplineOf,
   driveLinks,
@@ -176,15 +176,6 @@ const cragTip = (p: MapCragProperties): string =>
   <b>${escapeHtml(p.title)}</b>
   ${p.grades ? `<span class="facts"><span>${escapeHtml(p.grades)}</span></span>` : ''}
   <small class="tip-hint">Click for its page: grades, routes, topos</small>`;
-const facts = (d: CardDoc): string =>
-  [
-    gradeChip(d.activities?.[0], d.grade),
-    d.height_diff_up && `<span>↑ ${fmtM(d.height_diff_up)}</span>`,
-    d.elevation_max && `<span>▲ ${fmtM(d.elevation_max)}</span>`,
-    d.orientations?.length && `<span>${escapeHtml(d.orientations.join(' '))}</span>`,
-  ]
-    .filter(Boolean)
-    .join('');
 
 // A map feature's properties, in the shape the cards take.
 const fromMap = (p: MapDocProperties): CardDoc => ({
@@ -963,7 +954,7 @@ export function createCatalog(
     const live = doc.live;
     const act = doc.activities?.[0];
     const recent = (doc.recent_outings ?? [])
-      .map((o) => card({ ...o, source: 'c2c', kind: 'outing', activities: [act] }))
+      .map((o) => card({ ...o, source: doc.source, kind: 'outing', activities: [act] }))
       .join('');
     $('#detail').innerHTML = `
       ${heroPhotos(live?.images)}

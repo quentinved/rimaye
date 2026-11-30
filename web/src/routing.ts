@@ -16,8 +16,8 @@ export interface DisciplineInfo {
   color: string;
   /** The modes it offers, the default first. */
   modes: readonly Mode[];
-  /** The Camptocamp activities whose itineraries a line across terrain is drawn towards. */
-  known?: string;
+  /** The Camptocamp activities whose itineraries Plan lists, and a line across terrain is drawn towards. */
+  known: string;
   /** The person chooses how steep the terrain may be (snow: avalanche terrain). */
   limit?: boolean;
 }
@@ -45,7 +45,7 @@ export interface LegOptions {
 export const DISCIPLINES: Record<Discipline, DisciplineInfo> = {
   hike: { label: 'Hike', color: '#f0772a', modes: ['trail', 'terrain', 'straight'], known: 'hiking,mountain_climbing' },
   run: { label: 'Trail run', color: '#eab308', modes: ['trail', 'terrain', 'straight'], known: 'hiking' },
-  mtb: { label: 'MTB', color: '#1f9d55', modes: ['trail', 'straight'] },
+  mtb: { label: 'MTB', color: '#1f9d55', modes: ['trail', 'straight'], known: 'mountain_biking' },
   skitour: {
     label: 'Ski tour',
     color: '#2f6fec',
@@ -86,7 +86,6 @@ export const MODES: Record<Mode, { label: string; hint: (discipline: Discipline)
 // no-derivatives.
 async function knownLines(a: LngLat, b: LngLat, discipline: Discipline): Promise<LngLat[][]> {
   const act = DISCIPLINES[discipline].known;
-  if (!act) return [];
   const pad = 0.03;
   const bbox = [
     Math.min(a[0], b[0]) - pad,

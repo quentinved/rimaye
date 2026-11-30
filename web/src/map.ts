@@ -283,6 +283,12 @@ function style(): StyleSpecification {
       route: { type: 'geojson', data: EMPTY },
       'route-ghost': { type: 'geojson', data: EMPTY },
       'route-ways': { type: 'geojson', data: EMPTY },
+      'plan-found': {
+        type: 'geojson',
+        data: EMPTY,
+        attribution:
+          'Lines © <a href="https://www.camptocamp.org">Camptocamp</a> and <a href="https://skitour.fr">Skitour</a> contributors',
+      },
       // Fly (fly.ts): live wind stations and the official flying sites.
       'wind-stations': {
         type: 'geojson',
@@ -711,6 +717,34 @@ function style(): StyleSpecification {
         },
       },
 
+      // The ways Plan found for a trip (ways.ts): white, the one to look at first or the one open in alpenglow,
+      // the others stepping back while one is open.
+      {
+        id: 'plan-found-casing',
+        type: 'line',
+        source: 'plan-found',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#101218',
+          'line-width': ['match', ['get', 'state'], ['open', 'hover'], 9, 6],
+          'line-opacity': ['match', ['get', 'state'], 'faint', 0.25, 0.55],
+        },
+      },
+      {
+        id: 'plan-found',
+        type: 'line',
+        source: 'plan-found',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+          'line-sort-key': ['match', ['get', 'state'], 'open', 3, 'hover', 2, 'first', 1, 0],
+        },
+        paint: {
+          'line-color': ['match', ['get', 'state'], ['open', 'first'], '#ff6a3d', '#fff'],
+          'line-width': ['match', ['get', 'state'], ['open', 'hover'], 5, 'first', 4, 3],
+          'line-opacity': ['match', ['get', 'state'], 'faint', 0.4, 0.95],
+        },
+      },
       // The itinerary being planned: solid along a path, dashed where it leaves them, and a thin line to the
       // pointer (where the next click would take it). Alpenglow, not an activity's colour.
       {

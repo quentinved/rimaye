@@ -130,6 +130,66 @@ body.flying .plan-banner { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .plan-banner.busy::before { animation: none; } }
 
+/* ---------- Plan: the two ends, the ways found, one way's sheet (ways.ts) ---------- */
+.ways-ends { display: grid; gap: 4px; margin: 2px 0 12px; }
+.ways-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--card); border-radius: 11px; padding: 4px 4px 4px 9px; min-height: 42px; }
+/* The end a tap on the map gives. */
+.ways-end.next { box-shadow: inset 0 0 0 1px var(--accent); }
+.ways-end input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 7px 2px; font-size: 14px; outline: none; }
+.ways-end input::placeholder { color: var(--ink-3); }
+.ways-end > b { flex: 1; min-width: 0; font-family: var(--display); font-weight: 600; font-size: 14.5px; padding: 7px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ways-end > b::first-letter { text-transform: uppercase; }
+.ways-end .plan-suggest { flex-basis: 100%; margin: 0 5px 4px 0; background: var(--fill-2); }
+#ways-body .hint b { color: var(--ink); font-weight: 600; }
+#ways-body .section-title small { margin-left: 8px; }
+
+.way { margin-bottom: 6px; }
+.way .card-body small { white-space: normal; }
+.way .way-notes { line-height: 1.4; }
+.way-first { font-style: normal; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.way-sites { display: flex; gap: 4px; flex: none; align-self: flex-start; margin-left: 8px; }
+.way.guess { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); padding-left: 12px; }
+.way.guess:hover { background: var(--fill-2); }
+
+/* A mountain alone: its ways by the car park they start from. */
+.way-start { margin: 0 0 14px; }
+.way-start header { display: flex; align-items: center; gap: 10px; margin: 0 2px 6px; }
+.way-start header span { display: grid; min-width: 0; flex: 1; }
+.way-start header b { font-family: var(--display); font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.way-start header small { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.way-start .pill { flex: none; padding: 6px 12px; color: var(--accent); background: var(--accent-soft); }
+.way-start .way { margin-left: 34px; width: calc(100% - 34px); }
+
+.way-sheet .view-bar { margin-top: -8px; }
+.way-sheet .detail-head { margin-top: 6px; }
+.way-sheet .detail-head .facts { margin-top: 8px; }
+.way-sheet .park:not(:has(a)) { padding: 10px; }
+.way-report { background: var(--card); border-radius: 10px; margin: 0 0 6px; }
+.way-report summary { display: flex; align-items: center; gap: 8px; padding: 9px 10px; cursor: pointer; list-style: none; }
+.way-report summary::-webkit-details-marker { display: none; }
+.way-report summary > span:first-child { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.way-report summary b { font-size: 13.5px; font-weight: 600; }
+.way-report summary small { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.way-report[open] summary small { white-space: normal; }
+.way-report-body { padding: 0 10px 8px; }
+.way-report-body .text { margin: 8px 0; }
+.way-report-body .credit { margin-top: 8px; }
+.way-report-body .park-show { font-size: inherit; padding: 0; }
+.way-page { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: var(--card); border-radius: 10px; padding: 9px 10px; margin: 0 0 6px; }
+.way-page:hover { background: rgba(255, 255, 255, 0.1); }
+.way-page span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.way-page small { color: var(--ink-3); font-size: 11.5px; font-weight: 400; }
+
+/* On the map: where the car is left in green, where the day goes in ink; a small P for each start on offer. */
+.way-pin.start b { background: #34c759; }
+.way-pin.start i, .way-pin.end i { background: #fff; }
+.way-pin.start::after { border-color: #34c759; }
+.way-pin.end b { background: #101218; box-shadow: 0 0 0 1.5px #fff, 0 2px 10px rgba(0, 0, 0, 0.45); }
+.way-pin.end::after { border-color: #101218; }
+.maplibregl-marker.way-park { cursor: pointer; padding: 0; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+#plan-editor .view-bar { margin-top: -8px; }
+#plan-editor-head .section-title { margin-top: 6px; }
+
 /* ---------- Avalanche bulletins ---------- */
 .avalanche-card { width: 320px; max-width: calc(100vw - 80px); font-size: 13px; }
 .av-body { display: grid; gap: 6px; }

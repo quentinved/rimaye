@@ -107,49 +107,76 @@
       </section>
 
       <section class="view" data-view="plan" hidden>
-        <h3 class="section-title">Plan an itinerary</h3>
+        <h3 class="section-title">Plan a day out</h3>
         <div id="plan-sport" class="chips plan-sport" role="group" aria-label="Activity"></div>
-        <details class="plan-options">
-          <summary>Options</summary>
-          <div class="plan-row"><span>Draw along</span><div id="plan-mode" class="seg small" role="group" aria-label="How the line is drawn"></div></div>
-          <div class="plan-row" id="plan-sac-row"><span>Paths up to</span><div id="plan-sac" class="seg small" role="group" aria-label="Hardest path, Swiss hiking scale"></div></div>
-          <div class="plan-row" id="plan-limit-row"><span>Keep off slopes over</span><div id="plan-limit" class="seg small" role="group" aria-label="Steepest terrain"></div></div>
-          <p id="plan-mode-hint" class="plan-note"></p>
-        </details>
 
-        <ol id="plan-points" class="plan-points" aria-label="Points of the itinerary"></ol>
-        <div class="plan-add">
-          <label class="sr-only" for="plan-search">Add a point by its name</label>
-          <input id="plan-search" type="search" placeholder="Start from a summit, hut, village…" autocomplete="off" spellcheck="false">
-          <div id="plan-suggest" class="plan-suggest" hidden></div>
-        </div>
-        <div class="button-row plan-tools">
-          <button type="button" id="undo" class="pill" title="Undo (⌘Z)">Undo</button>
-          <button type="button" id="redo" class="pill" title="Redo (⇧⌘Z)">Redo</button>
-          <button type="button" id="reverse" class="pill" title="Swap start and end"><span data-icon="swap"></span>Reverse</button>
-          <button type="button" id="back" class="pill" title="Add the way back to the start">Out &amp; back</button>
-          <button type="button" id="clear" class="pill">Clear</button>
-          <button type="button" id="fly-plan" class="pill primary" title="A drone view along your line, in 3D">Fly over</button>
-        </div>
-
-        <div id="plan-result" hidden>
-          <dl id="plan-stats" class="stat-grid"></dl>
-          <div id="plan-ways" class="plan-ways" hidden></div>
-          <p id="plan-warning" class="plan-warning" hidden></p>
-          <details class="plan-more">
-            <summary>More details</summary>
-            <dl id="plan-more-stats" class="stat-grid"></dl>
-            <div id="plan-cruxes" class="plan-cruxes" hidden></div>
-          </details>
-          <label class="field"><span>Name</span><input id="route-name" type="text" placeholder="My itinerary"></label>
-          <div class="button-row">
-            <button type="button" id="save" class="pill primary">Save</button>
-            <button type="button" id="share-plan" class="pill">Share link</button>
-            <button type="button" id="export" class="pill">Export GPX</button>
-            <button type="button" id="fit" class="pill">Zoom to route</button>
+        <div id="ways">
+          <div class="ways-ends">
+            <div class="ways-end" data-end="from">
+              <i class="plan-wp start">P</i>
+              <label class="sr-only" for="ways-from">Where you start</label>
+              <input id="ways-from" type="search" placeholder="Start: a car park, a village…" autocomplete="off" spellcheck="false">
+              <b hidden></b>
+              <button type="button" class="icon-btn" data-clear aria-label="Clear the start" hidden><span data-icon="close"></span></button>
+              <div class="plan-suggest" hidden></div>
+            </div>
+            <div class="ways-end" data-end="to">
+              <i class="plan-wp end">▲</i>
+              <label class="sr-only" for="ways-to">Where you are going</label>
+              <input id="ways-to" type="search" placeholder="Going to: a summit, a hut, a pass…" autocomplete="off" spellcheck="false">
+              <b hidden></b>
+              <button type="button" class="icon-btn" data-clear aria-label="Clear where you are going" hidden><span data-icon="close"></span></button>
+              <div class="plan-suggest" hidden></div>
+            </div>
           </div>
-          <section id="plan-safety" class="safety folded" hidden></section>
-          <button type="button" id="plan-safety-more" class="plan-unfold" aria-expanded="false" aria-controls="plan-safety"><span>Weather, what to bring and more</span><span>Show less</span></button>
+          <div id="ways-body" aria-live="polite"></div>
+        </div>
+
+        <div id="plan-editor" hidden>
+          <div class="view-bar"><button type="button" class="back" id="plan-editor-back"><span data-icon="back"></span>Back</button></div>
+          <div id="plan-editor-head"></div>
+          <details class="plan-options">
+            <summary>Options</summary>
+            <div class="plan-row"><span>Draw along</span><div id="plan-mode" class="seg small" role="group" aria-label="How the line is drawn"></div></div>
+            <div class="plan-row" id="plan-sac-row"><span>Paths up to</span><div id="plan-sac" class="seg small" role="group" aria-label="Hardest path, Swiss hiking scale"></div></div>
+            <div class="plan-row" id="plan-limit-row"><span>Keep off slopes over</span><div id="plan-limit" class="seg small" role="group" aria-label="Steepest terrain"></div></div>
+            <p id="plan-mode-hint" class="plan-note"></p>
+          </details>
+
+          <ol id="plan-points" class="plan-points" aria-label="Points of the itinerary"></ol>
+          <div class="plan-add">
+            <label class="sr-only" for="plan-search">Add a point by its name</label>
+            <input id="plan-search" type="search" placeholder="Start from a summit, hut, village…" autocomplete="off" spellcheck="false">
+            <div id="plan-suggest" class="plan-suggest" hidden></div>
+          </div>
+          <div class="button-row plan-tools">
+            <button type="button" id="undo" class="pill" title="Undo (⌘Z)">Undo</button>
+            <button type="button" id="redo" class="pill" title="Redo (⇧⌘Z)">Redo</button>
+            <button type="button" id="reverse" class="pill" title="Swap start and end"><span data-icon="swap"></span>Reverse</button>
+            <button type="button" id="back" class="pill" title="Add the way back to the start">Out &amp; back</button>
+            <button type="button" id="clear" class="pill">Clear</button>
+            <button type="button" id="fly-plan" class="pill primary" title="A drone view along your line, in 3D">Fly over</button>
+          </div>
+
+          <div id="plan-result" hidden>
+            <dl id="plan-stats" class="stat-grid"></dl>
+            <div id="plan-ways" class="plan-ways" hidden></div>
+            <p id="plan-warning" class="plan-warning" hidden></p>
+            <details class="plan-more">
+              <summary>More details</summary>
+              <dl id="plan-more-stats" class="stat-grid"></dl>
+              <div id="plan-cruxes" class="plan-cruxes" hidden></div>
+            </details>
+            <label class="field"><span>Name</span><input id="route-name" type="text" placeholder="My itinerary"></label>
+            <div class="button-row">
+              <button type="button" id="save" class="pill primary">Save</button>
+              <button type="button" id="share-plan" class="pill">Share link</button>
+              <button type="button" id="export" class="pill">Export GPX</button>
+              <button type="button" id="fit" class="pill">Zoom to route</button>
+            </div>
+            <section id="plan-safety" class="safety folded" hidden></section>
+            <button type="button" id="plan-safety-more" class="plan-unfold" aria-expanded="false" aria-controls="plan-safety"><span>Weather, what to bring and more</span><span>Show less</span></button>
+          </div>
         </div>
         <div class="button-row">
           <button type="button" id="import-button" class="pill">Import a GPX file</button>

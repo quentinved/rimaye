@@ -1,7 +1,8 @@
-// Itinerary planner. Pick the activity, then give points: by clicking the map or by typing a summit, a hut
-// or a village. Each leg is drawn the way that activity moves (routing.ts): along trails, across the terrain
-// or straight. Points drag, the line bends where it is clicked, everything undoes. GPX in and out, saved on
-// this device.
+// The line editor behind Plan (ways.ts opens it): Versant's own line between two places when nobody wrote
+// one, or a line from a file, a link or the catalogue. Points are added by clicking the map or by typing a
+// summit, a hut or a village; each leg is drawn the way the activity moves (routing.ts): along trails, across
+// the terrain or straight. Points drag, the line bends where it is clicked, everything undoes. GPX in and out,
+// saved on this device.
 import {
   toGPX,
   parseGPX,
@@ -20,6 +21,7 @@ import type { Route, Segment } from './route.ts';
 import { terrainAt } from './terrain.ts';
 import { flyAlong } from './flyover.ts';
 import { findPlaces } from './sites/versant.ts';
+import { placeSearch } from './place-search.ts';
 import { DISCIPLINES, MODES, otherWays, routeLeg } from './routing.ts';
 import type { DisciplineInfo, LegOptions, Mode } from './routing.ts';
 import { showBrief, terrainOf } from './safety.ts';
@@ -37,7 +39,6 @@ import {
   fmtM,
   ICON,
   onPhone,
-  placeKind,
   readStored,
   share,
   writeStored,
@@ -78,21 +79,34 @@ interface Way {
 export interface PlannerOptions {
   defaultDiscipline: () => Discipline;
   onOpenSaved: () => void;
+  /** A line was opened to be edited: from a file, a shared link, the catalogue or the saved ones. */
+  onEdit: () => void;
+  /** Another activity was picked. */
+  onSport: () => void;
+}
+
+/** A point of a plan by where it is and what it is called, when it has a name. */
+export interface PlanPoint {
+  at: LngLat;
+  name: string | null;
 }
 
 /** The itinerary planner, as the rest of the app drives it. */
 export interface Planner {
-  /** Plan mode on or off: map clicks add points only while it is on. */
+  /** Editing on or off: map clicks add points only while it is on. */
   setActive(on: boolean): void;
+  /** The activity the plan is for. */
+  discipline(): Discipline;
+  /** Its own line from one place to the other, drawn the way the activity moves. */
+  guess(from: PlanPoint, to: PlanPoint): void;
+  /** Forgets the line. */
+  clear(): void;
   /** Gives up the search in flight; true when there was one. */
   cancel(): boolean;
   /** An itinerary from a file or from the catalogue, to edit. */
   load(parts: readonly (readonly Coord[])[], title?: string | null, activity?: string): void;
   /** The `plan` parameter of a shared link. */
   openShared(param: string, title?: string | null): void;
-  /** A named point after the others. `toward`: it is where the itinerary goes, so on an empty plan it is
-   *  B and the next point is the start. */
-  addPlace(place: Pick<Place, 'name' | 'lon' | 'lat'>, toward?: boolean): void;
   exportGpx(parts: readonly (readonly Coord[])[], title: string): Promise<void>;
   renderSaved(): void;
 }
@@ -115,7 +129,7 @@ const isDiscipline = (id: string | undefined): id is Discipline => id != null &&
 export function createPlanner(
   map: MapLibreMap,
   profile: Profile,
-  { defaultDiscipline, onOpenSaved }: PlannerOptions,
+  { defaultDiscipline, onOpenSaved, onEdit, onSport }: PlannerOptions,
 ): Planner {
   let route: Route = { waypoints: [], names: [], segments: [] };
   let active = false;
@@ -369,14 +383,14 @@ export function createPlanner(
   }
 
   // What to do next, said on the map itself: nobody reads a paragraph in a side panel.
-  // A live region: only its text changes, empty out of Plan (style.css).
+  // A live region: only its text changes. Out of editing the words are Plan's own (ways.ts).
   function banner(): void {
+    if (!active) return;
     const el = $('#plan-banner');
     const n = route.waypoints.length;
-    el.classList.toggle('busy', active && busy > 0);
-    el.textContent = !active
-      ? ''
-      : busy > 0
+    el.classList.toggle('busy', busy > 0);
+    el.textContent =
+      busy > 0
         ? `Finding the way… ${TAP === 'Tap' ? 'tap here' : 'Esc'} to stop`
         : n === 0
           ? `${TAP} the map to set your start`
@@ -687,12 +701,20 @@ export function createPlanner(
       route.segments.push(...home.segments.map((s, k) => (k === 0 ? { ...s, gap: false } : s)));
     }),
   );
-  $('#clear').addEventListener('click', () =>
-    change(() => {
+  const clear = (): void =>
+    void change(() => {
       route = { waypoints: [], names: [], segments: [] };
       name.value = '';
-    }),
-  );
+    });
+  $('#clear').addEventListener('click', clear);
+  function guess(from: PlanPoint, to: PlanPoint): void {
+    change(async () => {
+      route = { waypoints: [], names: [], segments: [] };
+      name.value = '';
+      await add(from.at, from.name ?? undefined);
+      await add(to.at, to.name ?? undefined);
+    }).then(fit);
+  }
   $('#fit').addEventListener('click', fit);
   // The drone view of your own line, drawn or imported: the same fly-over as an itinerary of the catalogue.
   $('#fly-plan').addEventListener('click', () => {
@@ -733,6 +755,7 @@ export function createPlanner(
     savePrefs();
     renderControls();
     if (parts().length) enqueue(render);
+    onSport();
   });
   $('#plan-mode').addEventListener('click', (e) => {
     const m = closest(e, '[data-mode]')?.dataset.mode as Mode | undefined;
@@ -757,63 +780,16 @@ export function createPlanner(
     if (parts().length) enqueue(render);
   });
 
-  // ---- A point by its name: the whole plan can be made without touching the map ----
-  const search = $<HTMLInputElement>('#plan-search');
-  const suggest = $('#plan-suggest');
-  let found: Place[] = [];
-  let foundFor = ''; // what `found` answers: Enter takes its first only while the box still says that
-  let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  let searchAbort: AbortController | undefined;
-  search.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchAbort?.abort();
-    const q = search.value.trim();
-    if (q.length < 2) {
-      suggest.hidden = true;
-      return;
-    }
-    searchTimer = setTimeout(async () => {
-      const abort = (searchAbort = new AbortController());
-      const { lng, lat } = map.getCenter();
-      try {
-        // Near the last point of the itinerary (or the middle of the map) counts for a lot here.
-        const [lon, lat0] = route.waypoints[route.waypoints.length - 1] ?? [lng, lat];
-        found = await findPlaces({ q, lon: lon.toFixed(4), lat: lat0.toFixed(4), bias: 12, limit: 6 }, abort.signal);
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-        found = [];
-      }
-      foundFor = q;
-      suggest.hidden = false;
-      suggest.innerHTML = found.length
-        ? found
-            .map(
-              (p, i) =>
-                `<button type="button" data-found="${i}"><b>${escapeHtml(p.name)}</b><small>${[placeKind(p.kind), p.elevation && fmtM(p.elevation), p.areas?.[0]].filter(Boolean).map(escapeHtml).join(' · ')}</small></button>`,
-            )
-            .join('')
-        : '<p class="empty">No summit, hut or village by that name. Click the map instead.</p>';
-    }, 180);
-  });
-  function pick(place: Place | undefined): void {
-    if (!place) return;
-    search.value = '';
-    suggest.hidden = true;
-    addPlace(place);
-  }
-  suggest.addEventListener('click', (e) => pick(found[Number(closest(e, '[data-found]')?.dataset.found)]));
-  search.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && foundFor === search.value.trim()) pick(found[0]);
-    if (e.key === 'Escape') suggest.hidden = true;
-  });
+  // A point by its name, near the last one of the itinerary (or the middle of the map).
+  placeSearch(
+    $<HTMLInputElement>('#plan-search'),
+    $('#plan-suggest'),
+    () => route.waypoints.at(-1) ?? map.getCenter().toArray(),
+    (place) => addPlace(place),
+  );
 
-  function addPlace(place: Pick<Place, 'name' | 'lon' | 'lat'>, toward = false): void {
-    change(async () => {
-      // A place to go is the end, even after another one picked the same way.
-      if (toward) route.toward = false;
-      await add([place.lon, place.lat], place.name);
-      if (toward) route.toward = route.waypoints.length === 1;
-    }).then(() => {
+  function addPlace(place: Pick<Place, 'name' | 'lon' | 'lat'>): void {
+    change(() => add([place.lon, place.lat], place.name)).then(() => {
       if (route.waypoints.length > 1) fit();
       else map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 13), pitch: 60, duration: 1800 });
     });
@@ -918,6 +894,7 @@ export function createPlanner(
     renderControls();
     name.value = it.name;
     onOpenSaved();
+    onEdit();
     change(() => {
       // A route kept without `names` has unnamed points.
       route = { names: it.route.waypoints.map(() => null), ...it.route };
@@ -929,6 +906,7 @@ export function createPlanner(
   function load(p: readonly (readonly Coord[])[], title?: string | null, activity?: string): void {
     const clean = p.map((part) => part.map(([lng, lat]): LngLat => [lng, lat])).filter((part) => part.length > 1);
     if (!clean.length) return toast('This itinerary has no usable line.');
+    onEdit();
     name.value = title ?? '';
     const sportOf = disciplineOf(activity) ?? (isDiscipline(activity) && activity);
     if (sportOf) {
@@ -959,10 +937,12 @@ export function createPlanner(
       banner();
       if (on && parts().length) render();
     },
+    discipline: () => prefs.discipline,
+    guess,
+    clear,
     cancel,
     load,
     openShared,
-    addPlace,
     exportGpx,
     renderSaved,
   };

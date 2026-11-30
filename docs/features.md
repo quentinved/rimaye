@@ -79,15 +79,36 @@
   view the app ranks every pass of the last winter and opens on the clearest; step through the others, or
   switch to **Latest** to see the snow as it is now. Rules in `web/src/geo.ts` (`snowCover`, `winterRGBA`)
   and `web/src/winter.ts` (`snowline`), tested.
-- **Plan**: choose the activity (hike, trail run, MTB, ski tour, snowshoe), then give points by clicking the
-  map or by typing a summit, a hut or a village; the map says what the next click does. Each leg is drawn
+- **Plan**: choose the activity (hike, trail run, MTB, ski tour, snowshoe), then say where the day starts,
+  where it goes, or both, by typing a place or clicking the map. The server answers with the lines Camptocamp
+  and Skitour hold for it (`/api/plan`, the rules in `server/src/plan.rs`):
+  - **both ends**: the lines that join them, then the lines to the same place from another start and the
+    other lines leaving the same start;
+  - **a mountain alone**: every line up it, by the car park it starts from, with what each car park offers
+    (how many lines, how much they climb, how many trip reports) and a "P" on the map to take as the start;
+  - **a car park alone**: where its lines go.
+
+  A line begins at the start when one of its ends is within 700 m of it, and reaches the goal when it is
+  named after the place there and comes within 400 m (a ski line often stops under the summit), or passes
+  within 150 m whatever its name. A line both sites tell is one way: on skis a line is its way down (Camptocamp
+  draws the loop where Skitour often draws the face alone), so two lines are the same when the 1,500 m next to
+  the goal run within 150 m of each other, and what the sites say of them does not differ (ski grade within a
+  step, ascent within 15 %). The order is said under the list: lines people reported on lately first, then the
+  most written about, those both sites tell, those that fit the two points best. Difficulty is not weighed.
+  A way opens on the map with its car park and its arrival pinned, its distance, ascent and time, and its
+  latest trip reports from both sites, each unfolding to the author's own words; its whole page is one click
+  further. One line makes the whole trip: two are not chained (valley to hut, hut to summit).
+
+  Where nobody wrote the line, **The Versant line** draws one, and says what it is: a computer's guess from
+  the paths on the map and the angle of the slopes. It opens the line editor, which also takes a line from a
+  file, a shared link, the catalogue or the saved ones. There each leg is drawn
   as that activity moves: along **Trails** (BRouter on OpenStreetMap; where a point is off the paths the gap
   is crossed over the terrain, dashed), across the **Terrain** (a least-cost line over the elevation model:
   a ski track at a gentle angle that zigzags when it steepens, kept off slopes over 30, 35 or 40° as you
   choose, drawn towards known itineraries), or **Straight**. A few seconds after a leg is drawn, the other
   ways BRouter finds between its ends (up to three, along paths) are listed with their distance, ascent and
-  time and drawn in white on the map: a click on either takes that way. Drag a point, click the line to
-  bend it, undo and redo, reverse, out and back. Distance, ascent and time up front (DIN 33466 on foot,
+  time and drawn in white on the map: a click on either takes that way. Click the map to go further, type
+  a place to add it, drag a point, click the line to bend it, undo and redo, reverse, out and back. Distance, ascent and time up front (DIN 33466 on foot,
   Munter on skis: 4 up, 10 down), descent, highest point and steepest slope folded under More details, how
   much of the line is over your slope limit; save on the device, GPX in and out.
   On foot, "Paths up to T2 … T6" sets the hardest path the line may take (the stock routing stops at T3,

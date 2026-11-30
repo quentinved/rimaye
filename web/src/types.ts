@@ -172,7 +172,8 @@ export interface LineFrom {
   url: string;
 }
 
-/** One of the latest outings on a Camptocamp route, as /api/doc lists them under it. */
+/** One of the latest outings on a route, as /api/doc lists them under it: Camptocamp's own list, else the
+ *  outings we hold (those say their `source` and start with their `summary`). */
 export interface RecentOuting {
   id: number;
   title: string;
@@ -181,6 +182,8 @@ export interface RecentOuting {
   author: string | null;
   has_line?: boolean | null;
   url: string;
+  source?: Source;
+  summary?: string | null;
 }
 
 /** One document in full (/api/doc): its card, its line, its grades, and what its source says of it right now. */
@@ -201,6 +204,39 @@ export interface DocDetail extends DocCard {
   /** Where to leave the car (`parking` in api.rs): the trailheads Camptocamp links to the route, else those
    *  beside the line's start. Empty when the index has none there. */
   parking?: Place[] | null;
+}
+
+/** One way to go, as /api/plan answers (`plan.rs`). */
+export interface Way {
+  /** Its page on one site, or on both when they tell the same line; the one whose line is drawn first. */
+  docs: DocCard[];
+  line: DocGeometry | null;
+  /** Whose GPS track is drawn, when the route has no line of its own. */
+  line_from: LineFrom | null;
+  /** Named after another place than the one the trip goes to: it passes there on its way. */
+  passing: boolean;
+  /** Metres between the line and the start, and the goal; null for an end the way was not asked to reach. */
+  from_gap: number | null;
+  to_gap: number | null;
+  /** Where the line begins; null when it has no line. */
+  starts_at: LngLat | null;
+  ends_at: LngLat;
+  /** The outings we hold on it, and the day of the latest. */
+  reports: number;
+  last_report: string | null;
+  /** The trailhead beside its start; null when the index has none there. */
+  parking: Place | null;
+}
+
+/** What /api/plan answers to a trip, the first of each list first. With both ends: the ways from one to the
+ *  other, then what else reaches the goal or leaves the start. With one end, its list is the whole answer. */
+export interface Ways {
+  joins: Way[];
+  to_goal: Way[];
+  from_start: Way[];
+  /** The place of the mountain index each end is called after. */
+  start: Place | null;
+  goal: Place | null;
 }
 
 /** What Camptocamp says of a place right now (/api/place): its texts and photos, and a hut's own facts. */

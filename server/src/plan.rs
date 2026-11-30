@@ -32,15 +32,17 @@ const JOINING: usize = 8;
 const AROUND: usize = 5;
 const ALONE: usize = 14;
 
+const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const M_PER_DEG_LAT: f64 = 110_574.0;
 const M_PER_DEG_LON: f64 = 111_320.0;
 
 /// One way to go: the documents telling it (indexes into the routes given, the one whose line is drawn
-/// first), how far it passes from each end when it is meant to reach it, where it starts and where it
-/// arrives, and the outings we hold on it.
+/// first), whether that one is named after the goal, how far it passes from each end when it is meant to
+/// reach it, where it starts and where it arrives, and the outings we hold on it.
 #[derive(Debug)]
 pub struct Way {
     pub docs: Vec<usize>,
+    pub named: bool,
     pub from_gap: Option<f64>,
     pub to_gap: Option<f64>,
     pub starts_at: Option<Point>,
@@ -267,6 +269,7 @@ fn found(
 ) -> Option<(Leads, Found<'_>)> {
     let way = |from_gap, to_gap, starts_at: Option<Point>, ends_at| Way {
         docs: vec![doc],
+        named: k.named,
         from_gap,
         to_gap,
         starts_at: starts_at.map(|p| degrees(origin, p)),
@@ -341,13 +344,17 @@ fn ski_steps(card: &Value) -> Option<i64> {
 
 /// How far apart the lines of two sites may run and still be one line, from what each site says of it.
 /// Nothing when they say otherwise: ski grades more than a step apart, ascents more than 15 % apart. Twice
-/// the usual when they say the same (one grade, ascents within 5 %, a shared aspect): a line drawn by hand
-/// on a map strays that much from a GPS track.
+/// the usual when they say the same (one grade, ascents within 5 %, the same aspect or the next one round
+/// the compass): a line drawn by hand on a map strays that much from a GPS track.
 fn may_stray(a: &Value, b: &Value) -> Option<f64> {
     let both = |x: Option<i64>, y: Option<i64>| x.zip(y);
     let grades = both(ski_steps(a), ski_steps(b));
     let ascents = both(a["height_diff_up"].as_i64(), b["height_diff_up"].as_i64());
-    let aspects = |card: &Value| card["orientations"].as_array().cloned().unwrap_or_default();
+    let aspects = |card: &Value| -> Vec<usize> {
+        let told = card["orientations"].as_array().into_iter().flatten();
+        told.filter_map(|aspect| ASPECTS.iter().position(|name| aspect == name)).collect()
+    };
+    let beside = |x: &usize, y: &usize| matches!(x.abs_diff(*y), 0 | 1 | 7);
     if a["source"] == b["source"]
         || grades.is_some_and(|(x, y)| (x - y).abs() > 1)
         || ascents.is_some_and(|(x, y)| (x - y).abs() * 20 > x.max(y) * 3)
@@ -356,7 +363,7 @@ fn may_stray(a: &Value, b: &Value) -> Option<f64> {
     }
     let same = grades.is_some_and(|(x, y)| x == y)
         && ascents.is_some_and(|(x, y)| (x - y).abs() * 20 <= x.max(y))
-        && aspects(a).iter().any(|aspect| aspects(b).contains(aspect));
+        && aspects(a).iter().any(|x| aspects(b).iter().any(|y| beside(x, y)));
     Some(if same { 2.0 * SAME_WITHIN_M } else { SAME_WITHIN_M })
 }
 

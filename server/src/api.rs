@@ -652,8 +652,9 @@ fn lon_lat(raw: Option<&str>, name: &str) -> Result<Option<Point>, ApiError> {
 /// other, the first being the one to look at first, then what else reaches the goal (`to_goal`) or leaves the
 /// start (`from_start`). `to` alone: every way up it, each with where it starts. `from` alone: where the
 /// lines leaving it go. A way is told by one site or by both (`docs`, the one whose `line` is given first)
-/// and names the trailhead beside its start (`parking`, null when the index has none there). `start` and
-/// `goal`: the place of the mountain index each end is called after.
+/// and names the trailhead beside its start (`parking`, null when the index has none there); `passing`: it
+/// is named after another place than the goal and only passes there. `start` and `goal`: the place of the
+/// mountain index each end is called after.
 async fn plan(State(app): State<App>, Query(q): Query<PlanQuery>) -> Result<Json<Value>, ApiError> {
     let (from, to) = (lon_lat(q.from.as_deref(), "from")?, lon_lat(q.to.as_deref(), "to")?);
     if from.is_none() && to.is_none() {
@@ -696,6 +697,7 @@ async fn plan(State(app): State<App>, Query(q): Query<PlanQuery>) -> Result<Json
                 "docs": way.docs.iter().map(|&i| &known[i].card).collect::<Vec<_>>(),
                 "line": lead.line,
                 "line_from": lead.line_from,
+                "passing": way.to_gap.is_some() && !way.named && !names.is_empty(),
                 "from_gap": way.from_gap.map(f64::round),
                 "to_gap": way.to_gap.map(f64::round),
                 "starts_at": way.starts_at.map(|p| [p.0, p.1]),

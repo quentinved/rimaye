@@ -32,7 +32,6 @@ import { waysUp } from './wish.ts';
 import { onCrag } from './map.ts';
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import type { LngLat } from './geo.ts';
-import type { Planner } from './planner.ts';
 import type { DocCard, Navigate, Parking, Place, PlaceDetail, PlaceLive, Stay } from './types.ts';
 import type { Photo } from './photos.ts';
 import { shareable } from './sites/phone.ts';
@@ -73,7 +72,8 @@ interface PlaceMore {
 /** What the mountain index needs from the rest of the app. */
 export interface PlacesOptions {
   navigate: Navigate;
-  planner: Planner;
+  /** Plans a day that goes to this place. */
+  planTo: (place: Pick<Place, 'name' | 'lon' | 'lat'>) => void;
   /** Opens these pictures full screen, at the one tapped. */
   showPhotos: (list: Photo[], index: number) => void;
   /** What Lines and the Explore filters ask for: the activities, and whether an itinerary passes the filters. */
@@ -140,7 +140,7 @@ function coordinates(q: string): Spot | null {
 
 export function createPlaces(
   map: MapLibreMap,
-  { navigate, planner, showPhotos, wanted, spotlight }: PlacesOptions,
+  { navigate, planTo, showPhotos, wanted, spotlight }: PlacesOptions,
 ): Places {
   let topos: Photo[] = []; // those on the page open
   const known = new Map<string, Spot>(); // places seen in a result list, by reference
@@ -573,7 +573,7 @@ export function createPlaces(
     } else if (action === 'plan') {
       const p = selected;
       navigate('plan');
-      planner.addPlace(p, true);
+      planTo(p);
     } else if (action === 'share') share(selected.name, shareable());
   });
 

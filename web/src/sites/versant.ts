@@ -1,6 +1,7 @@
 // Our own server (server/src/api.rs): the itinerary catalogue, the mountain index, and what it fetches for
 // the browser (avalanche bulletins, Camptocamp photos, BRouter profiles).
-import type { Place } from '../types.ts';
+import type { LngLat } from '../geo.ts';
+import type { Place, Ways } from '../types.ts';
 
 /** What a request to the API can carry; an empty value (undefined, null, '') is left out of the address. */
 export type ApiParams = Record<string, string | number | boolean | null | undefined>;
@@ -63,4 +64,18 @@ export interface PlaceQuery {
 // The mountain index (/api/places): summits, passes, huts, lakes... by name, the best known and nearest first.
 export function findPlaces(params: PlaceQuery, signal?: AbortSignal): Promise<Place[]> {
   return api<Place[]>('/api/places', { ...params }, signal);
+}
+
+/** A day out as /api/plan takes it: where it starts, where it goes (one is enough), and the activities, as
+ *  Camptocamp names them, whose lines are wanted. */
+export interface Trip {
+  from?: LngLat | null;
+  to?: LngLat | null;
+  act?: string;
+}
+
+// The ways Camptocamp and Skitour hold for a trip, the one to look at first first.
+export function findWays({ from, to, act }: Trip, signal?: AbortSignal): Promise<Ways> {
+  const at = (p?: LngLat | null): string | undefined => p?.map((v) => v.toFixed(5)).join(',');
+  return api<Ways>('/api/plan', { from: at(from), to: at(to), act }, signal);
 }

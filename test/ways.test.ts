@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { byStart, endName, latestReports, startNotes, wayNotes } from '../web/src/ways.ts';
+import type { DocCard, DocDetail, Place, RecentOuting, Way } from '../web/src/types.ts';
+
+const doc = (source: string, up: number | null = 1300): DocCard => ({
+  source,
+  kind: 'route',
+  id: 1,
+  title: 'Grand Colon, Face Nord',
+  activities: ['skitouring'],
+  areas: ['Belledonne'],
+  elevation_max: 2394,
+  height_diff_up: up,
+  grade: '4.1',
+  orientations: ['N'],
+  date: null,
+  condition: null,
+  author: null,
+  lon: 5.93,
+  lat: 45.16,
+  has_line: true,
+  url: '',
+  license: 'CC-BY-SA-4.0',
+  summary: null,
+  photo: null,
+});
+
+const place = (id: number, name: string, lon = 5.9, lat = 45.17): Place => ({
+  source: 'c2c',
+  id,
+  kind: 'access',
+  name,
+  names: [name],
+  elevation: 1130,
+  lon,
+  lat,
+  areas: null,
+  routes: 0,
+  url: null,
+});
+
+const way = (over: Partial<Way> = {}): Way => ({
+  docs: [doc('skitour')],
+  line: { type: 'LineString', coordinates: [] },
+  line_from: null,
+  passing: false,
+  from_gap: null,
+  to_gap: 12,
+  starts_at: [5.9, 45.17],
+  ends_at: [5.93, 45.16],
+  reports: 0,
+  last_report: null,
+  parking: null,
+  ...over,
+});
+
+test('a way says what put it where it is: who tells it and how many wrote about it', () => {
+  const both = way({ docs: [doc('skitour'), doc('c2c')], reports: 261, last_report: '2020-05-30' });
+  const [sites, reports] = wayNotes(both);
+  assert.equal(sites, 'On Skitour and Camptocamp');
+  assert.match(reports ?? '', /^261 trip reports, the last on .*2020$/);
+  assert.deepEqual(wayNotes(way()), ['No trip report on record']);
+  assert.deepEqual(wayNotes(way({ reports: 1 })), ['1 trip report']);
+});
+
+test('a way says what is unsure about it: a borrowed track, no track, a gap to what was asked', () => {
+  const track = { kind: 'outing' as const, id: 2, title: 'Sortie', author: 'A', date: null, license: '', url: '' };
+  assert.ok(wayNotes(way({ line_from: track })).includes('Drawn from one GPS track'));
+  assert.ok(wayNotes(way({ line: null })).includes('No track on record'));
+  const off = wayNotes(way({ from_gap: 668, to_gap: 199, passing: true }));
+  assert.deepEqual(off.slice(1), [
+    'Starts 668 m from your start',
+    'Comes within 199 m of where you are going',
+    'Passes there on its way to another top',
+  ]);
+  // Close enough is not worth a line.
+  assert.deepEqual(wayNotes(way({ from_gap: 40, to_gap: 150 })), ['No trip report on record']);
+});
+
+test('the ways up a mountain are told by car park, the one people report from most first', () => {
+  const granges = place(1, 'Les Granges de Freydière');
+  const pre = place(2, 'Pré Raymond');
+  const starts = byStart([
+    way({ parking: pre, reports: 10 }),
+    way({ parking: granges, reports: 150, docs: [doc('skitour', 1260)] }),
+    way({ parking: null, starts_at: null, line: null, reports: 900 }),
+    way({ parking: granges, reports: 100 }),
+    // No trailhead on record, 100 m from another line's start: the same start.
+    way({ parking: null, starts_at: [6.0, 45.2], reports: 5 }),
+    way({ parking: null, starts_at: [6.001, 45.2005], reports: 5 }),
+  ]);
+  assert.deepEqual(
+    starts.map((s) => [s.parking?.name ?? (s.at ? 'unnamed' : 'unknown'), s.ways.length, s.reports]),
+    [
+      ['Les Granges de Freydière', 2, 250],
+      ['Pré Raymond', 1, 10],
+      ['unnamed', 2, 10],
+      // Nothing says where it starts: last, however much is written about it.
+      ['unknown', 1, 900],
+    ],
+  );
+  // fr-FR groups thousands with a narrow no-break space.
+  assert.equal(startNotes(starts[0]!).replace(/\s/g, ' '), '2 lines · ↑ 1 260–1 300 m · 250 trip reports');
+  assert.equal(startNotes(starts[1]!).replace(/\s/g, ' '), '1 line · ↑ 1 300 m · 10 trip reports');
+});
+
+test('an end tapped on the map takes the name of the place it is on, or says it is near it', () => {
+  const summit = place(3, 'Grand Colon', 6, 45);
+  assert.equal(endName([6, 45.001], summit), 'Grand Colon');
+  assert.equal(endName([6, 45.004], summit), 'near Grand Colon');
+  assert.equal(endName([6, 45.02], summit), '45.0200, 6.0000');
+  assert.equal(endName([6.12345, 45.98765], null), '45.9877, 6.1235');
+});
+
+test('the reports of a way both sites tell come together, the newest first, each with its site', () => {
+  const outing = (id: number, date: string | null, source?: string): RecentOuting => ({
+    id,
+    title: `Sortie ${id}`,
+    date,
+    condition: null,
+    author: null,
+    url: '',
+    ...(source && { source }),
+  });
+  const page = (list: RecentOuting[] | null): DocDetail =>
+    ({ ...doc('c2c'), line: null, ratings: {}, recent_outings: list }) as DocDetail;
+  const told = way({ docs: [doc('skitour'), doc('c2c')] });
+  const reports = latestReports(
+    told,
+    [page([outing(1, '2026-03-01', 'skitour'), outing(2, null, 'skitour')]), page([outing(3, '2026-04-02')]), null],
+    2,
+  );
+  // Camptocamp's own list does not say its source: it is the page's.
+  assert.deepEqual(
+    reports.map((r) => [r.id, r.source]),
+    [
+      [3, 'c2c'],
+      [1, 'skitour'],
+    ],
+  );
+  assert.deepEqual(latestReports(told, [null, page(null)]), []);
+});

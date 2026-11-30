@@ -1,7 +1,7 @@
 // How hard an itinerary is, on one scale of four steps for every activity, read from the grade its source gives
 // it. The steps take the colours of ski pistes (green, blue, red, black): the colour of its line on the map and
 // of its grade wherever it is written.
-import { escapeHtml } from './ui.ts';
+import { escapeHtml, fmtM } from './ui.ts';
 
 export const DIFFICULTY = [
   { label: 'Not graded', color: '#8b93a1' },
@@ -32,6 +32,26 @@ export function difficulty(activity: string | undefined, grade: string | null | 
   // Ice: 2 is a snow gully, 5 is vertical. Rock (free grade): up to 4c, the 5s, the 6s, 7a and harder.
   return activity === 'ice_climbing' ? step(n - 1) : n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : 4;
 }
+
+/** What a card says of an itinerary in figures. */
+export interface Figures {
+  activities?: (string | undefined)[] | null;
+  grade?: string | null;
+  height_diff_up?: number | null;
+  elevation_max?: number | null;
+  orientations?: string[] | null;
+}
+
+/** An itinerary's figures as a card writes them: its grade, its ascent, its top, the way it faces. */
+export const facts = (d: Figures): string =>
+  [
+    gradeChip(d.activities?.[0], d.grade),
+    d.height_diff_up && `<span>↑ ${fmtM(d.height_diff_up)}</span>`,
+    d.elevation_max && `<span>▲ ${fmtM(d.elevation_max)}</span>`,
+    d.orientations?.length && `<span>${escapeHtml(d.orientations.join(' '))}</span>`,
+  ]
+    .filter(Boolean)
+    .join('');
 
 // The grade as a chip in its difficulty's colour.
 export function gradeChip(activity: string | undefined, grade: string | null | undefined): string {
