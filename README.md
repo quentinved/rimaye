@@ -10,6 +10,7 @@ server/   Rust (axum, sqlx, reqwest): API + static files + sync jobs
 ios/      the iPhone app (SwiftUI): the web map in a web view, GPS recording, a peak finder, offline areas
 deploy/   systemd service and hourly timer, build for the Oracle VM, install guide
 test/     unit tests of the web app's rules
+scripts/  setup.sh (a new machine, once) and local.sh (run it here)
 ```
 
 It runs at https://versant.quentinvedrenne.com. A static preview stays at https://versant.pages.dev: the map, its
@@ -37,7 +38,19 @@ The server: [server/README.md](server/README.md). The iPhone app: [ios/README.md
 ## Run it locally
 
 ```sh
-# Postgres 16+ with contrib (pg_trgm, unaccent). Homebrew: brew install postgresql@16
+scripts/setup.sh            # once: Node, Rust, PostgreSQL 17 (Homebrew on a Mac), the database, a first build
+scripts/local.sh            # http://127.0.0.1:8787: the web app rebuilt on every save, and the server with its API
+```
+
+The server serves the page and the API on one address, so the local page always talks to the local server.
+The database starts empty: `scripts/setup.sh --sync` imports Camptocamp (~1 h 30), or `scripts/setup.sh --dump
+versant.dump` loads a copy someone on the project made without people's messages:
+`pg_dump -Fc --exclude-table-data=feedback -d versant -f versant.dump`.
+
+By hand, step by step:
+
+```sh
+# Postgres 16+ with contrib (pg_trgm, unaccent). Homebrew: brew install postgresql@17
 createdb versant
 cd server
 cargo run --release -- sync c2c-list        # first import, ~1 h (all routes and outings, no lines yet)
