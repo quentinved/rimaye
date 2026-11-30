@@ -154,14 +154,16 @@ const ignPaint = { ...photoPaint, 'raster-saturation': 0.4, 'raster-contrast': 0
 const darkPhotoPaint = { ...photoPaint, 'raster-brightness-min': 0.05 };
 /** The relief shading over each photo base. Summer: Igor's method shades only the faces turned away from the light,
  *  softly, stronger close in where the photo of steep rock is smeared (it is taken from above) and the laser terrain
- *  is not; snowfields and glaciers, blank white on the photo, get their shape without a darker picture. Winter: the
- *  painted snow is flat white, so every slope is shaded, in the cold blue of shadow on snow. */
+ *  is not; snowfields and glaciers, blank white on the photo, get their shape without a darker picture. No highlight:
+ *  Igor mixes it into every steep face by aspect, and white over a dark wooded slope turns it grey. The shadow is a
+ *  warm dark, not navy, so the forest stays green. Winter: the painted snow is flat white, so every slope is shaded,
+ *  in the cold blue of shadow on snow. */
 export const SHADE: Record<'photo' | 'winter', NonNullable<HillshadeLayerSpecification['paint']>> = {
   photo: {
     'hillshade-method': 'igor',
     'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.65],
-    'hillshade-shadow-color': 'rgba(14,18,30,0.92)',
-    'hillshade-highlight-color': 'rgba(255,255,255,0.3)',
+    'hillshade-shadow-color': 'rgba(22,18,12,0.75)',
+    'hillshade-highlight-color': 'rgba(255,255,255,0)',
   },
   winter: {
     'hillshade-method': 'standard',
@@ -342,7 +344,7 @@ function style(): StyleSpecification {
         source: 'rock',
         minzoom: 13,
         layout: hidden,
-        paint: { 'raster-fade-duration': 0, 'raster-opacity': 0.8 },
+        paint: { 'raster-fade-duration': 0, 'raster-opacity': 0.5 },
       },
       // Sun dial (sun.ts): relief lit from the sun's real direction and height, then a veil for dusk and night.
       {

@@ -915,8 +915,9 @@ export function rockRGBA(dem: Grid, size: number, cell: number, pad = 0): Rgba {
       const c = v > 0 ? 255 : 0;
       out[i * 4] = c;
       out[i * 4 + 1] = c;
-      out[i * 4 + 2] = c + (v > 0 ? 0 : 18); // shadows a touch blue, like real shade on rock
-      out[i * 4 + 3] = Math.min(190, Math.abs(v) * 150) * cover;
+      out[i * 4 + 2] = c;
+      // Light at half strength: white over a dark wooded face reads as frost, not as a lit rib.
+      out[i * 4 + 3] = Math.min(190, Math.abs(v) * 150) * cover * (v > 0 ? 0.5 : 1);
     }
   }
   return out;
