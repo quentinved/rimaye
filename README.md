@@ -47,9 +47,23 @@ npm install && npm run dev &                # builds web/ into deploy/dist/web, 
 cargo run --release -- serve                # http://127.0.0.1:8787, serves deploy/dist/web
 ```
 
-Tests: `cargo test` (server), `npm test` (the web app's rules) and `ios/Tools/dev.sh test` (the iPhone app's). CI also refuses unformatted code and lint
-warnings: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `server/` (Rust 2024, clippy's
-pedantic lints, see `[lints]` in `Cargo.toml`), `npm run format:check` (Prettier) for the TypeScript.
+Tests, all run by CI:
+
+| What | Command | Needs |
+|---|---|---|
+| The server's rules, with [rstest](https://docs.rs/rstest) cases | `cd server && cargo test` | nothing |
+| The API as people meet it: [cucumber](https://cucumber-rs.github.io/cucumber/main/) features in `server/tests/features`, the server on a throwaway database in front of a fake Camptocamp | `cd server && cargo test --test features` | `VERSANT_TEST_DATABASE_URL` |
+| The web app's rules | `npm test` | nothing |
+| End to end: the built page in Chromium ([Playwright](https://playwright.dev), `e2e/`), outside sites blocked | `npm run e2e` | `VERSANT_TEST_DATABASE_URL`, `npx playwright install chromium` once |
+| The iPhone app | `ios/Tools/dev.sh test` | Xcode |
+
+`VERSANT_TEST_DATABASE_URL` names a Postgres where the tests may create (and drop) their own database:
+`postgres://localhost/postgres` with Homebrew's. Without it `cargo test` skips the features and says so.
+`npm run test:all` runs every one but the iPhone app's.
+
+CI also refuses unformatted code and lint warnings: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`
+in `server/` (Rust 2024, clippy's pedantic lints, see `[lints]` in `Cargo.toml`), `npm run format:check` (Prettier)
+for the TypeScript.
 
 The web app is TypeScript (`web/src/*.ts`, strict, no `any`), so a browser never loads `web/` itself: the
 server serves `deploy/dist/web`, which `build.ts` writes with the app as one minified script and one

@@ -58,7 +58,11 @@ jobs:
       # The lints are chosen in Cargo.toml ([lints]); here a warning fails the build.
       - name: Lint
         run: cargo clippy --all-targets --locked -- -D warnings
+      # The unit tests (rstest), then the cucumber features (tests/features), which create their own database
+      # on this Postgres and run the server in front of a fake Camptocamp.
       - name: Test
+        env:
+          VERSANT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: cargo test --locked
       # The server applies its migrations when it starts, and a deploy does that to production,
       # where nothing undoes them. So: every migration on an empty database, then a request.
@@ -69,3 +73,43 @@ jobs:
           cargo build --locked
           ./target/debug/versant serve --addr 127.0.0.1:8787 --web "$RUNNER_TEMP" &
           curl -fsS --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/api/health
+
+  e2e:
+    name: End to end (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # e2e/setup.ts creates its database here, runs the server on it and fills it from e2e/seed.sql.
+      VERSANT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install Rust
+        run: rustup update stable && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: npm ci
+      - name: Build the web app and the server
+        run: npm run build && cargo build --locked --manifest-path server/Cargo.toml
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
