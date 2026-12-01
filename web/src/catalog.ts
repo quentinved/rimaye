@@ -37,6 +37,7 @@ import {
   viewBearing,
 } from './geo.ts';
 import { terrainAt } from './terrain.ts';
+import { waysUp } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
 import { api } from './sites/versant.ts';
@@ -656,7 +657,10 @@ export function createCatalog(
     const found = asked ?? [];
     const show = (docs: DocCard[] | null): void => {
       if (abort.signal.aborted) return;
-      const routes = (docs ?? []).filter((d) => d.kind === 'route');
+      const named = (docs ?? []).filter((d) => d.kind === 'route');
+      // Named like a mountain of the index, they are its ways up: the easiest first, as on its page. Otherwise
+      // the best match first.
+      const routes = found.length ? waysUp(named, () => true) : named;
       const outings = (docs ?? []).filter((d) => d.kind === 'outing');
       const wished = wish(q);
       // No answer is not the same as nothing found: the static copy of the site has no index to ask.
