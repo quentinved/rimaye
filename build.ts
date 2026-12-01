@@ -16,6 +16,10 @@ const out = 'deploy/dist/web';
 const WORKER_REF = "'./terrain-worker.ts'";
 const APP_REF = 'src="src/app.ts"';
 const HASHED = /-[A-Z0-9]{8}\.(js|css)(\.map)?$/;
+// MapLibre comes from npm, the same package that gives its types. Its folder carries the version, so a new
+// MapLibre is never served from a browser's year-long cache of the old one.
+const MAPLIBRE_REF = 'assets/maplibre-gl/';
+const maplibre = `assets/maplibre-gl-${(JSON.parse(readFileSync('node_modules/maplibre-gl/package.json', 'utf8')) as { version: string }).version}/`;
 
 const options: BuildOptions = {
   bundle: true,
@@ -43,6 +47,9 @@ async function run(): Promise<string[]> {
     recursive: true,
     filter: (f) => !f.startsWith(`${src}${sep}src`) && !/\.tmp\b/.test(basename(f)),
   });
+  for (const f of ['dist/maplibre-gl.mjs', 'dist/maplibre-gl-worker.mjs', 'LICENSE.txt']) {
+    cpSync(`node_modules/maplibre-gl/${f}`, `${out}/${maplibre}${basename(f)}`);
+  }
 
   const worker = await emit({ entryPoints: [`${src}/src/terrain-worker.ts`], entryNames: '[name]-[hash]' });
   const app = await emit({
@@ -65,6 +72,8 @@ async function run(): Promise<string[]> {
 
   // Every local stylesheet the page links, in the page's order, becomes one file where the first one was.
   let html = readFileSync(`${src}/index.html`, 'utf8');
+  assert(html.includes(MAPLIBRE_REF), `web/index.html no longer loads MapLibre from ${MAPLIBRE_REF}`);
+  html = html.replaceAll(MAPLIBRE_REF, maplibre);
   const sheets = [...html.matchAll(/^ *<link rel="stylesheet" href="(?!https?:)([^"]+)">\n/gm)];
   assert(sheets.length, 'web/index.html links no local stylesheet');
   const css = await emit({

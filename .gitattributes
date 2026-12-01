@@ -1,2 +1,0 @@
-# MapLibre is vendored: GitHub's language bar should count our TypeScript, not its bundle.
-web/assets/maplibre-gl-*/** linguist-vendored

@@ -1,7 +1,7 @@
 // The owner's rules for this project, checked by `npm run typecheck`:
 // - no `any`. tsc's strict mode already refuses the implicit ones; this refuses the written ones
 //   (`: any`, `as any`, `any[]`, `<any>`, `<T = any>`), comments aside;
-// - no JavaScript: the app, its tests and its scripts are TypeScript (MapLibre in web/assets is a library);
+// - no JavaScript: the app, its tests and its scripts are TypeScript;
 // - no `fetch(` outside web/src/sites: each outside site, and our own API, is called from its own file there.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

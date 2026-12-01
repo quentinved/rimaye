@@ -17,7 +17,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700&display=swap">
-  <link rel="stylesheet" href="assets/maplibre-gl-6.19.0/maplibre-gl.css">
+  <!-- MapLibre comes from npm: build.ts joins its stylesheet to ours and copies its scripts to assets/maplibre-gl-<version>/. -->
+  <link rel="stylesheet" href="../node_modules/maplibre-gl/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="plan.css">
   <link rel="stylesheet" href="topo.css">
@@ -25,11 +26,11 @@
   <link rel="stylesheet" href="detail.css">
   <script type="module">
     // MapLibre is a module since version 6; the app reads it as the global `maplibregl` (src/globals.d.ts).
-    import * as maplibregl from './assets/maplibre-gl-6.19.0/maplibre-gl.mjs';
+    import * as maplibregl from './assets/maplibre-gl/maplibre-gl.mjs';
     window.maplibregl = maplibregl;
     // MapLibre finds its worker beside itself on http(s) only: the iPhone app serves this page at versant://map/.
     if (!location.protocol.startsWith('http'))
-      maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl-6.19.0/maplibre-gl-worker.mjs', location.href).href);
+      maplibregl.setWorkerUrl(new URL('./assets/maplibre-gl/maplibre-gl-worker.mjs', location.href).href);
   </script>
   <script type="module" src="src/app.ts"></script>
 </head>
