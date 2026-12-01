@@ -62,10 +62,10 @@ export const geojsonSource = (map: MapLibreMap, id: string): GeoJSONSource => ma
 export const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 // What is on screen, measured flat around the centre: a pitched 3D view would otherwise reach the horizon.
-export function viewBbox(map: MapLibreMap, factor = 1.5, capKm = 35): string {
+export function viewBbox(map: MapLibreMap, factor = 1.5, capKm = 35, floorKm = 0): string {
   const { lng, lat } = map.getCenter();
   const { clientWidth, clientHeight } = map.getCanvas();
-  return flatViewBox(lng, lat, map.getZoom(), clientWidth, clientHeight, factor, capKm)
+  return flatViewBox(lng, lat, map.getZoom(), clientWidth, clientHeight, factor, capKm, floorKm)
     .map((v) => v.toFixed(5))
     .join(',');
 }

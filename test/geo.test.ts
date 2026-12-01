@@ -347,6 +347,9 @@ test('the box asked around a view is flat, capped, and never past the poles of t
   const capped = flatViewBox(6, 45, 5, 2000, 2000, 1.5, 35);
   assert.ok(Math.abs((capped[3] - capped[1]) * 111.32 - 70) < 0.01); // 35 km each side of the centre
   assert.equal(flatViewBox(0, 84.9, 3, 2000, 2000, 1, 5000)[3], 85);
+  // Zoomed in on a street, as the locate button leaves it: the box still reaches 20 km each side.
+  const floored = flatViewBox(6, 45, 15, 1440, 900, 1.1, 35, 20);
+  assert.ok(Math.abs((floored[3] - floored[1]) * 111.32 - 40) < 0.01);
 });
 
 test('coordinates typed in the search box are read latitude first, and nothing else is', () => {

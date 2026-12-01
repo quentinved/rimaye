@@ -431,7 +431,8 @@ export function tileBbox(z: number, x: number, y: number): string {
 }
 
 /** The box [west, south, east, north] of a map seen flat from above: `width` × `height` pixels around its
- *  centre at `zoom` (512 px tiles), times `factor`, and never further than `capKm` from the centre. */
+ *  centre at `zoom` (512 px tiles), times `factor`, never further than `capKm` from the centre and never
+ *  nearer than `floorKm`. */
 export function flatViewBox(
   lng: number,
   lat: number,
@@ -440,10 +441,12 @@ export function flatViewBox(
   height: number,
   factor: number,
   capKm: number,
+  floorKm = 0,
 ): [west: number, south: number, east: number, north: number] {
   const mpp = metersPerPixel(lat, zoom, 512);
-  const halfWidth = Math.min(capKm * 1000, (mpp * width * factor) / 2);
-  const halfHeight = Math.min(capKm * 1000, (mpp * height * factor) / 2);
+  const half = (px: number): number => Math.max(floorKm * 1000, Math.min(capKm * 1000, (mpp * px * factor) / 2));
+  const halfWidth = half(width);
+  const halfHeight = half(height);
   const dLat = halfHeight / 111320;
   const dLng = halfWidth / (111320 * Math.cos(rad(lat)));
   return [lng - dLng, Math.max(-85, lat - dLat), lng + dLng, Math.min(85, lat + dLat)];

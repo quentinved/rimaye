@@ -591,6 +591,8 @@ export function createCatalog(
     $('#explore-hint').hidden = true;
     const abort = (exploreAbort = new AbortController());
     const bbox = viewBbox(map, 1.1);
+    // Outings are few: zoomed in on a village, as the locate button leaves the map, the view would hold none.
+    const around = viewBbox(map, 1.1, 35, 20);
     const skeleton = '<div class="card ghost"></div>'.repeat(3);
     if (!routesEl.children.length) routesEl.innerHTML = skeleton;
     if (!outingsEl.children.length) outingsEl.innerHTML = skeleton;
@@ -599,7 +601,7 @@ export function createCatalog(
         api<DocCard[]>('/api/search', { bbox, act: f.act, kind: 'route', limit: routeLimit, ...f.doc }, abort.signal),
         api<DocCard[]>(
           '/api/search',
-          { bbox, act: f.act, kind: 'outing', since: f.recentSince, sort: 'date', limit: 12, ...f.doc },
+          { bbox: around, act: f.act, kind: 'outing', since: f.recentSince, sort: 'date', limit: 12, ...f.doc },
           abort.signal,
         ),
       ]);
@@ -618,7 +620,7 @@ export function createCatalog(
         : `<p class="empty">No itineraries ${filtered ? 'match your filters' : 'for this activity'} in view.</p>`;
       outingsEl.innerHTML = outings.length
         ? outings.map((d) => card(known(d))).join('')
-        : `<p class="empty">No outings ${filtered ? 'matching your filters ' : ''}reported here in the last ${f.recentDays} days.</p>`;
+        : `<p class="empty">No outings ${filtered ? 'matching your filters ' : ''}reported within 20 km in the last ${f.recentDays} days.</p>`;
       peek(null); // its card was just replaced
       watchCovers();
     } catch (err) {
