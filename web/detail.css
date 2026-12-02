@@ -82,7 +82,7 @@
 .facts .has { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-3); }
 .facts .has svg { width: 13px; height: 13px; }
 .facts .has .dot { margin: 0 1px 0 0; }
-.no-gpx { font-size: 11px; color: var(--ink-3); border: 1px solid var(--hairline); border-radius: var(--radius-s, 5px); padding: 0 5px; }
+.no-gpx { font-size: 12px; color: var(--ink-3); border: 1px solid var(--hairline); border-radius: var(--radius-s, 5px); padding: 0 5px; }
 .tip-none, .peek .peek-none { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 .note.no-gpx-note { margin: 0 0 12px; }
 

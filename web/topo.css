@@ -11,7 +11,7 @@
 .topo-search { display: flex; gap: 8px; }
 .topo-search input, .topo-name, .topo-by { flex: 1; min-width: 0; border: 0; background: var(--fill); border-radius: 10px; padding: 9px 11px; font-size: 16px; color: var(--ink); outline: none; }
 .topo-search input::placeholder, .topo-name::placeholder, .topo-by::placeholder { color: var(--ink-3); }
-.topo-search input:focus, .topo-name:focus, .topo-by:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.topo-search input:focus, .topo-name:focus, .topo-by:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .topo a.pill { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
 .topo a.pill svg { width: 14px; height: 14px; }
 .topo .footnote { margin-top: 0; }
@@ -54,7 +54,7 @@
 .topo-wheel button {
   position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; padding: 0; border: 0; border-radius: 50%;
   display: grid; place-content: center; justify-items: center; gap: 1px; background: var(--surface); color: var(--ink);
-  font-size: 10px; box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55), inset 0 0 0 1px var(--border);
+  font-size: 11px; box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55), inset 0 0 0 1px var(--border);
 }
 .topo-wheel button svg { width: 20px; height: 20px; }
 .topo-wheel button b { font: 700 15px/20px var(--text); }
@@ -69,3 +69,7 @@
 .topo-zoom button { width: 36px; height: 36px; border: 0; padding: 0; background: var(--surface); color: var(--ink); font-size: 20px; line-height: 1; }
 .topo-zoom button:hover { background: var(--accent); color: var(--on-accent); }
 .topo-hint.low { top: auto; bottom: 20px; }
+@media (pointer: coarse) {
+  .topo-zoom button { width: 44px; height: 44px; }
+  .topo-colors button { width: 36px; height: 36px; }
+}

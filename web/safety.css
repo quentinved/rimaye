@@ -40,7 +40,7 @@
 .safety .footnote b { color: var(--ink); }
 
 /* The ways in: the shield beside the season switch, the card on Explore */
-.brand .safety-open { margin-left: auto; color: var(--accent); }
+.brand .safety-open { color: var(--accent); }
 
 /* The guide */
 .safety-guide { width: min(720px, calc(100vw - 24px)); max-height: min(88vh, 920px); padding: 0; border-radius: var(--radius); color: var(--ink); overflow: hidden; }

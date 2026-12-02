@@ -54,6 +54,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   or the search moves the panel before the list scrolls, the page never zooms as a whole, a long press selects
   nothing, switches tick under the finger, and the location button uses the app's own permission instead of
   asking again on every launch.
+- **Easier to read and to tap**: no text under 12 px, grey text that stays readable over a snowfield, and a
+  ring on the field you type in. On a phone or a tablet every button, chip, tab and map control takes a 44 px
+  tap, slider thumbs are bigger, and a point of the line you drag on the map has a wider grip.
 - **Cliffs read as rock** in 3D: an aerial photo has only a few pixels for a wall and the map stretched them into
   streaks; the steepest faces now get plain rock, shaped by the relief shading.
 - **Plan** starts from what people have done. Say where you start, where you are going, or both: it lists the
