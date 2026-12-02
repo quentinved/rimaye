@@ -31,8 +31,10 @@ A new site gets its row here, a file of its own in `web/src/sites/` (or the serv
 | Drive to the car park (Drive on an itinerary) | FOSSGIS's OSRM server (routing.openstreetmap.de), car profile, asked from the browser, one request per click | OpenStreetMap ODbL; FOSSGIS usage policy: credit and a "fix the map" link (on the map), one request a second at most, no heavy use. Self-host OSRM before real traffic |
 | Trails, pistes, labels, and every path and track (Trails on, and while planning) | Waymarked Trails, OpenSnowMap, OpenFreeMap (OpenStreetMap data) | Community servers: fair use; OpenStreetMap is ODbL, credited on the map |
 | Flying sites (take-offs, landings, the wind they take) | FFVL open data on data.gouv.fr, republished daily, no key. France only | Licence Ouverte Etalab 2.0, credit FFVL |
+| Hike & fly walks: the way up to a take-off | Camptocamp routes that outings saying paragliding were on, and the routes Camptocamp links to its take-off waypoints (`sync hikefly`, weekly), each cut where it reaches its take-off | Routes CC BY-SA 3.0, outings CC BY-NC-ND 3.0 (an outing's track is shown whole, never cut): credit + link back on the walk's page and on the map |
+| Hike & fly take-offs and landings, and the walk up as their sheets tell it | FFVL's file on data.gouv.fr, read by the server once a week (`sync hikefly`), with Camptocamp's take-off and landing waypoints | Licence Ouverte 2.0, credit FFVL; Camptocamp CC BY-SA 3.0. Both credited on the walk's page |
 | Live wind stations and their history (7 days) | winds.mobi API, no key | Free, but **no monetisation of any kind** (no paid app, subscription, in-app purchase or ads) and no overloading: revisit before Versant earns anything |
 | Wind forecast, and yesterday's model wind | Open-Meteo, no key, a choice of models: Auto, AROME (Météo-France), ICON-D2 (DWD), ICON-CH (MeteoSwiss), IFS (ECMWF), UKMO (Met Office), GFS (NOAA) | CC BY 4.0, free for non-commercial use (under 10,000 calls a day); credit the model's maker too |
 
 The sync is polite: one request at a time, at most 2.5 per second, backing off on errors, and the hourly
-job only fetches what changed (Camptocamp's change feed) plus missing lines for 40 minutes.
+job only fetches what changed (Camptocamp's change feed) plus missing lines for 30 minutes.

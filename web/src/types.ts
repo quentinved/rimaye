@@ -3,7 +3,7 @@ import type { Aspect, LngLat } from './geo.ts';
 import type { Periods } from './nights.ts';
 
 /** The panel on screen: a tab (explore, plan, saved, fly) or a page opened from one. */
-export type View = 'explore' | 'search' | 'detail' | 'place' | 'plan' | 'saved' | 'fly';
+export type View = 'explore' | 'search' | 'detail' | 'place' | 'plan' | 'saved' | 'fly' | 'hikefly';
 /** Moves the app to a view. `keepSelection`: leaving an itinerary's page without unselecting it. */
 export type Navigate = (view: View, options?: { keepSelection?: boolean }) => void;
 export type Season = 'summer' | 'winter';

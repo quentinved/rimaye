@@ -27,6 +27,7 @@ import { createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
 import { api } from './sites/versant.ts';
 import { createFly } from './fly.ts';
+import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
 import { createHuts } from './huts.ts';
 import { createTopo } from './topo.ts';
@@ -144,6 +145,11 @@ const linked = new URLSearchParams(location.search);
 const map = createMap('map', HOME);
 const panel = createPanel({ reading });
 const profile = createProfile(map);
+// Before Fly: a walk under the finger opens the walk, and Fly keeps its take-offs and stations.
+const hikefly = createHikeFly(map, {
+  flying: () => chip().acts.includes('paragliding'),
+  navigate: (v) => navigate(v),
+});
 // Before the planner and the catalogue: its map click handler must run first (a wind station under the finger
 // wins over a line or a new planner point).
 const fly = createFly(map, {
@@ -249,7 +255,10 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   ideas.setActive(next === 'plan');
   dock.drawLines();
   fly.setActive(next === 'fly');
-  if (next === 'explore') catalog.refreshExplore();
+  if (next === 'explore') {
+    catalog.refreshExplore();
+    hikefly.refresh();
+  }
   if (next === 'saved') {
     saved.render();
     planner.renderSaved();
@@ -272,6 +281,7 @@ $('#detail-back').addEventListener('click', () =>
   ),
 );
 $('#place-back').addEventListener('click', () => navigate(searchBox.value.trim() ? 'search' : 'explore'));
+$('#hikefly-back').addEventListener('click', () => navigate('explore'));
 
 // ---- Search ----
 
@@ -398,6 +408,7 @@ $$('button[data-season]').forEach((b) => b.addEventListener('click', () => setSe
 
 function refresh(): void {
   catalog.refreshMap();
+  hikefly.refresh();
   if (view === 'explore') catalog.refreshExplore();
   if (view === 'search') catalog.search(searchBox.value.trim());
   places.refresh();

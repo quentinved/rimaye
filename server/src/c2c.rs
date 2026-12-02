@@ -3,7 +3,7 @@
 //! for visitors four at once, at most ~6 per second.
 use crate::geo::{self, Bbox};
 use crate::season;
-use crate::store::{self, Crag, Doc, Facts, Kind, Line, Place};
+use crate::store::{self, Crag, Doc, Facts, FlyingSite, Kind, Line, Place, SiteUse};
 use anyhow::{Context, Result, bail};
 use chrono::NaiveDate;
 use serde_json::{Map, Value, json};
@@ -538,6 +538,27 @@ pub async fn sync_seasons(pool: &PgPool, c: &Client, budget: Duration) -> Result
     Ok(read)
 }
 
+/// The pages of outings that say paragliding, never read yet, for at most `budget`: their routes are walks up
+/// to a take-off (`hikefly::sync`).
+pub async fn read_flights(pool: &PgPool, c: &Client, budget: Duration) -> Result<usize> {
+    let started = Instant::now();
+    let mut read = 0usize;
+    while started.elapsed() < budget {
+        let batch = store::flights_to_read(pool).await?;
+        if batch.is_empty() {
+            break;
+        }
+        for id in batch {
+            if started.elapsed() >= budget {
+                break;
+            }
+            refresh(pool, c, Kind::Outing, id).await?;
+            read += 1;
+        }
+    }
+    Ok(read)
+}
+
 /// When a hut's page says it is kept, read from its French text first, then from its other languages; and
 /// whether a room stays open while the warden is away.
 pub fn parse_season(v: &Value) -> (Vec<season::Period>, Option<bool>) {
@@ -555,6 +576,37 @@ pub fn parse_season(v: &Value) -> (Vec<season::Period>, Option<bool>) {
         _ => None,
     };
     (periods, room)
+}
+
+/// A paragliding take-off's page, with the routes Camptocamp links to it. None when the page is gone.
+pub async fn takeoff(c: &Client, id: i64) -> Result<Option<(FlyingSite, Vec<i64>)>> {
+    Ok(match c.get(&format!("/waypoints/{id}")).await? {
+        Fetched::Ok(v) => parse_takeoff(&v),
+        Fetched::Gone => None,
+    })
+}
+
+/// A take-off waypoint as a flying site: the way its slope faces is the wind it takes.
+pub fn parse_takeoff(v: &Value) -> Option<(FlyingSite, Vec<i64>)> {
+    let p = parse_place(v)?;
+    let site = FlyingSite {
+        source: "c2c",
+        id: p.id,
+        usage: SiteUse::Takeoff,
+        // Its title says what it is first ("Décollage : Fracette"); the page says it already.
+        name: p.name.strip_prefix("Décollage : ").map_or_else(|| p.name.clone(), str::to_string),
+        lon: p.lon,
+        lat: p.lat,
+        elevation: p.elevation,
+        wind_ok: strings(v, "orientations"),
+        wind_bad: vec![],
+        walk: None,
+        minutes: None,
+        group: None,
+        status: None,
+        url: p.url,
+    };
+    Some((site, linked_routes(v)))
 }
 
 /// Summits rarely move: the index is walked again once a week (and on the first run).
@@ -1085,6 +1137,21 @@ mod tests {
         assert_eq!(p.areas, vec!["Valais W", "Suisse"]);
         assert!((p.lat - 45.976).abs() < 1e-2 && (p.lon - 7.658).abs() < 1e-2, "{} {}", p.lon, p.lat);
         assert_eq!(p.warden, None);
+    }
+
+    #[test]
+    fn a_take_off_takes_the_wind_its_slope_faces_and_names_the_routes_up_to_it() {
+        let v = json!({
+            "document_id": 528_941, "waypoint_type": "paragliding_takeoff", "elevation": 1440, "orientations": ["SE"],
+            "geometry": {"geom": "{\"type\": \"Point\", \"coordinates\": [764000.0, 5841000.0]}"},
+            "locales": [{"lang": "fr", "title": "Décollage : Fracette"}],
+            "associations": {"all_routes": {"total": 2, "documents": [{"document_id": 535_786}, {"document_id": 528_945}]}}
+        });
+        let (site, routes) = parse_takeoff(&v).unwrap();
+        assert_eq!((site.id, site.usage, site.name.as_str()), (528_941, SiteUse::Takeoff, "Fracette"));
+        assert_eq!((site.elevation, site.wind_ok.as_slice()), (Some(1440), ["SE".to_string()].as_slice()));
+        assert_eq!(site.url, "https://www.camptocamp.org/waypoints/528941");
+        assert_eq!(routes, [535_786, 528_945]);
     }
 
     #[test]

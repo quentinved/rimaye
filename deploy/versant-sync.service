@@ -9,8 +9,9 @@ User=versant
 Group=versant
 WorkingDirectory=/opt/versant
 EnvironmentFile=/opt/versant/.env
-# Changes since the last run, then missing lines for up to 40 minutes (polite: one request at a time).
-ExecStart=/opt/versant/versant sync cron --lines-minutes 40
+# Changes since the last run, then missing lines for up to 30 minutes (polite: one request at a time): the
+# crags, seasons and hike & fly steps after it need the rest of the hour, or the next run is skipped.
+ExecStart=/opt/versant/versant sync cron --lines-minutes 30
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

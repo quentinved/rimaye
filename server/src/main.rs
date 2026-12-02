@@ -7,13 +7,16 @@
 //!   versant sync c2c-crags        each crag's route count and grades, from its own page (~40 min the first time)
 //!   versant sync climbingaway     ClimbingAway's crags: new ones on the map, the others filling Camptocamp's gaps
 //!   versant sync seasons          when each hut is kept, from its page (~20 min the first time, then monthly)
-//!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, Skitour
+//!   versant sync hikefly          hike & fly: walks up to a take-off, from Camptocamp's outings and FFVL's sites
+//!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod api;
 mod avalanche;
 mod brouter;
 mod c2c;
 mod climbingaway;
+mod ffvl;
 mod geo;
+mod hikefly;
 mod plan;
 mod season;
 mod skitour;
@@ -99,6 +102,12 @@ enum Job {
         #[arg(long, default_value_t = 30)]
         minutes: u64,
     },
+    /// Hike & fly: the pages of paragliding outings for `minutes`, then every walk up to a take-off rebuilt from
+    /// Camptocamp's routes and take-offs and FFVL's sites (the hourly job does it once a week).
+    Hikefly {
+        #[arg(long, default_value_t = 20)]
+        minutes: u64,
+    },
     /// Skitour refuges (weekly), topos, outings and GPX lines (needs SKITOUR_KEY).
     Skitour,
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
@@ -119,6 +128,7 @@ impl Job {
             Self::C2cChanges => "c2c-changes",
             Self::Climbingaway { .. } => "climbingaway",
             Self::Seasons { .. } => "seasons",
+            Self::Hikefly { .. } => "hikefly",
             Self::Skitour => "skitour",
             Self::Cron { .. } => "cron",
         }
@@ -210,6 +220,7 @@ async fn run_job(
         Job::C2cChanges => run_changes(pool, c).await?,
         Job::Climbingaway { minutes } => run_climbingaway(pool, minutes).await?,
         Job::Seasons { minutes } => run_seasons(pool, c, minutes).await?,
+        Job::Hikefly { minutes } => run_hikefly(pool, c, minutes, true).await?,
         Job::Skitour => {
             let Some(key) = skitour_key else {
                 bail!("SKITOUR_KEY is not set (get one from your skitour.fr profile page)");
@@ -236,6 +247,7 @@ async fn run_job(
             step("crags", run_crags(pool, c, CRON_CRAG_MINUTES).await);
             step("climbingaway", run_climbingaway(pool, CRON_CRAG_MINUTES).await);
             step("seasons", run_seasons(pool, c, CRON_SEASON_MINUTES).await);
+            step("hikefly", run_hikefly(pool, c, CRON_CRAG_MINUTES, false).await);
             if let Some(key) = skitour_key {
                 step("skitour", run_skitour(pool, key).await);
             }
@@ -276,6 +288,13 @@ async fn run_seasons(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()>
     let huts = c2c::sync_seasons(pool, c, Duration::from_secs(minutes * 60)).await?;
     let refuges = skitour::sync_seasons(pool).await?;
     info!(huts, refuges, "seasons done");
+    Ok(())
+}
+
+async fn run_hikefly(pool: &PgPool, c: &c2c::Client, minutes: u64, now: bool) -> Result<()> {
+    if let Some(n) = hikefly::sync(pool, c, Duration::from_secs(minutes * 60), now).await? {
+        info!(walks = n, "hike & fly rebuilt");
+    }
     Ok(())
 }
 

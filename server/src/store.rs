@@ -1550,6 +1550,199 @@ pub async fn parking_for(pool: &PgPool, routes: &[i64], lon: f64, lat: f64) -> s
     .await
 }
 
+// ---- Hike & fly ----
+
+/// What a flying site is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SiteUse {
+    Takeoff,
+    Landing,
+}
+
+/// A take-off or a landing, as a source's sheet gives it (FFVL's sites, Camptocamp's waypoints).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FlyingSite {
+    pub source: &'static str,
+    pub id: i64,
+    #[serde(skip)]
+    pub usage: SiteUse,
+    pub name: String,
+    pub lon: f64,
+    pub lat: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elevation: Option<i32>,
+    /// The winds it takes, and those it does not, as the sectors they blow from: N, NE … NW.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wind_ok: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wind_bad: Vec<String>,
+    /// The walk up from the valley, in the sheet's words.
+    #[serde(skip)]
+    pub walk: Option<String>,
+    /// Minutes on foot from the nearest car park.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<i32>,
+    /// The flying area it belongs to: take-offs and landings that fly together (FFVL's terrain structure).
+    #[serde(skip)]
+    pub group: Option<i64>,
+    /// Anything short of open to all, in the source's words (`actif_autorisation_systematique_requise`...).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    pub url: String,
+}
+
+/// A walk up to a take-off (`hikefly` table), whole, as `sync hikefly` rebuilds it.
+#[derive(Debug, PartialEq)]
+pub struct HikeFly {
+    pub source: &'static str,
+    pub id: i64,
+    pub name: String,
+    /// The take-off, or the top of the walk when no take-off is on record there.
+    pub lon: f64,
+    pub lat: f64,
+    pub line: Option<(Value, Bbox)>,
+    /// The route's facts as `walked_routes` gives them, and the sheet's words for the walk (`text`).
+    pub walk: Value,
+    pub takeoff: Option<FlyingSite>,
+    pub landing: Option<FlyingSite>,
+    pub flights: i32,
+    pub url: String,
+    pub license: String,
+}
+
+/// A Camptocamp route someone walked before a flight: its id, title, point, own line, the track of an outing on
+/// it when it has none, its facts for `hikefly.walk`, how many outings on it say paragliding, its page and licence.
+pub type Walked = (i64, String, f64, f64, Option<Value>, Option<Value>, Value, i32, String, String);
+
+/// The Camptocamp routes that outings saying paragliding were on, and those with the `linked` ids (the routes up a
+/// take-off waypoint).
+pub async fn walked_routes(pool: &PgPool, linked: &[i64]) -> Result<Vec<Walked>> {
+    Ok(sqlx::query_as(
+        "WITH flown AS (
+            SELECT r, count(*)::int AS n FROM docs, unnest(routes) r
+            WHERE source = 'c2c' AND kind = 'outing' AND activities @> '{paragliding}' GROUP BY r)
+         SELECT d.id, d.title, d.lon, d.lat, d.line, t.line,
+                jsonb_strip_nulls(jsonb_build_object('route', d.id, 'up', d.height_diff_up, 'top', d.elevation_max,
+                    'grade', d.grade, 'activities', d.activities, 'areas', d.areas[1:2],
+                    'track_of', CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id', t.id, 'title', t.title,
+                        'author', t.author, 'date', t.date_start, 'license', t.license, 'url', t.url) END)),
+                coalesce(f.n, 0), d.url, d.license
+         FROM docs d
+         LEFT JOIN flown f ON f.r = d.id
+         LEFT JOIN docs t ON d.line IS NULL AND t.source = 'c2c' AND t.kind = 'outing' AND t.id = d.line_from
+                          AND t.line IS NOT NULL
+         WHERE d.source = 'c2c' AND d.kind = 'route' AND (f.r IS NOT NULL OR d.id = ANY($1))",
+    )
+    .bind(linked)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Camptocamp's paragliding take-offs and landings in the mountain index, as (id, kind, name, lon, lat, altitude,
+/// page).
+pub async fn flying_places(
+    pool: &PgPool,
+) -> Result<Vec<(i64, String, String, f64, f64, Option<i32>, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, kind, name, lon, lat, elevation, url FROM places
+         WHERE source = 'c2c' AND kind IN ('paragliding_takeoff', 'paragliding_landing') ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Camptocamp outings that say paragliding whose page was never read: their list record does not say which route
+/// they were on.
+pub async fn flights_to_read(pool: &PgPool) -> Result<Vec<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM docs
+         WHERE source = 'c2c' AND kind = 'outing' AND activities @> '{paragliding}' AND routes IS NULL
+           AND line_checked_at IS NULL
+         ORDER BY date_start DESC NULLS LAST LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Every walk, in place of the ones stored: they are rebuilt whole.
+pub async fn save_hikefly(pool: &PgPool, walks: &[HikeFly]) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM hikefly").execute(&mut *tx).await?;
+    for w in walks {
+        let [west, south, east, north] = w.line.as_ref().map_or([w.lon, w.lat, w.lon, w.lat], |(_, b)| *b);
+        sqlx::query(
+            "INSERT INTO hikefly (source, id, name, lon, lat, bbox, line, walk, takeoff, landing, flights, url, license)
+             VALUES ($1, $2, $3, $4, $5, box(point($6, $7), point($8, $9)), $10, $11, $12, $13, $14, $15, $16)",
+        )
+        .bind(w.source)
+        .bind(w.id)
+        .bind(&w.name)
+        .bind(w.lon)
+        .bind(w.lat)
+        .bind(west)
+        .bind(south)
+        .bind(east)
+        .bind(north)
+        .bind(w.line.as_ref().map(|(g, _)| g))
+        .bind(&w.walk)
+        .bind(w.takeoff.as_ref().map(sqlx::types::Json))
+        .bind(w.landing.as_ref().map(sqlx::types::Json))
+        .bind(w.flights)
+        .bind(&w.url)
+        .bind(&w.license)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// What a walk's card and its line on the map need.
+const WALK: &str = "jsonb_build_object('source', source, 'id', id, 'name', name, 'lon', lon, 'lat', lat,
+    'up', walk->'up', 'top', walk->'top', 'grade', walk->'grade', 'areas', walk->'areas', 'flights', flights,
+    'takeoff', takeoff->>'name', 'takeoff_alt', takeoff->'elevation', 'landing_alt', landing->'elevation',
+    'has_line', line IS NOT NULL, 'sheet', walk ? 'text')";
+
+/// The walks in the box `b` ([w, s, e, n]) as GeoJSON: the line of each, or its take-off when it has none. The
+/// most flown first.
+pub async fn hikefly_map(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
+            'type', 'Feature', 'id', n,
+            'geometry', coalesce(line, jsonb_build_object('type', 'Point', 'coordinates', jsonb_build_array(lon, lat))),
+            'properties', {WALK}) ORDER BY n), '[]'::json))
+         FROM (SELECT *, row_number() OVER (ORDER BY flights DESC, takeoff IS NOT NULL DESC, line IS NOT NULL DESC, id) AS n
+               FROM hikefly WHERE bbox && box(point($1, $2), point($3, $4)) ORDER BY n LIMIT 500) w"
+    )))
+    .bind(b[0])
+    .bind(b[1])
+    .bind(b[2])
+    .bind(b[3])
+    .fetch_one(pool)
+    .await
+}
+
+/// One walk, whole, with the latest outings that say paragliding on its route or around its take-off (1.5 km),
+/// as cards: the trip reports.
+pub async fn hikefly(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<Value>> {
+    sqlx::query_scalar(built(format!(
+        "SELECT {WALK} || jsonb_build_object('line', w.line, 'walk', w.walk, 'takeoff', w.takeoff,
+                'landing', w.landing, 'url', w.url, 'license', w.license,
+                'reports', (SELECT coalesce(json_agg({CARD} ORDER BY date_start DESC NULLS LAST, id DESC), '[]'::json)
+                    FROM (SELECT * FROM docs
+                          WHERE source = 'c2c' AND kind = 'outing' AND activities @> '{{paragliding}}'
+                            AND (routes @> ARRAY[(w.walk->>'route')::bigint]
+                                 OR (lat BETWEEN w.lat - 0.0135 AND w.lat + 0.0135
+                                     AND abs(lon - w.lon) * cos(radians(w.lat)) < 0.0135))
+                          ORDER BY date_start DESC NULLS LAST, id DESC LIMIT 12) docs))
+         FROM hikefly w WHERE w.source = $1 AND w.id = $2"
+    )))
+    .bind(source)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
 pub async fn ping(pool: &PgPool) -> sqlx::Result<()> {
     sqlx::query("SELECT 1").execute(pool).await.map(drop)
 }
@@ -1984,6 +2177,23 @@ mod tests {
         let lock = sync_lock(&pool).await.unwrap();
         assert!(admin_database(&pool).await.unwrap()["running"]["since"].is_string());
         drop(lock);
+    }
+
+    /// What hike & fly reads still prepares and answers, and a walk's page has its trip reports once
+    /// `sync hikefly` has filled the table.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn hike_and_fly_statements_run() {
+        let pool = local().await;
+        flights_to_read(&pool).await.unwrap();
+        flying_places(&pool).await.unwrap();
+        walked_routes(&pool, &[-1]).await.unwrap();
+        let walks = hikefly_map(&pool, [5.5, 45.0, 7.5, 46.5]).await.unwrap();
+        if let Some(p) = walks["features"].as_array().and_then(|f| f.first()).map(|f| &f["properties"]) {
+            let w = hikefly(&pool, p["source"].as_str().unwrap(), p["id"].as_i64().unwrap()).await.unwrap();
+            assert!(w.unwrap()["reports"].is_array());
+        }
+        assert!(hikefly(&pool, "c2c", -1).await.unwrap().is_none());
     }
 
     /// A summit's page lists Skitour's topos up it, found by the name before their comma, not by where they start.

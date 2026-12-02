@@ -162,6 +162,12 @@
   whether the slope sits in its lee, slope angle, sun or shade on the slope, cloud base, rain or storm, cold.
   Below, four days hour by hour (tap an hour to read it), what the nearest station measured, and FFVL's own
   notes on the site. Verdicts are an indication (rules in `web/src/wind.ts`, tested), never a go.
+- **Hike & fly** (Paragliding ticked in Lines): the walks up to a take-off, drawn in the walking colour and ending
+  at a take-off dot, and listed in Explore. They are the Camptocamp routes people walked before a flight (their
+  outings say paragliding) or that lead to a take-off waypoint, and the FFVL take-offs whose sheet tells the walk
+  up. A walk's page gives its ascent and time on foot, where it starts, the take-off (the winds it takes, its
+  FFVL sheet, its launch card), the landing with the glide it takes, and the trip reports around it. The flight
+  is drawn as a dashed stroke down to the landing (`server/src/hikefly.rs`, `web/src/hikefly.ts`).
 - Map layers: satellite, winter (satellite snow over the photos), topo; slope angle (30–35–40–45°); a terrain filter (slope,
   aspect and elevation ranges in one colour, like FATMAP's custom layer); trails or ski pistes;
   relief.

@@ -11,11 +11,12 @@ versant sync c2c-lines        # missing lines, for --minutes N
 versant sync c2c-crags        # each crag's route count and grades, from its own page
 versant sync climbingaway     # ClimbingAway's crags and their pages, for --minutes N
 versant sync seasons          # when each hut is kept, from its page, for --minutes N
+versant sync hikefly          # hike & fly: walks up to a take-off, from Camptocamp and FFVL
 versant sync cron             # what the hourly timer runs
 ```
 
 `src/store.rs` is the only file that writes SQL; `api.rs` is HTTP; each outside site has its own file (`c2c.rs`,
-`skitour.rs`, `climbingaway.rs`, `avalanche.rs`, `brouter.rs`) that turns what it fetches into the store's own types. Migrations in
+`skitour.rs`, `climbingaway.rs`, `ffvl.rs`, `avalanche.rs`, `brouter.rs`) that turns what it fetches into the store's own types. Migrations in
 `migrations/` run when the server starts.
 
 ## How the sync works
@@ -57,6 +58,17 @@ versant sync cron             # what the hourly timer runs
   grades (`store::fill`), and any twin lends what Camptocamp's page does not say (`store::TWIN`), credited on the
   place page. `?review=climbingaway` in the app shows what became of every crag. The hourly job gives it 5
   minutes.
+- `sync hikefly`: hike & fly, walking up to a take-off and flying down (the `hikefly` table, migration 0015).
+  First the pages of Camptocamp outings that say paragliding and were never read, for `--minutes` (their list
+  record does not say which route they were on: ~1,400 pages the first time). Then every walk is rebuilt from
+  three things: FFVL's file of flying sites (one request), each Camptocamp take-off waypoint's page (the way it
+  faces, the routes it links; ~300 pages) and the routes those outings were on. A route ends at the take-off
+  Camptocamp links it to, else the highest one its line passes within 300 m of, else at the top of its line; its own
+  line is cut there (an outing's track standing in for it is shown whole: its licence forbids changing it). A
+  Camptocamp take-off within 150 m of an FFVL one is that one. An FFVL take-off whose sheet tells the walk up
+  and that no route reaches is a walk of its own, without a line. The landing is the nearest of the take-off's
+  FFVL flying area, else the nearest lower one within 8 km. The hourly job reads 5 minutes of outings and
+  rebuilds once a week.
 - `sync cron`: what the hourly timer runs. Only one sync runs at a time (Postgres advisory lock).
 - Every job, when it ends, records its run in `sync_state` under `run.<job>`: when it started, each step of the
   hourly job with its seconds and error, and why it failed. The admin page reads it.

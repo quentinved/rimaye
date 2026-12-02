@@ -91,6 +91,8 @@ pub async fn serve(
         .route("/api/ideas", get(ideas))
         .route("/api/review/climbingaway", get(review))
         .route("/api/stays", get(stays))
+        .route("/api/hikefly", get(hikefly_map))
+        .route("/api/hikefly/{source}/{id}", get(hikefly))
         .route("/api/area", get(area))
         .route("/api/stays/near", get(stays_near))
         .route("/api/place/{source}/{id}", get(place))
@@ -558,6 +560,20 @@ async fn review(State(app): State<App>) -> Result<Json<Value>, ApiError> {
 async fn stays(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(store::stays(&app.pool, b).await?))
+}
+
+/// The hike & fly walks in view: each one's line up to its take-off, or the take-off alone.
+async fn hikefly_map(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::hikefly_map(&app.pool, b).await?))
+}
+
+/// One walk with its take-off, its landing and the trip reports around it.
+async fn hikefly(
+    State(app): State<App>,
+    Path((source, id)): Path<(String, i64)>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(store::hikefly(&app.pool, &source, id).await?.ok_or_else(not_found)?))
 }
 
 /// Everything the iPhone app keeps of an area to answer the map with no network: the itineraries in it and its

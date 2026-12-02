@@ -2,7 +2,7 @@
 
 The server runs on an Oracle Linux 9 arm64 VM behind an HTTPS front proxy, with Postgres 17 on the same
 machine. It needs about 550 MB of database and 50 MB of RAM, and its hourly sync asks Camptocamp at most 2.5
-times a second for up to 40 minutes.
+times a second for up to an hour.
 
 ## Before a public launch
 
@@ -139,7 +139,7 @@ it up again:
 ## First import
 
 Either import from scratch on the VM (about an hour for the lists, then the hourly timer fetches lines,
-40 minutes per hour, until all ~70,000 are in):
+30 minutes per hour, until all ~70,000 are in):
 
 ```bash
 sudo -u versant bash -c 'set -a; . /opt/versant/.env; /opt/versant/versant sync c2c-list'
