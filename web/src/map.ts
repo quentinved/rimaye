@@ -307,12 +307,24 @@ function style(): StyleSpecification {
       'wind-field': {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Forecast <a href="https://open-meteo.com">Open-Meteo</a>',
+        attribution: 'Weather data by <a href="https://open-meteo.com">Open-Meteo.com</a>',
       },
       'fly-sites': {
         type: 'geojson',
         data: EMPTY,
         attribution: 'Flying sites © <a href="https://federation.ffvl.fr">FFVL</a>',
+      },
+      // Where thermals were found, from millions of flight tracks: thermal.kk7.ch (Michael von Känel), CC BY-NC-SA
+      // 4.0, free for an app with no ads, subscription or paid feature. Every request names the site asking (`src`)
+      // and sends its Referer; tiles only for the view, no bulk prefetching. Rows numbered from the south (TMS).
+      thermals: {
+        type: 'raster',
+        tiles: [`https://thermal.kk7.ch/tiles/thermals_all_all/{z}/{x}/{y}.png?src=${location.hostname}`],
+        scheme: 'tms',
+        tileSize: 256,
+        maxzoom: 12,
+        attribution:
+          'Thermals <a href="https://thermal.kk7.ch">thermal.kk7.ch</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA</a>)',
       },
     },
     layers: [
@@ -852,7 +864,15 @@ function style(): StyleSpecification {
         },
       },
 
-      // Fly: a take-off is a wind rose (green where the wind suits it), a station a disc with its speed and a
+      // Fly: the thermal spots, over the wind colour and under its streaks, shown from the wind bar's button.
+      {
+        id: 'thermals',
+        type: 'raster',
+        source: 'thermals',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.8 },
+      },
+      // A take-off is a wind rose (green where the wind suits it), a station a disc with its speed and a
       // pointer the way the wind goes. The icons are drawn on demand in fly.ts.
       // Gold rings over the wind map (windmap.ts adds the colour and the streaks under them at runtime): a slope to
       // launch from in the wind drawn there.
@@ -925,13 +945,14 @@ function style(): StyleSpecification {
           'icon-rotation-alignment': 'map',
           'icon-pitch-alignment': 'viewport',
           'icon-allow-overlap': true,
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.7, 11, 1],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.75, 11, 1],
           'text-field': ['get', 'label'],
           'text-font': ['Noto Sans Bold'],
-          'text-size': 11,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 7, 11, 11, 13],
           'text-allow-overlap': true,
         },
-        paint: { 'text-color': '#fff' },
+        // Dark figures on a light wind colour, white on a dark one (fly.ts picks).
+        paint: { 'text-color': ['coalesce', ['get', 'ink'], '#fff'] },
       },
       {
         id: 'water-labels',

@@ -1,5 +1,7 @@
 // Open-Meteo (api.open-meteo.com): weather models, asked from the browser, no key. CC BY 4.0, free for
-// non-commercial use under 10,000 calls a day: credit it wherever its numbers show.
+// non-commercial use (no ads or subscriptions) under 10,000 calls a day, 5,000 an hour and 600 a minute: credit
+// "Weather data by Open-Meteo.com", linked, wherever its numbers show. Météo-France's models stay under Météo-France's
+// own Licence Ouverte.
 import { getJson } from './http.ts';
 
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
@@ -37,7 +39,8 @@ export interface Forecast {
 /**
  * A forecast, in the time zone of the point asked. `params` are Open-Meteo's own: latitude and longitude (one
  * value, or a list for several points: the answer is then a list), elevation, hourly and daily (the variables,
- * comma-separated), past_days, forecast_days, models (one id from MODELS). The caller names the variables, so it knows the answer's shape.
+ * comma-separated), past_days, forecast_days, models (ids from MODELS, comma-separated: several name each list
+ * with the model, see `modelSeries`). The caller names the variables, so it knows the answer's shape.
  */
 export function openMeteoForecast<T>(
   params: Record<string, string | number | undefined>,
@@ -50,5 +53,16 @@ export function openMeteoForecast<T>(
   return getJson<T>(
     `${FORECAST}?${query}&timezone=auto`,
     timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : undefined,
+  );
+}
+
+/** One model's lists out of an answer that asked for several: Open-Meteo then names every variable with the
+ *  model's id after it (`wind_speed_10m_icon_seamless`). */
+export function modelSeries(h: Series, model: string): Series {
+  const end = `_${model}`;
+  return Object.fromEntries(
+    Object.entries(h).flatMap(([k, v]) =>
+      k === 'time' ? [[k, v]] : k.endsWith(end) ? [[k.slice(0, -end.length), v]] : [],
+    ),
   );
 }

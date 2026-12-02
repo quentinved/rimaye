@@ -73,11 +73,11 @@ precision mediump float;
 in float v_alpha;
 in float v_side;
 out vec4 colour;
-// A white core in a dark rim: the streak reads on snow as on forest.
+// A white core in a dark casing: the streak reads on snow as on forest, over any colour of wind.
 void main() {
   float d = abs(v_side);
-  float core = 1.0 - smoothstep(0.3, 0.55, d);
-  float rim = 0.55 * (1.0 - smoothstep(0.7, 1.0, d));
+  float core = 1.0 - smoothstep(0.32, 0.5, d);
+  float rim = 0.85 * (1.0 - smoothstep(0.75, 1.0, d));
   colour = vec4(vec3(core), core + rim * (1.0 - core)) * v_alpha;
 }`;
 
@@ -237,11 +237,11 @@ export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void
         onMap(defaultProjectionData.mainMatrix, frame),
         context.drawingBufferWidth,
         context.drawingBufferHeight,
-        2.8 * (context.drawingBufferWidth / map.getCanvas().clientWidth),
+        4 * (context.drawingBufferWidth / map.getCanvas().clientWidth),
       ),
     renderToTerrainTile: (context, { tileID: { canonical, wrap = 0 }, width, height }) =>
       frame &&
-      drawFlow(context, onTile(canonical.z, canonical.x, canonical.y, wrap, frame), width, height, width / 170),
+      drawFlow(context, onTile(canonical.z, canonical.x, canonical.y, wrap, frame), width, height, width / 120),
   };
   const redraw = (layer: CustomLayerInterface): void => {
     layer.terrainTileRevision = (layer.terrainTileRevision ?? 0) + 1;
