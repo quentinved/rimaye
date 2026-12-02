@@ -45,6 +45,16 @@ export function writeStored(key: string, value: unknown): boolean {
 /** The width under which the sidebar is a bottom sheet (style.css). */
 export const onPhone = (): boolean => window.innerWidth < 760;
 
+/** The box around a click on the map that counts as on a feature: an exact point finds nothing on 3D terrain, and
+ *  a fingertip covers about twice what a mouse pointer does. */
+export function tapBox({ x, y }: { x: number; y: number }, r: number): [[number, number], [number, number]] {
+  const reach = matchMedia('(pointer: coarse)').matches ? r * 2 : r;
+  return [
+    [x - reach, y - reach],
+    [x + reach, y + reach],
+  ];
+}
+
 /** Pixels of the map the panels cover on each side: what a line is fitted clear of. */
 export interface FitPadding {
   top: number;

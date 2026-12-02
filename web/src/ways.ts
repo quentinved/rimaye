@@ -24,6 +24,7 @@ import {
   relDays,
   renderText,
   sourceBadge,
+  tapBox,
 } from './ui.ts';
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
 import type { Planner, PlanPoint } from './planner.ts';
@@ -635,14 +636,9 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
 
   map.on('click', (e) => {
     if (!active || editing || e.defaultPrevented) return;
-    // Over 3D terrain a point query finds no line: look in a small box around the pointer.
-    const [hit]: (MapGeoJSONFeature | undefined)[] = map.queryRenderedFeatures(
-      [
-        [e.point.x - 8, e.point.y - 8],
-        [e.point.x + 8, e.point.y + 8],
-      ],
-      { layers: ['plan-found'] },
-    );
+    const [hit]: (MapGeoJSONFeature | undefined)[] = map.queryRenderedFeatures(tapBox(e.point, 8), {
+      layers: ['plan-found'],
+    });
     if (hit) return openWay(String(hit.properties.key));
     const missing = !ends[next] ? next : !ends.from ? 'from' : !ends.to ? 'to' : null;
     if (!opened && missing) setEnd(missing, { at: e.lngLat.toArray(), name: null });

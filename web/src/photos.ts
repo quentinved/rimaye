@@ -1,7 +1,7 @@
 // Real photos on the mountain: Camptocamp pictures taken in view, as dots on the 3D map. Aerial imagery
 // smears steep faces; these show the actual rock, snow and line, as climbers photographed them.
 import type { Map as MapLibreMap, MapGeoJSONFeature, Point, Popup } from 'maplibre-gl';
-import { $, closest, escapeHtml, fmtDate, ICON } from './ui.ts';
+import { $, closest, escapeHtml, fmtDate, ICON, tapBox } from './ui.ts';
 import { api } from './sites/versant.ts';
 import { geojsonSource, onCrag } from './map.ts';
 import { flatViewBox } from './geo.ts';
@@ -132,18 +132,11 @@ export function createPhotos(map: MapLibreMap, { onToggle }: PhotosOptions): Pho
     true,
   );
 
-  // Same box hit-test as itineraries: exact points find nothing on 3D terrain. On a crag marker only the dot
-  // itself counts, or a topo standing on the crag would take every click meant for the crag.
+  // On a crag marker only the dot itself counts, or a topo standing on the crag would take every click meant for
+  // the crag.
   const at = (pt: Point): PhotoDot | undefined =>
-    map.queryRenderedFeatures(
-      onCrag(map, pt)
-        ? pt
-        : [
-            [pt.x - 10, pt.y - 10],
-            [pt.x + 10, pt.y + 10],
-          ],
-      { layers: ['photos-dots'] },
-    )[0] as PhotoDot | undefined;
+    map.queryRenderedFeatures(onCrag(map, pt) ? pt : tapBox(pt, 10), { layers: ['photos-dots'] })[0] as
+      PhotoDot | undefined;
   map.on('mousemove', (e) => {
     if (!on) return;
     const f = at(e.point);

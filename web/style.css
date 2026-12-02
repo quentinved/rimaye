@@ -658,7 +658,9 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
   .feedback-fab, body.has-profile .feedback-fab { left: 10px; bottom: auto; top: calc(60px + env(safe-area-inset-top)); padding: 0 13px 0 10px; height: 34px; }
   body[data-season="winter"] .feedback-fab { top: calc(110px + env(safe-area-inset-top)); }
   .tray { top: calc(116px + env(safe-area-inset-top)); }
-  .profile { height: 132px; }
+  .profile { height: 132px; right: 62px; grid-template-columns: minmax(0, 1fr); }
+  /* With the panel up or a profile open, the scale would land under the control column. */
+  body:not(.sheet-collapsed) .maplibregl-ctrl-scale, body.has-profile .maplibregl-ctrl-scale { display: none; }
 }
 
 /* Selecting on the map: the list of itineraries under one click, and how to let go of the open one */
@@ -815,3 +817,24 @@ button.hr { border: 0; cursor: pointer; font: inherit; color: inherit; }
 .beyond .card:hover { opacity: 1; }
 .other-ways { margin-top: 12px; }
 .other-ways summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 6px 2px; }
+
+/* Touch screens: a fingertip needs about 44 px to land where it means to (Apple's guideline). Controls that would
+   crowd their row at that size keep their look and reach further through an invisible ::before. */
+@media (pointer: coarse) {
+  .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+  .dock button { min-height: 44px; }
+  .winter-chip { padding-block: 0; max-width: calc(100vw - 80px); } /* clear of the wider control column */
+  .winter-chip .icon-btn { width: 44px; height: 44px; padding: 13px; }
+  .icon-btn, .seg button, .filters-button, .acts-button, .back, .full-btn { position: relative; }
+  .icon-btn::before, .feedback-fab::before, .filters-button::before, .acts-button::before, .beta::before,
+  .back::before, .full-btn::before {
+    content: ""; position: absolute; inset: -8px -4px;
+  }
+  .icon-btn::before { inset: -8px; }
+  /* Side by side: only up and down, or a segment would take its neighbour's taps. */
+  .seg button::before { content: ""; position: absolute; inset: -9px 0; }
+  .maplibregl-ctrl-attrib-button::before { content: ""; position: absolute; inset: -10px; }
+  .legend-more summary, .lines-fold summary, .beyond summary, .other-ways summary { padding-block: 12px; }
+  /* A keyboard shortcut means nothing to a finger. */
+  .search kbd { display: none; }
+}

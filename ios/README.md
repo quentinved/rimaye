@@ -12,9 +12,14 @@ online: until then, the itinerary search says so.
   network from the areas kept on the phone; and the tiles the app can keep (`web/src/sites/phone.ts`) from those
   areas first. Links shared from the page keep the public address. Inside the app the page's bottom panel is reshaped by a script
   the app injects (`ios/Versant/Resources/MapPhone.js`): folded to a slim handle at launch so the map has the
-  screen, dragged with a finger between three heights, its section bar (Explore, Plan, Draw...) moved to the
-  top of the panel so it never stacks on the app's tab bar. It leans on the page's `#sidebar`, `#grabber`,
-  `.tabbar` and `body.sheet-collapsed`: keep them, or move the behaviour into the page and delete the script.
+  screen, it follows a finger between three heights like an iOS sheet (slid with a transform, a flick carries it
+  on, the list hands it a drag when pushed up or pulled down from its top), its section bar (Explore, Plan,
+  Draw...) moved to the top of the panel so it never stacks on the app's tab bar. It leans on the page's
+  `#sidebar`, `#grabber`, `.tabbar`, `.views` and `body.sheet-collapsed`: keep them, or move the behaviour into
+  the page and delete the script. The script also makes the page behave as an app screen: the whole page never
+  zooms, a long press selects nothing, a switch thrown is felt (the `haptic` message). The page's
+  `navigator.geolocation` is answered by the app's own location (`PageLocation.swift`), so WebKit never asks
+  again for a permission the app already has.
   The same script folds the page's tool dock (bare icons on a phone) to a "Tools" button with the active tools
   beside it; opened, it is two rows of named tools, and it folds again after a pick (`.dock`, `[data-tool]`).
 - **Record**: a GPS recording like Strava's. The trace grows on a 3D satellite map (MapKit) with time, distance,

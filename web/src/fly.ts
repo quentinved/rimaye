@@ -5,7 +5,7 @@
 // everything that decides a take-off (direction, strength, gusts, lee side, slope, sun, cloud, rain).
 // shortcut: winds.mobi, data.gouv.fr and Open-Meteo are called straight from the browser, free for a
 // non-commercial app with no ads; cache them behind the Versant server before real traffic or any monetisation.
-import { $, closest, escapeHtml, fmtM, fmtKm, renderText, toast, ICON } from './ui.ts';
+import { $, closest, escapeHtml, fmtM, fmtKm, renderText, tapBox, toast, ICON } from './ui.ts';
 import { ASPECTS, haversine, formatSlope, mercX, mercY, sunPosition } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 import type { TerrainPoint } from './terrain.ts';
@@ -57,15 +57,7 @@ import type {
   Verdict,
   Wind,
 } from './wind.ts';
-import type {
-  GeoJSONSource,
-  LngLat,
-  Map as MapLibreMap,
-  MapGeoJSONFeature,
-  MapMouseEvent,
-  PointLike,
-  Popup,
-} from 'maplibre-gl';
+import type { GeoJSONSource, LngLat, Map as MapLibreMap, MapGeoJSONFeature, MapMouseEvent, Popup } from 'maplibre-gl';
 import type { Feature, Point } from 'geojson';
 import type { Navigate } from './types.ts';
 
@@ -1341,13 +1333,8 @@ export function createFly(map: MapLibreMap, { navigate, isActive, onToggle }: Fl
   }
 
   const HIT = ['wind-stations', 'fly-sites'];
-  const featureAt = (pt: { x: number; y: number }): MapGeoJSONFeature | undefined => {
-    const around: [PointLike, PointLike] = [
-      [pt.x - 10, pt.y - 10],
-      [pt.x + 10, pt.y + 10],
-    ];
-    return map.queryRenderedFeatures(around, { layers: HIT.filter((id) => map.getLayer(id)) })[0];
-  };
+  const featureAt = (pt: { x: number; y: number }): MapGeoJSONFeature | undefined =>
+    map.queryRenderedFeatures(tapBox(pt, 10), { layers: HIT.filter((id) => map.getLayer(id)) })[0];
   // Registered before the catalogue's and the planner's click handlers: a station or a site under the finger
   // wins over an itinerary line (they check defaultPrevented).
   map.on('click', async (e) => {

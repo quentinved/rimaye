@@ -306,9 +306,13 @@ struct RecordScreen: View {
         Button { expanded.toggle() } label: {
             Capsule().fill(.white.opacity(0.3)).frame(width: 40, height: 5)
                 .frame(maxWidth: .infinity)
-                .frame(height: 22)
+                .frame(height: 28)
                 .contentShape(Rectangle())
         }
+        // Swiped like a sheet's handle: up for all the numbers, down for fewer.
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+            if abs(drag.translation.height) > abs(drag.translation.width) { expanded = drag.translation.height < 0 }
+        })
         .accessibilityLabel(expanded ? "Show fewer numbers" : "Show all the numbers")
         if expanded {
             VStack(spacing: 2) {

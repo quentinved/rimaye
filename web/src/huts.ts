@@ -2,7 +2,7 @@
 // Camptocamp and Skitour list them (/api/stays). A marker opens the place's page: its beds and winter room,
 // the itineraries from there, the weather.
 import type { Map as MapLibreMap, Point, Popup } from 'maplibre-gl';
-import { $, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, toast } from './ui.ts';
+import { $, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, tapBox, toast } from './ui.ts';
 import { api } from './sites/versant.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
 import { HUT, NIGHTS, dayOf, nightOf, openOn, pickHut } from './nights.ts';
@@ -104,15 +104,8 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     }
   }
 
-  // A box around the pointer, as for itineraries: an exact point finds nothing on 3D terrain.
   const at = (pt: Point): StayProperties | undefined => {
-    const f = map.queryRenderedFeatures(
-      [
-        [pt.x - 10, pt.y - 10],
-        [pt.x + 10, pt.y + 10],
-      ],
-      { layers: ['huts-dots'] },
-    )[0];
+    const f = map.queryRenderedFeatures(tapBox(pt, 10), { layers: ['huts-dots'] })[0];
     return f ? shown.get(Number(f.id)) : undefined;
   };
 

@@ -41,6 +41,7 @@ import {
   onPhone,
   readStored,
   share,
+  tapBox,
   writeStored,
 } from './ui.ts';
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
@@ -658,17 +659,8 @@ export function createPlanner(
   map.on('click', (e) => {
     if (!active || e.defaultPrevented) return;
     if (performance.now() - flightEndedAt < 600) return; // this click only stopped the fly-over
-    // Over 3D terrain a point query finds no line: look in a small box around the pointer.
     const near = (layer: string): MapGeoJSONFeature | undefined =>
-      map.getLayer(layer)
-        ? map.queryRenderedFeatures(
-            [
-              [e.point.x - 8, e.point.y - 8],
-              [e.point.x + 8, e.point.y + 8],
-            ],
-            { layers: [layer] },
-          )[0]
-        : undefined;
+      map.getLayer(layer) ? map.queryRenderedFeatures(tapBox(e.point, 8), { layers: [layer] })[0] : undefined;
     const p = e.lngLat.toArray();
     const hit = near('route-casing');
     const way = !hit && near('route-ways');

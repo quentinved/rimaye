@@ -47,6 +47,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 - **Latest outings is never empty for no reason**: with none in the last 30 days within 20 km, Explore lists the
   newest ones reported there, else within 60 km, else within 150 km, and says how far it looked.
+- **Made for fingers** on phones and tablets: the zoom, compass, location and base map buttons, the tools and the
+  snow date's arrows are a fingertip wide (44 px), the smaller buttons catch a tap just beside them, and a tap
+  on the map reaches twice as far for an itinerary, a hut, a photo or a summit.
+- **The iPhone app feels like one**: the panel follows the finger and a flick carries it on, a drag on the list
+  or the search moves the panel before the list scrolls, the page never zooms as a whole, a long press selects
+  nothing, switches tick under the finger, and the location button uses the app's own permission instead of
+  asking again on every launch.
 - **Cliffs read as rock** in 3D: an aerial photo has only a few pixels for a wall and the map stretched them into
   streaks; the steepest faces now get plain rock, shaped by the relief shading.
 - **Plan** starts from what people have done. Say where you start, where you are going, or both: it lists the

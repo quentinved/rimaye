@@ -25,6 +25,7 @@ import {
   asOptions,
   readStored,
   writeStored,
+  tapBox,
 } from './ui.ts';
 import { saveButton } from './saved.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
@@ -364,17 +365,12 @@ export function createCatalog(
     hoverId = id;
     if (id !== null) map.setFeatureState({ source: 'catalog', id }, { hover: true });
   };
-  // Over 3D terrain MapLibre finds no line under an exact point, so look in a small box around the pointer
-  // (which also makes thin lines easy to catch). Lines win over dots, routes over outings.
+  // A box around the pointer also makes thin lines easy to catch. Lines win over dots, routes over outings.
   const HIT = ['catalog-routes', 'catalog-outings', 'catalog-points', 'catalog-crags'];
   const featuresAt = (pt: Point): (DocFeature | CragFeature)[] => {
-    const found = map.queryRenderedFeatures(
-      [
-        [pt.x - 9, pt.y - 9],
-        [pt.x + 9, pt.y + 9],
-      ],
-      { layers: HIT.filter((id) => map.getLayer(id)) },
-    ) as (DocFeature | CragFeature)[];
+    const found = map.queryRenderedFeatures(tapBox(pt, 9), {
+      layers: HIT.filter((id) => map.getLayer(id)),
+    }) as (DocFeature | CragFeature)[];
     const seen = new Set<string>(); // a line crossing a tile edge comes back once per tile
     return found
       .sort((a, b) => HIT.indexOf(a.layer.id) - HIT.indexOf(b.layer.id))

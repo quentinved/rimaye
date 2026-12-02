@@ -24,6 +24,7 @@ import {
   focusHeading,
   asOptions,
   activityColor,
+  tapBox,
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
 import { api, findPlaces } from './sites/versant.ts';
@@ -951,14 +952,7 @@ export function createPlaces(
       onCrag(map, e.point)
     )
       return;
-    const { x, y } = e.point;
-    const f = map.queryRenderedFeatures(
-      [
-        [x - 6, y - 8],
-        [x + 6, y + 6],
-      ],
-      { layers: ['peak-labels', 'peak-dots'] },
-    )[0];
+    const f = map.queryRenderedFeatures(tapBox(e.point, 7), { layers: ['peak-labels', 'peak-dots'] })[0];
     if (!f || f.geometry.type !== 'Point') return;
     const [lon, lat] = f.geometry.coordinates;
     if (lon === undefined || lat === undefined) return;

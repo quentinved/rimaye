@@ -27,6 +27,7 @@ final class WebMapModel {
     private(set) var taking = false
     /// Called with the line when it was asked for with `takeLine`.
     @ObservationIgnored var onLine: ((Guide) -> Void)?
+    @ObservationIgnored let location = PageLocation()
     @ObservationIgnored fileprivate weak var view: WKWebView?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var pending: (script: String, arguments: [String: Any])?
@@ -197,6 +198,8 @@ struct MapScreen: View {
                 .id(attempt) // a retry builds a fresh web view
                 .ignoresSafeArea(edges: .top)
                 .opacity(failure == nil ? 1 : 0)
+                .onAppear { model.location.resume() }
+                .onDisappear { model.location.pause() }
             if let failure {
                 ContentUnavailableView {
                     Label("Can't reach Versant", systemImage: "mountain.2")
@@ -236,6 +239,10 @@ private struct WebMap: UIViewRepresentable {
            let source = try? String(contentsOf: file, encoding: .utf8) {
             config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
+        config.userContentController.addUserScript(PageLocation.script)
+        config.userContentController.addScriptMessageHandler(model.location, contentWorld: .page, name: PageLocation.handler)
+        // The phone's taptic engine, for what the page switches on and off (MapPhone.js).
+        config.userContentController.add(context.coordinator, name: "haptic")
         #if DEBUG
         // The page's errors in the app's log: `log show --predicate 'subsystem == "com.quentinvedrenne.versant"'`.
         config.userContentController.addUserScript(WKUserScript(source: """
@@ -257,6 +264,8 @@ private struct WebMap: UIViewRepresentable {
         view.scrollView.bounces = false
         view.scrollView.contentInsetAdjustmentBehavior = .never // the page handles the safe areas itself
         view.allowsBackForwardNavigationGestures = false
+        view.allowsLinkPreview = false // a long press on a card is not a web link to peek at
+        model.location.view = view
         #if DEBUG
         view.isInspectable = true
         #endif
@@ -290,8 +299,14 @@ private struct WebMap: UIViewRepresentable {
             }
         }
 
+        private let haptic = UISelectionFeedbackGenerator()
+
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            Logger(subsystem: "com.quentinvedrenne.versant", category: "page").notice("\(String(describing: message.body), privacy: .public)")
+            guard message.name == "haptic" else {
+                return Logger(subsystem: "com.quentinvedrenne.versant", category: "page")
+                    .notice("\(String(describing: message.body), privacy: .public)")
+            }
+            haptic.selectionChanged()
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
