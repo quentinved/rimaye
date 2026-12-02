@@ -64,7 +64,12 @@
   the best outing reported on it (on that route alone, ascent close to the route's, best written, latest),
   on the map too; an outing without a track gets the line of its route or of a sister outing. The page
   names whose line it is. When there is none anywhere it says how many outings were checked and lists
-  other itineraries whose line passes around the same spot.
+  other itineraries whose line passes around the same spot. Cards say it before anyone opens them ("No GPX
+  line"), and show what else a document holds: its photos, its line, a written report, the conditions met.
+  The page reads in order: what it is, how hard and how long, where it starts, the text, the latest trip
+  reports; where to park and the safety section come after, or beside it in full screen, where the page takes
+  the whole window in two columns. Long parts fold, and stay as they were left. **Save** keeps an itinerary,
+  an outing or a summit in the Saved tab, on this device.
 - **Safety** (`web/src/safety.ts`): every itinerary, and every line drawn in Plan, carries a safety section:
   who it is for (beginner terrain, some experience, experienced parties, from the grades and exposure ratings),
   what to watch out for (how much of the line crosses slopes of 30° and more, on which aspects and altitudes;

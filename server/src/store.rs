@@ -607,7 +607,7 @@ const CARD: &str = "json_build_object(
     'elevation_max', elevation_max, 'height_diff_up', height_diff_up, 'grade', grade, 'orientations', orientations,
     'date', date_start, 'condition', condition, 'author', author, 'lon', lon, 'lat', lat,
     'has_line', line IS NOT NULL OR line_from IS NOT NULL, 'url', url, 'license', license, 'summary', left(summary || '', 280),
-    'photo', photo)";
+    'photo', photo, 'quality', quality)";
 
 const PLACE: &str =
     "json_build_object('source', source, 'id', id, 'kind', kind, 'name', name, 'names', names,

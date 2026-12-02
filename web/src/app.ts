@@ -23,6 +23,7 @@ import { createPlanner } from './planner.ts';
 import { createWays } from './ways.ts';
 import { createPlaces } from './places.ts';
 import { createCatalog } from './catalog.ts';
+import { createSaved } from './saved.ts';
 import { api } from './sites/versant.ts';
 import { createFly } from './fly.ts';
 import { createAvalanche } from './avalanche.ts';
@@ -207,6 +208,9 @@ const catalog = createCatalog(map, {
     crag: cragQuery(prefs.filters, scale()),
   }),
 });
+const saved = createSaved({
+  open: (p) => void (p.kind === 'place' ? places.open({ source: p.source, id: p.id }) : catalog.open(p)),
+});
 const dock = createDock(map, { prefs, save: savePrefs, chip, planning: () => view === 'plan', fly, huts, avalanche });
 const filters = createFilters({ prefs, save: savePrefs, chip, onChange: refresh });
 
@@ -234,7 +238,10 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   dock.drawLines();
   fly.setActive(next === 'fly');
   if (next === 'explore') catalog.refreshExplore();
-  if (next === 'saved') planner.renderSaved();
+  if (next === 'saved') {
+    saved.render();
+    planner.renderSaved();
+  }
   if (next !== 'plan' && next !== 'detail') profile.hide();
   $('.views').scrollTop = 0;
   panel.expand();

@@ -24,3 +24,62 @@
 @media (max-width: 760px) {
   .profile-head .more { display: none; }
 }
+
+/* An itinerary's or an outing's page (catalog.ts renderDetail) and a place's (places.ts): .page-main holds the
+   title, the main facts and the text, .page-side the short facts to keep in sight. They stack in the panel. */
+.head-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.save-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; padding-left: 10px; }
+.save-btn svg { width: 16px; height: 16px; }
+.save-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.save-btn[aria-pressed="true"] svg path { fill: currentColor; }
+.stat-grid .wide { grid-column: 1 / -1; }
+.detail .lead { margin-top: 18px; }
+.detail .lead p { font-size: 15px; color: var(--ink); }
+.page-side > :first-child { margin-top: 22px; }
+
+/* Long parts fold under a line saying what they hold; each remembers how it was left (versant.page-folds). */
+.detail details.fold { margin: 6px 0; border-top: 0.5px solid var(--hairline); }
+.fold > summary {
+  display: flex; align-items: center; gap: 9px; padding: 12px 2px; cursor: pointer; list-style: none;
+  font-family: var(--display); font-size: 15px; font-weight: 600; color: var(--ink);
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(-45deg); transition: transform 0.15s;
+}
+.fold[open] > summary::before { transform: rotate(45deg); }
+.fold > summary small { color: var(--ink-3); font-weight: 450; font-size: 12px; }
+.fold > .text { margin: 0 2px 14px; }
+.fold > .list { margin-bottom: 14px; }
+
+/* What a card's document holds, and the one absence said: no line. */
+.facts .has { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-3); }
+.facts .has svg { width: 13px; height: 13px; }
+.facts .has .dot { margin: 0 1px 0 0; }
+.no-gpx { font-size: 11px; color: var(--ink-3); border: 1px solid var(--hairline); border-radius: var(--radius-s, 5px); padding: 0 5px; }
+.tip-none, .peek .peek-none { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.note.no-gpx-note { margin: 0 0 12px; }
+
+/* Full screen on a wide screen: a page that uses the window, the text kept to a line one can follow, the side
+   sticky beside it and scrolling on its own. */
+@media (min-width: 761px) {
+  /* A size container: the side's height follows the room the page has, whatever sits above it. */
+  body.side-full .views { container-type: size; }
+  body.side-full .detail:has(> .page-side) {
+    display: grid; grid-template-columns: minmax(0, 880px) clamp(300px, 30%, 400px); gap: 0 48px; align-items: start;
+    justify-content: center;
+  }
+  body.side-full .detail:not(:has(> .page-side)) { max-width: 860px; margin-inline: auto; }
+  body.side-full .page-side {
+    position: sticky; top: 44px; max-height: calc(100cqh - 52px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 4px 16px; scrollbar-width: thin;
+  }
+  body.side-full .page-side > :first-child { margin-top: 14px; }
+  body.side-full .page-main .text, body.side-full .page-main .note { max-width: 70ch; }
+  body.side-full .page-main .text p, body.side-full .page-main .text li { font-size: 15px; line-height: 1.6; }
+  body.side-full .detail .hero { margin: 8px 0 0; border-radius: 14px; aspect-ratio: auto; height: min(52vh, 480px); }
+  body.side-full .detail .thumbs { margin-inline: 0; padding: 0; }
+  body.side-full .page-main :is(.stat-grid, .kv) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  body.side-full .page-main .actions { max-width: 600px; }
+}

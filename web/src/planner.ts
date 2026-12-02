@@ -879,7 +879,7 @@ export function createPlanner(
         </li>`,
           )
           .join('')
-      : '<li class="empty">Itineraries you save appear here. They stay on this device.</li>';
+      : '<li class="empty">Draw an itinerary in Plan and press Save: it appears here. It stays on this device.</li>';
   }
 
   $('#saved-list').addEventListener('click', (e) => {

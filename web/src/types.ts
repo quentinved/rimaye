@@ -39,6 +39,8 @@ export interface DocCard extends DocRef {
   summary: string | null;
   /** A thumbnail URL; null when the document has none or was not read in full yet (/api/covers asks). */
   photo: string | null;
+  /** How complete Camptocamp's page is, as its authors mark it: empty, draft, medium, fine, great. */
+  quality?: string | null;
 }
 
 /** A place of the mountain index: a summit, a pass, a hut, a lake, a trailhead (PLACE in api.rs). */
@@ -181,6 +183,9 @@ export interface RecentOuting {
   condition: string | null;
   author: string | null;
   has_line?: boolean | null;
+  /** Camptocamp's list only: how many photos it has, and how complete it is (as DocCard's `quality`). */
+  photos?: number | null;
+  quality?: string | null;
   url: string;
   source?: Source;
   summary?: string | null;

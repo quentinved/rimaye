@@ -862,6 +862,8 @@ pub fn recent_outings(page: &Value) -> Value {
             "condition": o.get("condition_rating"),
             "author": o.get("author").and_then(|a| a.get("name")),
             "has_line": o.pointer("/geometry/has_geom_detail"),
+            "photos": o.get("img_count"),
+            "quality": o.get("quality"),
             "url": format!("https://www.camptocamp.org/outings/{id}"),
         }))
     };
@@ -978,6 +980,19 @@ mod tests {
         assert_eq!(tracked_outings(&list, Some(1120)), [4, 3, 2, 5]);
         // Route ascent unknown: quality, then date.
         assert_eq!(tracked_outings(&list, None), [2, 4, 3, 5]);
+    }
+
+    #[test]
+    fn a_latest_outing_says_how_many_photos_it_has_and_how_complete_it_is() {
+        let page = json!({ "documents": [{
+            "document_id": 7, "locales": [{ "title": "Belle neige" }], "date_start": "2026-11-30",
+            "condition_rating": "good", "author": { "name": "Léa" }, "geometry": { "has_geom_detail": false },
+            "img_count": 6, "quality": "fine" }] });
+        let card = &recent_outings(&page)[0];
+        assert_eq!(
+            (&card["photos"], &card["quality"], &card["has_line"]),
+            (&json!(6), &json!("fine"), &json!(false))
+        );
     }
 
     #[test]

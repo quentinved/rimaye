@@ -64,8 +64,8 @@ svg { width: 100%; height: 100%; display: block; }
 .side-edge.dragging::after { opacity: 1; background: var(--accent); }
 body.side-full .sidebar { z-index: 6; right: var(--gap); width: auto; }
 body.side-full .side-edge, body.side-full .bar-hint { display: none; }
-/* A reading column: lines of a long topo stay short enough to follow from one to the next. */
-body.side-full .views { padding-inline: max(14px, calc((100% - 860px) / 2)); }
+/* A page over the whole window, up to 1400 px wide: detail.css lays it out in two columns. */
+body.side-full .views { padding-inline: max(14px, calc((100% - 1400px) / 2)); }
 
 .search {
   position: relative; display: flex; align-items: center;
