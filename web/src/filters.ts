@@ -1,7 +1,7 @@
 // The Filters sheet over the Explore lists: ascent, top altitude, aspect, source, line to follow, max difficulty,
 // which lists, and how far back. Kept in prefs, sent to /api under the names they have here.
 import { $, $$, closest, dualRange, escapeHtml, sourceBadge } from './ui.ts';
-import { formatRange } from './geo.ts';
+import { ASPECTS, formatRange } from './geo.ts';
 import type { Chip } from './activities.ts';
 import { checked, input, popover, toggleChips, valueOf } from './controls.ts';
 
@@ -286,7 +286,11 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
   }
   const ascentRange = dualRange($('#f-ascent'), ([dmin, dmax]) => setFilters({ dmin, dmax }));
   const topRange = dualRange($('#f-top'), ([emin, emax]) => setFilters({ emin, emax }));
-  const setAspects = toggleChips($('#f-asp'), (asp) => setFilters({ asp }));
+  // Every way a slope can face is no filter. Kept as one, it would also drop whatever gives no aspect, as no
+  // Camptocamp outing does.
+  const anyWay = (asp: string[]): string[] => (asp.length < ASPECTS.length ? asp : []);
+  prefs.filters.asp = anyWay(prefs.filters.asp);
+  const setAspects = toggleChips($('#f-asp'), (asp) => setFilters({ asp: anyWay(asp) }));
   // Both sources show pressed when none is chosen, and the last one pressed stays: none would show nothing.
   const setSources = toggleChips(
     $('#f-src'),
