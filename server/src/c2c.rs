@@ -2,7 +2,7 @@
 //! Polite client: the sync jobs one request at a time, at most ~2.5 per second, backing off on errors; calls
 //! for visitors four at once, at most ~6 per second.
 use crate::geo::{self, Bbox};
-use crate::store::{self, Crag, Doc, Kind, Line, Place};
+use crate::store::{self, Crag, Doc, Facts, Kind, Line, Place};
 use anyhow::{Context, Result, bail};
 use chrono::NaiveDate;
 use serde_json::{Map, Value, json};
@@ -250,11 +250,43 @@ pub fn parse_place(v: &Value) -> Option<Place> {
 /// What a crag's own page says of its routes. A grade off Camptocamp's scale is left out.
 pub fn parse_crag(v: &Value) -> Crag {
     let grade = |k: &str| text(v, k).filter(|g| store::ROCK.contains(&g.as_str()));
+    let list = |k: &str| -> Vec<String> {
+        v.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    // Camptocamp's access times, as minutes on foot.
+    let approach = text(v, "access_time").and_then(|t| match t.as_str() {
+        "1min" => Some([1, 1]),
+        "1_10min" => Some([1, 10]),
+        "10_30min" => Some([10, 30]),
+        "30min_1h" => Some([30, 60]),
+        "1h_1h30" => Some([60, 90]),
+        "1h30_2h" => Some([90, 120]),
+        "2h_3h" => Some([120, 180]),
+        "3h+" => Some([180, 180]),
+        _ => None,
+    });
     Crag {
         routes: int(v, "routes_quantity"),
         grade_min: grade("climbing_rating_min"),
         grade_max: grade("climbing_rating_max"),
         grade_median: grade("climbing_rating_median"),
+        elevation: None,
+        facts: Facts {
+            faces: list("orientations"),
+            rock: list("rock_types"),
+            styles: list("climbing_outdoor_types"),
+            approach,
+            kids: text(v, "children_proof"),
+            rain: text(v, "rain_proof"),
+            months: list("best_periods"),
+            ..Facts::default()
+        },
     }
 }
 
@@ -459,11 +491,11 @@ pub async fn sync_crags(pool: &PgPool, c: &Client, budget: Duration) -> Result<u
     let started = Instant::now();
     let mut read = 0usize;
     while started.elapsed() < budget {
-        let batch = store::crags_to_read(pool).await?;
+        let batch = store::crags_to_read(pool, "c2c").await?;
         if batch.is_empty() {
             break;
         }
-        for id in batch {
+        for (id, _) in batch {
             if started.elapsed() >= budget {
                 break;
             }
@@ -472,7 +504,7 @@ pub async fn sync_crags(pool: &PgPool, c: &Client, budget: Duration) -> Result<u
                 Fetched::Ok(v) => parse_crag(&v),
                 Fetched::Gone => Crag::default(),
             };
-            store::set_crag(pool, id, &crag).await?;
+            store::set_crag(pool, "c2c", id, &crag).await?;
             read += 1;
         }
     }
@@ -1013,5 +1045,20 @@ mod tests {
             (Some("4c"), Some("8a"), None)
         );
         assert_eq!(parse_crag(&json!({})), Crag::default());
+    }
+
+    #[test]
+    fn a_crag_says_its_faces_rock_style_walk_and_whether_it_suits_children_and_rain() {
+        let v = json!({ "orientations": ["S", "SW"], "rock_types": ["calcaire"], "climbing_outdoor_types": ["single"],
+                        "access_time": "10_30min", "children_proof": "safe", "rain_proof": "exposed",
+                        "best_periods": ["apr", "may"] });
+        let f = parse_crag(&v).facts;
+        assert_eq!(
+            (f.faces, f.rock, f.styles),
+            (vec!["S".into(), "SW".into()], vec!["calcaire".into()], vec!["single".into()])
+        );
+        assert_eq!(f.approach, Some([10, 30]));
+        assert_eq!((f.kids.as_deref(), f.rain.as_deref()), (Some("safe"), Some("exposed")));
+        assert_eq!(f.months, ["apr", "may"]);
     }
 }

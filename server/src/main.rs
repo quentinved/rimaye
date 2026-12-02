@@ -1,15 +1,17 @@
-//! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour into Postgres.
+//! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway into Postgres.
 //!
 //!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
 //!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
 //!   versant sync c2c-waypoints    the mountain index: summits, passes, huts, lakes (~10 min)
 //!   versant sync c2c-lines        fetch missing lines for N minutes
 //!   versant sync c2c-crags        each crag's route count and grades, from its own page (~40 min the first time)
+//!   versant sync climbingaway     ClimbingAway's crags: new ones on the map, the others filling Camptocamp's gaps
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, Skitour
 mod api;
 mod avalanche;
 mod brouter;
 mod c2c;
+mod climbingaway;
 mod geo;
 mod plan;
 mod skitour;
@@ -82,6 +84,12 @@ enum Job {
     },
     /// Camptocamp documents changed since the last run.
     C2cChanges,
+    /// ClimbingAway's crags (the list weekly), each paired with the Camptocamp crag it is, then their pages'
+    /// counts and grades for `minutes`.
+    Climbingaway {
+        #[arg(long, default_value_t = 90)]
+        minutes: u64,
+    },
     /// Skitour refuges (weekly), topos, outings and GPX lines (needs SKITOUR_KEY).
     Skitour,
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
@@ -152,6 +160,7 @@ async fn sync(pool: &PgPool, c: &c2c::Client, job: Job, skitour_key: Option<Stri
         Job::C2cLines { minutes } => run_lines(pool, c, minutes).await?,
         Job::C2cCrags { minutes } => run_crags(pool, c, minutes).await?,
         Job::C2cChanges => run_changes(pool, c).await?,
+        Job::Climbingaway { minutes } => run_climbingaway(pool, minutes).await?,
         Job::Skitour => {
             let Some(key) = skitour_key else {
                 bail!("SKITOUR_KEY is not set (get one from your skitour.fr profile page)");
@@ -172,6 +181,7 @@ async fn sync(pool: &PgPool, c: &c2c::Client, job: Job, skitour_key: Option<Stri
             }
             step("lines", run_lines(pool, c, lines_minutes).await);
             step("crags", run_crags(pool, c, CRON_CRAG_MINUTES).await);
+            step("climbingaway", run_climbingaway(pool, CRON_CRAG_MINUTES).await);
             if let Some(key) = skitour_key {
                 step("skitour", run_skitour(pool, key).await);
             }
@@ -199,6 +209,12 @@ async fn run_lines(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
 async fn run_crags(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
     let n = c2c::sync_crags(pool, c, Duration::from_secs(minutes * 60)).await?;
     info!(read = n, "crags done");
+    Ok(())
+}
+
+async fn run_climbingaway(pool: &PgPool, minutes: u64) -> Result<()> {
+    let n = climbingaway::sync(pool, Duration::from_secs(minutes * 60)).await?;
+    info!(read = n, "climbingaway done");
     Ok(())
 }
 

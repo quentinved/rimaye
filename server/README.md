@@ -9,11 +9,12 @@ versant sync c2c-list         # full import of routes and outings (first run, ~1
 versant sync c2c-waypoints    # the mountain index: summits, passes, huts, lakes (~10 min)
 versant sync c2c-lines        # missing lines, for --minutes N
 versant sync c2c-crags        # each crag's route count and grades, from its own page
+versant sync climbingaway     # ClimbingAway's crags and their pages, for --minutes N
 versant sync cron             # what the hourly timer runs
 ```
 
 `src/store.rs` is the only file that writes SQL; `api.rs` is HTTP; each outside site has its own file (`c2c.rs`,
-`skitour.rs`, `avalanche.rs`, `brouter.rs`) that turns what it fetches into the store's own types. Migrations in
+`skitour.rs`, `climbingaway.rs`, `avalanche.rs`, `brouter.rs`) that turns what it fetches into the store's own types. Migrations in
 `migrations/` run when the server starts.
 
 ## How the sync works
@@ -24,8 +25,10 @@ versant sync cron             # what the hourly timer runs
   on a mountain, with all its names, then how many itineraries are named after each (what ranks the Cervin
   above a crag called Petit Cervin). The hourly job runs it again once a week.
 - `sync c2c-crags`: list pages leave out a crag's routes, so each crag's own page is read for their count and
-  grades (`places.crag_routes`, `grade_min/max/median`, migration 0006): ~40 minutes for the 5,300 crags the
-  first time, then each again after a month. The hourly job gives it 5 minutes.
+  grades (`places.crag_routes`, `grade_min/max/median`, migration 0006), and for its faces, rock, style,
+  approach time, safety for children, shelter from rain and best months (`places.crag_facts`, migration 0014):
+  ~40 minutes for the 5,300 crags the first time, then each again after a month. The hourly job gives it 5
+  minutes.
 - `sync c2c-lines`: the drawn line or GPS track of each document that has one, routes first, then the
   activities in the app, best documents first. Lines are stored twice: ~5 m detail and ~30 m for
   zoomed-out maps. Opening a document whose line is not fetched yet fetches and stores it on the spot.
@@ -36,6 +39,18 @@ versant sync cron             # what the hourly timer runs
 - `sync skitour`: Skitour topos and outings, then GPX lines while the daily quota lasts (`SKITOUR_KEY`).
   An outing comes with its topos and with its track as Skitour simplifies it (a few hundred points), so
   outing tracks need no GPX request.
+- `sync climbingaway`: once a week, ClimbingAway's map page, which lists its ~7,500 crags in one request. An
+  entry without a name or place, or within 20 m of an earlier one, is left out; a crag gone from the list is
+  deleted. Each is then paired with the Camptocamp crag it is (`places.twin`, migration 0013): within 300 m,
+  within 1 km under a name 30% alike, or within 5 km under one 70% alike. A twin stays off the map and out of
+  search (~2,300); the others join the map (~5,200). Then every crag's own page, one a second (the site takes
+  ~3 s a page, ~7 hours the first time), for its count and grades, altitude, faces, rock and style, the walk
+  from the car (time, profile, ground at the foot), its parking and the path from it, the topo books it names
+  and how many photos it has (`places.crag_facts`). Its description, climbers' reports and photos stay there:
+  the place page links to them. A twin whose name is 50% alike fills its Camptocamp crag's missing count and
+  grades (`store::fill`), and any twin lends what Camptocamp's page does not say (`store::TWIN`), credited on the
+  place page. `?review=climbingaway` in the app shows what became of every crag. The hourly job gives it 5
+  minutes.
 - `sync cron`: what the hourly timer runs. Only one sync runs at a time (Postgres advisory lock).
 
 No PostGIS needed: extents are core Postgres `box` values with a GiST index; search is trigram matching on

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describe, docQuery, NO_FILTERS, scaleOf } from '../web/src/filters.ts';
+import { cragQuery, describe, docQuery, NO_FILTERS, scaleOf } from '../web/src/filters.ts';
 import type { DocFilters } from '../web/src/filters.ts';
 import type { Chip } from '../web/src/activities.ts';
 
@@ -39,4 +39,40 @@ test('the filters read as words, the activity first', () => {
 
 test('a grade kept from another activity is not said', () => {
   assert.equal(describe(ALL, { ...NO_FILTERS, ski_max: '2.3' }, undefined), '');
+});
+
+const CLIMB: Chip = { id: 'rock', label: 'Climbing', acts: ['rock_climbing'] };
+
+test('the crags are asked with the aspect, altitude and grade of the itineraries, and only the filters set', () => {
+  const f: DocFilters = {
+    ...NO_FILTERS,
+    asp: ['S', 'SE'],
+    emax: 1500,
+    rock_max: '6a',
+    styles: ['single'],
+    walk: 20,
+    kids: true,
+  };
+  assert.deepEqual(cragQuery(f, scaleOf('rock')), {
+    asp: 'S,SE',
+    emin: null,
+    emax: 1500,
+    rock_max: '6a',
+    styles: 'single',
+    walk: 20,
+    month: null,
+    topo: null,
+    kids: true,
+    rain: null,
+  });
+  assert.equal(cragQuery(f, scaleOf('ski')).rock_max, null);
+});
+
+test('the crag filters are said only while climbing', () => {
+  const f: DocFilters = { ...NO_FILTERS, styles: ['single', 'bloc'], walk: 10, month: 'jul', rain: true };
+  assert.equal(
+    describe(CLIMB, f, scaleOf('rock')),
+    'Climbing · Single pitch or Bouldering · ≤ 10 min walk · good in July · sheltered from rain',
+  );
+  assert.equal(describe(SKI, f, scaleOf('ski')), 'Ski touring');
 });

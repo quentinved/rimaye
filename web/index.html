@@ -78,6 +78,17 @@
         <button type="button" data-period="all" aria-pressed="false">All time</button>
       </div></div>
       <label class="slider" id="f-grade-row" hidden><span>Max difficulty <output id="f-grade-value">Any</output></span><input id="f-grade" type="range" min="0" step="1"></label>
+      <div id="f-crag" hidden>
+        <div class="slider"><span>Crag style</span><div class="chips aspects" id="f-style" role="group" aria-label="Crag style"></div></div>
+        <div class="slider"><span>Walk from the car</span><div class="seg small" id="f-walk" role="group" aria-label="Walk from the car">
+          <button type="button" data-walk="" aria-pressed="true">Any</button><button type="button" data-walk="10" aria-pressed="false">≤ 10 min</button><button type="button" data-walk="20" aria-pressed="false">≤ 20 min</button><button type="button" data-walk="45" aria-pressed="false">≤ 45 min</button>
+        </div></div>
+        <label class="slider"><span>Good in</span><select id="f-month" class="pill"></select></label>
+        <label class="row-toggle"><span>With a topo book</span><input type="checkbox" class="switch" id="f-topo"></label>
+        <label class="row-toggle"><span>Safe for children at the foot</span><input type="checkbox" class="switch" id="f-kids"></label>
+        <label class="row-toggle"><span>Sheltered from rain</span><input type="checkbox" class="switch" id="f-rain"></label>
+        <p class="footnote">Aspect and top altitude apply to crags too. A crag whose pages do not say is left out by that filter.</p>
+      </div>
       <div class="button-row"><button type="button" id="filters-reset" class="pill">Reset</button><button type="button" id="filters-done" class="pill primary">Done</button></div>
     </div>
 

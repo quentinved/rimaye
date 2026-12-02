@@ -284,6 +284,11 @@ function style(): StyleSpecification {
         attribution:
           'Driving <a href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>',
       },
+      approach: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution: 'Approach <a href="https://climbingaway.fr">ClimbingAway</a>',
+      },
       route: { type: 'geojson', data: EMPTY },
       'route-ghost': { type: 'geojson', data: EMPTY },
       'route-ways': { type: 'geojson', data: EMPTY },
@@ -700,6 +705,21 @@ function style(): StyleSpecification {
         source: 'drive',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#2f6fdf', 'line-width': 4, 'line-dasharray': [1, 1.6] },
+      },
+      // The walk from the car to the crag open on its page (places.ts): a path on foot, dotted.
+      {
+        id: 'approach-casing',
+        type: 'line',
+        source: 'approach',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 6, 'line-opacity': 0.85 },
+      },
+      {
+        id: 'approach-line',
+        type: 'line',
+        source: 'approach',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#f97316', 'line-width': 3.5, 'line-dasharray': [1.2, 1.4] },
       },
       // The itinerary open in the detail view.
       {

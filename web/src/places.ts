@@ -36,11 +36,13 @@ import { waysUp } from './wish.ts';
 import { dayIdeas, endsHere, namesPlace } from './nights.ts';
 import type { DayIdea } from './nights.ts';
 import { commonsPhotos } from './topo.ts';
-import { onCrag } from './map.ts';
+import { EMPTY, geojsonSource, onCrag } from './map.ts';
+import { factRows, lend } from './crags.ts';
+import type { Lent } from './crags.ts';
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import type { LngLat } from './geo.ts';
 import type { Chip } from './activities.ts';
-import type { DocCard, Navigate, Parking, Place, PlaceDetail, PlaceLive, Stay } from './types.ts';
+import type { CragFacts, DocCard, NearCrag, Navigate, Parking, Place, PlaceDetail, PlaceLive, Stay } from './types.ts';
 import type { Photo } from './photos.ts';
 import { shareable } from './sites/phone.ts';
 
@@ -67,6 +69,11 @@ export interface Spot extends Omit<Place, 'id' | 'elevation' | 'url'> {
 interface PlaceMore {
   live?: PlaceLive;
   stay?: Stay | null;
+  crag?: PlaceDetail['crag'];
+  /** A crag's facts, and those its ClimbingAway twin lent it, said by `twin`. */
+  facts: Lent;
+  twin: { name: string; url: string } | null;
+  cragsNear: NearCrag[];
   /** The itineraries Camptocamp links to the place. */
   named: DocCard[];
   around: DocCard[];
@@ -126,6 +133,24 @@ const STAY = /^(hut|gite|shelter|bivouac|camp_site|base_camp)$/;
 const ZOOM: Record<string, number | undefined> = { summit: 13.2, pass: 13.8, lake: 13.8, locality: 13 };
 
 const ref = (p: PlaceRef): string => `${p.source}/${p.id}`;
+// Whose page a place links to.
+const SOURCE_NAME: Record<string, string | undefined> = { skitour: 'Skitour', climbingaway: 'ClimbingAway' };
+// What a crag's twin lent it, said on its page.
+const LENT: Record<keyof CragFacts, string> = {
+  faces: 'faces',
+  rock: 'rock',
+  styles: 'style',
+  approach: 'approach',
+  walk: 'approach',
+  base: 'approach',
+  parking: 'parking',
+  path: 'path',
+  topos: 'topo books',
+  photos: 'photos',
+  kids: 'children',
+  rain: 'rain',
+  months: 'months',
+};
 
 /** A box `km` each way around a place, as the API's bbox. */
 function boxAround(p: Pick<Spot, 'lon' | 'lat'>, km: number): string {
@@ -239,21 +264,32 @@ export function createPlaces(
       .addTo(map);
   }
 
-  function showParking(list: readonly Parking[]): void {
+  // The trailheads, and first the crag's own parking when its ClimbingAway page gives one.
+  function showParking(list: readonly Parking[], own?: LngLat): void {
     for (const m of parkPins) m.remove();
-    parkPins = list.map((t) => {
+    const spots: [string, LngLat][] = [
+      ...(own ? [['the crag’s', own] as [string, LngLat]] : []),
+      ...list.map((t): [string, LngLat] => [t.name, [t.lon, t.lat]]),
+    ];
+    parkPins = spots.map(([name, at]) => {
       const el = document.createElement('div');
       el.className = 'park-pin';
       el.textContent = 'P';
-      el.title = `Parking: ${t.name}`;
-      return new maplibregl.Marker({ element: el, opacityWhenCovered: '1' }).setLngLat([t.lon, t.lat]).addTo(map);
+      el.title = `Parking: ${name}`;
+      return new maplibregl.Marker({ element: el, opacityWhenCovered: '1' }).setLngLat(at).addTo(map);
     });
   }
 
-  // Where to leave the car: the trailheads its itineraries start from, else the nearest ones, said as such.
-  function parkingBlock(p: Spot, list: readonly Parking[] | undefined): string {
-    if (!list?.length) return '';
-    const rows = list.map((t) => {
+  // The path from the car its ClimbingAway page draws, on the map while the page is open.
+  function showApproach(path: CragFacts['path']): void {
+    geojsonSource(map, 'approach').setData(path ? { type: 'Feature', geometry: path, properties: {} } : EMPTY);
+  }
+
+  // Where to leave the car: the crag's own parking, then the trailheads its itineraries start from, else the
+  // nearest ones, said as such.
+  function parkingBlock(p: Spot, list: readonly Parking[] | undefined, own: LngLat | undefined): string {
+    if (!list?.length && !own) return '';
+    const rows = (list ?? []).map((t) => {
       const sub = [
         t.starts
           ? `${t.starts} itinerar${t.starts > 1 ? 'ies start' : 'y starts'} here`
@@ -263,7 +299,15 @@ export function createPlaces(
       ];
       return parkingRow(t.name, sub.filter(Boolean).join(' · '), [t.lon, t.lat]);
     });
-    const from = list[0]?.starts ? 'where its itineraries start' : 'the nearest trailheads, as the crow flies';
+    if (own)
+      rows.unshift(
+        parkingRow('The crag’s parking', `${fmtKm(haversine([p.lon, p.lat], own))} away · ClimbingAway`, own, p.name),
+      );
+    const from = own
+      ? 'its own, then trailheads nearby'
+      : list?.[0]?.starts
+        ? 'where its itineraries start'
+        : 'the nearest trailheads, as the crow flies';
     return `<section><h3>Parking <small>${from}</small></h3>${rows.join('')}
       <button type="button" class="park-show" data-place-action="parking">${ICON.pin}Show them on the map</button></section>`;
   }
@@ -292,24 +336,68 @@ export function createPlaces(
     return keyValues(rows);
   }
 
-  // A crag's routes as its Camptocamp page counts and grades them. In Haute-Savoie, escalade-74.com has the
-  // topo of most crags: linked, never copied, as its terms ask.
-  function crag(p: Spot, live: PlaceLive | undefined): string {
+  // A crag's routes as its Camptocamp page counts and grades them, or where it does not, as the stored crag does
+  // (a ClimbingAway crag, or Camptocamp's filled from its ClimbingAway twin). In Haute-Savoie, escalade-74.com
+  // has the topo of most crags: linked, never copied, as its terms ask.
+  function crag(p: Spot, live: PlaceLive | undefined, own: PlaceDetail['crag'], more: PlaceMore | null): string {
     if (p.kind !== 'climbing_outdoor') return '';
+    const { facts, lent } = more?.facts ?? { facts: {}, lent: [] };
+    const link = (href: string, text: string): string =>
+      `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`;
     const span = (a: string | number | null | undefined, b: string | number | null | undefined): string =>
       a != null && b != null && a !== b ? `${a}–${b}` : String(a ?? b ?? '');
-    const grades = span(live?.climbing_rating_min, live?.climbing_rating_max);
+    // Both grades from the same page.
+    const liveGrades = live?.climbing_rating_min != null || live?.climbing_rating_max != null;
+    const grades = liveGrades
+      ? span(live?.climbing_rating_min, live?.climbing_rating_max)
+      : span(own?.grade_min, own?.grade_max);
+    const routes = live?.routes_quantity ?? own?.routes;
+    const filled = (!liveGrades && grades !== '') || (live?.routes_quantity == null && own?.routes != null);
     const height = span(live?.height_min, live?.height_max);
     const median = live?.climbing_rating_median;
     const topo = p.areas?.includes('Haute-Savoie') && `https://www.escalade-74.com/?s=${encodeURIComponent(p.name)}`;
+    const books = [
+      ...(facts.topos ?? []).map((t) => `${link(t.url, t.title)}${t.by ? ` <small>${escapeHtml(t.by)}</small>` : ''}`),
+      ...(topo ? [link(topo, 'escalade-74.com')] : []),
+    ];
+    // ClimbingAway's page of the crag: its own, or the twin's of a Camptocamp crag. Its photos stay there.
+    const page = p.source === 'climbingaway' ? p.url : more?.twin?.url;
+    const given = [...(filled && own?.from ? ['routes and grades'] : []), ...[...new Set(lent.map((k) => LENT[k]))]];
+    const from = p.source !== 'climbingaway' && given.length && (more?.twin?.url ?? own?.from);
     const rows = [
-      live?.routes_quantity && ['Routes', escapeHtml(live.routes_quantity)],
+      routes && ['Routes', escapeHtml(routes)],
       grades && ['Grades', `${escapeHtml(grades)}${median ? ` <small>median ${escapeHtml(median)}</small>` : ''}`],
       height && ['Height', `${escapeHtml(height)} m`],
       live?.orientations?.length && ['Faces', escapeHtml(live.orientations.join(' '))],
-      topo && ['Topo', `<a href="${escapeHtml(topo)}" target="_blank" rel="noopener">escalade-74.com</a>`],
+      ...factRows(facts)
+        .filter(([label]) => !(label === 'Faces' && live?.orientations?.length))
+        .map(([label, text]) => [label, escapeHtml(text)]),
+      books.length && ['Topo', books.join('<br>')],
+      facts.photos && page && ['Photos', link(`${page}#photos`, `${facts.photos} on ClimbingAway`)],
+      from && ['From', `${link(from, 'ClimbingAway')} <small>${escapeHtml(given.join(', '))}</small>`],
     ].filter((row): row is string[] => Boolean(row));
     return keyValues(rows);
+  }
+
+  // The crags around a crag, as ClimbingAway lists them: how far, how many routes, how hard, which style.
+  function nearCrags(list: readonly NearCrag[] | undefined): string {
+    if (!list?.length) return '';
+    for (const c of list) known.set(ref(c), c);
+    const rows = list.map((c) => {
+      const grades =
+        c.grade_min && c.grade_max && c.grade_min !== c.grade_max
+          ? `${c.grade_min}–${c.grade_max}`
+          : (c.grade_min ?? c.grade_max);
+      const sub = [
+        fmtKm(c.metres),
+        c.n && `${c.n} routes`,
+        grades,
+        factRows({ styles: c.styles ?? [] })[0]?.[1],
+      ].filter(Boolean);
+      return `<button type="button" class="place-hit" data-place-id="${escapeHtml(ref(c))}">${KIND_ICON[c.kind] ?? ICON.pin}
+        <span><b>${escapeHtml(c.name)}</b><small>${escapeHtml(sub.join(' · '))}</small></span></button>`;
+    });
+    return `<section><h3>Crags nearby <small>within 15 km</small></h3><div class="list">${rows.join('')}</div></section>`;
   }
 
   // What Skitour says of a refuge: on its own page, or beside the Camptocamp hut it is, under its own name so
@@ -528,7 +616,7 @@ export function createPlaces(
       stay && more
         ? `${hut(live)}${text('Open', live?.access_period)}
       ${picker(more.named.length ? more.named : more.around)}${ideas(p, more.named)}
-      ${waysUpHere(p, more.named)}${text('Getting there', live?.access)}${parkingBlock(p, more.parking)}`
+      ${waysUpHere(p, more.named)}${text('Getting there', live?.access)}${parkingBlock(p, more.parking, undefined)}`
         : '';
     $('#place').innerHTML = `
       ${heroPhotos([...(live?.images ?? []), ...(more?.photos ?? [])])}
@@ -543,15 +631,16 @@ export function createPlaces(
         <button type="button" class="action" data-place-action="fly">${ICON.locate}<span>Go there</span></button>
         <button type="button" class="action" data-place-action="plan">${ICON.plan}<span>Plan a route</span></button>
         <button type="button" class="action" data-place-action="share">${ICON.share}<span>Share</span></button>
-        ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${p.source === 'skitour' ? 'Skitour' : 'Camptocamp'}</span></a>` : ''}
+        ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${SOURCE_NAME[p.source] ?? 'Camptocamp'}</span></a>` : ''}
       </div>
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
       ${night}
       ${topos.length ? `<section><h3>Topos <small>the lines, drawn on the face</small></h3><div class="thumbs topos">${topos.map((t, i) => `<button type="button" data-topo="${i}" aria-label="${escapeHtml(t.title || `Topo ${i + 1}`)}"><img src="${escapeHtml(t.thumb)}" alt="" loading="lazy"></button>`).join('')}</div></section>` : ''}
       ${p.kind === 'access' ? parkingRow('Open in', '', [p.lon, p.lat], p.name) : ''}
-      ${stay ? '' : `${parkingBlock(p, more?.parking)}${hut(live)}`}
+      ${stay ? '' : `${parkingBlock(p, more?.parking, more?.facts.facts.parking)}${hut(live)}`}
       ${p.source === 'skitour' ? skitour(more?.stay, p) : ''}
-      ${crag(p, live)}
+      ${crag(p, live, more?.crag, more)}
+      ${nearCrags(more?.cragsNear)}
       ${stay ? '' : text('Open', live?.access_period)}
       ${weather(more?.days, p)}
       ${text('About', live?.summary ?? live?.description)}
@@ -563,7 +652,8 @@ export function createPlaces(
       ${more?.named.length ? section('Other itineraries around', more.around) : ''}
       ${more ? section('Latest outings around', more.outings) : ''}
       ${more && !more.named.length && !more.around.length ? '<p class="empty">No itinerary in the catalogue around here yet.</p>' : ''}
-      ${p.source === 'c2c' && p.url ? `<p class="credit">© Camptocamp contributors · <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">CC BY SA 3.0</a></p>` : ''}`;
+      ${p.source === 'c2c' && p.url ? `<p class="credit">© Camptocamp contributors · <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">CC BY SA 3.0</a></p>` : ''}
+      ${p.source === 'climbingaway' && p.url ? `<p class="credit">Crag from <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">ClimbingAway</a></p>` : ''}`;
     focusHeading($('#place'));
     if (more) spotlight(lit);
   }
@@ -578,7 +668,7 @@ export function createPlaces(
     const near = (src: string): Promise<DocCard[]> =>
       quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', src, limit: 12 }), []);
     const [full, c2cAround, skitourAround, outings, days, pictures, next] = await Promise.all([
-      quiet<Pick<PlaceDetail, 'live' | 'linked' | 'stay' | 'parking'>>(
+      quiet<Pick<PlaceDetail, 'live' | 'linked' | 'stay' | 'parking' | 'crag' | 'facts' | 'twin' | 'crags_near'>>(
         p.source === 'at' ? {} : api<PlaceDetail>(`/api/place/${ref(p)}`),
         {},
       ),
@@ -602,6 +692,10 @@ export function createPlaces(
     return {
       live: full.live,
       stay: full.stay,
+      crag: full.crag,
+      facts: lend(full.facts, full.twin?.facts),
+      twin: full.twin ? { name: full.twin.name, url: full.twin.url } : null,
+      cragsNear: full.crags_near ?? [],
       named,
       // Each source's best in turn: Skitour's topos rank below Camptocamp's best-written routes and would never
       // make a list of the best of both.
@@ -690,12 +784,14 @@ export function createPlaces(
     render(p, null);
     showPin(p);
     showParking([]);
+    showApproach(undefined);
     if (fly) flyTo(p);
     const l = await lists(p);
     if (selected !== p) return;
     shown = l;
     render(p, l);
-    showParking(l.parking);
+    showParking(l.parking, l.facts.facts.parking);
+    showApproach(l.facts.facts.path);
     const own = l.live?.images ?? [];
     if (!STAY.test(p.kind) || own.length >= 3) return;
     l.photos = await aroundPhotos(p, own);
@@ -710,6 +806,7 @@ export function createPlaces(
     pin?.remove();
     pin = null;
     showParking([]);
+    showApproach(undefined);
     setUrlParams({ place: null });
   }
 
@@ -729,12 +826,14 @@ export function createPlaces(
     if (!action || !selected) return;
     if (action === 'fly') flyTo(selected);
     else if (action === 'parking') {
-      // The summit and where to leave the car in one view, the camera kept as it is turned.
+      // The summit and where to leave the car in one view, with the path between, the camera kept as it is turned.
       const at: LngLat = [selected.lon, selected.lat];
-      const b = (shown?.parking ?? []).reduce(
-        (acc, t) => acc.extend([t.lon, t.lat]),
-        new maplibregl.LngLatBounds(at, at),
-      );
+      const spots: LngLat[] = [
+        ...(shown?.parking ?? []).map((t): LngLat => [t.lon, t.lat]),
+        ...(shown?.facts.facts.parking ? [shown.facts.facts.parking] : []),
+        ...(shown?.facts.facts.path?.coordinates ?? []),
+      ];
+      const b = spots.reduce((acc, s) => acc.extend(s), new maplibregl.LngLatBounds(at, at));
       map.fitBounds(b, {
         padding: fitPadding(),
         bearing: map.getBearing(),

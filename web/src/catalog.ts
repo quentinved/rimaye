@@ -140,6 +140,8 @@ export interface CatalogFilters {
   recentDays: number;
   /** The itinerary filters, named as the API's own params; null is no limit. */
   doc: Record<string, string | number | boolean | null>;
+  /** What the crags on the map are filtered by (`cragQuery`). */
+  crag: Record<string, string | number | boolean | null>;
 }
 
 /** What the catalogue needs from the rest of the app. */
@@ -269,9 +271,7 @@ export function createCatalog(
         ask(kinds.join(','), apart ? { ...f.doc, line: true } : f.doc),
         f.tracks && !overview ? ask('outing', { ...f.doc, line: true }) : null,
         apart ? ask(kinds.join(','), { ...f.doc, line: false }) : null,
-        climbing
-          ? api<MapCragCollection>('/api/crags', { bbox: viewBbox(map), rock_max: f.doc.rock_max }, abort.signal)
-          : null,
+        climbing ? api<MapCragCollection>('/api/crags', { bbox: viewBbox(map), ...f.crag }, abort.signal) : null,
       ]);
       for (const more of [tracks, dots]) if (more) data.features.push(...more.features);
       // The colour of a line is its difficulty (map.ts difficultyColor).

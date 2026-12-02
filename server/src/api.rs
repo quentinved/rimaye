@@ -2,7 +2,7 @@
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{avalanche, brouter, c2c, plan, store};
+use crate::{avalanche, brouter, c2c, climbingaway, plan, store};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -73,6 +73,7 @@ pub async fn serve(
         .route("/api/search", get(search))
         .route("/api/places", get(places))
         .route("/api/crags", get(crags))
+        .route("/api/review/climbingaway", get(review))
         .route("/api/stays", get(stays))
         .route("/api/area", get(area))
         .route("/api/stays/near", get(stays_near))
@@ -223,6 +224,17 @@ struct Filters {
     /// Sources to keep (c2c, skitour), and whether the document has a line to follow (GPX) or not.
     src: Option<String>,
     line: Option<bool>,
+    /// /api/crags only: styles (single, multi, bloc, psicobloc), a best month (jan…dec), the longest walk from
+    /// the car in minutes, and whether a topo book, safety for children or shelter from rain is asked for.
+    styles: Option<String>,
+    month: Option<String>,
+    walk: Option<i32>,
+    #[serde(default)]
+    topo: bool,
+    #[serde(default)]
+    kids: bool,
+    #[serde(default)]
+    rain: bool,
     /// /api/photos only: the pictures of one category.
     cat: Option<PhotoCategory>,
 }
@@ -236,6 +248,9 @@ enum PhotoCategory {
 
 const SOURCES: [&str; 2] = ["c2c", "skitour"];
 const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const STYLES: [&str; 4] = ["single", "multi", "bloc", "psicobloc"];
+const MONTHS: [&str; 12] =
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /// A comma-separated list whose items are all in `allowed`. None when the parameter is absent or empty.
 fn list_of(raw: Option<&str>, allowed: &[&str], expected: &str) -> Result<Option<Vec<String>>, ApiError> {
@@ -331,6 +346,35 @@ impl Filters {
             )?,
             src: list_of(self.src.as_deref(), &SOURCES, "src: comma-separated c2c, skitour")?,
             line: self.line,
+        })
+    }
+
+    /// The crag filters, checked: the store puts them in its SQL. Aspect, altitude and grade are the itineraries'.
+    fn crag(&self) -> Result<store::CragFilter, ApiError> {
+        let x = self.extra()?;
+        let month = list_of(self.month.as_deref(), &MONTHS, "month: jan to dec")?;
+        Ok(store::CragFilter {
+            rock_max: x.rock_max,
+            emin: x.emin,
+            emax: x.emax,
+            faces: x.asp,
+            styles: list_of(
+                self.styles.as_deref(),
+                &STYLES,
+                "styles: comma-separated single, multi, bloc, psicobloc",
+            )?,
+            month: match month.as_deref() {
+                None => None,
+                Some([m]) => Some(m.clone()),
+                Some(_) => return Err(bad("month: one of jan to dec")),
+            },
+            walk: match self.walk {
+                Some(m) if !(1..=600).contains(&m) => return Err(bad("walk: 1 to 600 minutes")),
+                w => w,
+            },
+            topo: self.topo,
+            kids: self.kids,
+            rain: self.rain,
         })
     }
 
@@ -438,10 +482,15 @@ async fn places(State(app): State<App>, Query(f): Query<PlaceQuery>) -> Result<J
     ))
 }
 
-/// The crags in view with the count and grades of their routes; `rock_max` keeps those with a route that easy.
+/// The crags in view with the count and grades of their routes, those the filters keep (`Filters::crag`).
 async fn crags(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
-    Ok(Json(store::crags(&app.pool, b, f.extra()?.rock_max).await?))
+    Ok(Json(store::crags(&app.pool, b, f.crag()?).await?))
+}
+
+/// What the ClimbingAway sync made of each crag of its list, for the review sheet.
+async fn review(State(app): State<App>) -> Result<Json<Value>, ApiError> {
+    Ok(Json(store::crag_review(&app.pool, climbingaway::SOURCE, climbingaway::INDEX).await?))
 }
 
 /// The huts, gîtes, shelters, bivouac spots and camps in view, with who keeps each hut.
@@ -516,6 +565,12 @@ async fn place(
             error!(error = %e, "parking");
             Value::Null
         });
+    }
+    if let (Some(lon), Some(lat)) = (p["lon"].as_f64(), p["lat"].as_f64())
+        && p["kind"] == "climbing_outdoor"
+    {
+        p["crags_near"] = logged(store::crags_near(&app.pool, &source, id, lon, lat).await, "crags near")
+            .unwrap_or(Value::Null);
     }
     Ok(Json(p))
 }
@@ -1042,6 +1097,23 @@ mod tests {
     #[case::a_source_we_do_not_read("src=c2c,strava")]
     fn an_itinerary_filter_off_its_scale_is_refused(#[case] bad: &str) {
         assert!(query(bad).extra().is_err(), "{bad} should be refused");
+    }
+
+    #[test]
+    fn crag_filters_take_the_itineraries_aspect_and_altitude_and_refuse_what_they_do_not_know() {
+        let f =
+            query("asp=S,SE&emin=800&rock_max=6a&styles=single,bloc&month=jul&walk=20&topo=true&kids=true")
+                .crag()
+                .ok()
+                .unwrap();
+        assert_eq!(f.faces, Some(vec!["S".to_string(), "SE".to_string()]));
+        assert_eq!((f.emin, f.rock_max.as_deref()), (Some(800), Some("6a")));
+        assert_eq!(f.styles, Some(vec!["single".to_string(), "bloc".to_string()]));
+        assert_eq!((f.month.as_deref(), f.walk), (Some("jul"), Some(20)));
+        assert!(f.topo && f.kids && !f.rain);
+        for bad in ["styles=sport", "month=july", "month=jun,jul", "walk=0", "walk=999"] {
+            assert!(query(bad).crag().is_err(), "{bad} should be refused");
+        }
     }
 
     #[test]

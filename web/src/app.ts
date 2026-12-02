@@ -30,11 +30,12 @@ import { createHuts } from './huts.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
+import { createReview } from './review.ts';
 import { createBoard } from './board.ts';
 import { createWelcome } from './welcome.ts';
 import { createDock } from './dock.ts';
 import type { Base } from './dock.ts';
-import { createFilters, describe, docQuery, NO_FILTERS, scaleOf } from './filters.ts';
+import { createFilters, cragQuery, describe, docQuery, NO_FILTERS, scaleOf } from './filters.ts';
 import type { DocFilters, Period, Scale } from './filters.ts';
 import { createPanel } from './panel.ts';
 import { climbingOnly, ticked } from './activities.ts';
@@ -178,9 +179,11 @@ const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
 createFeedback();
-// Before the Beta sheet, which takes ?roadmap off the address: a link to it is not a first visit's guide.
+// Before the Beta and review sheets, which take ?roadmap and ?review off the address: a link to them is not a
+// first visit's guide.
 createWelcome(SPORTS.map((c) => ({ id: c.id, label: c.label, color: activityColor(c.acts[0]) })));
 createBoard();
+createReview(places);
 
 let view: View = 'explore';
 let previous: View = 'explore';
@@ -201,6 +204,7 @@ const catalog = createCatalog(map, {
     recentSince: isoDaysAgo(30),
     recentDays: 30,
     doc: docQuery(prefs.filters, scale()),
+    crag: cragQuery(prefs.filters, scale()),
   }),
 });
 const dock = createDock(map, { prefs, save: savePrefs, chip, planning: () => view === 'plan', fly, huts, avalanche });

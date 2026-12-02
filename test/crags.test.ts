@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crag, foldCrags, gradeRank, withoutCragRoutes } from '../web/src/crags.ts';
+import { crag, factRows, foldCrags, gradeRank, lend, monthsOf, walkOf, withoutCragRoutes } from '../web/src/crags.ts';
 import type { MapCragFeature, MapDocFeature, MapDocProperties } from '../web/src/types.ts';
 
 const route = (id: number, title: string, grade: string | null, activity = 'rock_climbing'): MapDocProperties => ({
@@ -126,4 +126,43 @@ test('a crag of the mountain index stands for the climbing routes on its point, 
     kept.map((f) => f.id),
     [2, 3],
   );
+});
+
+test('a crag keeps its own facts and takes from its twin only what it lacks, saying which', () => {
+  const { facts, lent } = lend(
+    { faces: ['S'], rock: [], styles: ['single'] },
+    { faces: ['N'], rock: ['calcaire'], parking: [6.1, 45.2], topos: [{ title: 'Escalade en Maurienne', url: 'u' }] },
+  );
+  assert.deepEqual(facts.faces, ['S']);
+  assert.deepEqual(facts.rock, ['calcaire']);
+  assert.deepEqual(facts.parking, [6.1, 45.2]);
+  assert.deepEqual(lent, ['rock', 'parking', 'topos']);
+  assert.deepEqual(lend(null, undefined), { facts: {}, lent: [] });
+});
+
+test('the walk reads as minutes on foot, the path and the ground at the foot of the routes', () => {
+  assert.equal(
+    walkOf({ approach: [10, 30], walk: 'sur du plat', base: 'accidenté' }),
+    '10–30 min on foot, flat, uneven at the foot',
+  );
+  assert.equal(walkOf({ approach: [5, 5] }), '5 min on foot');
+  assert.equal(walkOf({ walk: 'en zigzag' }), 'en zigzag');
+});
+
+test('best months that follow on read as a span', () => {
+  assert.equal(monthsOf(['apr', 'may', 'jun', 'sep', 'oct', 'dec']), 'Apr–Jun, Sep–Oct, Dec');
+  assert.equal(monthsOf(undefined), '');
+});
+
+test('a crag page lists only the facts it has, in our words, and keeps a word it does not know', () => {
+  assert.deepEqual(
+    factRows({ styles: ['single', 'multi'], rock: ['granit', 'ophiolite'], kids: 'safe', rain: 'protected' }),
+    [
+      ['Style', 'Single pitch · Multi-pitch'],
+      ['Rock', 'Granite · Ophiolite'],
+      ['Children', 'Safe at the foot'],
+      ['Rain', 'Sheltered'],
+    ],
+  );
+  assert.deepEqual(factRows({}), []);
 });

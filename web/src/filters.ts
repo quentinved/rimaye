@@ -30,6 +30,14 @@ export interface DocFilters {
   src: string[];
   /** true: with a line to follow (GPX); false: without. */
   line: boolean | null;
+  /** Crags only: styles to keep (none is all), the longest walk from the car in minutes, a best month, and
+   *  whether a topo book, safety for children at the foot or shelter from rain is asked for. */
+  styles: string[];
+  walk: number | null;
+  month: string | null;
+  topo: boolean;
+  kids: boolean;
+  rain: boolean;
 }
 
 /** The filters as they go to the API: lists joined, and only the grade of the scale in use. */
@@ -149,7 +157,68 @@ export const NO_FILTERS: DocFilters = {
   alp_max: null,
   src: [],
   line: null,
+  styles: [],
+  walk: null,
+  month: null,
+  topo: false,
+  kids: false,
+  rain: false,
 };
+
+/** Crag styles, in Camptocamp's words, and ours. */
+export const STYLES: [value: string, label: string][] = [
+  ['single', 'Single pitch'],
+  ['multi', 'Multi-pitch'],
+  ['bloc', 'Bouldering'],
+  ['psicobloc', 'Deep water solo'],
+];
+export const MONTHS: [value: string, label: string][] = [
+  ['jan', 'January'],
+  ['feb', 'February'],
+  ['mar', 'March'],
+  ['apr', 'April'],
+  ['may', 'May'],
+  ['jun', 'June'],
+  ['jul', 'July'],
+  ['aug', 'August'],
+  ['sep', 'September'],
+  ['oct', 'October'],
+  ['nov', 'November'],
+  ['dec', 'December'],
+];
+
+/** True when the activities ticked are climbing ones: the crag filters apply. */
+const forCrags = (s: Scale | undefined): boolean => s?.param === 'rock_max';
+
+/** The filters as /api/crags takes them: the itineraries' aspect, altitude and grade, and the crags' own. */
+export function cragQuery(f: DocFilters, s: Scale | undefined): Record<string, string | number | boolean | null> {
+  return {
+    asp: f.asp.join(','),
+    emin: f.emin,
+    emax: f.emax,
+    rock_max: forCrags(s) ? f.rock_max : null,
+    styles: f.styles.join(','),
+    walk: f.walk,
+    month: f.month,
+    // Only what is asked: false is no filter.
+    topo: f.topo || null,
+    kids: f.kids || null,
+    rain: f.rain || null,
+  };
+}
+
+/** The crag filters set, in words: "Single pitch · ≤ 20 min walk · good in July". */
+function cragWords(f: DocFilters): string[] {
+  const label = (list: [string, string][], v: string): string => list.find(([k]) => k === v)?.[1] ?? v;
+  return [
+    f.styles.map((v) => label(STYLES, v)).join(' or '),
+    f.walk != null ? `≤ ${f.walk} min walk` : '',
+    f.month ? `good in ${label(MONTHS, f.month)}` : '',
+    f.topo ? 'with a topo book' : '',
+    f.kids ? 'safe for children' : '',
+    f.rain ? 'sheltered from rain' : '',
+  ].filter(Boolean);
+}
 
 /** The grade scale of an activity chip; only some chips have one. */
 export const scaleOf = (chipId: string): Scale | undefined => (SCALES as Record<string, Scale | undefined>)[chipId];
@@ -179,6 +248,7 @@ export function describe(c: Chip, f: DocFilters, s: Scale | undefined): string {
     grade && `up to ${grade}`,
     f.asp.length > 0 && `facing ${f.asp.join(', ')}`,
     f.line != null && (f.line ? 'with a line to follow' : 'without a line'),
+    ...(forCrags(s) ? cragWords(f) : []),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -227,6 +297,16 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
     const v = closest(e, '[data-line]')?.dataset.line;
     if (v !== undefined) setFilters({ line: v === '' ? null : v === 'true' });
   });
+  const setStyles = toggleChips($('#f-style'), (styles) => setFilters({ styles }), STYLES);
+  $('#f-walk').addEventListener('click', (e) => {
+    const v = closest(e, '[data-walk]')?.dataset.walk;
+    if (v !== undefined) setFilters({ walk: v === '' ? null : Number(v) });
+  });
+  const month = $<HTMLSelectElement>('#f-month');
+  month.innerHTML = `<option value="">Any month</option>${MONTHS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}`;
+  month.addEventListener('change', () => setFilters({ month: month.value || null }));
+  for (const key of ['topo', 'kids', 'rain'] as const)
+    $(`#f-${key}`).addEventListener('change', (e) => setFilters({ [key]: checked(e) }));
   $('#f-grade').addEventListener('input', (e) => {
     const s = scale();
     if (!s) return;
@@ -274,6 +354,13 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
     $('#f-ascent-value').textContent = formatRange(f.dmin, f.dmax, ' m');
     $('#f-top-value').textContent = formatRange(f.emin, f.emax, ' m');
     const s = scale();
+    $('#f-crag').hidden = !forCrags(s);
+    setStyles(f.styles);
+    $$('[data-walk]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.walk === String(f.walk ?? ''))));
+    month.value = f.month ?? '';
+    input('#f-topo').checked = f.topo;
+    input('#f-kids').checked = f.kids;
+    input('#f-rain').checked = f.rain;
     $('#f-grade-row').hidden = !s;
     if (s) {
       const i = s.values.indexOf(f[s.param] ?? '');
@@ -290,6 +377,7 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
       p.src || null,
       p.line,
       prefs.routes && prefs.outings ? null : true,
+      ...(forCrags(s) ? cragWords(f) : []),
     ].filter((v) => v != null).length;
     $('#filters-badge').hidden = !n;
     $('#filters-badge').textContent = String(n);

@@ -48,8 +48,9 @@ fn latlon(v: Option<&Value>) -> Option<Point> {
     Some((num(v.get("lng")?)?, num(v.get("lat")?)?))
 }
 
-/// Skitour HTML-escapes text fields ("Guillestre &gt; Pont du Roy").
-fn unescape(s: &str) -> String {
+/// Text with its HTML entities decoded: Skitour escapes its text fields ("Guillestre &gt; Pont du Roy"), and
+/// ClimbingAway's pages theirs.
+pub fn unescape(s: &str) -> String {
     s.replace("&gt;", ">")
         .replace("&lt;", "<")
         .replace("&quot;", "\"")

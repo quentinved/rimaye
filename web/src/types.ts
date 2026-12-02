@@ -291,6 +291,45 @@ export interface PlaceDetail extends Place {
   stay?: Stay | null;
   /** Where to leave the car for it (`parking_for` in store.rs). Absent for a trailhead. */
   parking?: Parking[] | null;
+  /** A crag's routes as the sync last read its page: what a ClimbingAway crag has in place of `live`, and what
+   *  fills a Camptocamp crag's gaps from its ClimbingAway twin, whose page is then `from`. */
+  crag?: { routes: number | null; grade_min: string | null; grade_max: string | null; from: string | null } | null;
+  /** What the crag's own page says of it, and the ClimbingAway crag a Camptocamp one is, with its facts. */
+  facts?: CragFacts | null;
+  twin?: { name: string; url: string; facts: CragFacts } | null;
+  /** A crag's: the crags within 15 km, the nearest first (`crags_near` in store.rs). */
+  crags_near?: NearCrag[] | null;
+}
+
+/** A crag near another: how far, how many routes and how hard, and its styles. */
+export interface NearCrag extends Place {
+  metres: number;
+  n: number | null;
+  grade_min: string | null;
+  grade_max: string | null;
+  styles: string[] | null;
+}
+
+/** What a crag's page says of it beyond its routes (`store::Facts`). Rock and style are in Camptocamp's words
+ *  (`calcaire`, `granit`; `single`, `multi`, `bloc`), whichever site said them. */
+export interface CragFacts {
+  faces?: Aspect[];
+  rock?: string[];
+  styles?: string[];
+  /** Minutes on foot from the car, shortest and longest. */
+  approach?: [number, number];
+  /** The walk and the ground at the foot of the routes, in ClimbingAway's words ("sur du plat", "accidenté"). */
+  walk?: string;
+  base?: string;
+  parking?: LngLat;
+  path?: { type: 'LineString'; coordinates: LngLat[] };
+  topos?: { title: string; by?: string; url: string }[];
+  /** How many photos its ClimbingAway page shows. */
+  photos?: number;
+  /** In Camptocamp's words: `very_safe` … `very_dangerous`, `exposed` … `inside`, `jan` … `dec`. */
+  kids?: string;
+  rain?: string;
+  months?: string[];
 }
 
 /** A trailhead, with how many of the place's itineraries start there; 0 when it is only the nearest ones. */

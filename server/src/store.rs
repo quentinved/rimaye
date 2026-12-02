@@ -4,7 +4,7 @@ use crate::geo::Bbox;
 use crate::plan::Reach;
 use anyhow::Result;
 use chrono::NaiveDate;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 
@@ -185,38 +185,99 @@ pub async fn count_place_routes(pool: &PgPool) -> Result<()> {
     Ok(())
 }
 
-/// A crag's routes as its own page counts and grades them. Grades are on the `ROCK` scale.
+/// A crag's routes as its own page counts and grades them (on the `ROCK` scale), its altitude, and the rest it
+/// says of the crag.
 #[derive(Debug, Default, PartialEq)]
 pub struct Crag {
     pub routes: Option<i32>,
     pub grade_min: Option<String>,
     pub grade_max: Option<String>,
     pub grade_median: Option<String>,
+    pub elevation: Option<i32>,
+    pub facts: Facts,
 }
 
-/// Camptocamp crags whose page was never read, then those read over a month ago.
-pub async fn crags_to_read(pool: &PgPool) -> Result<Vec<i64>> {
-    Ok(sqlx::query_scalar(
-        "SELECT id FROM places
-         WHERE source = 'c2c' AND kind = 'climbing_outdoor'
-           AND (crag_read_at IS NULL OR crag_read_at < now() - interval '30 days')
-         ORDER BY crag_read_at NULLS FIRST, rank DESC
+/// What a crag's page says of it beyond its routes (`places.crag_facts`). Rock and style are in Camptocamp's
+/// words (`calcaire`, `granit`; `single`, `multi`, `bloc`), so that one filter reads both sources.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Facts {
+    /// N, NE, E, SE, S, SW, W, NW.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rock: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<String>,
+    /// Minutes on foot from the car, as a span ("between 10 and 30").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approach: Option<[i32; 2]>,
+    /// The walk ("sur du plat", "en montée") and the ground at the foot of the routes ("correct", "accidenté"),
+    /// in the source's words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub walk: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// Where to leave the car, [lon, lat].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parking: Option<[f64; 2]>,
+    /// The path from the car to the crag, a GeoJSON line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub topos: Vec<Topo>,
+    /// How many photos the page shows, which stay there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photos: Option<i32>,
+    /// How safe the foot of the routes is for children, and how well the crag keeps out the rain, in Camptocamp's
+    /// words (`very_safe` … `very_dangerous`; `exposed` … `inside`), and its best months (`jan` … `dec`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kids: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rain: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub months: Vec<String>,
+}
+
+/// A topo book a crag's page names, and where to read about it: the source's page for the book, or the website
+/// the "book" is.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Topo {
+    pub title: String,
+    /// Its authors, as the page writes them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    pub url: String,
+}
+
+/// A source's crags whose page was never read, or not since `crag_facts` came, then those read over a month ago,
+/// with the page's address.
+pub async fn crags_to_read(pool: &PgPool, source: &str) -> Result<Vec<(i64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, url FROM places
+         WHERE source = $1 AND kind = 'climbing_outdoor'
+           AND (crag_read_at IS NULL OR crag_facts IS NULL OR crag_read_at < now() - interval '30 days')
+         ORDER BY crag_facts IS NOT NULL, crag_read_at NULLS FIRST, rank DESC
          LIMIT 100",
     )
+    .bind(source)
     .fetch_all(pool)
     .await?)
 }
 
-pub async fn set_crag(pool: &PgPool, id: i64, c: &Crag) -> Result<()> {
+pub async fn set_crag(pool: &PgPool, source: &str, id: i64, c: &Crag) -> Result<()> {
     sqlx::query(
-        "UPDATE places SET crag_routes = $2, grade_min = $3, grade_max = $4, grade_median = $5, crag_read_at = now()
-         WHERE source = 'c2c' AND id = $1",
+        "UPDATE places SET crag_routes = $3, grade_min = $4, grade_max = $5, grade_median = $6,
+                elevation = coalesce(elevation, $7), crag_facts = $8, crag_read_at = now()
+         WHERE source = $1 AND id = $2",
     )
+    .bind(source)
     .bind(id)
     .bind(c.routes)
     .bind(&c.grade_min)
     .bind(&c.grade_max)
     .bind(&c.grade_median)
+    .bind(c.elevation)
+    .bind(sqlx::types::Json(&c.facts))
     .execute(pool)
     .await?;
     Ok(())
@@ -792,13 +853,23 @@ pub async fn places_named(
 }
 
 /// One place, with its warden and what Skitour says of it: of its own refuge, or of the Camptocamp hut it
-/// is the twin of.
+/// is the twin of. A crag comes with its count and grades as stored, and `from`, the page of its twin when that
+/// filled them; with its `facts`, and the `twin` of another source a Camptocamp crag has, whose name reads most
+/// alike, with its own.
 pub async fn place(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<Value>> {
     sqlx::query_scalar(built(format!(
         "SELECT {PLACE}::jsonb || jsonb_build_object('warden', warden, 'stay', coalesce(stay,
             (SELECT t.stay FROM places t WHERE places.source = 'c2c' AND t.source = 'skitour' AND t.twin = places.id
-             LIMIT 1)))
-         FROM places WHERE source = $1 AND id = $2"
+             LIMIT 1)),
+            'crag', CASE WHEN crag_read_at IS NOT NULL OR fill_url IS NOT NULL THEN jsonb_build_object(
+                'routes', {CRAG_ROUTES}, 'grade_min', {CRAG_MIN}, 'grade_max', {CRAG_MAX},
+                'from', CASE WHEN (crag_routes IS NULL AND fill_routes IS NOT NULL)
+                               OR (grade_min IS NULL AND fill_min IS NOT NULL) THEN fill_url END) END,
+            'facts', crag_facts,
+            'twin', CASE WHEN twin_url IS NOT NULL THEN
+                jsonb_build_object('name', twin_name, 'url', twin_url, 'facts', twin_facts) END)
+         FROM places {fill} {TWIN} WHERE source = $1 AND id = $2",
+        fill = fill()
     )))
     .bind(source)
     .bind(id)
@@ -808,6 +879,97 @@ pub async fn place(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<
 
 /// Places where one can spend the night.
 const STAYS: &str = "('hut', 'gite', 'shelter', 'bivouac', 'camp_site', 'base_camp')";
+
+/// Drops the places of `source` whose ids are not in `ids`: those its newest list no longer holds.
+pub async fn drop_places_but(pool: &PgPool, source: &str, ids: &[i64]) -> Result<u64> {
+    Ok(sqlx::query("DELETE FROM places WHERE source = $1 AND NOT (id = ANY($2))")
+        .bind(source)
+        .bind(ids)
+        .execute(pool)
+        .await?
+        .rows_affected())
+}
+
+/// How alike two crags' names must read (trigram similarity) to be one crag a few hundred metres apart. Closer
+/// than 300 m, names that read apart are mostly an area on one site and one of its sectors on the other: one
+/// marker on the map is enough.
+const ALIKE: &str = "0.3";
+
+/// How alike they must read for one's count and grades to be the other's. Between `ALIKE` and this, it is mostly
+/// an area against one of its sectors ("Brison" and "Brison - Grandes voies"), whose grades are not the area's.
+// shortcut: a few pairs above it are still area and sector ("Mouriès" and "Mouriès - Face N"); the page says
+// where a filled figure comes from. Tell them apart by the sector after " - " if they become a nuisance.
+const FILLS: &str = "0.5";
+
+/// What fills a Camptocamp crag's gaps: its twin of another source whose name reads much the same
+/// (`match_crags`, `FILLS`), with its count and grades as `fill_routes`, `fill_min` and `fill_max`, and its page
+/// as `fill_url`.
+fn fill() -> String {
+    format!(
+        "LEFT JOIN LATERAL (
+            SELECT t.crag_routes AS fill_routes, t.grade_min AS fill_min, t.grade_max AS fill_max, t.url AS fill_url
+            FROM places t
+            WHERE places.source = 'c2c' AND t.twin = places.id AND t.kind = 'climbing_outdoor'
+              AND similarity(t.search, places.search) >= {FILLS}
+            ORDER BY t.grade_min IS NULL, t.crag_routes IS NULL LIMIT 1) fill ON true"
+    )
+}
+
+/// A crag's count and grades beside `fill()`: Camptocamp's own, or the twin's where its page has none. The two
+/// grades come from the same page.
+const CRAG_ROUTES: &str = "coalesce(crag_routes, fill_routes)";
+const CRAG_MIN: &str = "CASE WHEN grade_min IS NULL THEN fill_min ELSE grade_min END";
+const CRAG_MAX: &str = "CASE WHEN grade_min IS NULL THEN fill_max ELSE grade_max END";
+
+/// Links each crag of `source` to the Camptocamp crag it is, when Camptocamp lists it too: the nearest within
+/// 300 m, within 1 km under a name that reads alike, or within 5 km under one that reads much the same (the two
+/// often place a crag apart). The twin stays off the map and out of search; Camptocamp's crag stands for both.
+pub async fn match_crags(pool: &PgPool, source: &str) -> Result<u64> {
+    let metres = "111195 * sqrt(power((c.lon - s.lon) * cos(radians(s.lat)), 2) + power(c.lat - s.lat, 2))";
+    Ok(sqlx::query(built(format!(
+        "UPDATE places s SET twin = (
+            SELECT c.id FROM places c
+            WHERE c.source = 'c2c' AND c.kind = 'climbing_outdoor'
+              AND c.lat BETWEEN s.lat - 0.045 AND s.lat + 0.045 AND abs(c.lon - s.lon) * cos(radians(s.lat)) < 0.045
+              AND ({metres} < 300 OR ({metres} < 1000 AND similarity(c.search, s.search) >= {ALIKE})
+                   OR ({metres} < 5000 AND similarity(c.search, s.search) >= 0.7))
+            ORDER BY similarity(c.search, s.search) >= {ALIKE} DESC, {metres} LIMIT 1)
+         WHERE s.source = $1 AND s.kind = 'climbing_outdoor'"
+    )))
+    .bind(source)
+    .execute(pool)
+    .await?
+    .rows_affected())
+}
+
+/// Every crag of `source` with what became of it, for the review sheet: its count and grades once its page was
+/// read (`read`), and the Camptocamp crag it is the twin of, how far and how alike, and whether it `fills` a gap
+/// there now. The newest list's own count and what it left out come from the sync (`state`).
+pub async fn crag_review(pool: &PgPool, source: &str, state: &str) -> sqlx::Result<Value> {
+    let metres = "111195 * sqrt(power((c.lon - s.lon) * cos(radians(s.lat)), 2) + power(c.lat - s.lat, 2))";
+    sqlx::query_scalar(built(format!(
+        "SELECT json_build_object(
+            'index', (SELECT value::json FROM sync_state WHERE key = $2),
+            'indexed_at', (SELECT updated_at FROM sync_state WHERE key = $2),
+            'crags', coalesce(json_agg(json_build_object(
+                'id', s.id, 'name', s.name, 'area', s.areas[1], 'url', s.url, 'read', s.crag_read_at IS NOT NULL,
+                'routes', s.crag_routes, 'grade_min', s.grade_min, 'grade_max', s.grade_max,
+                'twin', CASE WHEN c.id IS NOT NULL THEN json_build_object(
+                    'id', c.id, 'name', c.name, 'metres', round({metres}),
+                    'alike', round(similarity(c.search, s.search)::numeric, 2),
+                    'routes', c.crag_routes, 'grade_min', c.grade_min, 'grade_max', c.grade_max,
+                    'fills', similarity(c.search, s.search) >= {FILLS}
+                        AND ((c.crag_routes IS NULL AND s.crag_routes IS NOT NULL)
+                             OR (c.grade_min IS NULL AND s.grade_min IS NOT NULL))) END
+            ) ORDER BY s.name), '[]'::json))
+         FROM places s LEFT JOIN places c ON c.source = 'c2c' AND c.id = s.twin
+         WHERE s.source = $1 AND s.kind = 'climbing_outdoor'"
+    )))
+    .bind(source)
+    .bind(state)
+    .fetch_one(pool)
+    .await
+}
 
 /// Links each Skitour refuge to the Camptocamp place it is, when Camptocamp lists it too: the nearest place to
 /// sleep within 300 m, within 1 km under a name that reads alike, or within 2 km under one that reads much the
@@ -902,32 +1064,109 @@ pub async fn stays_near(pool: &PgPool, lon: f64, lat: f64, limit: i64) -> sqlx::
     .await
 }
 
+/// What the map's crags are filtered by, every value checked (`api.rs`). A crag whose pages do not say what a
+/// filter asks is left out by it, as a route without a grade is by a grade.
+#[derive(Default)]
+pub struct CragFilter {
+    /// A route at most this hard.
+    pub rock_max: Option<String>,
+    /// Its altitude, in metres.
+    pub emin: Option<i32>,
+    pub emax: Option<i32>,
+    /// A face, a style, or a best month among these (`Facts`).
+    pub faces: Option<Vec<String>>,
+    pub styles: Option<Vec<String>>,
+    pub month: Option<String>,
+    /// At most this many minutes on foot from the car.
+    pub walk: Option<i32>,
+    /// A topo book named, safe at the foot for children, sheltered from rain.
+    pub topo: bool,
+    pub kids: bool,
+    pub rain: bool,
+}
+
+/// The best twin of another source a Camptocamp crag has, the one whose name reads most alike: its name, page and
+/// facts, as `twin_name`, `twin_url` and `twin_facts`.
+const TWIN: &str = "LEFT JOIN LATERAL (
+        SELECT t.name AS twin_name, t.url AS twin_url, t.crag_facts AS twin_facts FROM places t
+        WHERE places.source = 'c2c' AND t.twin = places.id AND t.kind = 'climbing_outdoor' AND t.crag_facts IS NOT NULL
+        ORDER BY similarity(t.search, places.search) DESC LIMIT 1) best_twin ON true";
+
+/// A crag's facts beside `TWIN`: its own, and its twin's where its own say nothing.
+const FACTS: &str = "coalesce(twin_facts, '{}'::jsonb) || coalesce(crag_facts, '{}'::jsonb)";
+
+/// The crags within 15 km of a crag, the nearest first, as places with how far they are (`metres`), the count
+/// (`n`) and grades of their routes and their styles. Twins are left out, as on the map.
+pub async fn crags_near(pool: &PgPool, source: &str, id: i64, lon: f64, lat: f64) -> sqlx::Result<Value> {
+    let metres = "111195 * sqrt(power((lon - $3) * cos(radians($4)), 2) + power(lat - $4, 2))";
+    sqlx::query_scalar(built(format!(
+        "SELECT coalesce(json_agg({PLACE}::jsonb || jsonb_build_object('metres', round(m), 'n', n,
+                    'grade_min', lo, 'grade_max', hi, 'styles', facts->'styles') ORDER BY m), '[]'::json)
+         FROM (SELECT * FROM (
+                   SELECT places.*, {metres} AS m, {CRAG_ROUTES} AS n, {CRAG_MIN} AS lo, {CRAG_MAX} AS hi,
+                          {FACTS} AS facts
+                   FROM places {fill} {TWIN}
+                   WHERE kind = 'climbing_outdoor' AND twin IS NULL AND NOT (source = $1 AND id = $2)
+                     AND lat BETWEEN $4 - 0.135 AND $4 + 0.135 AND abs(lon - $3) * cos(radians($4)) < 0.135) c
+               WHERE m < 15000 ORDER BY m LIMIT 12) p",
+        fill = fill()
+    )))
+    .bind(source)
+    .bind(id)
+    .bind(lon)
+    .bind(lat)
+    .fetch_one(pool)
+    .await
+}
+
 /// The crags in the box `b` ([w, s, e, n]) as GeoJSON, with what the map's crag marker shows: `n` routes, their
-/// `grades` ("4c–8a") and the median `grade`. With `rock_max`, only crags that have a route that easy, so a
-/// crag whose grades are unknown is left out, as a route without a grade is. The best documented first.
-pub async fn crags(pool: &PgPool, b: Bbox, rock_max: Option<String>) -> sqlx::Result<Value> {
+/// `grades` ("4c–8a") and the median `grade`, those `f` keeps (`CragFilter`). The best documented first.
+pub async fn crags(pool: &PgPool, b: Bbox, f: CragFilter) -> sqlx::Result<Value> {
     let rock = format!("ARRAY['{}']", ROCK.join("','"));
-    // Feature ids above those of /api/map (documents, Skitour's offset by 2e9 and 3e9, crags.ts's by 4e9).
+    // Feature ids above those of /api/map (documents, Skitour's offset by 2e9 and 3e9, crags.ts's by 4e9), and
+    // apart for each source: their ids overlap.
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
-            'id', 5000000000 + id,
+            'id', CASE source WHEN 'c2c' THEN 5000000000 ELSE 6000000000 END + id,
             'geometry', json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat)),
             'properties', json_build_object('source', source, 'kind', 'crag', 'id', id, 'title', name,
                 'activity', 'rock_climbing', 'grade', coalesce(grade_median, grade_max), 'rank', rank,
                 'n', coalesce(crag_routes, 0),
                 'grades', CASE WHEN grade_min = grade_max THEN grade_min ELSE concat_ws('–', grade_min, grade_max) END)
          )), '[]'::json))
-         FROM (SELECT * FROM places
-               WHERE kind = 'climbing_outdoor' AND lon BETWEEN $1 AND $3 AND lat BETWEEN $2 AND $4
-                 AND ($5::text IS NULL OR array_position({rock}, grade_min) <= array_position({rock}, $5))
-               ORDER BY rank DESC, crag_routes DESC NULLS LAST LIMIT 3000) places"
+         FROM (SELECT * FROM (
+                   SELECT source, id, name, lon, lat, rank, elevation, grade_median, {CRAG_ROUTES} AS crag_routes,
+                          {CRAG_MIN} AS grade_min, {CRAG_MAX} AS grade_max, {FACTS} AS facts
+                   FROM places {fill} {TWIN}
+                   WHERE kind = 'climbing_outdoor' AND twin IS NULL
+                     AND lon BETWEEN $1 AND $3 AND lat BETWEEN $2 AND $4) crags
+               WHERE ($5::text IS NULL OR array_position({rock}, grade_min) <= array_position({rock}, $5))
+                 AND ($6::int IS NULL OR elevation >= $6) AND ($7::int IS NULL OR elevation <= $7)
+                 AND ($8::text[] IS NULL OR facts->'faces' ?| $8)
+                 AND ($9::text[] IS NULL OR facts->'styles' ?| $9)
+                 AND ($10::text IS NULL OR facts->'months' ? $10)
+                 AND ($11::int IS NULL OR (facts->'approach'->>0)::int <= $11)
+                 AND (NOT $12 OR jsonb_array_length(facts->'topos') > 0)
+                 AND (NOT $13 OR facts->>'kids' IN ('very_safe', 'safe'))
+                 AND (NOT $14 OR facts->>'rain' IN ('partly_protected', 'protected', 'inside'))
+               ORDER BY rank DESC, crag_routes DESC NULLS LAST LIMIT 3000) places",
+        fill = fill()
     )))
     .bind(b[0])
     .bind(b[1])
     .bind(b[2])
     .bind(b[3])
-    .bind(rock_max)
+    .bind(f.rock_max)
+    .bind(f.emin)
+    .bind(f.emax)
+    .bind(f.faces)
+    .bind(f.styles)
+    .bind(f.month)
+    .bind(f.walk)
+    .bind(f.topo)
+    .bind(f.kids)
+    .bind(f.rain)
     .fetch_one(pool)
     .await
 }
@@ -1367,11 +1606,48 @@ mod tests {
         assert_eq!(like_escaped("Vélan"), "Vélan");
     }
 
+    /// The crags of a box, every filter set at once, and one crag's page, still prepare and answer.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn crags_answer_with_every_filter_and_a_crag_page_with_its_facts() {
+        let pool = local().await;
+        let f = CragFilter {
+            rock_max: Some("6a".into()),
+            emin: Some(200),
+            emax: Some(2500),
+            faces: Some(vec!["S".into()]),
+            styles: Some(vec!["single".into()]),
+            month: Some("jul".into()),
+            walk: Some(30),
+            topo: true,
+            kids: true,
+            rain: true,
+        };
+        let all = crags(&pool, [5.5, 45.0, 7.0, 46.5], CragFilter::default()).await.unwrap();
+        let some = crags(&pool, [5.5, 45.0, 7.0, 46.5], f).await.unwrap();
+        let n = |v: &Value| v["features"].as_array().unwrap().len();
+        assert!(n(&all) > n(&some), "the filters keep fewer crags than none");
+        let id = all["features"][0]["properties"]["id"].as_i64().unwrap();
+        let source = all["features"][0]["properties"]["source"].as_str().unwrap().to_string();
+        let p = place(&pool, &source, id).await.unwrap().unwrap();
+        let near = crags_near(&pool, &source, id, p["lon"].as_f64().unwrap(), p["lat"].as_f64().unwrap())
+            .await
+            .unwrap();
+        let near = near.as_array().unwrap();
+        assert!(near.iter().all(|c| c["metres"].as_f64().unwrap() < 15000.0 && c["id"] != id), "{near:?}");
+    }
+
+    /// The local database, or a branch's copy of it (`DATABASE_URL`, as the server reads it).
+    async fn local() -> PgPool {
+        let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://localhost/versant".into());
+        PgPool::connect(&url).await.unwrap()
+    }
+
     /// Both search statements, with words and without, still prepare and answer.
     #[tokio::test]
     #[ignore = "needs the local database"]
     async fn search_finds_by_words_or_by_box() {
-        let pool = PgPool::connect("postgres://localhost/versant").await.unwrap();
+        let pool = local().await;
         let wanted = || Wanted {
             activities: None,
             kinds: vec![Kind::Route, Kind::Outing],
@@ -1404,7 +1680,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local database"]
     async fn sync_statements_run() {
-        let pool = PgPool::connect("postgres://localhost/versant").await.unwrap();
+        let pool = local().await;
         assert!(!exists(&pool, "skitour", Kind::Route, -1).await.unwrap());
         c2c_lines_to_fetch(&pool, &["skitouring"]).await.unwrap();
         skitour_lines_to_fetch(&pool).await.unwrap();
@@ -1414,13 +1690,21 @@ mod tests {
         set_line(&pool, "skitour", Kind::Route, -1, None, None).await.unwrap();
         mark_line_gone(&pool, "skitour", Kind::Route, -1).await.unwrap();
         keep_line_from(&pool, "skitour", -1, -1).await.unwrap();
+        assert_eq!(match_crags(&pool, "no such source").await.unwrap(), 0);
+        assert_eq!(drop_places_but(&pool, "no such source", &[]).await.unwrap(), 0);
+        assert_eq!(
+            crag_review(&pool, "no such source", "no such key").await.unwrap()["crags"],
+            serde_json::json!([])
+        );
+        crags_to_read(&pool, "no such source").await.unwrap();
+        set_crag(&pool, "no such source", -1, &Crag::default()).await.unwrap();
     }
 
     /// A summit's page lists Skitour's topos up it, found by the name before their comma, not by where they start.
     #[tokio::test]
     #[ignore = "needs the local database"]
     async fn skitour_topos_are_found_by_their_summit_name() {
-        let pool = PgPool::connect("postgres://localhost/versant").await.unwrap();
+        let pool = local().await;
         // Tête Pelouse in the Aravis; another Tête Pelouse stands 20 km away, above Sixt.
         let topos = skitour_topos(&pool, "Tête Pelouse", 6.50944, 45.90917).await.unwrap();
         let topos = topos.as_array().unwrap();
@@ -1459,7 +1743,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the local database"]
     async fn an_area_lists_its_routes_with_their_lines() {
-        let pool = PgPool::connect("postgres://localhost/versant").await.unwrap();
+        let pool = local().await;
         let routes = area_routes(&pool, [6.85, 45.85, 6.95, 45.95]).await.unwrap();
         let routes = routes.as_array().unwrap();
         assert!(!routes.is_empty(), "the Chamonix valley has routes");

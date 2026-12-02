@@ -3,7 +3,7 @@
 // are and how hard.
 import { difficulty } from './difficulty.ts';
 import type { LngLat } from './geo.ts';
-import type { MapCragFeature, MapDocFeature, MapDocProperties } from './types.ts';
+import type { CragFacts, MapCragFeature, MapDocFeature, MapDocProperties } from './types.ts';
 
 const CLIMBING = new Set(['rock_climbing', 'mountain_climbing', 'snow_ice_mixed']);
 const ALPINE = ['F', 'PD', 'AD', 'D', 'TD', 'ED'];
@@ -115,4 +115,118 @@ export function withoutCragRoutes(features: MapDocFeature[], crags: MapCragFeatu
   return features.filter(
     (f) => !(f.geometry.type === 'Point' && climbingRoute(f.properties) && at.has(spot(f.geometry.coordinates))),
   );
+}
+
+/** A crag's facts: its own, and what its twin on another site says that it does not, with the names of those
+ *  (`lent`), so the page can say where they come from. */
+export function lend(own: CragFacts | null | undefined, twin: CragFacts | null | undefined): Lent {
+  const facts: CragFacts = { ...own };
+  const lent: (keyof CragFacts)[] = [];
+  for (const key of Object.keys(twin ?? {}) as (keyof CragFacts)[]) {
+    const has = facts[key];
+    if (has === undefined || (Array.isArray(has) && !has.length)) {
+      Object.assign(facts, { [key]: twin?.[key] });
+      lent.push(key);
+    }
+  }
+  return { facts, lent };
+}
+
+export interface Lent {
+  facts: CragFacts;
+  lent: (keyof CragFacts)[];
+}
+
+// Camptocamp's words for a crag, which ClimbingAway's are turned into (climbingaway.rs), in ours.
+const STYLE: Record<string, string | undefined> = {
+  single: 'Single pitch',
+  multi: 'Multi-pitch',
+  bloc: 'Bouldering',
+  psicobloc: 'Deep water solo',
+};
+const ROCK: Record<string, string | undefined> = {
+  calcaire: 'Limestone',
+  granit: 'Granite',
+  gres: 'Sandstone',
+  gneiss: 'Gneiss',
+  schiste: 'Schist',
+  basalte: 'Basalt',
+  conglomerat: 'Conglomerate',
+  pouding: 'Puddingstone',
+  quartzite: 'Quartzite',
+  rhyolite: 'Rhyolite',
+  craie: 'Chalk',
+  mollasse_calcaire: 'Molasse',
+  trachyte: 'Trachyte',
+  migmatite: 'Migmatite',
+  artificial: 'Artificial',
+};
+const WALK: Record<string, string | undefined> = {
+  'sur du plat': 'flat',
+  'en montée': 'uphill',
+  'en montée facile': 'gently uphill',
+  'en montée raide': 'steeply uphill',
+  'en descente': 'downhill',
+  'en descente raide': 'steeply downhill',
+};
+const BASE: Record<string, string | undefined> = {
+  confortable: 'comfortable at the foot',
+  correct: 'fine at the foot',
+  accidenté: 'uneven at the foot',
+  dangereux: 'dangerous at the foot',
+};
+const KIDS: Record<string, string | undefined> = {
+  very_safe: 'Very safe at the foot',
+  safe: 'Safe at the foot',
+  dangerous: 'Unsafe at the foot',
+  very_dangerous: 'Dangerous at the foot',
+};
+const RAIN: Record<string, string | undefined> = {
+  exposed: 'Gets wet',
+  partly_protected: 'Partly sheltered',
+  protected: 'Sheltered',
+  inside: 'Under a roof',
+};
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+const said = (words: Record<string, string | undefined>, list: readonly string[] | undefined): string =>
+  (list ?? []).map((w) => words[w] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(' · ');
+
+/** "10–30 min on foot, flat, uneven at the foot". */
+export function walkOf(f: CragFacts): string {
+  const [lo, hi] = f.approach ?? [];
+  const time = lo == null ? '' : `${lo === hi || hi == null ? lo : `${lo}–${hi}`} min on foot`;
+  const how = [f.walk && (WALK[f.walk] ?? f.walk), f.base && (BASE[f.base] ?? f.base)].filter(Boolean);
+  return [time, ...how].filter(Boolean).join(', ');
+}
+
+/** The best months, in a row where they follow on: "Apr–Jun, Sep–Oct". */
+export function monthsOf(months: readonly string[] | undefined): string {
+  const at = MONTHS.map((m) => (months ?? []).includes(m));
+  const name = (i: number): string => {
+    const m = MONTHS[i] ?? '';
+    return m.charAt(0).toUpperCase() + m.slice(1);
+  };
+  const runs: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    if (!at[i] || at[i - 1]) continue;
+    let j = i;
+    while (at[j + 1]) j++;
+    runs.push(j > i ? `${name(i)}–${name(j)}` : name(i));
+  }
+  return runs.join(', ');
+}
+
+/** The facts of a crag as rows of its page, [label, text], in the order a climber reads them. */
+export function factRows(f: CragFacts): [label: string, text: string][] {
+  const rows: [string, string][] = [
+    ['Style', said(STYLE, f.styles)],
+    ['Rock', said(ROCK, f.rock)],
+    ['Faces', (f.faces ?? []).join(' ')],
+    ['Approach', walkOf(f)],
+    ['Children', f.kids ? (KIDS[f.kids] ?? f.kids) : ''],
+    ['Rain', f.rain ? (RAIN[f.rain] ?? f.rain) : ''],
+    ['Best months', monthsOf(f.months)],
+  ];
+  return rows.filter(([, text]) => text !== '');
 }
