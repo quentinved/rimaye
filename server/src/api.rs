@@ -88,6 +88,7 @@ pub async fn serve(
         .route("/api/search", get(search))
         .route("/api/places", get(places))
         .route("/api/crags", get(crags))
+        .route("/api/ideas", get(ideas))
         .route("/api/review/climbingaway", get(review))
         .route("/api/stays", get(stays))
         .route("/api/area", get(area))
@@ -393,6 +394,18 @@ impl Filters {
         })
     }
 
+    /// The month asked, as its number (1 for January). None when the parameter is absent or empty.
+    fn month_number(&self) -> Result<Option<i32>, ApiError> {
+        let Some(m) = self.month.as_deref().filter(|m| !m.is_empty()) else {
+            return Ok(None);
+        };
+        (1..)
+            .zip(MONTHS)
+            .find(|&(_, name)| name == m)
+            .map(|(n, _)| Some(n))
+            .ok_or_else(|| bad("month: one of jan to dec"))
+    }
+
     fn kinds(&self) -> Result<Vec<Kind>, ApiError> {
         let raw = self.kind.as_deref().unwrap_or("route,outing");
         raw.split(',').map(|k| Kind::parse(k).ok_or_else(|| bad("kind: route and/or outing"))).collect()
@@ -527,6 +540,13 @@ async fn places(State(app): State<App>, Query(f): Query<PlaceQuery>) -> Result<J
 async fn crags(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(store::crags(&app.pool, b, f.crag()?).await?))
+}
+
+/// The routes of an area worth suggesting, those the filters keep, with the outings we hold on each and how many
+/// of them fall around `month`: the ideas of Plan.
+async fn ideas(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::ideas(&app.pool, b, f.activities()?, f.month_number()?, f.extra()?).await?))
 }
 
 /// What the ClimbingAway sync made of each crag of its list, for the review sheet.
@@ -1155,6 +1175,14 @@ mod tests {
         for bad in ["styles=sport", "month=july", "month=jun,jul", "walk=0", "walk=999"] {
             assert!(query(bad).crag().is_err(), "{bad} should be refused");
         }
+    }
+
+    #[test]
+    fn a_month_is_asked_by_its_short_english_name() {
+        assert_eq!(query("month=jan").month_number().ok().unwrap(), Some(1));
+        assert_eq!(query("month=dec").month_number().ok().unwrap(), Some(12));
+        assert_eq!(query("month=").month_number().ok().unwrap(), None);
+        assert!(query("month=13").month_number().is_err());
     }
 
     #[test]

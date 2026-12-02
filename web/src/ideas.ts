@@ -1,0 +1,1017 @@
+// Ideas, in Plan: "I want to go rock climbing, up to 6a, around here", answered with a few places to go and
+// why each one fits. Routes come from our server (/api/ideas: Camptocamp's and Skitour's, with the trip reports
+// on each), take-offs from FFVL's list (France only) with the wind Open-Meteo forecasts at each. The area is a
+// circle dragged on the map, an avalanche warning region tapped on it (EAWS), or a circle around the person.
+import { haversine } from './geo.ts';
+import type { LngLat } from './geo.ts';
+import { DIFFICULTY, difficulty, facts } from './difficulty.ts';
+import { MONTHS, scaleOf } from './filters.ts';
+import type { Scale } from './filters.ts';
+import { LAYER, regionSource } from './avalanche.ts';
+import { daySummary, sectorLabel, sectorMask, siteKind } from './wind.ts';
+import type { DaySummary, Wind } from './wind.ts';
+import { api } from './sites/versant.ts';
+import { fetchRegionNames } from './sites/eaws.ts';
+import { flyingSites } from './sites/ffvl.ts';
+import type { FfvlSite } from './sites/ffvl.ts';
+import { openMeteoForecast } from './sites/open-meteo.ts';
+import type { Forecast, Series } from './sites/open-meteo.ts';
+import {
+  $,
+  CONDITIONS,
+  closest,
+  escapeHtml,
+  fitPadding,
+  fmtDate,
+  fmtKm,
+  fmtM,
+  onPhone,
+  readStored,
+  toast,
+  writeStored,
+} from './ui.ts';
+import type { DocCard, DocRef } from './types.ts';
+import type { FilterSpecification, GeoJSONSource, Map as MapLibreMap, Marker } from 'maplibre-gl';
+import type { Feature, Polygon } from 'geojson';
+
+/** Something to do, as the form offers it. */
+export interface Activity {
+  id: string;
+  /** What follows "I want to". */
+  label: string;
+  /** The Camptocamp activities it stands for; none for flying. */
+  acts: string[];
+  /** The grades the hardest is picked from, easiest first, with the API parameter that filters by them. No
+   *  scale: the four steps of difficulty.ts, judged here. */
+  scale: Scale | null;
+  /** The hardest grade offered first. */
+  cap: string;
+  fly?: true;
+}
+
+const STEPS = DIFFICULTY.slice(1).map((d) => d.label);
+
+function cut(id: string, from: string, to: string): Scale | null {
+  const s = scaleOf(id);
+  return s ? { param: s.param, values: s.values.slice(s.values.indexOf(from), s.values.indexOf(to) + 1) } : null;
+}
+
+export const ACTIVITIES: readonly [Activity, ...Activity[]] = [
+  { id: 'rock', label: 'go rock climbing', acts: ['rock_climbing'], scale: cut('rock', '3a', '8c+'), cap: '6a' },
+  {
+    id: 'alpine',
+    label: 'go mountaineering',
+    acts: ['mountain_climbing', 'snow_ice_mixed'],
+    scale: cut('alpine', 'F', 'ED+'),
+    cap: 'AD',
+  },
+  { id: 'ski', label: 'go ski touring', acts: ['skitouring'], scale: cut('ski', '1.1', '5.6'), cap: '3.1' },
+  { id: 'hiking', label: 'go hiking', acts: ['hiking'], scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
+  { id: 'fly', label: 'go paragliding', acts: [], scale: null, cap: '', fly: true },
+  { id: 'ferrata', label: 'do a via ferrata', acts: ['via_ferrata'], scale: null, cap: 'Moderate' },
+  { id: 'snowshoe', label: 'go snowshoeing', acts: ['snowshoeing'], scale: null, cap: 'Moderate' },
+  { id: 'ice', label: 'go ice climbing', acts: ['ice_climbing'], scale: null, cap: 'Moderate' },
+  { id: 'mtb', label: 'go mountain biking', acts: ['mountain_biking'], scale: null, cap: 'Moderate' },
+];
+
+export const gradesOf = (a: Activity): readonly string[] => a.scale?.values ?? STEPS;
+
+/** Where to look: the middle and how far from it, in metres, and for a region its outline and name. */
+export interface Area {
+  center: LngLat;
+  radius: number;
+  rings?: LngLat[][];
+  name?: string;
+}
+
+/** Inside a ring, by the even-odd rule. */
+function inRing([x, y]: LngLat, ring: readonly LngLat[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export const inArea = (p: LngLat, a: Area): boolean =>
+  a.rings ? a.rings.some((ring) => inRing(p, ring)) : haversine(p, a.center) <= a.radius;
+
+/** The area's bounding box as the API takes it: west, south, east, north. */
+export function areaBox(a: Area): string {
+  const points = a.rings?.flat() ?? [];
+  if (!points.length) {
+    const dLat = a.radius / 111_195;
+    const dLon = dLat / Math.cos((a.center[1] * Math.PI) / 180);
+    points.push([a.center[0] - dLon, a.center[1] - dLat], [a.center[0] + dLon, a.center[1] + dLat]);
+  }
+  const lons = points.map((p) => p[0]);
+  const lats = points.map((p) => p[1]);
+  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)].map((v) => v.toFixed(4)).join();
+}
+
+/** A circle on the map, as a polygon of `steps` sides. */
+export function circle([lon, lat]: LngLat, radius: number, steps = 72): LngLat[] {
+  const dLat = radius / 111_195;
+  const dLon = dLat / Math.cos((lat * Math.PI) / 180);
+  return Array.from({ length: steps + 1 }, (_, i): LngLat => {
+    const t = (2 * Math.PI * i) / steps;
+    return [lon + dLon * Math.sin(t), lat + dLat * Math.cos(t)];
+  });
+}
+
+/** A route as /api/ideas sends it: its card, how well its page is written (0 to 4), and the trip reports on it. */
+export interface IdeaDoc extends DocCard {
+  rank: number;
+  reports: number;
+  last_report: string | null;
+  last_condition: string | null;
+  /** Trip reports done within a month of the month asked; null when no month was asked. */
+  in_season: number | null;
+}
+
+/** What the person asked for. */
+export interface Ask {
+  activity: Activity;
+  /** The hardest grade wanted, one of the activity's grades. */
+  cap: string;
+  /** 1 to 12; null for any month. */
+  month: number | null;
+  area: Area;
+  /** YYYY-MM-DD. */
+  today: string;
+}
+
+/** One place to go, and what put it where it is in the list. */
+export interface Idea {
+  key: string;
+  at: LngLat;
+  doc: IdeaDoc;
+  /** Metres from the middle of the area. */
+  far: number;
+  /** Its grade on the scale asked; '' when its page gives none there. */
+  grade: string;
+  score: number;
+}
+
+/** A route's grade on an activity's scale: the part of its headline grade ("2.3 · PD+") on it, or the step of
+ *  difficulty.ts for an activity with no scale of its own. */
+export function gradeOn(doc: Pick<DocCard, 'activities' | 'grade'>, a: Activity): string {
+  if (a.scale)
+    return (
+      doc.grade
+        ?.split(' · ')
+        .find((g) => a.scale?.values.includes(g.trim()))
+        ?.trim() ?? ''
+    );
+  return STEPS[difficulty(doc.activities[0], doc.grade) - 1] ?? '';
+}
+
+const DAY_MS = 86_400_000;
+const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / DAY_MS;
+
+/** The routes inside the area and within the grade asked, the most worth suggesting first. What counts, and
+ *  nothing else: a grade near the one asked (someone asking for 6a wants to climb 6a, not 3a), how many trip
+ *  reports, how many from around the month asked, how recent the latest is, a track to follow, how well the
+ *  page is written, how near the middle of the area. A route with no grade on the scale comes last of its kind. */
+export function rankIdeas(docs: readonly IdeaDoc[], ask: Ask): Idea[] {
+  const grades = gradesOf(ask.activity);
+  const capAt = grades.indexOf(ask.cap);
+  // One full grade, as far as the scale goes: six steps of 6a, 6a+, 6b... three of PD-, PD, PD+.
+  const span = Math.max(1, grades.length / 6);
+  return docs
+    .flatMap((doc): Idea[] => {
+      const at: LngLat = [doc.lon, doc.lat];
+      const grade = gradeOn(doc, ask.activity);
+      const g = grades.indexOf(grade);
+      if (!inArea(at, ask.area) || g > capAt) return [];
+      const far = haversine(at, ask.area.center);
+      const ago = doc.last_report ? daysBetween(doc.last_report, ask.today) : Infinity;
+      const season = ask.month && doc.in_season != null ? doc.in_season : null;
+      const score =
+        Math.max(0, 1 - (capAt - g) / span) +
+        0.6 * Math.log2(1 + doc.reports) +
+        (season ? 1.5 * Math.min(1, season / 3) : 0) -
+        (season === 0 && doc.reports >= 3 ? 0.8 : 0) +
+        (ago <= 365 ? 1 : ago <= 3 * 365 ? 0.4 : 0) +
+        (doc.has_line ? 0.5 : 0) +
+        0.25 * doc.rank +
+        (1 - Math.min(1, far / ask.area.radius));
+      return [{ key: `${doc.source}/${doc.id}`, at, doc, far, grade, score }];
+    })
+    .sort((a, b) => Number(!a.grade) - Number(!b.grade) || b.score - a.score);
+}
+
+/** Why too little is known to judge a route, in a sentence; '' when enough is. */
+export function thinNote(idea: Idea): string {
+  if (!idea.grade) return 'Its page gives no grade on this scale: check how hard it is before you go.';
+  if (idea.doc.rank <= 1) return 'Its page says very little: read it, and look for other sources before you go.';
+  if (!idea.doc.reports && !idea.doc.has_line)
+    // The season note above has already said nobody reported on it.
+    return 'No track to follow either: little is known about this one.';
+  return '';
+}
+
+/** Why a route is there, in a sentence: its grade against the one asked, and where it is. */
+export function whyRoute(idea: Idea, ask: Ask): string {
+  const where = ask.area.name ? `in ${ask.area.name}` : `${fmtKm(idea.far)} from the middle of your circle`;
+  if (!idea.grade) return `It is ${where}, but its grade is not on the scale you chose.`;
+  return ask.activity.scale
+    ? `Graded ${idea.grade}, within your ${ask.cap}, ${where}.`
+    : `Rated ${idea.grade.toLowerCase()} on our four steps, no harder than you asked, ${where}.`;
+}
+
+/** What the trip reports on a route say of the month asked, in a sentence. */
+export function seasonNote(doc: IdeaDoc, month: number | null): string {
+  const n = doc.reports;
+  const name = month ? (MONTHS[month - 1]?.[1] ?? '') : '';
+  const k = doc.in_season ?? 0;
+  if (!n) return 'Nobody has reported on it yet on Camptocamp or Skitour.';
+  if (!name) return n === 1 ? 'One trip report on record.' : `${n} trip reports on record.`;
+  if (n === 1)
+    return k ? `Its one trip report is from around ${name}.` : `Its one trip report is from another time of year.`;
+  if (k === n) return `All ${n} of its trip reports are from around ${name}.`;
+  if (k) return `${k} of its ${n} trip reports ${k === 1 ? 'is' : 'are'} from around ${name}.`;
+  return `None of its ${n} trip reports is from around ${name}.`;
+}
+
+/** The next pick to show: the best not seen yet, a kilometre or more from those on screen, so that five picks
+ *  are five places to go rather than five lines of one crag. Undefined when none is left. */
+export function nextPick<T extends { key: string; at: LngLat }>(
+  ranked: readonly T[],
+  shown: readonly T[],
+  seen: ReadonlySet<string>,
+  apart = 1000,
+): T | undefined {
+  const fresh = ranked.filter((p) => !seen.has(p.key));
+  return fresh.find((p) => shown.every((s) => haversine(s.at, p.at) >= apart)) ?? fresh[0];
+}
+
+// ---- Flying ----
+
+/** An official take-off, as far as ranking it goes: the wind sectors it takes and must avoid. */
+export interface Takeoff {
+  id: number;
+  name: string;
+  city: string;
+  at: LngLat;
+  alt: number;
+  ok: number;
+  nok: number;
+}
+
+const titleCase = (s: string): string => s.toLowerCase().replace(/(^|[\s'’-])\p{L}/gu, (c) => c.toUpperCase());
+
+// shortcut: the few lines of fly.ts's toSite this needs, copied: fly.ts keeps its own private; import its export
+// once fly.ts gives one.
+/** A take-off from FFVL's list, null for a landing, a training slope, a closed site or one with no position. */
+export function takeoffOf(s: FfvlSite): Takeoff | null {
+  const closed = s.status === 'interdit' || s.status === 'non_praticable_temporaire';
+  if (closed || siteKind(s.flying_functions_text) !== 'takeoff') return null;
+  if (typeof s.latitude !== 'number' || typeof s.longitude !== 'number') return null;
+  const ok = sectorMask(s.wind_orientations_ok);
+  return {
+    id: s.suid,
+    name: titleCase(s.toponym ?? 'Take-off'),
+    city: titleCase(s.city ?? ''),
+    at: [s.longitude, s.latitude],
+    alt: s.altitude ?? 0,
+    ok,
+    nok: sectorMask(s.wind_orientations_nok) & ~ok,
+  };
+}
+
+/** The hours worth flying, as for the launch cards of Fly. */
+const FLY_HOURS = [8, 19] as const;
+
+/** The forecast hours of one day at a take-off, from `from` o'clock on, within the hours worth flying. */
+export function windHours(hourly: Series, date: string, from = 0): (Wind & { h: number })[] {
+  const num = (k: string, i: number): number => {
+    const v = hourly[k]?.[i];
+    return typeof v === 'number' ? v : NaN;
+  };
+  return (hourly.time ?? []).flatMap((t, i) => {
+    const key = String(t);
+    const h = Number(key.slice(11, 13));
+    if (key.slice(0, 10) !== date || h < Math.max(from, FLY_HOURS[0]) || h > FLY_HOURS[1]) return [];
+    return [{ h, dir: num('wind_direction_10m', i), avg: num('wind_speed_10m', i), gust: num('wind_gusts_10m', i) }];
+  });
+}
+
+/** A take-off picked for the day, with the wind the forecast gives it. */
+export interface FlyIdea {
+  key: string;
+  at: LngLat;
+  site: Takeoff;
+  far: number;
+  /** null: no forecast hour left for that day. */
+  day: DaySummary | null;
+  score: number;
+}
+
+const LEVEL_SCORE = { good: 3, ok: 1, bad: 0, unknown: -1 } as const;
+
+/** The take-offs of the area, those whose forecast wind fits the longest first, then the nearest. Wind alone,
+ *  as Fly judges it: its direction against the sectors the site takes, its strength and its gusts. */
+export function rankTakeoffs(
+  sites: readonly Takeoff[],
+  days: ReadonlyMap<number, DaySummary | null>,
+  area: Area,
+): FlyIdea[] {
+  return sites
+    .flatMap((site): FlyIdea[] => {
+      if (!inArea(site.at, area)) return [];
+      const day = days.get(site.id) ?? null;
+      const far = haversine(site.at, area.center);
+      const hours = day?.flyable.reduce((n, [a, b]) => n + b - a + 1, 0) ?? 0;
+      const score = LEVEL_SCORE[day?.level ?? 'unknown'] + hours / 4 - Math.min(1, far / area.radius);
+      return [{ key: `ffvl/${site.id}`, at: site.at, site, far, day, score }];
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+/** What the forecast says of a take-off's day, in a sentence. */
+export function whyTakeoff(p: FlyIdea, when: string): string {
+  const d = p.day;
+  if (!d) return `No forecast hour is left ${when} between ${FLY_HOURS[0]} and ${FLY_HOURS[1]} h.`;
+  const wind = `${Math.round(d.min)} to ${Math.round(d.max)} km/h, gusts ${Math.round(d.gust)}`;
+  if (d.level === 'good')
+    return `The forecast wind fits it ${when} ${d.flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}: ${wind}.`;
+  if (d.level === 'ok') return `The forecast wind is marginal here ${when} (${d.label.toLowerCase()}): ${wind}.`;
+  return `The forecast wind does not fit it ${when} (${d.label.toLowerCase()}): ${wind}.`;
+}
+
+// ---- The feature ----
+
+/** What Ideas needs from the rest of the app. */
+export interface IdeasOptions {
+  /** Opens a route on its own page. */
+  open: (doc: DocRef) => void;
+  /** Hands a pick to Plan, as where the day goes. */
+  planTo: (place: { name: string; lon: number; lat: number }) => void;
+  /** Shows a take-off in Fly. */
+  showFly: (at: LngLat) => void;
+  /** The ideas took Plan's place, or gave it back: Plan's own taps on the map wait meanwhile. */
+  onToggle: (open: boolean) => void;
+}
+
+export interface Ideas {
+  /** True while the ideas take the place of Plan's own form. */
+  readonly open: boolean;
+  /** Plan on screen or not: the area and the picks are on the map only while it is. */
+  setActive(on: boolean): void;
+  /** Back to Plan; false when the ideas were not open. */
+  close(): boolean;
+}
+
+type Where = 'circle' | 'region' | 'me';
+
+/** What the form remembers on this device. */
+interface Stored {
+  act: string;
+  caps: Record<string, string>;
+  km: number;
+}
+
+const STORE = 'versant.ideas';
+const SHOWN = 5;
+const KM = [1, 50] as const;
+const REGIONS = 'ideas-regions';
+const AREA = 'ideas-area';
+
+export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle }: IdeasOptions): Ideas {
+  const root = $('#ideas');
+  const form = $<HTMLFormElement>('#ideas-ask');
+  const actSelect = $<HTMLSelectElement>('#ideas-act');
+  const capSelect = $<HTMLSelectElement>('#ideas-cap');
+  const daySelect = $<HTMLSelectElement>('#ideas-day');
+  const monthSelect = $<HTMLSelectElement>('#ideas-month');
+  const upSelect = $<HTMLSelectElement>('#ideas-up');
+  const radiusInput = $<HTMLInputElement>('#ideas-km');
+  const picksEl = $('#ideas-picks');
+
+  const stored = readStored<Partial<Stored>>(STORE, {});
+  const caps: Record<string, string> = { ...stored.caps };
+  let activity = ACTIVITIES.find((a) => a.id === stored.act) ?? ACTIVITIES[0];
+  // Nothing chosen yet on this device: the first open offers the season's activity.
+  let chosen = activity.id === stored.act;
+  let where: Where = 'circle';
+  let center: LngLat | null = null;
+  let km = stored.km ? Math.min(KM[1], Math.max(KM[0], Math.round(stored.km))) : 0;
+  // The handle's side of the circle: where it was last let go.
+  let bearing = 90;
+  let region: (Area & { id: string }) | null = null;
+  let hovered: string | number | null = null;
+  let sizing = false;
+  let isOpen = false;
+  let active = false;
+  let asked = false;
+  let asking: AbortController | undefined;
+  let ranked: (Idea | FlyIdea)[] = [];
+  let shown: (Idea | FlyIdea)[] = [];
+  const seen = new Set<string>();
+  let lastAsk: Ask | null = null;
+  let failed = '';
+  let pins: Marker[] = [];
+  let mid: Marker | null = null;
+  let handle: Marker | null = null;
+  let names: Promise<Record<string, string>> | null = null;
+  let sites: Promise<Takeoff[]> | null = null;
+  const covers = new Map<string, string | null>();
+
+  function defaultActivity(): Activity {
+    const winter = document.body.dataset.season === 'winter';
+    return ACTIVITIES.find((a) => a.id === (winter ? 'ski' : 'hiking')) ?? ACTIVITIES[0];
+  }
+
+  const save = (): void => void writeStored(STORE, { act: activity.id, caps, km } satisfies Stored);
+  const today = (): string => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  // ---- The question ----
+
+  actSelect.innerHTML = ACTIVITIES.map((a) => `<option value="${a.id}">${escapeHtml(a.label)}</option>`).join('');
+  monthSelect.innerHTML =
+    '<option value="">any month</option>' +
+    MONTHS.map(([, label], i) => `<option value="${i + 1}">${escapeHtml(label)}</option>`).join('');
+  monthSelect.value = String(new Date().getMonth() + 1);
+
+  function renderForm(): void {
+    actSelect.value = activity.id;
+    const grades = gradesOf(activity);
+    const kept = caps[activity.id];
+    const cap = kept && grades.includes(kept) ? kept : activity.cap;
+    // The four steps read in lower case in the sentence ("up to moderate").
+    capSelect.innerHTML = grades
+      .map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(activity.scale ? g : g.toLowerCase())}</option>`)
+      .join('');
+    capSelect.value = cap;
+    $('#ideas-cap-row').hidden = !!activity.fly;
+    $('#ideas-month-row').hidden = $('#ideas-up-row').hidden = !!activity.fly;
+    $('#ideas-day-row').hidden = !activity.fly;
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-where]'))
+      b.setAttribute('aria-pressed', String(b.dataset.where === where));
+    radiusInput.value = String(km);
+    $('#ideas-circle-row').hidden = where === 'region';
+    $('#ideas-circle-row small').textContent =
+      where === 'me'
+        ? 'Around where you are. Tap the map to move the circle, or drag its handle to make it bigger.'
+        : 'Tap the map to move the circle, or drag its handle to make it bigger.';
+    $('#ideas-region-row').innerHTML =
+      where !== 'region'
+        ? ''
+        : region
+          ? `In <b>${escapeHtml(region.name ?? '')}</b>. Tap another region on the map to change it.`
+          : 'Tap a region on the map: the avalanche warning regions, roughly a massif each.';
+    $('#ideas-region-row').hidden = where !== 'region';
+  }
+
+  function area(): Area | null {
+    if (where === 'region') return region;
+    return center ? { center, radius: km * 1000 } : null;
+  }
+
+  // ---- The area on the map ----
+
+  const accent = (): string =>
+    getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6a3d';
+
+  function addLayers(): void {
+    map.addSource(AREA, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: `${AREA}-fill`,
+      type: 'fill',
+      source: AREA,
+      paint: { 'fill-color': accent(), 'fill-opacity': 0.1 },
+    });
+    map.addLayer({
+      id: `${AREA}-line`,
+      type: 'line',
+      source: AREA,
+      paint: { 'line-color': accent(), 'line-width': 2, 'line-dasharray': [2, 1.5] },
+    });
+    map.addSource(REGIONS, regionSource());
+    // Regions change every autumn and the tiles keep the old ones: only those in force today.
+    const day = today();
+    const inForce: FilterSpecification = [
+      'all',
+      ['any', ['!', ['has', 'start_date']], ['<=', ['get', 'start_date'], day]],
+      ['any', ['!', ['has', 'end_date']], ['>', ['get', 'end_date'], day]],
+    ];
+    map.addLayer({
+      id: `${REGIONS}-fill`,
+      type: 'fill',
+      source: REGIONS,
+      'source-layer': LAYER,
+      filter: inForce,
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-color': accent(),
+        'fill-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'picked'], false],
+          0.28,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.14,
+          0.02,
+        ],
+      },
+    });
+    map.addLayer({
+      id: `${REGIONS}-line`,
+      type: 'line',
+      source: REGIONS,
+      'source-layer': LAYER,
+      filter: inForce,
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#ffffff', 'line-opacity': 0.7, 'line-width': 1 },
+    });
+    drawArea();
+  }
+
+  function marker(className: string, html: string, at: LngLat, draggable = false): Marker {
+    const el = document.createElement('div');
+    el.className = className;
+    el.innerHTML = html;
+    // A click on a marker, or the one that ends its drag, is not a tap on the map that moves the circle.
+    el.addEventListener('click', (e) => e.stopPropagation());
+    return new maplibregl.Marker({ element: el, draggable, opacityWhenCovered: '1' }).setLngLat(at).addTo(map);
+  }
+
+  const handleAt = (c: LngLat): LngLat => {
+    const dLat = (km * 1000) / 111_195;
+    const t = (bearing * Math.PI) / 180;
+    return [c[0] + (dLat * Math.sin(t)) / Math.cos((c[1] * Math.PI) / 180), c[1] + dLat * Math.cos(t)];
+  };
+
+  function drawArea(): void {
+    if (!map.getSource(AREA)) return;
+    const on = isOpen && active;
+    const visibility = on && where === 'region' ? 'visible' : 'none';
+    for (const id of [`${REGIONS}-fill`, `${REGIONS}-line`]) map.setLayoutProperty(id, 'visibility', visibility);
+    const ring = on && where !== 'region' && center ? circle(center, km * 1000) : null;
+    const shape: Feature<Polygon>[] = ring
+      ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }]
+      : [];
+    map.getSource<GeoJSONSource>(AREA)?.setData({ type: 'FeatureCollection', features: shape });
+    if (!ring || !center) {
+      mid?.remove();
+      handle?.remove();
+      mid = handle = null;
+      return;
+    }
+    if (!mid) {
+      mid = marker('ideas-mid', '', center, true);
+      mid.on('drag', () => {
+        center = mid?.getLngLat().toArray() ?? center;
+        drawArea();
+      });
+      mid.on('dragend', () => void (asked && ask()));
+      handle = marker('ideas-handle', '<b></b>', handleAt(center), true);
+      handle.on('dragstart', () => (sizing = true));
+      handle.on('drag', () => {
+        const at = handle?.getLngLat().toArray();
+        if (!at || !center) return;
+        km = Math.round(Math.min(KM[1], Math.max(KM[0], haversine(center, at) / 1000)));
+        bearing =
+          (Math.atan2((at[0] - center[0]) * Math.cos((center[1] * Math.PI) / 180), at[1] - center[1]) * 180) / Math.PI;
+        radiusInput.value = String(km);
+        drawArea();
+      });
+      handle.on('dragend', () => {
+        sizing = false;
+        save();
+        drawArea();
+        if (asked) void ask();
+      });
+    }
+    mid.setLngLat(center);
+    // While it is dragged the handle stays under the finger; it snaps onto the circle once let go.
+    if (!sizing) handle?.setLngLat(handleAt(center));
+    const label = handle?.getElement().querySelector('b');
+    if (label) label.textContent = `${km} km`;
+  }
+
+  /** A first circle fits the map: about a third of the way to its edge. */
+  function startCircle(): void {
+    center ??= map.getCenter().toArray();
+    if (!km) {
+      const bounds = map.getBounds();
+      const half = haversine(center, [bounds.getEast(), center[1]]) / 1000;
+      // A phone's map is narrow: under 5 km a first ask often finds nothing.
+      km = Math.round(Math.min(20, Math.max(5, half / 2.5)));
+    }
+  }
+
+  // ---- Regions ----
+
+  function pickRegion(id: string): void {
+    // A region spans several tiles: its outline is what they hold of it, enough to know what lies inside.
+    // shortcut: only the tiles loaded, so a region running far out of view is cut at the edge of the map; ask the
+    // server for EAWS's region outlines if that bites.
+    const pieces = map.querySourceFeatures(REGIONS, { sourceLayer: LAYER, filter: ['==', ['get', 'id'], id] });
+    const rings = pieces.flatMap((f): LngLat[][] => {
+      const g = f.geometry;
+      if (g.type === 'Polygon') return g.coordinates.slice(0, 1) as LngLat[][];
+      if (g.type === 'MultiPolygon') return g.coordinates.map((p) => p[0] as LngLat[]);
+      return [];
+    });
+    const points = rings.flat();
+    if (!points.length) return;
+    const lons = points.map((p) => p[0]);
+    const lats = points.map((p) => p[1]);
+    const middle: LngLat = [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
+    const radius = Math.max(...points.map((p) => haversine(middle, p)));
+    if (region) map.setFeatureState({ source: REGIONS, sourceLayer: LAYER, id: region.id }, { picked: false });
+    map.setFeatureState({ source: REGIONS, sourceLayer: LAYER, id }, { picked: true });
+    region = { id, center: middle, radius, rings, name: id };
+    names ??= fetchRegionNames().catch(() => ({}));
+    void names.then((n) => {
+      if (region?.id !== id) return;
+      region.name = n[id] ?? id;
+      renderForm();
+      if (lastAsk) render();
+    });
+    renderForm();
+    // On a phone the sheet covers half the map: bring the whole region, and its picks, above it.
+    frame();
+    void ask();
+  }
+
+  map.once('style.load', addLayers);
+  map.on('mousemove', `${REGIONS}-fill`, (e) => {
+    const id = e.features?.[0]?.id ?? null;
+    if (id === hovered) return;
+    if (hovered !== null) map.setFeatureState({ source: REGIONS, sourceLayer: LAYER, id: hovered }, { hover: false });
+    hovered = id;
+    if (id !== null) map.setFeatureState({ source: REGIONS, sourceLayer: LAYER, id }, { hover: true });
+    map.getCanvas().style.cursor = 'pointer';
+  });
+  map.on('mouseleave', `${REGIONS}-fill`, () => {
+    if (hovered !== null) map.setFeatureState({ source: REGIONS, sourceLayer: LAYER, id: hovered }, { hover: false });
+    hovered = null;
+    map.getCanvas().style.cursor = '';
+  });
+  map.on('click', (e) => {
+    if (!isOpen || !active || e.defaultPrevented) return;
+    if (where === 'region') {
+      const [hit] = map.queryRenderedFeatures(e.point, { layers: [`${REGIONS}-fill`] });
+      if (hit?.id != null) pickRegion(String(hit.id));
+    } else {
+      where = 'circle';
+      center = e.lngLat.toArray();
+      drawArea();
+      if (asked) void ask();
+      else renderForm();
+    }
+  });
+
+  // ---- Asking ----
+
+  function askNow(): Ask | null {
+    const a = area();
+    if (!a) return null;
+    return {
+      activity,
+      cap: capSelect.value,
+      month: monthSelect.value ? Number(monthSelect.value) : null,
+      area: a,
+      today: today(),
+    };
+  }
+
+  async function ask(): Promise<void> {
+    asking?.abort();
+    const q = askNow();
+    if (!q) return render();
+    const mine = (asking = new AbortController());
+    asked = true;
+    lastAsk = q;
+    ranked = [];
+    shown = [];
+    seen.clear();
+    failed = '';
+    render(true);
+    try {
+      ranked = q.activity.fly ? await takeoffsFor(q, mine.signal) : await routesFor(q, mine.signal);
+    } catch (err) {
+      if (mine.signal.aborted) return;
+      failed = err instanceof Error ? err.message : String(err);
+    }
+    if (asking !== mine) return;
+    asking = undefined;
+    while (shown.length < SHOWN) {
+      const pick = nextPick(ranked, shown, seen);
+      if (!pick) break;
+      shown.push(pick);
+      seen.add(pick.key);
+    }
+    render();
+    void askCovers();
+  }
+
+  async function routesFor(q: Ask, signal: AbortSignal): Promise<Idea[]> {
+    const s = q.activity.scale;
+    const docs = await api<IdeaDoc[]>(
+      '/api/ideas',
+      {
+        bbox: areaBox(q.area),
+        act: q.activity.acts.join(','),
+        month: q.month ? MONTHS[q.month - 1]?.[0] : undefined,
+        dmax: upSelect.value,
+        ...(s ? { [s.param]: q.cap } : {}),
+      },
+      signal,
+    );
+    return rankIdeas(docs, q);
+  }
+
+  async function takeoffsFor(q: Ask, signal: AbortSignal): Promise<FlyIdea[]> {
+    sites ??= flyingSites()
+      .then((all) => all.flatMap((s) => takeoffOf(s) ?? []))
+      .catch((err: unknown) => {
+        sites = null;
+        throw err;
+      });
+    const inside = (await sites)
+      .filter((s) => inArea(s.at, q.area))
+      .sort((a, b) => haversine(a.at, q.area.center) - haversine(b.at, q.area.center))
+      // shortcut: the 15 take-offs nearest the middle get a forecast, one Open-Meteo call; ask in batches if
+      // people draw circles over whole ranges.
+      .slice(0, 15);
+    if (!inside.length || signal.aborted) return [];
+    const answer = await openMeteoForecast<Forecast | Forecast[]>(
+      {
+        latitude: inside.map((s) => s.at[1].toFixed(4)).join(','),
+        longitude: inside.map((s) => s.at[0].toFixed(4)).join(','),
+        elevation: inside.map((s) => Math.round(s.alt)).join(','),
+        hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+        forecast_days: 2,
+      },
+      15000,
+    );
+    const forecasts = Array.isArray(answer) ? answer : [answer];
+    const tomorrow = daySelect.value === '1';
+    const days = new Map<number, DaySummary | null>();
+    inside.forEach((site, i) => {
+      const f = forecasts[i];
+      if (!f) return;
+      // The take-off's own clock: the date and hour there now.
+      const now = new Date(Date.now() + f.utc_offset_seconds * 1000).toISOString();
+      const date = tomorrow ? new Date(Date.parse(now) + DAY_MS).toISOString().slice(0, 10) : now.slice(0, 10);
+      const hours = windHours(f.hourly, date, tomorrow ? 0 : Number(now.slice(11, 13)));
+      days.set(site.id, daySummary(hours, site.ok, site.nok));
+    });
+    return rankTakeoffs(inside, days, q.area);
+  }
+
+  /** The photos of the picks shown, for the Camptocamp routes that have none on their card yet. */
+  async function askCovers(): Promise<void> {
+    const todo = shown.flatMap((p) =>
+      'doc' in p && p.doc.source === 'c2c' && !p.doc.photo && !covers.has(p.key) ? [p] : [],
+    );
+    if (!todo.length) return;
+    const found = await api<Record<string, string | null>>('/api/covers', {
+      kind: 'route',
+      ids: todo.map((p) => p.doc.id).join(','),
+    }).catch(() => ({}) as Record<string, string | null>);
+    for (const p of todo) {
+      const photo = found[String(p.doc.id)];
+      if (photo === undefined) continue;
+      covers.set(p.key, photo);
+      const card = picksEl.querySelector(`[data-key="${CSS.escape(p.key)}"]`);
+      if (photo && card && !card.querySelector('.ideas-photo'))
+        card.insertAdjacentHTML(
+          'afterbegin',
+          `<img class="ideas-photo" src="${escapeHtml(photo)}" alt="" loading="lazy">`,
+        );
+    }
+  }
+
+  // ---- The picks ----
+
+  const tomorrowWord = (): string => (daySelect.value === '1' ? 'tomorrow' : 'today');
+
+  function routeCard(p: Idea, n: number, q: Ask): string {
+    const { doc } = p;
+    const photo = doc.photo ?? covers.get(p.key) ?? null;
+    const cond = CONDITIONS[doc.last_condition ?? ''];
+    const latest = doc.last_report
+      ? cond
+        ? `Latest trip report on ${fmtDate(doc.last_report)}, ${cond.label.toLowerCase()} conditions.`
+        : `Latest trip report on ${fmtDate(doc.last_report)}.`
+      : '';
+    const thin = thinNote(p);
+    return `<article class="ideas-pick" data-key="${escapeHtml(p.key)}">
+      ${photo ? `<img class="ideas-photo" src="${escapeHtml(photo)}" alt="" loading="lazy">` : ''}
+      <header><i class="ideas-n">${n}</i><b>${escapeHtml(doc.title)}</b></header>
+      <span class="facts">${facts(doc)}</span>
+      <p class="ideas-why">${escapeHtml(whyRoute(p, q))} ${escapeHtml(seasonNote(doc, q.month))}</p>
+      ${latest ? `<p class="ideas-last">${cond ? `<i class="dot" style="background:${cond.color}"></i>` : ''}${escapeHtml(latest)}</p>` : ''}
+      ${thin ? `<p class="ideas-thin">${escapeHtml(thin)}</p>` : ''}
+      <div class="button-row">
+        <button type="button" class="pill" data-open>Open the page</button>
+        <button type="button" class="pill" data-plan>Plan the day</button>
+        <button type="button" class="pill" data-another>Show another</button>
+      </div>
+    </article>`;
+  }
+
+  function flyCard(p: FlyIdea, n: number): string {
+    const s = p.site;
+    const facing = sectorLabel(s.ok);
+    const level = p.day?.level ?? 'unknown';
+    return `<article class="ideas-pick" data-key="${escapeHtml(p.key)}">
+      <header><i class="ideas-n">${n}</i><b>${escapeHtml(s.name)}</b></header>
+      <span class="facts">${[s.city, s.alt ? fmtM(s.alt) : '', facing ? `takes ${facing}` : 'wind sectors not given']
+        .filter(Boolean)
+        .map((f) => `<span>${escapeHtml(f)}</span>`)
+        .join('')}</span>
+      <p class="ideas-why" data-level="${level}">${escapeHtml(whyTakeoff(p, tomorrowWord()))}</p>
+      ${facing ? '' : '<p class="ideas-thin">FFVL does not say which winds this take-off takes: only the strength of the wind is judged.</p>'}
+      <div class="button-row">
+        <button type="button" class="pill" data-fly>Show in Fly</button>
+        <button type="button" class="pill" data-plan>Plan the day</button>
+        <button type="button" class="pill" data-another>Show another</button>
+      </div>
+    </article>`;
+  }
+
+  function footnote(q: Ask): string {
+    if (q.activity.fly)
+      return `<p class="footnote">Official take-offs from FFVL (France only), with the wind Open-Meteo forecasts at each between ${FLY_HOURS[0]} and ${FLY_HOURS[1]} h, judged as the Fly tab does: its direction against the winds the site takes, its strength and its gusts. Wind alone, never a go: you decide at the launch.</p>`;
+    const where = q.area.name ? `in ${q.area.name}` : 'in your circle';
+    return `<p class="footnote">Picked from the Camptocamp and Skitour routes ${escapeHtml(where)} graded within your ${escapeHtml(q.activity.scale ? q.cap : q.cap.toLowerCase())}, in this order: a grade close to the one you asked for, the trip reports and how many are from around the month you chose, how recent the latest is, a track to follow, a well-written page, and the distance to the middle.${upSelect.value ? ' A route whose page gives no ascent is left out.' : ''} Nothing here knows today’s snow, rock or weather.</p>`;
+  }
+
+  function render(loading = false): void {
+    renderForm();
+    const q = lastAsk;
+    if (!asked || !q) {
+      picksEl.innerHTML = '';
+    } else if (loading) {
+      picksEl.innerHTML = '<div class="skeleton"></div><div class="skeleton short"></div><div class="skeleton"></div>';
+    } else if (failed) {
+      picksEl.innerHTML = `<p class="empty">The ideas could not be read: ${escapeHtml(failed)}.</p>`;
+    } else if (!shown.length) {
+      picksEl.innerHTML = q.activity.fly
+        ? '<p class="empty">No official take-off here in FFVL’s list, which covers France only. Try a bigger circle, or another region.</p>'
+        : '<p class="empty">Nothing on Camptocamp or Skitour fits that here. Try a bigger circle, a harder grade or another region.</p>';
+    } else {
+      const title = q.activity.fly
+        ? `Take-offs for ${tomorrowWord()}`
+        : shown.length === 1
+          ? 'One idea'
+          : `${shown.length} ideas`;
+      picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)}</h3>
+        ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : flyCard(p, i + 1))).join('')}
+        ${footnote(q)}`;
+    }
+    drawPins();
+  }
+
+  function drawPins(): void {
+    for (const p of pins) p.remove();
+    pins = [];
+    if (!isOpen || !active) return;
+    shown.forEach((p, i) => {
+      const pin = marker('ideas-pin', `<b>${i + 1}</b>`, p.at);
+      pin.getElement().title = 'doc' in p ? p.doc.title : p.site.name;
+      pin.getElement().addEventListener('click', () => {
+        const card = picksEl.querySelector<HTMLElement>(`[data-key="${CSS.escape(p.key)}"]`);
+        card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        card?.classList.add('lit');
+        setTimeout(() => card?.classList.remove('lit'), 1200);
+      });
+      pins.push(pin);
+    });
+  }
+
+  /** The map on the area and what was found in it. */
+  function frame(): void {
+    const a = area();
+    if (!a) return;
+    const [w, s, e, n] = areaBox(a).split(',').map(Number) as [number, number, number, number];
+    const padding = fitPadding();
+    // The phone's sheet stands higher than half the screen while Ideas is open: fit above where it really is.
+    if (onPhone()) {
+      const cover = window.innerHeight - $('#sidebar').getBoundingClientRect().top;
+      padding.bottom = Math.min(Math.max(padding.bottom, cover + 20), window.innerHeight - padding.top - 120);
+    }
+    map.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      { padding, maxZoom: 13, duration: 1200, essential: true },
+    );
+  }
+
+  // ---- What the person does ----
+
+  function setOpen(on: boolean): void {
+    if (on === isOpen) return;
+    isOpen = on;
+    document.body.toggleAttribute('data-ideas', on);
+    root.querySelector('.ideas-door')?.toggleAttribute('hidden', on);
+    $('#ideas-panel').hidden = !on;
+    if (on && !chosen) activity = defaultActivity();
+    if (on) startCircle();
+    onToggle(on);
+    drawArea();
+    render();
+    $('.views').scrollTop = 0;
+  }
+
+  root.addEventListener('click', (e) => {
+    if (closest(e, '[data-ideas-open]')) return setOpen(true);
+    if (closest(e, '[data-ideas-close]')) return void setOpen(false);
+    const w = closest(e, '[data-where]')?.dataset.where as Where | undefined;
+    if (w) return chooseWhere(w);
+    const card = closest(e, '[data-key]');
+    const pick = shown.find((p) => p.key === card?.dataset.key);
+    if (!pick) return;
+    if (closest(e, '[data-another]')) {
+      const others = shown.filter((p) => p !== pick);
+      const next = nextPick(ranked, others, seen);
+      if (!next) return toast('No other idea fits what you asked here.');
+      seen.add(next.key);
+      shown = shown.map((p) => (p === pick ? next : p));
+      render();
+      void askCovers();
+    } else if (closest(e, '[data-open]') && 'doc' in pick) {
+      open({ source: pick.doc.source, kind: 'route', id: pick.doc.id });
+    } else if (closest(e, '[data-plan]')) {
+      const name = 'doc' in pick ? pick.doc.title : pick.site.name;
+      setOpen(false);
+      planTo({ name, lon: pick.at[0], lat: pick.at[1] });
+    } else if (closest(e, '[data-fly]')) {
+      showFly(pick.at);
+    }
+  });
+
+  function chooseWhere(w: Where): void {
+    if (w === 'me') {
+      if (!navigator.geolocation) return toast('This browser cannot say where you are: drag the circle instead.');
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          where = 'me';
+          center = [coords.longitude, coords.latitude];
+          drawArea();
+          frame();
+          void ask();
+        },
+        () => toast('Your position is not available: drag the circle where you want to go.'),
+      );
+      return;
+    }
+    where = w;
+    if (w === 'region' && map.getZoom() > 9.5) map.easeTo({ zoom: 8.5, duration: 900, essential: true });
+    drawArea();
+    if (asked && (w === 'circle' || region)) void ask();
+    else render();
+  }
+
+  form.addEventListener('change', (e) => {
+    const target = e.target as HTMLElement;
+    if (target === actSelect) {
+      activity = ACTIVITIES.find((a) => a.id === actSelect.value) ?? activity;
+      chosen = true;
+    }
+    if (target === capSelect) caps[activity.id] = capSelect.value;
+    if (target === radiusInput) {
+      km = Math.min(KM[1], Math.max(KM[0], Math.round(Number(radiusInput.value)) || km));
+      drawArea();
+    }
+    save();
+    renderForm();
+    if (asked) void ask();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (where === 'region' && !region) return toast('Tap a region on the map first.');
+    frame();
+    void ask();
+  });
+
+  renderForm();
+
+  return {
+    get open(): boolean {
+      return isOpen;
+    },
+    setActive(on: boolean): void {
+      active = on;
+      drawArea();
+      drawPins();
+    },
+    close(): boolean {
+      if (!isOpen) return false;
+      setOpen(false);
+      return true;
+    },
+  };
+}

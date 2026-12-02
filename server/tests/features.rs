@@ -159,6 +159,33 @@ async fn feedback_sent(_: &mut Versant, message: String, email: String) {
         .expect("insert the message");
 }
 
+#[given(expr = "an outing on {string} on {string} in {string} conditions")]
+async fn outing(_: &mut Versant, route: String, date: String, condition: String) {
+    let pool = &harness().pool;
+    let (source, route_id): (String, i64) =
+        sqlx::query_as("SELECT source, id FROM docs WHERE kind = 'route' AND title = $1")
+            .bind(&route)
+            .fetch_one(pool)
+            .await
+            .expect("the route was given first");
+    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    sqlx::query(
+        "INSERT INTO docs (source, kind, id, title, activities, lon, lat, bbox, license, url, search, routes,
+                           date_start, condition)
+         SELECT source, 'outing', $2, title, activities, lon, lat, bbox, license, url || '/outing', search,
+                ARRAY[id], $3::date, $4
+         FROM docs WHERE source = $1 AND kind = 'route' AND id = $5",
+    )
+    .bind(&source)
+    .bind(id)
+    .bind(&date)
+    .bind(&condition)
+    .bind(route_id)
+    .execute(pool)
+    .await
+    .expect("insert the outing");
+}
+
 #[given("Camptocamp does not answer")]
 fn camptocamp_down(_: &mut Versant) {
     harness().camptocamp.down.store(true, Ordering::SeqCst);
@@ -204,6 +231,13 @@ fn holds_neither(w: &mut Versant, message: String, email: String) {
     assert!(!answer.contains(&message) && !answer.contains(&email), "{answer}");
 }
 
+#[when(expr = "I ask for ideas around summit {int} in {string}")]
+async fn ideas_around(w: &mut Versant, summit: i64, month: String) {
+    let (lon, lat) = summit_at(summit).await;
+    let bbox = format!("{},{},{},{}", lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05);
+    w.get(&format!("/api/ideas?bbox={bbox}&act=skitouring&month={month}")).await;
+}
+
 #[then("its ways up are:")]
 fn ways_up(w: &mut Versant, step: &Step) {
     assert_eq!(w.status, 200, "{}", w.answer);
@@ -220,6 +254,25 @@ fn no_way_up(w: &mut Versant) {
 fn found(w: &mut Versant, step: &Step) {
     assert_eq!(w.status, 200, "{}", w.answer);
     assert_eq!(cards(&w.answer), rows(step));
+}
+
+#[then(
+    expr = "{string} has {int} trip reports, {int} around that month, the latest on {string} in {string} conditions"
+)]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn idea_reports(w: &mut Versant, title: String, reports: i64, around: i64, last: String, condition: String) {
+    assert_eq!(w.status, 200, "{}", w.answer);
+    let idea = w.answer.as_array().into_iter().flatten().find(|d| d["title"] == title.as_str());
+    let idea = idea.unwrap_or_else(|| panic!("no idea named {title} in {}", w.answer));
+    assert_eq!(
+        (idea["reports"].as_i64(), idea["in_season"].as_i64()),
+        (Some(reports), Some(around)),
+        "{idea}"
+    );
+    assert_eq!(
+        (idea["last_report"].as_str(), idea["last_condition"].as_str()),
+        (Some(&*last), Some(&*condition))
+    );
 }
 
 #[then(expr = "the request is refused, naming {string}")]

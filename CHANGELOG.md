@@ -28,6 +28,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   drift with it, turned along the valleys and sped up over the crests. Colour by gusts, hover for the wind at a
   spot, and a plain summary of the wind in view. The streaks stay still when the system asks for reduced motion;
   **Animate** sets them moving.
+- **Ideas, in Plan**: not sure where to go? Say it as a sentence, "I want to go rock climbing up to 6a in July
+  around here", with a circle on the map, a region or where you are, and get five places to go, each saying why
+  it fits, what its trip reports say of that month and when it was last done. For paragliding, the take-offs
+  around with tomorrow's wind.
 
 ### Changed
 

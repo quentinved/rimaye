@@ -1382,6 +1382,55 @@ pub async fn routes_between(
     Ok(rows.into_iter().map(known).collect())
 }
 
+/// The routes in the box `b` worth suggesting, the best documented first, 150 at most, as cards with how well
+/// documented each is (`rank`, 0 to 4) and the outings we hold on it: how many (`reports`), the latest and its
+/// conditions, and how many were done within a month of `month` (1 to 12; null when no month is given).
+pub async fn ideas(
+    pool: &PgPool,
+    b: Bbox,
+    activities: Option<Vec<String>>,
+    month: Option<i32>,
+    x: Extra,
+) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT coalesce(json_agg({CARD}::jsonb || jsonb_build_object('rank', rank, 'reports', o.reports,
+                    'last_report', o.last_report, 'last_condition', o.last_condition, 'in_season', o.in_season)
+                    ORDER BY rank DESC, id), '[]'::json)
+         FROM (SELECT * FROM docs
+               WHERE kind = 'route' AND bbox && box(point($1, $2), point($3, $4))
+                 AND ($5::text[] IS NULL OR activities && $5)
+                 {extra}
+               ORDER BY rank DESC, id LIMIT 150) docs
+         CROSS JOIN LATERAL (
+             SELECT count(*)::int4 AS reports, max(date_start) AS last_report,
+                    (array_agg(condition ORDER BY date_start DESC NULLS LAST))[1] AS last_condition,
+                    -- December is next to January.
+                    CASE WHEN $6::int IS NOT NULL THEN count(*) FILTER (
+                        WHERE abs((extract(month FROM date_start)::int - $6 + 18) % 12 - 6) <= 1)::int4 END AS in_season
+             FROM docs o WHERE o.source = docs.source AND o.kind = 'outing' AND o.routes @> ARRAY[docs.id]) o",
+        extra = extra_sql(7)
+    )))
+    .bind(b[0])
+    .bind(b[1])
+    .bind(b[2])
+    .bind(b[3])
+    .bind(activities)
+    .bind(month)
+    .bind(x.dmin)
+    .bind(x.dmax)
+    .bind(x.emin)
+    .bind(x.emax)
+    .bind(x.asp)
+    .bind(x.ski_max)
+    .bind(x.hike_max)
+    .bind(x.rock_max)
+    .bind(x.alp_max)
+    .bind(x.src)
+    .bind(x.line)
+    .fetch_one(pool)
+    .await
+}
+
 /// The latest outings we hold on a route, as cards, the newest first.
 pub async fn outings_on(pool: &PgPool, source: &str, route: i64, limit: i64) -> sqlx::Result<Value> {
     sqlx::query_scalar(built(format!(
@@ -1791,6 +1840,34 @@ mod tests {
         assert_eq!(near.as_array().unwrap().len(), 5);
         let none = search(&pool, "%_%", chamonix, Sort::Random, 5, wanted()).await.unwrap();
         assert_eq!(none, serde_json::json!([]));
+    }
+
+    /// The ideas of a box, with a month and without, still prepare and answer within the grade asked.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn ideas_keep_the_grade_asked_and_count_the_outings() {
+        let pool = local().await;
+        let extra = || Extra {
+            dmin: None,
+            dmax: None,
+            emin: None,
+            emax: None,
+            asp: None,
+            ski_max: None,
+            hike_max: None,
+            rock_max: Some("5c".into()),
+            alp_max: None,
+            src: None,
+            line: None,
+        };
+        let aravis = [6.3, 45.7, 6.7, 46.0];
+        let rock = || Some(vec!["rock_climbing".to_string()]);
+        let july = ideas(&pool, aravis, rock(), Some(7), extra()).await.unwrap();
+        let routes = july.as_array().unwrap();
+        assert!(!routes.is_empty(), "no ideas in July: {july}");
+        assert!(routes.iter().all(|r| r["in_season"].as_i64().unwrap() <= r["reports"].as_i64().unwrap()));
+        let any_time = ideas(&pool, aravis, rock(), None, extra()).await.unwrap();
+        assert!(any_time[0]["in_season"].is_null(), "{}", any_time[0]);
     }
 
     /// What the sync jobs ask still prepares and binds. Nothing is written: every statement that writes is

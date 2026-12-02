@@ -122,6 +122,40 @@
         <h3 class="section-title">Plan a day out</h3>
         <div id="plan-sport" class="chips plan-sport" role="group" aria-label="Activity"></div>
 
+        <!-- Ideas (ideas.ts): while open, the rest of Plan steps aside (plan.css, body[data-ideas]). -->
+        <div id="ideas">
+          <button type="button" class="card ideas-door" data-ideas-open>
+            <span class="card-body"><b>Not sure where to go?</b><small>Say what you feel like doing and where, and Versant suggests a few places.</small></span>
+            <span class="pill primary">Get ideas</span>
+          </button>
+          <div id="ideas-panel" hidden>
+            <div class="view-bar"><button type="button" class="back" data-ideas-close><span data-icon="back"></span>Plan</button></div>
+            <h3 class="section-title">Ideas for a day out</h3>
+            <form id="ideas-ask" class="ideas-ask">
+              <p class="ideas-sentence">
+                <span>I want to</span>
+                <label class="sr-only" for="ideas-act">Activity</label><select id="ideas-act"></select>
+                <span id="ideas-cap-row"><span>up to</span><label class="sr-only" for="ideas-cap">Hardest grade</label><select id="ideas-cap"></select></span>
+                <span id="ideas-day-row" hidden><label class="sr-only" for="ideas-day">Day</label><select id="ideas-day"><option value="0">today</option><option value="1">tomorrow</option></select></span>
+                <span id="ideas-month-row"><span>in</span><label class="sr-only" for="ideas-month">Month</label><select id="ideas-month"></select></span>
+                <span id="ideas-up-row"><label class="sr-only" for="ideas-up">Most ascent</label><select id="ideas-up"><option value="">with any ascent</option><option value="500">with 500 m of ascent at most</option><option value="800">with 800 m of ascent at most</option><option value="1200">with 1 200 m of ascent at most</option><option value="1600">with 1 600 m of ascent at most</option></select></span>
+              </p>
+              <div class="ideas-sentence">
+                <span>around</span>
+                <div class="seg small" role="group" aria-label="Where">
+                  <button type="button" data-where="circle" aria-pressed="true">a circle</button>
+                  <button type="button" data-where="region" aria-pressed="false">a region</button>
+                  <button type="button" data-where="me" aria-pressed="false">me</button>
+                </div>
+              </div>
+              <p id="ideas-circle-row" class="ideas-sentence"><span>within</span><label class="sr-only" for="ideas-km">Radius in kilometres</label><input id="ideas-km" type="number" min="1" max="50" step="1" inputmode="numeric"><span>km</span><small></small></p>
+              <p id="ideas-region-row" class="ideas-note" hidden></p>
+              <button type="submit" class="pill primary">Show me ideas</button>
+            </form>
+            <div id="ideas-picks" aria-live="polite"></div>
+          </div>
+        </div>
+
         <div id="ways">
           <div class="ways-ends">
             <div class="ways-end" data-end="from">

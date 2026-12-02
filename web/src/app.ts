@@ -21,6 +21,7 @@ import type { MapView } from './map.ts';
 import { createProfile } from './profile.ts';
 import { createPlanner } from './planner.ts';
 import { createWays } from './ways.ts';
+import { createIdeas } from './ideas.ts';
 import { createPlaces } from './places.ts';
 import { createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
@@ -162,6 +163,16 @@ const ways = createWays(map, {
   open: (doc) => void catalog.open(doc),
   spotlight: (docs) => catalog.spotlight(docs),
 });
+const ideas = createIdeas(map, {
+  open: (doc) => void catalog.open(doc),
+  planTo: (place) => ways.goTo(place),
+  showFly: (center) => {
+    navigate('fly');
+    map.flyTo({ center, zoom: 13, pitch: 60, duration: 1600, essential: true });
+  },
+  // While the ideas are open a tap on the map is theirs, not a start or an end for Plan.
+  onToggle: (open) => ways.setActive(view === 'plan' && !open),
+});
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
   open: (p) => void places.open(p),
@@ -234,7 +245,8 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   $$('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   searchBox.setAttribute('aria-expanded', String(next === 'search'));
   if (next !== 'search') searchBox.removeAttribute('aria-activedescendant');
-  ways.setActive(next === 'plan');
+  ways.setActive(next === 'plan' && !ideas.open);
+  ideas.setActive(next === 'plan');
   dock.drawLines();
   fly.setActive(next === 'fly');
   if (next === 'explore') catalog.refreshExplore();
@@ -314,7 +326,7 @@ document.addEventListener('keydown', (e) => {
     if (view === 'detail') $('#detail-back').click();
     else if (view === 'place') $('#place-back').click();
     else if (view === 'fly') fly.back();
-    else if (view === 'plan' && (planner.cancel() || ways.back()))
+    else if (view === 'plan' && (ideas.close() || planner.cancel() || ways.back()))
       return; // a search in flight: Escape stops that first; then a way's sheet goes back to the list
     else if (view === 'search' && !searchBox.value.trim())
       navigate('explore'); // the recent places: Escape closes them
