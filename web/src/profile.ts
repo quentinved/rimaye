@@ -131,8 +131,10 @@ export function createProfile(map: MapLibreMap): Profile {
     const X = (d: number): number => PAD.l + (d / total) * (W - PAD.l - PAD.r);
     const Y = (e: number): number => PAD.t + ((hi - e) / (hi - lo)) * (H - PAD.t - PAD.b);
     const base = H - PAD.b;
+    const css = getComputedStyle(canvas);
+    const color = (name: string): string => css.getPropertyValue(name);
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+    ctx.strokeStyle = color('--hairline');
     ctx.lineWidth = 1;
     for (const e of [stats.min, (stats.min + stats.max) / 2, stats.max]) {
       ctx.beginPath();
@@ -145,7 +147,7 @@ export function createProfile(map: MapLibreMap): Profile {
       const a = samples[i - 1];
       if (a?.part !== b.part) continue;
       const cls = slopeClass(Math.max(a.slope, b.slope));
-      ctx.fillStyle = cls ? `rgba(${cls.rgb},0.78)` : 'rgba(255,255,255,0.13)';
+      ctx.fillStyle = cls ? `rgba(${cls.rgb},0.78)` : color('--fill');
       ctx.beginPath();
       ctx.moveTo(X(a.d), Y(a.e));
       ctx.lineTo(X(b.d), Y(b.e));
@@ -153,7 +155,7 @@ export function createProfile(map: MapLibreMap): Profile {
       ctx.lineTo(X(a.d), base);
       ctx.fill();
     }
-    ctx.strokeStyle = '#f4f4f5';
+    ctx.strokeStyle = color('--ink');
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     samples.forEach((s, i) =>
@@ -161,8 +163,8 @@ export function createProfile(map: MapLibreMap): Profile {
     );
     ctx.stroke();
 
-    ctx.fillStyle = '#a1a1aa';
-    ctx.font = '11px -apple-system, system-ui, sans-serif';
+    ctx.fillStyle = color('--ink-3');
+    ctx.font = `12px ${color('--text')}`;
     ctx.textAlign = 'right';
     ctx.fillText(fmtM(stats.max), PAD.l - 6, Y(stats.max) + 4);
     ctx.fillText(fmtM(stats.min), PAD.l - 6, Y(stats.min) + 4);
@@ -173,12 +175,12 @@ export function createProfile(map: MapLibreMap): Profile {
 
     const s = samples[hover];
     if (s) {
-      ctx.strokeStyle = '#ff6a3d';
+      ctx.strokeStyle = color('--accent');
       ctx.beginPath();
       ctx.moveTo(X(s.d), PAD.t);
       ctx.lineTo(X(s.d), base);
       ctx.stroke();
-      ctx.fillStyle = '#ff6a3d';
+      ctx.fillStyle = color('--accent');
       ctx.beginPath();
       ctx.arc(X(s.d), Y(s.e), 4, 0, Math.PI * 2);
       ctx.fill();

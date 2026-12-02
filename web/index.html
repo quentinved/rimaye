@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Versant · read the mountain</title>
   <meta name="description" content="Free 3D mountain map with every Camptocamp itinerary and outing, real winter satellite imagery, slope angles and an itinerary planner.">
-  <meta name="theme-color" content="#12141a">
+  <meta name="theme-color" content="#f8f5ef">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <!-- What a shared link shows in a message or a post. -->
@@ -16,7 +16,7 @@
   <meta property="og:image" content="https://versant.quentinvedrenne.com/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
-  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700&display=swap">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=fira-sans:400,400i,500,600,700|source-serif-4:600,700&display=swap">
   <!-- MapLibre comes from npm: build.ts joins its stylesheet to ours and copies its scripts to assets/maplibre-gl-<version>/. -->
   <link rel="stylesheet" href="../node_modules/maplibre-gl/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
@@ -42,7 +42,7 @@
     <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" title="Drag to widen the panel, double-click for its usual width" tabindex="0"></div>
 
     <header class="brand">
-      <a class="logo" href="/" aria-label="Versant, home"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logo-lit" x2="0" y2="1"><stop offset="0" stop-color="#ffb27a"/><stop offset=".5" stop-color="#ff6a3d"/><stop offset="1" stop-color="#e04a24"/></linearGradient><linearGradient id="logo-shade" x2="0" y2="1"><stop offset="0" stop-color="#9a3a22"/><stop offset="1" stop-color="#5a1f12"/></linearGradient></defs><circle cx="15" cy="17" r="5.5" fill="#ffd166"/><path d="M36 55 48 22 63 55Z" fill="#4a1a10"/><path d="M36 55 48 22 46 55Z" fill="#a8402a"/><path d="M1 55 30 9 36 55Z" fill="url(#logo-lit)"/><path d="M30 9 55 55H36Z" fill="url(#logo-shade)"/><path d="M30 9 24.4 18 27 17 28.8 19.8 31.3 19Z" fill="#fff"/><path d="M30 9 35.2 18.6 33.6 17.2 31.3 19Z" fill="#c4cbd8"/></svg><span>Versant</span></a>
+      <a class="logo" href="/" aria-label="Versant, home"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="shade" d="M26 9 61 55H35C32 40 30 24 26 9Z"/><path class="lit" d="M26 9C30 24 32 40 35 55H3Z"/></svg><span>Versant</span></a>
       <button type="button" class="beta" data-board title="Versant is in beta: the roadmap, what’s new, and your feedback">Beta</button>
       <button type="button" class="icon-btn" data-welcome aria-label="How Versant works" title="How Versant works"><span data-icon="help"></span></button>
       <button type="button" class="icon-btn safety-open" data-safety="guide" aria-label="Safety basics" title="Safety basics: what to check, what to bring, who to call"><span data-icon="shield"></span></button>
@@ -55,7 +55,7 @@
     <div class="search">
       <span class="search-icon" data-icon="search"></span>
       <label class="sr-only" for="search">Search summits, routes and places</label>
-      <input id="search" type="search" role="combobox" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" placeholder="Search summits, routes, places" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <input id="search" type="search" role="combobox" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" placeholder="Search a summit, a hut, a route" autocomplete="off" spellcheck="false" enterkeyhint="search">
       <kbd aria-hidden="true">/</kbd>
     </div>
 

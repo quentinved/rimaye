@@ -34,10 +34,10 @@ export function createWelcome(sports: readonly Sport[]): void {
   dialog.setAttribute('aria-labelledby', 'welcome-title');
   dialog.innerHTML = `
     <header><h2 id="welcome-title">Welcome to Versant</h2><button type="button" class="icon-btn" data-close aria-label="Close">${ICON.close}</button></header>
-    <p class="lead">A free 3D map of the mountains, with the routes people hike, climb and ski, and what they found there lately.</p>
+    <p class="lead">A 3D map of the mountains, with the routes people hike, climb and ski, and what they found up there lately. It is free, and you need no account.</p>
     <h3 class="welcome-ask">What are you going for?</h3>
     <div class="welcome-sports">${picks.join('')}</div>
-    <p class="welcome-note">The map then shows only its routes and the tools it needs. Change it any time under the search box: All shows everything.</p>
+    <p class="welcome-note">The map then shows its routes and the tools that go with them. You can change it any time with Lines, above the map.</p>
     <details class="welcome-how"><summary>How the map works</summary><ol class="welcome-steps">
       <li>${ICON.search}<div><b>Find a place</b>Type a summit, a hut or a village in the search box, or move the map: ${move}.</div></li>
       <li>${ICON.route}<div><b>Open a line</b>Each coloured line is a route: green is easy, blue moderate, red hard, black very hard. ${tap} one to read its grade, its ascent and the latest outings on it.</div></li>
@@ -46,7 +46,7 @@ export function createWelcome(sports: readonly Sport[]): void {
     </ol></details>
     <p class="welcome-safety">${ICON.shield}<span>Versant helps you read the mountain, it does not tell you it is safe. It cannot see today’s snow or weather: check them, and the avalanche bulletin, before you go.</span></p>
     <div class="button-row"><button type="button" class="pill" data-close data-safety="guide">Safety basics</button>${nearMe}</div>
-    <p class="footnote">Open this guide again any time with the ? button at the top of the panel.</p>`;
+    <p class="footnote">The ? button at the top of the panel opens this guide again.</p>`;
   document.body.append(dialog);
   dialog.addEventListener('keydown', (e) => e.stopPropagation()); // Esc closes the guide, not what is open under it
   closeOnBackdrop(dialog);
