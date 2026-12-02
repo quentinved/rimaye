@@ -17,6 +17,7 @@ import {
   sourceBadge,
   parkingRow,
   fitPadding,
+  heroIndex,
   heroPhotos,
   onPhone,
   setUrlParams,
@@ -27,6 +28,7 @@ import {
   writeStored,
   tapBox,
 } from './ui.ts';
+import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
@@ -163,6 +165,8 @@ export interface CatalogOptions {
   inPlanMode: () => boolean;
   /** True when a photo dot is under this point of the screen. */
   photoAt: (pt: Point) => boolean;
+  /** Shows these photos full screen, at the one given. */
+  showPhotos: (list: readonly HeroImage[], index: number) => void;
   /** The first row of the search results when what is typed asks for an outing rather than a name, or ''. */
   wish: (q: string) => string;
 }
@@ -264,12 +268,13 @@ const plainSummary = (s: string | null | undefined): string =>
 
 export function createCatalog(
   map: MapLibreMap,
-  { profile, planner, places, filters, navigate, inPlanMode, photoAt, wish }: CatalogOptions,
+  { profile, planner, places, filters, navigate, inPlanMode, photoAt, showPhotos, wish }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
   let tip: Popup | null = null;
   let hoverId: string | number | null = null;
   let selected: OpenDoc | null = null; // the doc open in the detail view
+  let gallery: readonly HeroImage[] = []; // its photos
   let stopFlight: (() => void) | null = null;
   let flightEndedAt = 0;
   let framing = 0; // the latest frameLine: one still waiting for the terrain must not move the camera after it
@@ -1065,9 +1070,10 @@ export function createCatalog(
     const save = doc.title
       ? saveButton({ source: doc.source, kind: doc.kind, id: doc.id, title: doc.title, ...(act && { activity: act }) })
       : '';
+    gallery = live?.images ?? [];
     $('#detail').innerHTML = `
       <div class="page-main">
-        ${heroPhotos(live?.images)}
+        ${heroPhotos(gallery)}
         <header class="detail-head">
           <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${outing ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
@@ -1171,6 +1177,7 @@ export function createCatalog(
   );
 
   $('#detail').addEventListener('click', (e) => {
+    if (closest(e, '[data-zoom]')) return showPhotos(gallery, heroIndex($('#detail'), gallery));
     const large = closest(e, '[data-large]')?.dataset.large;
     if (large) {
       $<HTMLImageElement>('#detail .hero img').src = large;

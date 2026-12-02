@@ -6,6 +6,7 @@ import { api } from './sites/versant.ts';
 import { geojsonSource, onCrag } from './map.ts';
 import { flatViewBox } from './geo.ts';
 import type { LngLat } from './geo.ts';
+import type { HeroImage } from './ui.ts';
 
 /** A Camptocamp photo taken in view, as /api/photos describes it (`photos` in api.rs). */
 export interface Photo {
@@ -46,7 +47,7 @@ export interface Photos {
   /** Climbing alone: only the topos (a face with its lines drawn), with the layer on while it lasts. */
   setTopo(topo: boolean): void;
   /** These pictures full screen, at the one given (a page's own, not the map's). */
-  open(list: Photo[], index: number): void;
+  open(list: readonly HeroImage[], index: number): void;
   readonly on: boolean;
   /** True when a photo dot is under this point of the screen. */
   hit(pt: Point): boolean;
@@ -61,7 +62,7 @@ export function createPhotos(map: MapLibreMap, { onToggle }: PhotosOptions): Pho
   let auto = false; // on because Climb turned it on, not the climber
   let abort: AbortController | null = null;
   let inView: Photo[] = []; // the photos on the map
-  let shown: Photo[] = []; // the ones the lightbox steps through: the map's, or a page's own
+  let shown: readonly HeroImage[] = []; // the ones the lightbox steps through: the map's, or a page's own
   let index = 0;
   let tip: Popup | null = null;
 
@@ -105,7 +106,7 @@ export function createPhotos(map: MapLibreMap, { onToggle }: PhotosOptions): Pho
       <figure>
         <img src="${escapeHtml(p.large)}" alt="${escapeHtml(p.title || 'Photo')}">
         <figcaption><b>${escapeHtml(p.title || 'Untitled photo')}</b>
-          <span>${p.date ? `${escapeHtml(fmtDate(p.date.slice(0, 10), { year: 'always' }))} · ` : ''}<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">Author and licence on Camptocamp</a></span>
+          <span>${p.date ? `${escapeHtml(fmtDate(p.date.slice(0, 10), { year: 'always' }))} · ` : ''}<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.credit ?? 'Author and licence on Camptocamp')}</a></span>
         </figcaption>
       </figure>`;
     box.hidden = false;
@@ -164,7 +165,7 @@ export function createPhotos(map: MapLibreMap, { onToggle }: PhotosOptions): Pho
     show(
       Math.max(
         0,
-        shown.findIndex((p) => p.id === f.properties.id),
+        inView.findIndex((p) => p.id === f.properties.id),
       ),
     );
   });

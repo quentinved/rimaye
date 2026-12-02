@@ -135,6 +135,8 @@ export interface LiveImage {
   thumb: string;
   large: string;
   title: string | null;
+  /** Its page, which names the author and the licence. */
+  url: string;
 }
 
 /** What only the source has right now, asked from Camptocamp as the page opens (live_fields in api.rs):

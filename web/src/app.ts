@@ -209,6 +209,7 @@ const catalog = createCatalog(map, {
   profile,
   planner,
   places,
+  showPhotos: (list, i) => dock.photos?.open(list, i),
   inPlanMode: () => view === 'plan' || view === 'fly', // in Fly a tap on the map reads the wind there
   photoAt: (pt) => !!dock.photos?.hit(pt),
   wish: (q) => wishRow(q),

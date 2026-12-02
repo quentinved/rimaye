@@ -150,24 +150,34 @@ export function inTurn<T>(...lists: readonly (readonly T[])[]): T[] {
   return out;
 }
 
-/** A photo at the top of a page. `credit` and `href` name the author and the source of one that is not the
- *  page's own: its licence asks for them beside the picture. */
+/** A photo at the top of a page, or full screen. `credit` names the author and the source of one that is not
+ *  the page's own, `url` being that source's page: its licence asks for them beside the picture. */
 export interface HeroImage extends LiveImage {
   credit?: string;
-  href?: string;
+  /** When it was taken (ISO date and time), when known. */
+  date?: string | null;
 }
 
 const caption = (im: HeroImage): string =>
-  im.credit ? `<a href="${escapeHtml(im.href ?? '')}" target="_blank" rel="noopener">${escapeHtml(im.credit)}</a>` : '';
+  im.credit ? `<a href="${escapeHtml(im.url)}" target="_blank" rel="noopener">${escapeHtml(im.credit)}</a>` : '';
 
-/** The photos of a page: the first one large, and every one as a thumbnail that swaps it in ([data-large]),
- *  with its credit ([data-caption]) when some are borrowed. */
+/** The photos of a page: the first one large, as a button that shows it full screen ([data-zoom]), and every
+ *  one as a thumbnail that swaps it in ([data-large]), with its credit ([data-caption]) when some are borrowed. */
 export function heroPhotos(images: readonly HeroImage[] | null | undefined): string {
   const [first] = images ?? [];
   if (!images || !first) return '';
   const credited = images.some((im) => im.credit);
-  return `<figure class="hero"><img src="${escapeHtml(first.large)}" alt="${escapeHtml(first.title ?? '')}" loading="lazy">${credited ? `<figcaption>${caption(first)}</figcaption>` : ''}</figure>
+  return `<figure class="hero"><button type="button" data-zoom aria-label="See the photo full screen"><img src="${escapeHtml(first.large)}" alt="${escapeHtml(first.title ?? '')}" loading="lazy"></button>${credited ? `<figcaption>${caption(first)}</figcaption>` : ''}</figure>
       ${images.length > 1 ? `<div class="thumbs">${images.map((im, i) => `<button type="button" data-large="${escapeHtml(im.large)}"${credited ? ` data-caption="${escapeHtml(caption(im))}"` : ''} aria-label="Photo ${i + 1}"><img src="${escapeHtml(im.thumb)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}`;
+}
+
+/** Which of these photos a page's hero shows now: a thumbnail may have swapped another in. */
+export function heroIndex(page: HTMLElement, images: readonly HeroImage[]): number {
+  const src = page.querySelector('.hero img')?.getAttribute('src');
+  return Math.max(
+    0,
+    images.findIndex((im) => im.large === src),
+  );
 }
 
 /** A row naming somewhere to leave the car, with the links that pin it in Google Maps and Apple Maps. */

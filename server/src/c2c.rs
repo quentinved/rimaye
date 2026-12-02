@@ -823,22 +823,28 @@ fn image_sizes(filename: &str) -> Option<(String, String)> {
     Some((format!("{MEDIA}/{base}MI.{ext}"), format!("{MEDIA}/{base}BI.{ext}")))
 }
 
+/// An image as the app shows it (`Photo` in photos.ts), with its page, which names the author and the licence.
+fn photo(d: &Value) -> Option<Value> {
+    let id = d.get("document_id")?.as_i64()?;
+    let (thumb, large) = image_sizes(d.get("filename")?.as_str()?)?;
+    Some(json!({
+        "id": id,
+        "title": d.pointer("/locales/0/title"),
+        "thumb": thumb,
+        "large": large,
+        "date": d.get("date_time"),
+        "url": format!("https://www.camptocamp.org/images/{id}"),
+    }))
+}
+
 fn photo_features(list: &Value) -> Vec<Value> {
     let feature = |d: &Value| {
-        let id = d.get("document_id")?.as_i64()?;
-        let (thumb, large) = image_sizes(d.get("filename")?.as_str()?)?;
+        let properties = photo(d)?;
         let (lon, lat) = geo::first_lonlat(d.pointer("/geometry/geom")?.as_str()?)?;
         Some(json!({
-            "type": "Feature", "id": id,
+            "type": "Feature", "id": properties["id"],
             "geometry": { "type": "Point", "coordinates": [lon, lat] },
-            "properties": {
-                "id": id,
-                "title": d.pointer("/locales/0/title"),
-                "thumb": thumb,
-                "large": large,
-                "date": d.get("date_time"),
-                "url": format!("https://www.camptocamp.org/images/{id}"),
-            }
+            "properties": properties,
         }))
     };
     listed(list).iter().filter_map(feature).collect()
@@ -854,10 +860,7 @@ pub fn live_fields(v: &Value) -> Value {
         .into_iter()
         .flatten()
         .take(8)
-        .filter_map(|img| {
-            let (thumb, large) = image_sizes(img.get("filename")?.as_str()?)?;
-            Some(json!({ "thumb": thumb, "large": large, "title": img.pointer("/locales/0/title") }))
-        })
+        .filter_map(photo)
         .collect();
     json!({
         "lang": text("lang"),
@@ -1052,6 +1055,17 @@ mod tests {
         assert_eq!(photos.len(), 1);
         assert_eq!(photos[0]["properties"]["thumb"], format!("{MEDIA}/faceMI.jpg"));
         assert!((photos[0]["geometry"]["coordinates"][1].as_f64().unwrap() - 45.8326).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_page_photo_links_to_its_own_camptocamp_page() {
+        let doc = json!({ "associations": { "images": [
+            { "document_id": 9, "filename": "ridge.jpg", "date_time": "2019-08-17T15:53:00+00:00" },
+        ] } });
+        let images = &live_fields(&doc)["images"];
+        assert_eq!(images[0]["large"], format!("{MEDIA}/ridgeBI.jpg"));
+        assert_eq!(images[0]["url"], "https://www.camptocamp.org/images/9");
+        assert_eq!(images[0]["date"], "2019-08-17T15:53:00+00:00");
     }
 
     #[test]

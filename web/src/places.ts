@@ -9,6 +9,7 @@ import {
   fitPadding,
   fmtKm,
   fmtM,
+  heroIndex,
   heroPhotos,
   ICON,
   inTurn,
@@ -97,7 +98,7 @@ export interface PlacesOptions {
   /** Plans a day that goes to this place. */
   planTo: (place: Pick<Place, 'name' | 'lon' | 'lat'>) => void;
   /** Opens these pictures full screen, at the one tapped. */
-  showPhotos: (list: Photo[], index: number) => void;
+  showPhotos: (list: readonly HeroImage[], index: number) => void;
   /** What Lines and the Explore filters ask for: the activities, and whether an itinerary passes the filters. */
   wanted: () => { acts: readonly string[]; fits: (d: DocCard) => boolean };
   /** Every activity the Lines menu has in either season, and the one ticked alone there (null for none or several). */
@@ -209,6 +210,7 @@ export function createPlaces(
   const known = new Map<string, Spot>(); // places seen in a result list, by reference
   let selected: Spot | null = null;
   let shown: PlaceMore | null = null; // what the page open has loaded
+  let gallery: readonly HeroImage[] = []; // its photos
   let pin: Marker | null = null;
   let parkPins: Marker[] = [];
   let asked: Date | null = null; // the night a place to sleep's page is read for; null for tonight
@@ -639,7 +641,7 @@ export function createPlaces(
         large: c.src,
         thumb: c.src.replace('/960px-', '/120px-'),
         credit: `Around here · ${c.credit}`,
-        href: `https://commons.wikimedia.org/wiki/${encodeURIComponent(c.title)}`,
+        url: `https://commons.wikimedia.org/wiki/${encodeURIComponent(c.title)}`,
       }));
     const fromC2c = c2c
       .map((f): [number, Photo] => [haversine([p.lon, p.lat], f.geometry.coordinates), f.properties])
@@ -650,7 +652,8 @@ export function createPlaces(
         large: ph.large,
         thumb: ph.thumb,
         credit: 'Around here · Camptocamp',
-        href: ph.url,
+        url: ph.url,
+        date: ph.date,
       }));
     const seen = new Set(own.map((im) => im.large));
     return [...fromCommons, ...fromC2c].filter((im) => !seen.has(im.large)).slice(0, 8 - own.length);
@@ -812,8 +815,9 @@ export function createPlaces(
         ? `${stayBox(more)}${waysUpHere(p, named)}
       ${picker(named.length ? named : more.around)}${ideas(p, named)}`
         : '';
+    gallery = [...(live?.images ?? []), ...(more?.photos ?? [])];
     const main = `
-      ${heroPhotos([...(live?.images ?? []), ...(more?.photos ?? [])])}
+      ${heroPhotos(gallery)}
       <header class="detail-head">
         <p class="eyebrow" style="color:var(--accent)">${escapeHtml(placeKind(p.kind))}</p>
         <h2 tabindex="-1">${escapeHtml(p.name)}</h2>
@@ -1034,6 +1038,7 @@ export function createPlaces(
     if (hit) return open(hit);
     const topo = closest(e, '#place [data-topo]')?.dataset.topo;
     if (topo) return showPhotos(topos, Number(topo));
+    if (closest(e, '#place [data-zoom]')) return showPhotos(gallery, heroIndex($('#place'), gallery));
     const thumb = closest(e, '#place [data-large]');
     if (thumb?.dataset.large) {
       $<HTMLImageElement>('#place .hero img').src = thumb.dataset.large;
