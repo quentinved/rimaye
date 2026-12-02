@@ -5,16 +5,16 @@ import type { Map as MapLibreMap, Point, Popup } from 'maplibre-gl';
 import { $, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, toast } from './ui.ts';
 import { api } from './sites/versant.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
-import { HUT, NIGHTS, nightOf } from './nights.ts';
-import type { Night } from './nights.ts';
+import { HUT, NIGHTS, dayOf, nightOf, openOn, pickHut } from './nights.ts';
+import type { Keeping, Night, Open } from './nights.ts';
 import { haversine } from './geo.ts';
 import type { LngLat } from './geo.ts';
 import type { Place } from './types.ts';
 
-/** A place to sleep as /api/stays gives it (`stays` in store.rs). */
-interface StayProperties extends Place {
+/** A place to sleep as /api/stays gives it (`stays` in store.rs), with when it is kept. */
+interface StayProperties extends Place, Keeping {
   warden: string | null;
-  rank: number;
+  rank?: number;
 }
 
 interface StayFeature {
@@ -46,6 +46,19 @@ const TENT = ['M3 19h18', 'M5 19 12 6l7 13', 'M10 19l2-4 2 4'];
 const LAYERS = ['huts-dots', 'huts-icons', 'huts-names'];
 // Further out the Alps alone hold thousands: the markers would hide the mountain.
 const MIN_ZOOM = 8.5;
+// Surprise me never gives one of the last this many again.
+const NOT_AGAIN = 6;
+const key = (p: Place): string => `${p.source}/${p.id}`;
+// What a night there is today, in words.
+const TODAY: Record<Open, string> = {
+  kept: 'Warden in today',
+  room: 'Warden away today, a room stays open',
+  open: 'Open today, warden not known',
+  free: 'Open today, no warden',
+  key: 'Locked today, the key is in the valley',
+  closed: 'Closed today',
+  unknown: 'Opening not known, call first',
+};
 
 export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptions): Huts {
   let on = false;
@@ -54,9 +67,16 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
   let shown = new Map<number, StayProperties>();
   let tip: Popup | null = null;
   // The huts the card's arrows went through, each with how far it was from the one before: back retraces them.
-  let walk: { hut: StayProperties; metres: number }[] = [];
+  // `note`: what the card says of how it was picked, when closed huts were left out.
+  let walk: { hut: StayProperties; metres: number; note: string }[] = [];
   let step = -1;
   const here = (): StayProperties | undefined => walk[step]?.hut;
+  // Where Surprise me picks around: the middle of the map when the first one was asked, kept until the map is
+  // moved by hand, as the camera flies to each hut it gives.
+  let around: { lng: number; lat: number } | null = null;
+  map.on('movestart', (e) => {
+    if (e.originalEvent) around = null;
+  });
 
   drawImages((id) => (id === 'night-hut' ? pictogram(HOUSE) : id === 'night-camp' ? pictogram(TENT) : null));
   $('#huts-legend').innerHTML = Object.values(NIGHTS)
@@ -105,10 +125,12 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
         `<i class="tip-bar" style="background:${night ? NIGHTS[night].color : ''}"></i>
         <small class="tip-kind">${escapeHtml(p.kind === 'hut' ? (HUT[p.warden ?? ''] ?? 'Hut') : placeKind(p.kind))}</small>
         <b>${escapeHtml(p.name)}</b>
-        ${p.elevation ? `<span class="facts"><span>${fmtM(p.elevation)}</span></span>` : ''}`,
+        <span class="facts">${p.elevation ? `<span>${fmtM(p.elevation)}</span>` : ''}<span>${escapeHtml(today(p))}</span></span>`,
       )
       .addTo(map);
   }
+
+  const today = (p: StayProperties): string => TODAY[openOn(p, dayOf(new Date()))];
 
   map.on('mousemove', (e) => {
     if (!on) return;
@@ -121,7 +143,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     const s = walk[i];
     if (!s) return;
     step = i;
-    const { hut, metres } = s;
+    const { hut, metres, note } = s;
     // Landing beside the cards on the right, not under them: this card is one of them.
     const pad = fitPadding();
     const tray = $('.tray').getBoundingClientRect();
@@ -142,32 +164,57 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       [hut.elevation && fmtM(hut.elevation), `${fmtKm(metres)} ${i ? 'from the last' : 'away'}`]
         .filter(Boolean)
         .join(' · '),
-    )}</small>`;
+    )}</small><small class="hut-open" data-open="${openOn(hut, dayOf(new Date()))}">${escapeHtml(today(hut))}</small>`;
+    const said = $('#huts-card .hut-note');
+    said.hidden = !note;
+    said.textContent = note;
     $<HTMLButtonElement>('#huts-card [data-hut="back"]').disabled = i === 0;
     $<HTMLButtonElement>('#huts-card [data-hut="next"]').disabled = false;
   }
 
   // Nearest: the hut nearest the middle of the map, however far. Next: the nearest one not seen yet from the
-  // hut on screen, so the arrows hop around a massif rather than back and forth across it.
-  async function go(to: 'near' | 'next' | 'back'): Promise<void> {
+  // hut on screen, so the arrows hop around a massif rather than back and forth across it. Surprise me: any of the
+  // nearest few around the middle of the map, never one of the last it gave. All three leave out a hut closed
+  // today: one cannot sleep there.
+  async function go(to: 'near' | 'next' | 'back' | 'surprise'): Promise<void> {
     if (to === 'back') return show(step - 1);
     if (to === 'next' && step < walk.length - 1) return show(step + 1);
     if (to === 'near') [walk, step] = [[], -1];
     const from = here();
-    const { lng, lat } = from ? { lng: from.lon, lat: from.lat } : map.getCenter();
+    const middle = map.getCenter();
+    if (to === 'surprise') around ??= { lng: middle.lng, lat: middle.lat };
+    const { lng, lat } = to === 'surprise' && around ? around : from ? { lng: from.lon, lat: from.lat } : middle;
     const card = $('#huts-card');
     card.setAttribute('aria-busy', 'true');
     const near = await api<StayProperties[]>('/api/stays/near', {
       lon: lng.toFixed(5),
       lat: lat.toFixed(5),
-      limit: 20,
+      limit: 40,
     })
       .catch((): StayProperties[] => [])
       .finally(() => card.removeAttribute('aria-busy'));
-    const seen = new Set(walk.map((s) => `${s.hut.source}/${s.hut.id}`));
-    const hut = near.find((p) => nightOf(p.kind, p.warden) && !seen.has(`${p.source}/${p.id}`));
-    if (!hut) return toast(near.length ? 'Every hut around here has been seen.' : 'No hut found.');
-    walk = [...walk.slice(0, step + 1), { hut, metres: haversine([lng, lat], [hut.lon, hut.lat]) }];
+    const seen = new Set(walk.slice(to === 'surprise' ? -NOT_AGAIN : 0).map((s) => key(s.hut)));
+    const { hut, noWarden, closed } = pickHut(near, dayOf(new Date()), {
+      skip: (p) => seen.has(key(p)),
+      random: to === 'surprise' ? Math.random : undefined,
+    });
+    if (!hut)
+      return toast(
+        closed
+          ? 'Every hut around here is closed today, and none keeps a room open: look further out.'
+          : near.length
+            ? 'Every hut around here has been seen.'
+            : 'No hut found.',
+      );
+    const note = noWarden
+      ? 'No hut around here has its warden in today: these are winter rooms and huts nobody keeps.'
+      : closed
+        ? `${closed} hut${closed > 1 ? 's' : ''} closed today left out.`
+        : '';
+    walk = [
+      ...walk.slice(0, step + 1),
+      { hut, metres: haversine(from ? [from.lon, from.lat] : [lng, lat], [hut.lon, hut.lat]), note },
+    ];
     show(walk.length - 1);
   }
 
@@ -176,7 +223,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     if (to === 'open') {
       const hut = here();
       if (hut) open(hut);
-    } else if (to === 'near' || to === 'next' || to === 'back') void go(to);
+    } else if (to === 'near' || to === 'next' || to === 'back' || to === 'surprise') void go(to);
   });
 
   // Before the itineraries' own click (app.ts creates this first): a hut on a line opens the hut.

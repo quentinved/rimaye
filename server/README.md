@@ -10,6 +10,7 @@ versant sync c2c-waypoints    # the mountain index: summits, passes, huts, lakes
 versant sync c2c-lines        # missing lines, for --minutes N
 versant sync c2c-crags        # each crag's route count and grades, from its own page
 versant sync climbingaway     # ClimbingAway's crags and their pages, for --minutes N
+versant sync seasons          # when each hut is kept, from its page, for --minutes N
 versant sync cron             # what the hourly timer runs
 ```
 
@@ -29,6 +30,11 @@ versant sync cron             # what the hourly timer runs
   approach time, safety for children, shelter from rain and best months (`places.crag_facts`, migration 0014):
   ~40 minutes for the 5,300 crags the first time, then each again after a month. The hourly job gives it 5
   minutes.
+- `sync seasons`: when each Camptocamp hut and gîte is kept, read from the opening dates its page gives in words
+  (`access_period`: "Mi-juin à mi-septembre", "Dal 15/6 al 15/9") by `season.rs`, and whether a room stays open
+  while the warden is away (`custodianship`), into `places.season` and `winter_room` (migration 0016). Two in five of
+  the huts give dates it can read. Skitour's refuges get theirs from the notes stored with them. Each again after
+  a month; the hourly job gives it 3 minutes, which reads the 2,700 huts in about seven runs.
 - `sync c2c-lines`: the drawn line or GPS track of each document that has one, routes first, then the
   activities in the app, best documents first. Lines are stored twice: ~5 m detail and ~30 m for
   zoomed-out maps. Opening a document whose line is not fetched yet fetches and stores it on the spot.

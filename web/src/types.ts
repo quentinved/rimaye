@@ -1,5 +1,6 @@
 // What the server sends (server/src/api.rs builds these in SQL): the shapes every view reads.
 import type { Aspect, LngLat } from './geo.ts';
+import type { Periods } from './nights.ts';
 
 /** The panel on screen: a tab (explore, plan, saved, fly) or a page opened from one. */
 export type View = 'explore' | 'search' | 'detail' | 'place' | 'plan' | 'saved' | 'fly';
@@ -267,6 +268,13 @@ export interface PlaceLive extends DocLive {
   height_min: number | null;
   height_max: number | null;
   orientations: Aspect[] | null;
+  /** When the hut is kept, read from `access_period` now (`c2c::parse_season`): empty when its words give no date. */
+  season: Periods;
+  /** What the room open without a warden has. */
+  matress_unstaffed: boolean | null;
+  blanket_unstaffed: boolean | null;
+  gas_unstaffed: boolean | null;
+  heating_unstaffed: boolean | null;
 }
 
 /** What Skitour says of a refuge (`parse_refuge` in skitour.rs): all its list holds, as contributors wrote it. */
@@ -294,6 +302,9 @@ export interface PlaceDetail extends Place {
   warden?: string | null;
   /** A Skitour refuge's own facts, or those of the refuge Skitour lists for this Camptocamp hut. */
   stay?: Stay | null;
+  /** When a place to sleep is kept, as the sync last read it, and whether a room stays open without its warden. */
+  season?: Periods | null;
+  winter_room?: boolean | null;
   /** Where to leave the car for it (`parking_for` in store.rs). Absent for a trailhead. */
   parking?: Parking[] | null;
   /** A crag's routes as the sync last read its page: what a ClimbingAway crag has in place of `live`, and what

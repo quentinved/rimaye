@@ -9,6 +9,16 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Can I sleep here?** at the top of a hut's page: open or closed tonight, or on another night you pick, with or
+  without its warden; the season the warden is in, quoting the hut's own words; whether to book and how; the
+  beds, the winter room and what it holds; and what to bring. Where the hut's pages do not say, the page says
+  so and asks you to call. The seasons are read from every hut's Camptocamp page, again each month.
+- **The Huts card skips huts closed today**, and says when no hut around has its warden in. **Surprise me**
+  flies to a hut picked at random around the middle of the map, a different one each time.
+- **A summit's page in plain words**: what it is and how high, how many ways up for which activities, the
+  easiest way up and where to park, then the ways up and the latest trip reports, with long lists folded. In
+  full screen the weather, the car parks and the key numbers stay beside the text.
+
 - **A hut's page answers first**: whether it is open, the beds, the phone and website, then **What do you want to
   do here?** with the activities its itineraries are for. Pick one (it sets Lines) for three ideas of a day from
   the hut: the highest top, the one with less climbing, the easiest grade, each saying why. Then the ways that end

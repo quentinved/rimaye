@@ -6,7 +6,8 @@
 //!   versant sync c2c-lines        fetch missing lines for N minutes
 //!   versant sync c2c-crags        each crag's route count and grades, from its own page (~40 min the first time)
 //!   versant sync climbingaway     ClimbingAway's crags: new ones on the map, the others filling Camptocamp's gaps
-//!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, Skitour
+//!   versant sync seasons          when each hut is kept, from its page (~20 min the first time, then monthly)
+//!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, Skitour
 mod api;
 mod avalanche;
 mod brouter;
@@ -14,6 +15,7 @@ mod c2c;
 mod climbingaway;
 mod geo;
 mod plan;
+mod season;
 mod skitour;
 mod store;
 
@@ -91,6 +93,12 @@ enum Job {
         #[arg(long, default_value_t = 90)]
         minutes: u64,
     },
+    /// When each hut is kept: Camptocamp's huts and gîtes from their pages, then Skitour's refuges from the notes
+    /// stored with them. Those never read first, then each once a month.
+    Seasons {
+        #[arg(long, default_value_t = 30)]
+        minutes: u64,
+    },
     /// Skitour refuges (weekly), topos, outings and GPX lines (needs SKITOUR_KEY).
     Skitour,
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
@@ -110,6 +118,7 @@ impl Job {
             Self::C2cCrags { .. } => "c2c-crags",
             Self::C2cChanges => "c2c-changes",
             Self::Climbingaway { .. } => "climbingaway",
+            Self::Seasons { .. } => "seasons",
             Self::Skitour => "skitour",
             Self::Cron { .. } => "cron",
         }
@@ -118,6 +127,8 @@ impl Job {
 
 /// Enough for ~750 crag pages an hour: the first fill takes a few runs, a month's refresh one.
 const CRON_CRAG_MINUTES: u64 = 5;
+/// ~450 hut pages an hour: the 2,700 huts and gîtes read in six runs, then again a month later.
+const CRON_SEASON_MINUTES: u64 = 3;
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ListKind {
@@ -198,6 +209,7 @@ async fn run_job(
         Job::C2cCrags { minutes } => run_crags(pool, c, minutes).await?,
         Job::C2cChanges => run_changes(pool, c).await?,
         Job::Climbingaway { minutes } => run_climbingaway(pool, minutes).await?,
+        Job::Seasons { minutes } => run_seasons(pool, c, minutes).await?,
         Job::Skitour => {
             let Some(key) = skitour_key else {
                 bail!("SKITOUR_KEY is not set (get one from your skitour.fr profile page)");
@@ -223,6 +235,7 @@ async fn run_job(
             step("lines", run_lines(pool, c, lines_minutes).await);
             step("crags", run_crags(pool, c, CRON_CRAG_MINUTES).await);
             step("climbingaway", run_climbingaway(pool, CRON_CRAG_MINUTES).await);
+            step("seasons", run_seasons(pool, c, CRON_SEASON_MINUTES).await);
             if let Some(key) = skitour_key {
                 step("skitour", run_skitour(pool, key).await);
             }
@@ -256,6 +269,13 @@ async fn run_crags(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
 async fn run_climbingaway(pool: &PgPool, minutes: u64) -> Result<()> {
     let n = climbingaway::sync(pool, Duration::from_secs(minutes * 60)).await?;
     info!(read = n, "climbingaway done");
+    Ok(())
+}
+
+async fn run_seasons(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
+    let huts = c2c::sync_seasons(pool, c, Duration::from_secs(minutes * 60)).await?;
+    let refuges = skitour::sync_seasons(pool).await?;
+    info!(huts, refuges, "seasons done");
     Ok(())
 }
 

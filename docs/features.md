@@ -19,12 +19,19 @@
   Camptocamp's huts and Skitour's refuges in one layer, a refuge both list shown once (`match_refuges` in
   `store.rs`). A hut's page adds its beds with and without the warden, phone, website, what its winter room holds
   (places, mattresses, blankets, stove, wood or gas), how to get there, and the itineraries from it. The page
-  puts what people ask of a hut first: open, beds, booking, then the activities there are ways for (a tap ticks
-  that one in Lines) and three ideas for a day from the hut (`dayIdeas` in `nights.ts`), the ways that end at
-  it, and the nearest other places to sleep. A hut with fewer than three photos borrows those taken around it:
-  Commons photos within 1 km whose title names it, then Camptocamp's within 200 m, each credited.
-  **Nearest hut** in its card flies to the place to sleep nearest the middle of the map, however far
-  (`/api/stays/near`); the arrows then hop to the nearest one not seen yet and back the way they came.
+  opens on **Can I sleep here?**: open or closed tonight (or on another night picked there), with or without
+  its warden, the season the warden is in and the words it was read from, whether to book and how (phone,
+  website, the FFCAM booking site), the beds, the winter room and what it holds, and what to bring. What the
+  pages do not say is said as not known: call the hut (`openOn`, `bookingSaid` in `nights.ts`). The seasons
+  are read from each hut's Camptocamp page once a month (`season.rs`, `sync seasons`), else from its Skitour
+  notes. Then the ways that end at the hut, the activities there are ways for (a tap ticks that one in Lines)
+  and three ideas for a day from the hut (`dayIdeas`), and beside the page the weather, the car parks and the
+  nearest other places to sleep. A hut with fewer than three photos borrows those taken around it: Commons
+  photos within 1 km whose title names it, then Camptocamp's within 200 m, each credited.
+  **Nearest** in its card flies to the place to sleep nearest the middle of the map that is not closed today,
+  however far (`/api/stays/near`, `pickHut`); the arrows then hop to the nearest one not seen yet and back the
+  way they came. **Surprise me** picks one of the dozen nearest open ones at random, never one of the last six.
+  When none around has its warden in, the card says so: what it gives is a winter room or a hut nobody keeps.
 - **Climbing**: with only climbing or alpine activities ticked in Lines, their routes show as dots with their
   names from further out (most have no line drawn), with the GPS tracks recorded on them, and
   every crag Camptocamp knows (5,300, 271 in Haute-Savoie) as one badge with its number of routes and their
@@ -37,10 +44,13 @@
 - **Search**: type a mountain and the map flies to it. The mountain index (48,800 summits, passes, huts,
   lakes and trailheads, each with its name in every language: "Matterhorn" finds the Cervin, so does
   "matterhron") comes first, then itineraries and outings; arrows and Enter work, pasted coordinates too.
-  A place has its own page: photos and what Camptocamp says of it, altitude and prominence, a hut's beds,
-  phone, website and season, where to leave the car (the trailheads the lines of its itineraries start from,
-  busiest first, else the nearest ones, each pinned "P" on the map and in Google or Apple Maps), a three-day
-  forecast at its own altitude (Open-Meteo), the ways up it, the latest outings around, "Plan a route", a link to share (`?place=c2c/37558`). The ways up are the itineraries
+  A place has its own page. It opens in plain words: what the place is and how high, how many ways up it for
+  which activities, where most of them start, then the easiest way up. Then the ways up, the latest trip reports
+  around and what Camptocamp says of it, each long list folded after three. Beside them (in full screen, in sight
+  while the rest scrolls): altitude and prominence, a three-day forecast at its own altitude (Open-Meteo), where
+  to leave the car (the trailheads the lines of its itineraries start from, busiest first, else the nearest ones,
+  each pinned "P" on the map and in Google or Apple Maps) and how to get there; "Plan a route" and a link to
+  share (`?place=c2c/37558`). The ways up are the itineraries
   linked to it, grouped by activity (the one chosen in Explore first), those within your filters before the
   others and the easiest first; the map keeps them bright while the other lines step back, and a card under
   the mouse lights its own line. A summit's name on the map opens its page too, and the empty search box

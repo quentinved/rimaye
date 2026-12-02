@@ -583,12 +583,13 @@ struct NearQuery {
     limit: Option<i64>,
 }
 
-/// The places to sleep nearest the point however far, the nearest first: where to look when none is in view.
+/// The places to sleep nearest the point however far, the nearest first, each with when it is kept: where to look
+/// when none is in view. Up to 60, as the Huts card leaves out those closed on the day: in winter, most huts are.
 async fn stays_near(State(app): State<App>, Query(f): Query<NearQuery>) -> Result<Json<Value>, ApiError> {
     if !(-180.0..=180.0).contains(&f.lon) || !(-90.0..=90.0).contains(&f.lat) {
         return Err(bad("lon, lat: degrees"));
     }
-    Ok(Json(store::stays_near(&app.pool, f.lon, f.lat, f.limit.unwrap_or(12).clamp(1, 30)).await?))
+    Ok(Json(store::stays_near(&app.pool, f.lon, f.lat, f.limit.unwrap_or(12).clamp(1, 60)).await?))
 }
 
 /// One place with what only the source has right now: its description and photos, a hut's beds and phone,

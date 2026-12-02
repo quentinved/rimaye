@@ -2,6 +2,7 @@
 //! Polite client: the sync jobs one request at a time, at most ~2.5 per second, backing off on errors; calls
 //! for visitors four at once, at most ~6 per second.
 use crate::geo::{self, Bbox};
+use crate::season;
 use crate::store::{self, Crag, Doc, Facts, Kind, Line, Place};
 use anyhow::{Context, Result, bail};
 use chrono::NaiveDate;
@@ -511,6 +512,51 @@ pub async fn sync_crags(pool: &PgPool, c: &Client, budget: Duration) -> Result<u
     Ok(read)
 }
 
+/// When each hut and gîte is kept, read from its own page for at most `budget`: those never read first, then
+/// each once a month, as wardens change their dates.
+pub async fn sync_seasons(pool: &PgPool, c: &Client, budget: Duration) -> Result<usize> {
+    let started = Instant::now();
+    let mut read = 0usize;
+    while started.elapsed() < budget {
+        let batch = store::seasons_to_read(pool, "c2c").await?;
+        if batch.is_empty() {
+            break;
+        }
+        for (id, _) in batch {
+            if started.elapsed() >= budget {
+                break;
+            }
+            // A page gone is stored without a season: it is asked again in a month.
+            let (periods, room) = match c.get(&format!("/waypoints/{id}")).await? {
+                Fetched::Ok(v) => parse_season(&v),
+                Fetched::Gone => (Vec::new(), None),
+            };
+            store::set_season(pool, "c2c", id, &periods, room).await?;
+            read += 1;
+        }
+    }
+    Ok(read)
+}
+
+/// When a hut's page says it is kept, read from its French text first, then from its other languages; and
+/// whether a room stays open while the warden is away.
+pub fn parse_season(v: &Value) -> (Vec<season::Period>, Option<bool>) {
+    let mut locales: Vec<&Value> = v.get("locales").and_then(Value::as_array).into_iter().flatten().collect();
+    locales.sort_by_key(|l| l.get("lang").and_then(Value::as_str) != Some("fr"));
+    let periods = locales
+        .iter()
+        .filter_map(|l| l.get("access_period")?.as_str())
+        .map(season::periods)
+        .find(|p| !p.is_empty())
+        .unwrap_or_default();
+    let room = match v.get("custodianship").and_then(Value::as_str) {
+        Some("always_accessible") => Some(true),
+        Some("accessible_when_wardened") => Some(false),
+        _ => None,
+    };
+    (periods, room)
+}
+
 /// Summits rarely move: the index is walked again once a week (and on the first run).
 pub async fn waypoints_are_stale(pool: &PgPool) -> Result<bool> {
     let done = store::get_state(pool, WAYPOINTS_DONE).await?;
@@ -788,7 +834,7 @@ pub fn live_fields(v: &Value) -> Value {
 
 /// The same for a waypoint, with what a hut or a trailhead adds: beds, phone, how to get there.
 pub fn place_live(v: &Value) -> Value {
-    const OWN: [&str; 18] = [
+    const OWN: [&str; 22] = [
         "prominence",
         "capacity",
         "capacity_staffed",
@@ -807,6 +853,11 @@ pub fn place_live(v: &Value) -> Value {
         "height_min",
         "height_max",
         "orientations",
+        // What the room open without a warden has.
+        "matress_unstaffed",
+        "blanket_unstaffed",
+        "gas_unstaffed",
+        "heating_unstaffed",
     ];
     let mut live = live_fields(v);
     for k in OWN {
@@ -821,6 +872,9 @@ pub fn place_live(v: &Value) -> Value {
                 .unwrap_or(Value::Null);
         }
     }
+    // Read again here: the stored season is up to a month old, or not read yet.
+    let (periods, _) = parse_season(v);
+    live["season"] = json!(periods);
     live
 }
 
@@ -1047,6 +1101,24 @@ mod tests {
         assert_eq!(hut("no_warden"), Some(store::Warden::Unwardened));
         assert_eq!(hut("always_accessible"), Some(store::Warden::AlwaysOpen));
         assert_eq!(hut("something_new"), None);
+    }
+
+    #[test]
+    fn a_hut_season_is_read_in_french_first_then_in_its_other_languages() {
+        let hut = |locales: Value, custodianship: &str| {
+            parse_season(&json!({ "locales": locales, "custodianship": custodianship }))
+        };
+        let both = json!([
+            { "lang": "de", "access_period": "Mitte Juli bis Mitte September" },
+            { "lang": "fr", "access_period": "Fin juin à mi-septembre" },
+        ]);
+        assert_eq!(hut(both, "always_accessible"), (vec![[621, 915]], Some(true)));
+        let vague = json!([
+            { "lang": "fr", "access_period": "Gardienné en été." },
+            { "lang": "it", "access_period": "Dal 25 Giugno al 23 Settembre" },
+        ]);
+        assert_eq!(hut(vague, "accessible_when_wardened"), (vec![[625, 923]], Some(false)));
+        assert_eq!(hut(json!([]), "no_warden"), (vec![], None));
     }
 
     #[test]

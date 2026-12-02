@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayIdeas, endsHere, namesPlace, nightOf } from '../web/src/nights.ts';
-import type { DayIdea } from '../web/src/nights.ts';
+import {
+  bookingSaid,
+  dayIdeas,
+  endsHere,
+  namesPlace,
+  nightOf,
+  openOn,
+  pickHut,
+  seasonWords,
+} from '../web/src/nights.ts';
+import type { DayIdea, Keeping, Periods } from '../web/src/nights.ts';
 import type { Checked } from '../web/src/wish.ts';
 
 type Way = Checked & { title: string };
@@ -82,4 +91,86 @@ test('a tour of several days is no idea for a day, a long day up from the hut st
 test('ideas come from the ways within the filters when some are', () => {
   const ways = [way('Summit', 3100, 'T5'), way('Pass', 2700, 'T2')];
   assert.deepEqual(picks(dayIdeas(2100, ways, (d) => d.grade === 'T2')), ['highest:Pass:600']);
+});
+
+type Hut = Keeping & { name: string };
+const hut = (name: string, season: Periods | null, winter_room: boolean | null = null, warden = 'wardened'): Hut => ({
+  name,
+  kind: 'hut',
+  warden,
+  season,
+  winter_room,
+});
+const SUMMER: Periods = [[615, 915]];
+
+test('a hut is open while its warden is in, then by its winter room, and closed without one', () => {
+  assert.equal(openOn(hut('A', SUMMER), 801), 'kept');
+  assert.equal(openOn(hut('A', SUMMER, true), 1202), 'room');
+  assert.equal(openOn(hut('A', SUMMER, false), 1202), 'closed');
+  assert.equal(openOn({ kind: 'gite', season: SUMMER }, 1202), 'closed');
+});
+
+test('what the pages do not say stays unknown rather than closed', () => {
+  assert.equal(openOn(hut('A', null), 1202), 'unknown');
+  assert.equal(openOn(hut('A', null, true), 1202), 'open');
+  assert.equal(openOn(hut('A', null, null, 'always_accessible'), 1202), 'open');
+  assert.equal(openOn(hut('A', SUMMER, null, 'always_accessible'), 1202), 'room');
+  assert.equal(openOn(hut('A', SUMMER), 1202), 'unknown');
+  assert.equal(openOn(hut('A', []), 801), 'unknown');
+});
+
+test('shelters, camps and huts nobody keeps are always open, a locked one asks for its key', () => {
+  assert.equal(openOn({ kind: 'shelter' }, 101), 'free');
+  assert.equal(openOn({ kind: 'bivouac' }, 101), 'free');
+  assert.equal(openOn(hut('A', null, null, 'no_warden'), 101), 'free');
+  assert.equal(openOn(hut('A', SUMMER, null, 'key_needed'), 101), 'key');
+  assert.equal(openOn(hut('A', SUMMER, null, 'key_needed'), 801), 'kept');
+});
+
+test('a season reads as dates, one across the new year as one', () => {
+  assert.equal(
+    seasonWords([
+      [318, 501],
+      [526, 924],
+    ]),
+    '18 March to 1 May and 26 May to 24 September',
+  );
+  assert.equal(
+    seasonWords([
+      [101, 415],
+      [615, 915],
+      [1225, 1231],
+    ]),
+    '15 June to 15 September and 25 December to 15 April',
+  );
+  assert.equal(seasonWords([[101, 1231]]), 'all year');
+});
+
+test('a booking is needed or advised only when the words say so', () => {
+  assert.equal(bookingSaid(['Réservation Obligatoire (s’y prendre tôt)']), 'needed');
+  assert.equal(bookingSaid([null, 'Dal 27 dicembre al 3 maggio - prenotazione obbligatoria']), 'needed');
+  assert.equal(bookingSaid(['Il est dorénavant conseillé de réserver votre nuitée']), 'advised');
+  assert.equal(bookingSaid(['Réservation vivement conseillée en été']), 'advised');
+  assert.equal(bookingSaid(['Gardé de mi-juin à mi-septembre', undefined]), null);
+});
+
+test('the Huts card skips closed huts, and says when none around has its warden in', () => {
+  const [shut, room, kept, far] = [
+    hut('Shut', SUMMER, false),
+    hut('Room', SUMMER, true),
+    hut('Kept', [[1201, 1231]]),
+    hut('Far', SUMMER, true),
+  ];
+  const near = [shut, room, kept, far];
+  const none = (): boolean => false;
+  assert.deepEqual(pickHut(near, 1202, { skip: none }), { hut: room, noWarden: false, closed: 1 });
+  assert.equal(pickHut(near, 1202, { skip: (p) => p !== far }).noWarden, true);
+  assert.deepEqual(pickHut([shut], 1202, { skip: none }), { hut: null, noWarden: false, closed: 1 });
+});
+
+test('Surprise me picks among the nearest open ones, never one skipped', () => {
+  const near = Array.from({ length: 20 }, (_, i) => hut(`H${i}`, null, null, 'no_warden'));
+  assert.equal(pickHut(near, 101, { skip: () => false, random: () => 0 }).hut?.name, 'H0');
+  assert.equal(pickHut(near, 101, { skip: () => false, random: () => 0.99 }).hut?.name, 'H11');
+  assert.equal(pickHut(near, 101, { skip: (p) => p.name === 'H0', random: () => 0 }).hut?.name, 'H1');
 });

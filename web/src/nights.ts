@@ -34,6 +34,90 @@ export function nightOf(kind: string, warden: string | null | undefined): Night 
   }
 }
 
+/** A day of the year as month × 100 + day (615 is 15 June), the way the server writes a season. */
+export const dayOf = (d: Date): number => (d.getMonth() + 1) * 100 + d.getDate();
+
+/** When a place to sleep is kept: periods from day to day, both in them, cut at the new year (season.rs). */
+export type Periods = readonly (readonly [from: number, to: number])[];
+
+/** What the server says of a place to sleep: who keeps it, when, and whether a room stays open without a warden. */
+export interface Keeping {
+  kind: string;
+  warden?: string | null;
+  season?: Periods | null;
+  winter_room?: boolean | null;
+}
+
+/** What a night there is on a day. `kept`: the warden is in. `room`: the warden is away, a room stays open.
+ *  `open`: a room stays open all year, whether the warden is in is not known. `free`: nobody keeps it, it is
+ *  open. `key`: locked, the key is asked for in the valley. `closed`: nowhere to sleep that day. `unknown`: its
+ *  pages do not say. */
+export type Open = 'kept' | 'room' | 'open' | 'free' | 'key' | 'closed' | 'unknown';
+
+/** What a night at `p` is on `day`, from when its pages say it is kept. */
+export function openOn(p: Keeping, day: number): Open {
+  const night = nightOf(p.kind, p.warden);
+  if (night === 'camp' || p.kind === 'shelter' || p.warden === 'no_warden') return 'free';
+  const kept = p.season?.length ? p.season.some(([a, b]) => a <= day && day <= b) : null;
+  if (kept) return 'kept';
+  if (p.warden === 'key_needed') return 'key';
+  // Camptocamp's "always accessible" hut: a warden in season, a room open the rest of the year.
+  const room = p.winter_room ?? (p.warden === 'always_accessible' || null);
+  if (kept === null) return room ? 'open' : 'unknown';
+  if (room) return 'room';
+  return room === false || p.kind === 'gite' ? 'closed' : 'unknown';
+}
+
+/** The periods in words: "15 June to 15 September", "all year"; one across the new year told as one. */
+export function seasonWords(season: Periods): string {
+  const date = (d: number): string =>
+    new Date(2024, Math.floor(d / 100) - 1, d % 100).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const list = season.map(([a, b]): [number, number] => [a, b]);
+  const first = list[0];
+  const last = list[list.length - 1];
+  if (first && last && first !== last && first[0] === 101 && last[1] === 1231) {
+    list.shift();
+    last[1] = first[1];
+  }
+  if (list.length === 1 && list[0]?.[0] === 101 && list[0][1] === 1231) return 'all year';
+  return new Intl.ListFormat('en-GB').format(list.map(([a, b]) => `${date(a)} to ${date(b)}`));
+}
+
+// The words a hut's page or a contributor uses when a booking is a must, and when it is only wise.
+const BOOK_NEEDED =
+  /r[ée]servations? (est |sont )?(obligatoire|indispensable|imp[ée]rative)|sur r[ée]servation|(booking|reservation) (is )?(required|mandatory|compulsory|essential)|prenotazione obbligatoria|su prenotazione|reservierung (ist )?(erforderlich|notwendig|obligatorisch)|nur mit reservierung/i;
+const BOOK_ADVISED =
+  /r[ée]serv(ation|er) (est |vivement |fortement )?(conseill[ée]e?|recommand[ée]e?)|conseill[ée] de r[ée]server|(booking|reservation) (is )?(advised|recommended)|prenotazione (vivamente )?consigliata|reservierung (wird )?empfohlen/i;
+
+/** Whether the texts of a place to sleep say a booking is needed, or advised; null when they do not say. */
+export function bookingSaid(texts: readonly (string | null | undefined)[]): 'needed' | 'advised' | null {
+  const all = texts.filter(Boolean).join('\n');
+  return BOOK_NEEDED.test(all) ? 'needed' : BOOK_ADVISED.test(all) ? 'advised' : null;
+}
+
+// Surprise me picks among this many of the nearest open places: around the middle of the map, not across the Alps.
+const AROUND = 12;
+
+/** Where the Huts card goes next among `near` (nearest first): the nearest place to sleep not skipped and not
+ *  closed on `day`, or with `random`, any one of the nearest few such. `noWarden`: every one open is known to
+ *  have no warden in that day, so the one given is a winter room or a hut nobody keeps. `closed`: how many were
+ *  left out as closed. */
+export function pickHut<T extends Keeping>(
+  near: readonly T[],
+  day: number,
+  { skip, random }: { skip: (p: T) => boolean; random?: () => number },
+): { hut: T | null; noWarden: boolean; closed: number } {
+  const nights = near.filter((p) => nightOf(p.kind, p.warden) && !skip(p));
+  const open = nights.filter((p) => openOn(p, day) !== 'closed');
+  const pool = random ? open.slice(0, AROUND) : open;
+  const hut = random ? pool[Math.floor(random() * pool.length)] : pool[0];
+  return {
+    hut: hut ?? null,
+    noWarden: open.length > 0 && open.every((p) => ['room', 'free', 'key'].includes(openOn(p, day))),
+    closed: nights.length - open.length,
+  };
+}
+
 /** A hut in words, by who keeps it. */
 export const HUT: Record<string, string | undefined> = {
   wardened: 'Guarded hut',

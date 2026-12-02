@@ -2,6 +2,7 @@
 //! source) and the `places` table, written by the sync jobs and read by the API.
 use crate::geo::Bbox;
 use crate::plan::Reach;
+use crate::season;
 use anyhow::Result;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -278,6 +279,42 @@ pub async fn set_crag(pool: &PgPool, source: &str, id: i64, c: &Crag) -> Result<
     .bind(&c.grade_median)
     .bind(c.elevation)
     .bind(sqlx::types::Json(&c.facts))
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The huts and gîtes of `source` whose season was never read, or not for a month, with what Skitour's list
+/// said of them (`stay`), which is where a Skitour refuge's season is read from.
+pub async fn seasons_to_read(pool: &PgPool, source: &str) -> Result<Vec<(i64, Option<Value>)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, stay FROM places
+         WHERE source = $1 AND kind IN ('hut', 'gite')
+           AND (season_read_at IS NULL OR season_read_at < now() - interval '30 days')
+         ORDER BY season_read_at NULLS FIRST, rank DESC
+         LIMIT 100",
+    )
+    .bind(source)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// When a place to sleep is kept (none: its page gives no date), and whether a room stays open when its warden
+/// is away.
+pub async fn set_season(
+    pool: &PgPool,
+    source: &str,
+    id: i64,
+    periods: &[season::Period],
+    winter_room: Option<bool>,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE places SET season = $3, winter_room = $4, season_read_at = now() WHERE source = $1 AND id = $2",
+    )
+    .bind(source)
+    .bind(id)
+    .bind((!periods.is_empty()).then_some(sqlx::types::Json(periods)))
+    .bind(winter_room)
     .execute(pool)
     .await?;
     Ok(())
@@ -870,8 +907,8 @@ pub async fn place(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<
                                OR (grade_min IS NULL AND fill_min IS NOT NULL) THEN fill_url END) END,
             'facts', crag_facts,
             'twin', CASE WHEN twin_url IS NOT NULL THEN
-                jsonb_build_object('name', twin_name, 'url', twin_url, 'facts', twin_facts) END)
-         FROM places {fill} {TWIN} WHERE source = $1 AND id = $2",
+                jsonb_build_object('name', twin_name, 'url', twin_url, 'facts', twin_facts) END, {SEASON})
+         FROM places {fill} {TWIN} {REFUGE_TWIN} WHERE source = $1 AND id = $2",
         fill = fill()
     )))
     .bind(source)
@@ -879,6 +916,15 @@ pub async fn place(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<
     .fetch_optional(pool)
     .await
 }
+
+/// The Skitour refuge a Camptocamp hut is: when the hut's page gives no season, the refuge's notes may.
+const REFUGE_TWIN: &str = "LEFT JOIN LATERAL (
+        SELECT t.season AS twin_season, t.winter_room AS twin_room FROM places t
+        WHERE places.source = 'c2c' AND t.source = 'skitour' AND t.twin = places.id LIMIT 1) refuge ON true";
+
+/// When a place to sleep is kept and whether a room stays open without its warden, beside `REFUGE_TWIN`.
+const SEASON: &str =
+    "'season', coalesce(places.season, twin_season), 'winter_room', coalesce(places.winter_room, twin_room)";
 
 /// Places where one can spend the night.
 const STAYS: &str = "('hut', 'gite', 'shelter', 'bivouac', 'camp_site', 'base_camp')";
@@ -1015,11 +1061,11 @@ pub async fn stays(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
             'type', 'Feature',
             'id', CASE source WHEN 'skitour' THEN 2000000000 + id ELSE id END,
             'geometry', json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat)),
-            'properties', {PLACE}::jsonb || jsonb_build_object('warden', warden, 'rank', rank))
+            'properties', {PLACE}::jsonb || jsonb_build_object('warden', warden, 'rank', rank, {SEASON}))
          ), '[]'::json))
          FROM (SELECT * FROM places
                WHERE kind IN {STAYS} AND twin IS NULL AND lon BETWEEN $1 AND $3 AND lat BETWEEN $2 AND $4
-               ORDER BY rank DESC, routes DESC LIMIT 3000) places"
+               ORDER BY rank DESC, routes DESC LIMIT 3000) places {REFUGE_TWIN}"
     )))
     .bind(b[0])
     .bind(b[1])
@@ -1057,9 +1103,10 @@ pub async fn area_routes(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
 /// The places to sleep nearest the point, the nearest first however far, with who keeps each hut.
 pub async fn stays_near(pool: &PgPool, lon: f64, lat: f64, limit: i64) -> sqlx::Result<Value> {
     sqlx::query_scalar(built(format!(
-        "SELECT coalesce(json_agg({PLACE}::jsonb || jsonb_build_object('warden', warden) ORDER BY d), '[]'::json) FROM (
+        "SELECT coalesce(json_agg({PLACE}::jsonb || jsonb_build_object('warden', warden, {SEASON}) ORDER BY d),
+                         '[]'::json) FROM (
            SELECT *, power((lon - $1) * cos(radians($2)), 2) + power(lat - $2, 2) AS d FROM places
-           WHERE kind IN {STAYS} AND twin IS NULL ORDER BY d LIMIT {limit}) p"
+           WHERE kind IN {STAYS} AND twin IS NULL ORDER BY d LIMIT {limit}) places {REFUGE_TWIN}"
     )))
     .bind(lon)
     .bind(lat)
@@ -1893,6 +1940,23 @@ mod tests {
         );
         crags_to_read(&pool, "no such source").await.unwrap();
         set_crag(&pool, "no such source", -1, &Crag::default()).await.unwrap();
+        seasons_to_read(&pool, "no such source").await.unwrap();
+        set_season(&pool, "no such source", -1, &[[615, 915]], Some(true)).await.unwrap();
+        set_season(&pool, "no such source", -1, &[], None).await.unwrap();
+    }
+
+    /// A hut's page, the map's huts and the nearest ones carry when the hut is kept, its own or its Skitour twin's.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn places_to_sleep_say_when_they_are_kept() {
+        let pool = local().await;
+        let near = stays_near(&pool, 6.73, 45.79, 5).await.unwrap();
+        let first = &near.as_array().unwrap()[0];
+        assert!(first.get("season").is_some() && first.get("winter_room").is_some(), "{first}");
+        let map = stays(&pool, [6.6, 45.7, 6.9, 45.9]).await.unwrap();
+        assert!(map["features"][0]["properties"].get("season").is_some(), "{map}");
+        let hut = place(&pool, "c2c", 104_111).await.unwrap().unwrap(); // Refuge des Conscrits
+        assert!(hut.get("season").is_some(), "{hut}");
     }
 
     /// The admin page's statements answer in the shape the page reads, and a sync holding the lock shows as running.

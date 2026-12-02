@@ -2,6 +2,7 @@
 //! Limits: 60 requests a minute, 1000 a day. Topos are CC BY-SA 4.0, outings (sorties) CC BY-NC-ND 4.0;
 //! every page that shows them must link back to skitour.fr and credit the author.
 use crate::geo::{self, Point};
+use crate::season;
 use crate::store::{self, Doc, Kind, Line, Place, Warden};
 use anyhow::{Result, bail};
 use chrono::{DateTime, Datelike};
@@ -449,6 +450,30 @@ async fn sync_refuges(pool: &PgPool, c: &mut Client) -> Result<usize> {
     Ok(saved)
 }
 
+/// When each refuge is kept, as its notes say, read from what the refuge list stored: no request to Skitour, and
+/// no key needed. Monthly, like Camptocamp's huts.
+pub async fn sync_seasons(pool: &PgPool) -> Result<usize> {
+    let mut read = 0;
+    loop {
+        let batch = store::seasons_to_read(pool, "skitour").await?;
+        if batch.is_empty() {
+            return Ok(read);
+        }
+        for (id, stay) in batch {
+            let (periods, room) = stay.as_ref().map(season_of).unwrap_or_default();
+            store::set_season(pool, "skitour", id, &periods, room).await?;
+            read += 1;
+        }
+    }
+}
+
+/// A refuge's season from its notes and what it says of its winter room, and whether it has one.
+fn season_of(stay: &Value) -> (Vec<season::Period>, Option<bool>) {
+    let said = |k: &str| stay.get(k).and_then(Value::as_str).unwrap_or_default();
+    let periods = season::kept_periods(&format!("{}\n{}", said("notes"), said("winter_note")));
+    (periods, stay.get("winter_room").and_then(Value::as_bool))
+}
+
 async fn sync_topos(pool: &PgPool, c: &mut Client) -> Result<usize> {
     const DONE: &str = "skitour.topos_done";
     // Until one run has read to the last page, a page with nothing new is no reason to stop: an import cut
@@ -622,6 +647,20 @@ mod tests {
         assert_eq!(parse_refuge(&guarded).unwrap().warden, Some(Warden::Wardened));
         let nowhere = json!({"id": "9", "refuge": "Sans place", "type": "Refuge gardé", "latlon": ["", ""]});
         assert!(parse_refuge(&nowhere).is_none());
+    }
+
+    #[test]
+    fn a_refuge_is_kept_when_its_notes_say() {
+        let cosmiques = json!({
+            "notes": "Refuge privé appartenant à la mairie de Chamonix.\n\nPériode de gardiennage : du 15 Février \
+                      au 30 septembre.\n\nTarifs 2023 :\n\n1/2 pension à 77€",
+            "winter_note": "Oui. refuge Simond à proximité (12 places).",
+            "winter_room": true,
+        });
+        assert_eq!(season_of(&cosmiques), (vec![[215, 930]], Some(true)));
+        let silent =
+            json!({ "notes": "Construit en 1907, rénové de mai à juillet 1998.", "winter_room": false });
+        assert_eq!(season_of(&silent), (vec![], Some(false)));
     }
 
     #[test]

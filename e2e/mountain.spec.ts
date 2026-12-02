@@ -31,15 +31,15 @@ test("a mountain's page lists Camptocamp's and Skitour's ways up it", async ({ p
 
 test('the itineraries around a mountain take each site in turn', async ({ page }) => {
   await page.goto(`/?place=c2c/${SUMMIT}`);
-  const around = section(page, /other itineraries around/i).locator('.card');
+  const around = section(page, /other itineraries nearby/i).locator('.card');
   await expect(around).toHaveCount(2);
   expect(await sources(around)).toEqual(['c2c', 'skitour']);
   await expect(around.first()).toContainText('Paré de Joux : Aravicimes');
 });
 
-test("a mountain's page shows the latest outings around it", async ({ page }) => {
+test("a mountain's page shows the latest trip reports around it", async ({ page }) => {
   await page.goto(`/?place=c2c/${SUMMIT}`);
-  await expect(section(page, /latest outings around/i).getByText('Tête Pelouse au soleil')).toBeVisible();
+  await expect(section(page, /latest trip reports nearby/i).getByText('Tête Pelouse au soleil')).toBeVisible();
 });
 
 test('a summit is found by part of its name, accents left out', async ({ page }) => {
