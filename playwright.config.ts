@@ -8,9 +8,9 @@ export default defineConfig({
   // One server and one database for every test, which only read it.
   workers: 1,
   // A CI runner draws the 3D map without a GPU, on the two cores the server also needs: a page there takes
-  // twenty seconds to load where the Mac takes three.
+  // twenty seconds to load where the Mac takes three, and a page's lists can take as long again after it.
   timeout: 90_000,
-  expect: { timeout: 20_000 },
+  expect: { timeout: 40_000 },
   forbidOnly: !!process.env['CI'],
   reporter: process.env['CI'] ? [['github'], ['list']] : 'list',
   use: {

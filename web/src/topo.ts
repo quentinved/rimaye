@@ -141,15 +141,19 @@ function casedText(
   ctx.fillText(text, x, y);
 }
 
-// Versant's peak in a square of `size` pixels: the two faces of the logo in index.html, lit for the dark band.
+// Versant's split peak in a square of `size` pixels: the three shapes of the logo in index.html.
 function logo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(size / 64, size / 64);
+  ctx.scale(size / 32, size / 32);
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.arc(24.5, 8, 3.2, 0, 7);
+  ctx.fill();
+  ctx.fillStyle = '#ff6a3d';
+  ctx.fill(new Path2D('M3 27 14.5 6.5V27H3Z'));
   ctx.fillStyle = '#7a2e1c';
-  ctx.fill(new Path2D('M26 9 61 55H35C32 40 30 24 26 9Z'));
-  ctx.fillStyle = '#f07a4f';
-  ctx.fill(new Path2D('M26 9C30 24 32 40 35 55H3Z'));
+  ctx.fill(new Path2D('M14.5 6.5 29 27H14.5V6.5Z'));
   ctx.restore();
 }
 

@@ -37,11 +37,11 @@ export function createWelcome(sports: readonly Sport[]): void {
     <p class="lead">A 3D map of the mountains, with the routes people hike, climb and ski, and what they found up there lately. It is free, and you need no account.</p>
     <h3 class="welcome-ask">What are you going for?</h3>
     <div class="welcome-sports">${picks.join('')}</div>
-    <p class="welcome-note">The map then shows its routes and the tools that go with them. You can change it any time with Lines, above the map.</p>
+    <p class="welcome-note">The map then shows its routes and the tools that go with them. You can change it any time with Lines, at the edge of the map.</p>
     <details class="welcome-how"><summary>How the map works</summary><ol class="welcome-steps">
       <li>${ICON.search}<div><b>Find a place</b>Type a summit, a hut or a village in the search box, or move the map: ${move}.</div></li>
       <li>${ICON.route}<div><b>Open a line</b>Each coloured line is a route: green is easy, blue moderate, red hard, black very hard. ${tap} one to read its grade, its ascent and the latest outings on it.</div></li>
-      <li>${ICON.layers}<div><b>Show more on the map</b>The buttons above the map add how steep the slopes are, the sun at any hour, huts, wind and more. Each one shows a small card that says what its colours mean.</div></li>
+      <li>${ICON.layers}<div><b>Show more on the map</b>The buttons along the edge of the map add how steep the slopes are, the sun at any hour, huts, wind and more. Each one shows a small card that says what its colours mean.</div></li>
       <li>${ICON.plan}<div><b>Plan your own</b>In the Plan tab, ${tap.toLowerCase()} the map where you start and where you go: Versant follows the paths and gives the distance, the ascent and the time.</div></li>
     </ol></details>
     <p class="welcome-safety">${ICON.shield}<span>Versant helps you read the mountain, it does not tell you it is safe. It cannot see today’s snow or weather: check them, and the avalanche bulletin, before you go.</span></p>

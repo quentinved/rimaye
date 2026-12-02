@@ -1,81 +1,83 @@
 # How Versant looks and talks
 
-The apps people actually take to the mountains (AllTrails, Komoot, Strava, Gaia GPS, Google Maps, PeakVisor, and
-Camptocamp and Skitour on the web) put light panels on the map, keep colour for the map and the photos, letter
-everything in one plain sans, and say things the way a friend at the trailhead would. Windy and FATMAP chose dark
-panels, which suit layers that glow; Versant's colour is in its lines and its slopes, and they read better beside
-paper. What these apps share is their map engine, Mapbox GL or its open fork MapLibre (Komoot sponsors it), which
-Versant already uses; no design system is common to them, so none is added here: the look is plain CSS on the
-tokens below.
+Versant is a dark panel beside a full-bleed 3D map, with a few pieces of dark glass on the map itself: the colour
+belongs to the map, and the interface is light ink with one warm accent, the orange of alpenglow. The look is plain
+CSS on the tokens below; no design system is added.
 
 ## Principles
 
-1. **The map first.** Panels are paper laid on the map: opaque, quiet, out of the way. The colour belongs to the
-   map (activities, slope angles, avalanche danger, the photos). The interface is ink and one accent.
-2. **Readable by everyone.** Text is ink on paper at WCAG AA or better, `--ink-3` included; nothing under 12.5 px
-   is meant to be read; numbers line up; links are underlined; nothing is said by colour alone.
-3. **Made, not generated.** A guidebook more than a dashboard: real headings in sentence case, buttons with an
-   edge, square corners on anything that is not round, photos where there are photos. No glass, no gradients, no
-   glow, no emoji standing in for icons, no tracked capitals over every block.
-4. **Warm, not cute.** Paper and rust, plain words, no exclamation marks.
+1. **The map first.** The panel is part of the window; what floats on the map is dark glass (`.glass`: `--surface`
+   with a 24 px backdrop blur and a half-pixel light edge), few pieces, each in its own place (Layout, below). The
+   colour belongs to the map (activities, slope angles, avalanche danger, the photos). The interface is ink and one
+   accent.
+2. **Readable by everyone.** Text is light ink at WCAG AA or better on the panel, `--ink-3` included; nothing under
+   12 px is meant to be read; numbers line up; nothing is said by colour alone.
+3. **Names stand out.** Summits, routes, headings and key numbers are set in the display face; everything else in
+   the system's own, so the app feels native on a Mac or a phone.
+4. **Warm, not cute.** Alpenglow on dark rock, plain words, no exclamation marks.
 5. **One block to change it.** Every colour, face, radius and shadow of the interface is a token in the `:root`
    block at the top of `web/style.css`. Another palette, or a renamed app, is that block.
+
+## Layout
+
+Each part of the screen has one place, taken from the map apps that do it best:
+
+- **The panel is part of the window** (Apple Maps, Gaia): flush with the left edge, full height, `--panel`, not a
+  card floating on the map. From the top: the name with help and safety, the sections (Explore, Plan, Draw,
+  Saved, Fly) named in a row so nobody misses them (Mapy, Apple Maps), the search, then Filters and the season on
+  one row, since both change what the lists and the map show.
+- **The map's tools stand in one labelled column at the right edge** (Windy): Sun, Slope, Terrain, Photos, Lines,
+  Huts, Wind. The card a tool opens sits beside the column, at its top; the Lines menu opens there too.
+- **Moving the map** (base map, zoom, north, where I am) is a column at the foot of the same edge (Komoot, Gaia).
+- **Time and the snow imagery** sit along the bottom of the map; the elevation profile above them.
+- On a phone the panel is a sheet, the sections a bar at its foot (at its top in the iPhone app), the tools a row
+  along the top of the map.
+
+The accent is spent on what is chosen or on: the open section, a tool that is on (a tint and an orange icon, not
+an orange block, so it still means something with three tools on), the main button of a view, links, focus.
 
 ## Colour
 
 | Token | Value | Role |
 |---|---|---|
-| `--surface` | `#f8f5ef` | the paper: panels, sheets, dialogs, map cards |
-| `--card` | `#ffffff` | what sits on the paper: cards, inputs, buttons, the pressed segment |
-| `--ink` | `#1f1d1a` | text and icons (15.5:1 on paper) |
-| `--ink-2` | `#4b4740` | secondary text, unpressed controls (8.5:1) |
-| `--ink-3` | `#6e685e` | footnotes, credits, placeholders (5.1:1, still AA) |
-| `--fill`, `--fill-2` | ink at 6 %, 3.5 % | a control's ground, a quieter one |
-| `--hover` | ink at 8 % | under the pointer |
-| `--hairline` | ink at 12 % | dividers, a card's edge |
-| `--border` | ink at 22 % | a control's edge: buttons, inputs, chips, switches off |
-| `--accent` | `#ae3f1b` | alpenglow on rock: links, the main button, a tool that is on, focus (5.5:1; white on it 6:1) |
-| `--accent-soft` | accent at 10 % | its tint (the accent stays AA on it) |
-| `--on-accent` | `#ffffff` | text on an accent fill |
-| `--good`, `--warn`, `--danger` | `#1e7a3e`, `#8f5a00`, `#b3261e` | verdicts as text: who a line suits, what to watch (all AA) |
-| `--warn-soft`, `--danger-soft` | their tints | the ground of a warning |
-| `--scrim` | ink at 45 % | behind a dialog |
+| `--panel` | `rgba(14, 16, 21, 0.95)` | the panel, nearly opaque so its text never fights the imagery |
+| `--surface` | `rgba(16, 18, 24, 0.8)` | the glass: what floats on the map, sheets, dialogs |
+| `--card` | white at 5.5 % | what sits on the glass: cards, stat tiles |
+| `--ink` | `#f4f4f5` | text and icons |
+| `--ink-2` | `#b4b4bd` | secondary text, unpressed controls |
+| `--ink-3` | `#85858f` | footnotes, credits, placeholders (still AA on the panel) |
+| `--fill`, `--fill-2` | white at 9 %, 6 % | a control's ground, a quieter one |
+| `--hover` | white at 12 % | under the pointer |
+| `--hairline` | white at 10 % | dividers, a card's edge |
+| `--border` | white at 20 % | a control's edge: inputs, dashed slots, ticks |
+| `--accent` | `#ff6a3d` | alpenglow: links, the main button, a tool that is on, focus |
+| `--accent-soft` | accent at 16 % | its tint |
+| `--on-accent` | `#ffffff` | text on an accent fill (2.8:1, so bold labels only) |
+| `--good`, `--warn`, `--danger` | `#4ade80`, `#ffb37a`, `#f87171` | verdicts as text: who a line suits, what to watch |
+| `--danger-soft` | red at 16 % | the ground of a warning |
 
 Map and data colours stay where they are and are not tokens: activities (`ACTIVITIES` in `ui.ts`), difficulty
-(`difficulty.ts`), slope classes, avalanche levels, huts. Over a photo (the viewer, the drawing tool) the same
-tokens take light-ink values (`.lightbox, .topo` in `style.css`): that block is also where a dark mode would start.
+(`difficulty.ts`), slope classes, avalanche levels, huts, wind speeds. A canvas the panel draws (the elevation
+profile) reads its colours from these tokens.
 
 ## Type
 
-- **Text: Fira Sans** (Bunny Fonts, 400 to 700): a humanist sans in the line of FF Meta, open, with a large
-  x-height that keeps 13 px readable and every accent the Alps' names need. It replaces the system face, so the app
-  reads the same on every device; without the network it falls back to the system's.
-- **Display: Source Serif 4** (600/700), for names and headings only: a summit, a route, a section. Names on a
-  printed map and in a guidebook are set in a serif; here it tells a place apart from the words about it.
-  Numbers are not display: they use the text face with `font-variant-numeric: tabular-nums`.
-
-| Use | Size / weight |
-|---|---|
-| Page title (a summit, a route) | display 27 / 700 |
-| Dialog title | display 24–28 / 700 |
-| Section heading (`.section-title`, `.text h3`) | display 17–18 / 600 |
-| Card title, place in search | display 16 / 600 |
-| Body, inputs | 15 / 400, line height 1.5 |
-| Controls, secondary text | 14 / 500–600 |
-| Facts on a card, footnotes, credits | 13 / 400 |
-| Key numbers (stat tiles, the sun bar) | 16–20 / 700, tabular |
+- **Text: the system face** (`--text`: SF Pro on Apple devices, Segoe UI on Windows), 15 px. Nothing to download,
+  every accent the Alps' names need, and the app reads like the device it runs on.
+- **Display: Space Grotesk** (Bunny Fonts, 500 to 700) for names, headings and key numbers: a summit, a route, a
+  dialog's title, the stat tiles. Without the network it falls back to the system face.
+- Headings are display in sentence case: 17 px for a list's (`.section-title`) and a page's sections (`.text h3`),
+  and the filter sheet's groups. The small label above a page's title (`.eyebrow`: the activity, the kind of
+  place) is tracked capitals in the accent. Numbers take `font-variant-numeric: tabular-nums`.
 
 ## Space, shape, depth
 
-- **Spacing** on a 2 px step: 4, 6, 8, 12 inside a block, 14 px the panel's gutter, 20 px above a section heading,
-  `--gap` (12 px) between a floating panel and the edge of the screen.
-- **Radii**: `--radius` (12 px) for what floats on the map (the panel, the dock, tray cards, dialogs, tips);
-  `--radius-s` (6 px) for what sits on the paper (buttons, inputs, chips, cards, notes, thumbnails); 4 px for small
-  marks (a grade, the Beta badge, a photo in a card). Fully round only for what is round: switches, map markers,
-  dots, the action circles.
-- **Depth**, three steps: flat (a card on the paper: a hairline, no shadow); raised (`--shadow-s`: under the
-  pointer, the pressed segment, a slider's thumb); floating (`--shadow`: a panel over the map). A dialog floats
-  over `--scrim`.
+- **Spacing**: 4, 6, 8, 12 inside a block, 14 px the panel's gutter, `--gap` (12 px) between a floating panel and
+  the edge of the screen.
+- **Radii**: `--radius` (16 px) for what floats on the map (the tool column, tray cards, dialogs);
+  `--radius-s` (10 px) for what sits on the glass (cards, tiles, inputs, notes); pills and switches are round.
+- **Depth**: floating panels take `--shadow`; a lifted thing on the glass (a row being dragged) takes
+  `--shadow-s`. Cards on the glass are flat: a hairline, no shadow.
 
 ## Icons
 
@@ -83,9 +85,9 @@ Line icons on a 24 px grid, 1.8 px round-capped strokes in `currentColor` (`ICON
 everywhere. An icon stands beside a word, not instead of it, except where the convention is universal (close,
 back, zoom). No emoji in the interface: the arrows and triangles of a guidebook (↑ ascent, ▲ top) are type, and stay.
 
-The logo is a peak in two flat faces, a versant in the sun and one in the shade: the lit face takes `--accent`, the
-other `--ink` (`.logo .lit`, `.logo .shade`). `favicon.svg` and `apple-touch-icon.png` hold the same two colours on
-the paper; the drawing tool stamps it on a dark band, lit in the light-ink accent (`logo` in `topo.ts`).
+The logo is a peak split in two, a face in the sun (an alpenglow gradient) and one in the shade, with a snow cap
+and the sun beside it (`index.html`). `favicon.svg` and `apple-touch-icon.png` draw the same peak; the drawing tool
+stamps a flat version of it on its dark band (`logo` in `topo.ts`).
 
 ## Voice
 

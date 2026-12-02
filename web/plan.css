@@ -1,4 +1,4 @@
-/* The planner, the mountain index in search, and a place's page. Same language as style.css (paper panels,
+/* The planner, the mountain index in search, and a place's page. Same language as style.css (dark glass,
    one alpenglow accent); kept in its own file while several people edit style.css. */
 
 /* ---------- Search: places first ---------- */
@@ -6,12 +6,12 @@
   display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent;
   border-radius: 12px; padding: 8px 8px 8px 6px;
 }
-.place-hit:hover, #search-results [aria-selected="true"] { background: var(--hover); }
+.place-hit:hover, #search-results [aria-selected="true"] { background: rgba(255, 255, 255, 0.1); }
 #search-results [aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
 .place-hit > svg { width: 34px; height: 34px; padding: 8px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .place-hit span { display: grid; gap: 1px; min-width: 0; flex: 1; }
-.place-hit b { font-family: var(--display); font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.place-hit small { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-hit b { font-family: var(--display); font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-hit small { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place-hit em { font-style: normal; color: var(--ink-2); font-size: 12.5px; font-variant-numeric: tabular-nums; flex: none; }
 #search-results .place-row { border-bottom: 0; border-top: 0.5px solid var(--hairline); margin-top: 8px; color: var(--ink-2); font-size: 13px; }
 
@@ -20,7 +20,7 @@
 #place .actions { grid-template-columns: repeat(4, 1fr); margin-top: 14px; }
 .place-pin { display: grid; justify-items: center; pointer-events: none; }
 .place-pin b {
-  font-family: var(--display); font-size: 13px; font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 999px;
+  font-family: var(--display); font-size: 12.5px; font-weight: 600; color: #fff; background: var(--accent); border-radius: 999px;
   padding: 3px 10px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 .place-pin i { width: 2px; height: 22px; background: var(--accent); }
@@ -59,13 +59,13 @@ body[data-view="plan"] .chips-row, body[data-view="plan"] #filters { display: no
 .plan-points li span { display: grid; min-width: 0; flex: 1; }
 .plan-points li b { font-family: var(--display); font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-points li small { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.plan-points .plan-empty { display: block; padding: 12px 14px; color: var(--ink-2); font-size: 14px; line-height: 1.5; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); }
+.plan-points .plan-empty { display: block; padding: 12px 14px; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; box-shadow: inset 0 0 0 1px rgba(255, 106, 61, 0.45); background: var(--accent-soft); }
 .plan-points .plan-empty b { font-family: inherit; display: inline; color: var(--ink); font-size: inherit; }
 
 /* A point of the itinerary, in the list and on the map: A, 2, 3... B. */
 .plan-wp {
   flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-  background: #fff; color: #101218; border: 2.5px solid var(--accent); font: 700 11px/1 var(--text); font-style: normal;
+  background: #fff; color: #101218; border: 2.5px solid var(--accent); font: 700 11px/1 var(--display); font-style: normal;
 }
 .plan-wp.start { background: #34c759; border-color: #fff; color: #fff; }
 .plan-wp.end { background: #101218; border-color: #fff; color: #fff; }
@@ -77,20 +77,20 @@ body[data-view="plan"] .chips-row, body[data-view="plan"] #filters { display: no
 .plan-add input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .plan-suggest { display: grid; gap: 2px; margin-top: 4px; background: var(--card); border-radius: 11px; padding: 4px; }
 .plan-suggest button { display: grid; gap: 1px; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 6px 8px; }
-.plan-suggest button:hover { background: var(--hover); }
+.plan-suggest button:hover { background: rgba(255, 255, 255, 0.1); }
 .plan-suggest b { font-weight: 600; font-size: 13.5px; }
 .plan-suggest small { color: var(--ink-2); font-size: 12px; }
 .plan-suggest .empty { margin: 6px 8px; }
 .plan-tools .pill { padding: 6px 12px; }
 #reverse { display: inline-flex; align-items: center; gap: 5px; }
 #reverse span { width: 14px; height: 14px; }
-.plan-warning { font-size: 13.5px; line-height: 1.45; color: var(--ink); background: var(--warn-soft); border-radius: var(--radius-s); padding: 8px 10px; margin: 0 0 4px; }
+.plan-warning { font-size: 12.5px; line-height: 1.45; color: #ffd9a8; background: rgba(243, 148, 25, 0.16); border-radius: 10px; padding: 8px 10px; margin: 0 0 4px; }
 
 .plan-cruxes { margin: 8px 0 4px; display: grid; gap: 4px; }
-.plan-cruxes h4 { font-size: 14px; color: var(--ink-2); font-weight: 700; margin: 4px 2px 2px; }
+.plan-cruxes h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 4px 2px 2px; }
 .plan-cruxes button { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: var(--card); border-radius: 11px; padding: 7px 10px; }
-.plan-cruxes button:hover { background: var(--hover); }
-.plan-cruxes b { font-size: 16px; font-weight: 700; color: var(--warn); min-width: 36px; font-variant-numeric: tabular-nums; }
+.plan-cruxes button:hover { background: rgba(255, 255, 255, 0.1); }
+.plan-cruxes b { font-family: var(--display); font-size: 16px; font-weight: 700; color: #ffb37a; min-width: 36px; font-variant-numeric: tabular-nums; }
 .plan-cruxes span { display: grid; font-size: 13px; }
 .plan-cruxes small { color: var(--ink-3); font-size: 12px; }
 
@@ -102,13 +102,13 @@ body[data-view="plan"] .profile-head .more { display: none; }
 
 /* The ways found between the two ends of a leg: the one drawn is pressed, the others are white on the map. */
 .plan-ways { display: grid; gap: 4px; margin: 0 0 10px; }
-.plan-ways h4 { font-size: 14px; color: var(--ink-2); font-weight: 700; margin: 0 2px 2px; }
+.plan-ways h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 0 2px 2px; }
 .plan-ways .plan-note { margin: 0 2px; }
 .plan-ways button { display: grid; gap: 1px; text-align: left; border: 0; background: var(--card); border-radius: 11px; padding: 7px 10px; }
-.plan-ways button:hover { background: var(--hover); }
+.plan-ways button:hover { background: rgba(255, 255, 255, 0.1); }
 .plan-ways button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .plan-ways b { font-family: var(--display); font-weight: 600; font-size: 13.5px; }
-.plan-ways em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--good); margin-left: 4px; }
+.plan-ways em { font-style: normal; font-size: 11px; font-weight: 600; color: #4ade80; margin-left: 4px; }
 .plan-ways span { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* The brief, folded: its verdict and the name of each thing to watch out for. */
@@ -123,10 +123,10 @@ body[data-view="plan"] .profile-head .more { display: none; }
 /* What to do next, on the map itself. */
 .plan-banner {
   position: fixed; z-index: 2; top: 66px;
-  left: calc(var(--side) + var(--gap) + (100vw - var(--side) - var(--gap)) / 2); transform: translateX(-50%);
+  left: calc(var(--side) + (100vw - var(--side)) / 2); transform: translateX(-50%);
   border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 550; white-space: nowrap; pointer-events: none;
   max-width: calc(100vw - var(--side) - 150px); overflow: hidden; text-overflow: ellipsis;
-  box-shadow: var(--shadow), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(255, 106, 61, 0.55);
 }
 .plan-banner.busy { pointer-events: auto; cursor: pointer; } /* a tap gives the search up (planner.ts) */
 .plan-banner.busy::before {
@@ -157,7 +157,7 @@ body.flying .plan-banner { opacity: 0; }
 .way { margin-bottom: 6px; }
 .way .card-body small { white-space: normal; }
 .way .way-notes { line-height: 1.4; }
-.way-first { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+.way-first { font-style: normal; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
 .way-sites { display: flex; gap: 4px; flex: none; align-self: flex-start; margin-left: 8px; }
 .way.guess { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); padding-left: 12px; }
 .way.guess:hover { background: var(--fill-2); }
@@ -187,7 +187,7 @@ body.flying .plan-banner { opacity: 0; }
 .way-report-body .credit { margin-top: 8px; }
 .way-report-body .park-show { font-size: inherit; padding: 0; }
 .way-page { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: var(--card); border-radius: 10px; padding: 9px 10px; margin: 0 0 6px; }
-.way-page:hover { background: var(--hover); }
+.way-page:hover { background: rgba(255, 255, 255, 0.1); }
 .way-page span:last-child { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; font-weight: 600; }
 .way-page small { color: var(--ink-3); font-size: 12px; font-weight: 400; }
 
@@ -281,9 +281,9 @@ body.flying .plan-banner { opacity: 0; }
 .avalanche-card .legend { padding: 0; }
 .avalanche-card h4 { font-family: var(--display); font-size: 17px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
 .avalanche-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.av-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.av-title { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); }
 .av-split li { display: flex; align-items: center; gap: 8px; font-weight: 550; }
-.av-level { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font: 700 14px/1 var(--text); background: var(--fill); }
+.av-level { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font: 700 14px/1 var(--display); background: var(--fill); }
 .av-problems li { color: var(--ink-2); font-size: 12.5px; }
 .av-problems b { color: var(--ink); font-weight: 600; }
 .av-text { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }

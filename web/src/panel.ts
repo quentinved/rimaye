@@ -30,8 +30,8 @@ export function createPanel({ reading }: PanelOptions): Panel {
 
   const sideEdge = $('#side-edge');
   function setSide(width: number | null): void {
-    // Up to the map tools at the top: wider, the panel would slide under them.
-    const max = window.innerWidth - $('.dock').getBoundingClientRect().width - 36;
+    // Wider, the map would have no room left for its tool column and the cards they open beside it.
+    const max = window.innerWidth - 640;
     const w = width === null ? null : Math.round(Math.max(SIDE_MIN, Math.min(width, max)));
     // min(): a width kept from a big screen still leaves some map on a smaller one.
     if (w === null) document.documentElement.style.removeProperty('--side-set');

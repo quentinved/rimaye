@@ -20,6 +20,8 @@ test('a way up a mountain that nobody drew says so plainly on its card', async (
 });
 
 test('a way with a line becomes a trip that follows it, credited to its site', async ({ page }) => {
+  // Drawing the trip on a CI runner's software map takes about the 90 s the others get, and some runs more.
+  test.slow();
   await page.goto('/');
   await page.locator('[data-tab="plan"]').click();
   await page.locator('[data-sport="skitour"]').click();
