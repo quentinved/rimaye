@@ -50,6 +50,14 @@ export function createPanel({ reading }: PanelOptions): Panel {
   sideEdge.addEventListener('pointermove', (e) => {
     if (!sideEdge.hasPointerCapture(e.pointerId)) return;
     const x = e.clientX - $('#sidebar').getBoundingClientRect().left;
+    // In full screen the edge sits at the window's: pulled back in, it gives the panel its width again.
+    if (document.body.classList.contains('side-full')) {
+      if (x < $('#sidebar').getBoundingClientRect().width - 60) {
+        sideEdge.releasePointerCapture(e.pointerId);
+        setFull(false);
+      }
+      return;
+    }
     setSide(x);
     // Pulled on past the widest it goes, a page takes the whole window; out of it, the panel is back as it was.
     if (reading() && x > $('#sidebar').getBoundingClientRect().width + 60) {
@@ -64,6 +72,7 @@ export function createPanel({ reading }: PanelOptions): Panel {
       writeStored(SIDE, Math.round($('#sidebar').getBoundingClientRect().width));
   });
   sideEdge.addEventListener('dblclick', () => {
+    setFull(false);
     setSide(null);
     writeStored(SIDE, null);
   });
@@ -71,6 +80,10 @@ export function createPanel({ reading }: PanelOptions): Panel {
     const step = e.key === 'ArrowLeft' ? -40 : e.key === 'ArrowRight' ? 40 : 0;
     if (!step) return;
     e.preventDefault();
+    if (document.body.classList.contains('side-full')) {
+      if (step < 0) setFull(false);
+      return;
+    }
     setSide($('#sidebar').getBoundingClientRect().width + step);
     writeStored(SIDE, Math.round($('#sidebar').getBoundingClientRect().width));
   });

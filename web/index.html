@@ -63,22 +63,28 @@
       <button type="button" id="filters-button" class="filters-button" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span>Filters<b id="filters-badge" class="badge" hidden></b></button>
     </div>
     <div id="filters" class="filters" hidden>
-      <div class="slider"><span>Ascent <output id="f-ascent-value">Any</output></span><div class="range" id="f-ascent"><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum ascent"><input type="range" min="0" max="3000" step="100" value="3000" aria-label="Maximum ascent"></div></div>
-      <div class="slider"><span>Top altitude <output id="f-top-value">Any</output></span><div class="range" id="f-top"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum top altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum top altitude"></div></div>
-      <div class="slider"><span>Aspect</span><div class="chips aspects" id="f-asp" role="group" aria-label="Aspect"></div></div>
-      <div class="slider"><span>Source</span><div class="chips aspects" id="f-src" role="group" aria-label="Source"></div></div>
-      <div class="slider"><span>Line to follow (GPX)</span><div class="seg small" id="f-line" role="group" aria-label="Line to follow">
-        <button type="button" data-line="" aria-pressed="true">Any</button><button type="button" data-line="true" aria-pressed="false">With a line</button><button type="button" data-line="false" aria-pressed="false">Without</button>
-      </div></div>
-      <label class="row-toggle"><span>Itineraries</span><input type="checkbox" class="switch" id="show-routes" checked></label>
-      <label class="row-toggle"><span>Outings</span><input type="checkbox" class="switch" id="show-outings" checked></label>
-      <div class="slider"><span>Outings on the map from</span><div class="seg small" role="group" aria-label="Outings on the map from" id="period">
-        <button type="button" data-period="30" aria-pressed="true">30 days</button>
-        <button type="button" data-period="season" aria-pressed="false">Season</button>
-        <button type="button" data-period="all" aria-pressed="false">All time</button>
-      </div></div>
-      <label class="slider" id="f-grade-row" hidden><span>Max difficulty <output id="f-grade-value">Any</output></span><input id="f-grade" type="range" min="0" step="1"></label>
-      <div id="f-crag" hidden>
+      <fieldset class="filter-group"><legend>Terrain</legend>
+        <div class="slider"><span>Ascent <output id="f-ascent-value">Any</output></span><div class="range" id="f-ascent"><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum ascent"><input type="range" min="0" max="3000" step="100" value="3000" aria-label="Maximum ascent"></div></div>
+        <div class="slider"><span>Top altitude <output id="f-top-value">Any</output></span><div class="range" id="f-top"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum top altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum top altitude"></div></div>
+        <label class="slider" id="f-grade-row" hidden><span>Max difficulty <output id="f-grade-value">Any</output></span><input id="f-grade" type="range" min="0" step="1"></label>
+        <div class="slider aspect-row"><span>Aspect<small>Which way the slope faces. Pick none for all of them.</small></span><div class="chips aspects rose" id="f-asp" role="group" aria-label="Aspect"></div></div>
+      </fieldset>
+      <fieldset class="filter-group"><legend>Lines</legend>
+        <div class="slider"><span>Source</span><div class="chips aspects" id="f-src" role="group" aria-label="Source"></div></div>
+        <div class="slider"><span>Line to follow (GPX)</span><div class="seg small" id="f-line" role="group" aria-label="Line to follow">
+          <button type="button" data-line="" aria-pressed="true">Any</button><button type="button" data-line="true" aria-pressed="false">With a line</button><button type="button" data-line="false" aria-pressed="false">Without</button>
+        </div></div>
+      </fieldset>
+      <fieldset class="filter-group"><legend>On the map</legend>
+        <label class="row-toggle"><span>Itineraries</span><input type="checkbox" class="switch" id="show-routes" checked></label>
+        <label class="row-toggle"><span>Outings</span><input type="checkbox" class="switch" id="show-outings" checked></label>
+        <div class="slider"><span>Outings on the map from</span><div class="seg small" role="group" aria-label="Outings on the map from" id="period">
+          <button type="button" data-period="30" aria-pressed="true">30 days</button>
+          <button type="button" data-period="season" aria-pressed="false">Season</button>
+          <button type="button" data-period="all" aria-pressed="false">All time</button>
+        </div></div>
+      </fieldset>
+      <fieldset id="f-crag" class="filter-group" hidden><legend>Crags</legend>
         <div class="slider"><span>Crag style</span><div class="chips aspects" id="f-style" role="group" aria-label="Crag style"></div></div>
         <div class="slider"><span>Walk from the car</span><div class="seg small" id="f-walk" role="group" aria-label="Walk from the car">
           <button type="button" data-walk="" aria-pressed="true">Any</button><button type="button" data-walk="10" aria-pressed="false">≤ 10 min</button><button type="button" data-walk="20" aria-pressed="false">≤ 20 min</button><button type="button" data-walk="45" aria-pressed="false">≤ 45 min</button>
@@ -88,7 +94,7 @@
         <label class="row-toggle"><span>Safe for children at the foot</span><input type="checkbox" class="switch" id="f-kids"></label>
         <label class="row-toggle"><span>Sheltered from rain</span><input type="checkbox" class="switch" id="f-rain"></label>
         <p class="footnote">Aspect and top altitude apply to crags too. A crag whose pages do not say is left out by that filter.</p>
-      </div>
+      </fieldset>
       <div class="button-row"><button type="button" id="filters-reset" class="pill">Reset</button><button type="button" id="filters-done" class="pill primary">Done</button></div>
     </div>
 
@@ -322,7 +328,7 @@
       <summary><span data-icon="terrain"></span>Terrain</summary>
       <p class="legend-lead">Colours the ground that matches all three settings.</p>
       <div class="slider"><span>Slope <output id="tf-slope-value"></output></span><div class="range" id="tf-slope"><input type="range" min="0" max="60" step="1" value="30" aria-label="Minimum slope"><input type="range" min="0" max="60" step="1" value="45" aria-label="Maximum slope"></div></div>
-      <div class="slider"><span>Facing</span><div class="chips aspects" id="tf-asp" role="group" aria-label="Facing"></div></div>
+      <div class="slider"><span>Facing</span><div class="chips aspects rose" id="tf-asp" role="group" aria-label="Facing"></div></div>
       <div class="slider"><span>Altitude <output id="tf-ele-value">Any</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum altitude"></div></div>
       <div class="legend" id="tf-legend"></div>
     </details>
