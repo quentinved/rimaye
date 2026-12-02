@@ -61,6 +61,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- In your line on a photo, a line drawn on from a belay or a night now starts at its middle, with no gap: click
+  the belay or the night, then the pencil. Belay in those tools renumbers the belay.
 - Skitour outings show the day they were done, not the day before.
 - Skitour topos have a top altitude, taken from the summit their outings name, so the top altitude filter finds
   them.

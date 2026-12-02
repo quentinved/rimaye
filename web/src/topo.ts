@@ -294,7 +294,7 @@ const WHEEL: { id: string; label: string; icon: string }[] = [
 const WHEEL_RADIUS = 66; // from the tap to the middle of a tool, in pixels
 const TIPS: Record<Tool, string> = {
   pencil:
-    'A click on the photo opens the tools. With the pencil, click along your route (or drag). Drag a text, a belay or a night to move it; click a text or a belay to change it.',
+    'A click on the photo opens the tools. With the pencil, click along your route (or drag). Click a belay or a night, then the pencil, to draw on from it. Drag a text, a belay or a night to move it; click a text to change it, or a belay then Belay to renumber it.',
   eraser: 'Eraser: tap or drag over what you want to remove. Tap an empty spot for the other tools.',
 };
 const TIP_PATH = 'Each click adds a point to your line. Double-click, Enter or Done finishes it.';
@@ -407,7 +407,8 @@ export function createTopo(map: MapLibre): void {
   const fingers = new Map<number, { x: number; y: number }>(); // the pointers down on the photo
   let pinch: { dist: number; zoom: number } | null = null; // two fingers: their gap and the zoom when they met
   let down: { x: number; y: number; tap: boolean } | null = null; // the finger on the photo; tap: it has not moved
-  let spot: { at: Point; x: number; y: number } | null = null; // where the wheel opened: on the photo, and in the stage
+  // Where the wheel opened: on the photo, in the stage, and the belay or night it opened on.
+  let spot: { at: Point; x: number; y: number; on: Belay | Night | undefined } | null = null;
   let editing: Label | Belay | null = null; // the text or the belay being retyped, when the field is not for a new text
   let moving: { mark: Label | Belay | Night; dx: number; dy: number } | null = null; // the one being dragged, held where it was grabbed
   let results: CommonsPhoto[] = [];
@@ -685,7 +686,7 @@ export function createTopo(map: MapLibre): void {
     wheel.style.top = `${cy}px`;
     need('i', wheel).style.transform = `translate(${x - cx}px, ${y - cy}px)`;
     wheel.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.wheel === tool));
-    spot = { at: at(e), x, y };
+    spot = { at: pinned(e), x, y, on: pinAt(e) };
     wheel.hidden = false;
   }
 
@@ -694,7 +695,7 @@ export function createTopo(map: MapLibre): void {
     if (!topo || !spot) return;
     if (what === 'eraser') return setTool(what);
     if (what === 'pencil') {
-      // The line starts where the tap was; every click after that is its next point.
+      // The line starts where the tap was (a belay's or night's middle); every click after that is its next point.
       path = { color, dashed, pts: [spot.at] };
       topo.strokes.push(path);
       setTool(what);
@@ -708,7 +709,9 @@ export function createTopo(map: MapLibre): void {
       typer.hidden = false;
       return typer.focus();
     }
-    // The next belay follows the highest one there; a wrong number is corrected with a tap on it.
+    // Belay on a belay corrects its number rather than piling a second one on it.
+    if (what === 'belay' && spot.on && 'belay' in spot.on) return retype(spot.on);
+    // The next belay follows the highest one there.
     const next = Math.max(0, ...topo.strokes.map((m) => ('belay' in m ? m.belay : 0))) + 1;
     topo.strokes.push(what === 'belay' ? { belay: next, color, at: spot.at } : { night: 1, color, at: spot.at });
     draw();
@@ -779,6 +782,16 @@ export function createTopo(map: MapLibre): void {
     return topo?.strokes.findLast(
       (m): m is Label | Belay | Night => 'at' in m && hit(m, p, canvas.width, canvas.height * photoShare),
     );
+  };
+  // A line started or clicked on a belay or a night goes to its middle: the tap lands anywhere on the disc
+  // or a finger's width beside it, and the line would stop short of the mark.
+  const pinAt = (e: PointerEvent): Belay | Night | undefined => {
+    const mark = markAt(e);
+    return mark && 'text' in mark ? undefined : mark;
+  };
+  const pinned = (e: PointerEvent): Point => {
+    const mark = pinAt(e);
+    return mark ? [...mark.at] : at(e);
   };
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -864,17 +877,18 @@ export function createTopo(map: MapLibre): void {
     down = null;
     if (path) {
       // The line drawn click by click: a tap is its next point.
-      if (tap) path.pts.push(at(e));
+      if (tap) path.pts.push(pinned(e));
       stroke = null;
       draw();
       return keep();
     }
     if (moving) {
-      // A drag moved it. A tap on a text or a belay retypes it; a night has nothing to retype.
+      // A drag moved it. A tap on a text retypes it; on a belay or a night it opens the tools there, so the
+      // next line can start from it.
       const { mark } = moving;
       moving = null;
       if (!tap) return keep();
-      return 'night' in mark ? openWheel(e) : retype(mark);
+      return 'text' in mark ? retype(mark) : openWheel(e);
     }
     if (stroke && (tap || stroke.pts.length < 2)) drop(stroke); // a tap is not a line
     stroke = null;
