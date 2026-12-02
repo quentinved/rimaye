@@ -72,9 +72,9 @@ struct LaunchOptions {
         offlineSheet = arguments.contains("-offlineSheet")
         let page = fallback
         #else
-        // The API waits for the server to go online; the map page is already published (static, no API behind it).
+        // The server gives the page and its API together, so a web deploy reaches the app without a new build.
         let fallback = "https://versant.quentinvedrenne.com"
-        let page = "https://versant.pages.dev"
+        let page = fallback
         #endif
         server = value("-server").flatMap(URL.init(string:)) ?? URL(string: fallback)!
         web = value("-web").flatMap(URL.init(string:)) ?? value("-server").flatMap(URL.init(string:)) ?? URL(string: page)!

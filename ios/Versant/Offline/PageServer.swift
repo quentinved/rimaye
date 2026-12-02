@@ -21,7 +21,7 @@ final class PageServer: NSObject, WKURLSchemeHandler {
         self.offline = offline
     }
 
-    /// The same page at this server's address: `https://versant.pages.dev/?doc=c2c/route/1` → `versant://map/?doc=c2c/route/1`.
+    /// The same page at this server's address: `https://versant.quentinvedrenne.com/?doc=c2c/route/1` → `versant://map/?doc=c2c/route/1`.
     static func local(_ url: URL) -> URL {
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) ?? URLComponents()
         parts.scheme = scheme

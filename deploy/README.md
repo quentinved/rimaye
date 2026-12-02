@@ -15,8 +15,6 @@ times a second for up to an hour.
 - **No money**: winds.mobi, Open-Meteo and Camptocamp's outings forbid commercial use: no ads, in-app purchase or
   paid tier while they are used. BRouter, Nominatim and OpenTopoMap are community servers: fine for a beta, to
   host or pay for once traffic grows.
-- **The iPhone app**: once the address answers, Release builds load the page from it instead of versant.pages.dev
-  (`ios/Versant/LaunchOptions.swift`).
 - SCAN 25 (IGN's 1:25,000 map) is not open data: it needs an IGN key and is free only up to a usage threshold.
 
 ## Install
@@ -78,8 +76,7 @@ Settings, Secrets and variables, Actions (or `gh secret set NAME`):
 | `ci.yml` | every push and pull request outside `ios/` | web: types, tests, bundle. Server: tests, then every migration on an empty Postgres 17 and a request | none |
 | `ios.yml` | pushes and pull requests that touch `ios/` | VersantKit tests, simulator build, French strings | none |
 | `deploy.yml` | by hand | tests, builds for the VM, installs the binary, web app and systemd units, restarts, checks `/api/health` | `WHISPER_PASSPHRASE` (the rest is in Whisper, below) |
-| `pages.yml` | by hand | publishes the web app to versant.pages.dev | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
-| `testflight.yml` | a tag `ios-v1.0.1`, or by hand | archives, signs with the API key, uploads to App Store Connect | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` |
+| `testflight.yml` | pushes to main that touch `ios/`, a tag `ios-v1.0.1`, or by hand | archives, signs with the API key, uploads to App Store Connect | `WHISPER_PASSPHRASE` (the key is in Whisper, below) |
 
 `deploy.yml` replaces the "From your Mac" and "Back on the VM" steps above, the first time too; steps 1
 and 2 (database, user, `.env`) are done by hand, once. Start it with `gh workflow run deploy.yml --ref main`.
@@ -103,11 +100,15 @@ git add .env.whisper                       # names and ids only, never values
 A new key or address: `whisper-secrets rotate DEPLOY_SSH_KEY_B64` (or `DEPLOY_HOST`), nothing to commit. Whisper runs
 on the same VM, so a deploy also needs whisper.quentinvedrenne.com to answer.
 
+`testflight.yml` reads the App Store Connect key from the same project: `ASC_KEY_ID`, `ASC_ISSUER_ID` and
+`ASC_KEY_P8_B64` (the `.p8`, base64), the key `ios/.asc.env` points to on the Mac. A new key: `whisper-secrets
+rotate ASC_KEY_P8_B64` and `ASC_KEY_ID`.
+
 ## Public address
 
 Since 30 Nov 2026 `versant.quentinvedrenne.com` is the VM: a proxied A record `versant`, the VM's address, as
-`whisper` has. The Pages project `versant` keeps only `versant.pages.dev`, the static map without the API. To set
-it up again:
+`whisper` has, and the only address: the web app, its API and the iPhone app's page all come from it. To set it
+up again:
 
 1. Cloudflare DNS: a proxied record `versant` pointing at the VM, and no custom domain of that name on Pages.
    Turn on Always Use HTTPS and HSTS.

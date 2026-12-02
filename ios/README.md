@@ -2,10 +2,9 @@
 
 A native SwiftUI app with four tabs, portrait only (hand-made `Versant.xcodeproj`, bundle id
 `com.quentinvedrenne.versant`, iOS 17+, English and French). Every build, test and simulator run goes through
-`ios/Tools/dev.sh`. Debug builds talk to `http://127.0.0.1:8787` for everything. Release
-builds load the map page from `https://versant.pages.dev` (static, already published) and ask the API at
-`https://versant.quentinvedrenne.com`, which serves only the static map (Cloudflare Pages) until the server is
-online: until then, the itinerary search says so.
+`ios/Tools/dev.sh`. Debug builds talk to `http://127.0.0.1:8787` for everything, Release builds to
+`https://versant.quentinvedrenne.com`: the map page comes from the server with its API, so a web deploy reaches the
+app without a new build. Every change to `ios/` merged on main goes to TestFlight (`.github/workflows/testflight.yml`).
 
 - **Map**: the web map ([docs/features.md](../docs/features.md)), in a web view. The app serves it at `versant://map/` (`Offline/PageServer.swift`):
   the page from its host, with a copy kept for the days without network; `/api/` from our server, or with no

@@ -13,8 +13,7 @@ test/     unit tests of the web app's rules
 scripts/  setup.sh (a new machine, once) and local.sh (run it here)
 ```
 
-It runs at https://versant.quentinvedrenne.com. A static preview stays at https://versant.pages.dev: the map, its
-layers, Plan and Fly, without the itinerary catalogue and search, which need the server.
+It runs at https://versant.quentinvedrenne.com.
 
 - **A 3D map** with every Camptocamp and Skitour itinerary and outing on it, searchable by name, in any language,
   or in plain words ("easy hike near me", "rando à ski facile moins de 1000 m").

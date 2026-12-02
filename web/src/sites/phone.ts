@@ -4,7 +4,7 @@
 const KEPT = new Set(['tiles.mapterhorn.com', 'data.geopf.fr', 'wmts.geo.admin.ch', 'tiles.openfreemap.org']);
 const APP = 'versant://map';
 // The address people know the map by: a link shared from inside the app opens there.
-const PUBLIC = 'https://versant.pages.dev';
+const PUBLIC = 'https://versant.quentinvedrenne.com';
 
 // True when the page runs inside the iPhone app; in its terrain worker too, whose address is the page's.
 const inApp: boolean = globalThis.location?.protocol === 'versant:';

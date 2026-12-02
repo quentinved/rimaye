@@ -1,13 +1,16 @@
 name: TestFlight
 
-# Push a tag such as ios-v1.0.1, or run it by hand from the Actions tab. The build is signed in
-# the cloud with the App Store Connect API key, so no certificate or profile is stored here.
-# The tag is prefixed because this repository also holds the web app and the server.
+# Every change to the app merged on main goes to TestFlight; a tag such as ios-v1.0.1 or a run by
+# hand from the Actions tab does too. The web map needs no upload: the app loads it from the server.
+# The build is signed in the cloud with the App Store Connect API key, so no certificate or profile
+# is stored here. The tag is prefixed because this repository also holds the web app and the server.
 #
-# Secrets: ASC_KEY_ID, ASC_ISSUER_ID (the two ids in ios/.asc.env) and ASC_KEY_P8 (the whole
-# text of the .p8 file).
+# Secret: WHISPER_PASSPHRASE. The key's two ids and its .p8 (base64, Whisper keeps one-line values)
+# live in Whisper, named by deploy/.env.whisper next to the VM's.
 on:
   push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/testflight.yml"]
     tags: ["ios-v*"]
   workflow_dispatch:
 
@@ -28,8 +31,6 @@ jobs:
     env:
       # The Xcode on the Mac the app is written on (27.2); the image's default is older.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       # The build number is the date and time, and the Mac's uploads use the clock in France:
       # the same clock here, or a build made right after one from the Mac would number lower.
       TZ: Europe/Paris
@@ -46,11 +47,15 @@ jobs:
             echo "::error::the tag says $TAG, the project says $(echo $PROJECT)"
             exit 1
           fi
+      - name: App Store Connect key from Whisper
+        uses: quentinved/whisper@main
+        with:
+          passphrase: ${{ secrets.WHISPER_PASSPHRASE }}
+          working-directory: deploy
+          names: ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_B64
       - name: Install the API key
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8")
+          (umask 077; printf '%s' "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8")
           echo "ASC_KEY=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
       # The script the Mac uses (./Tools/dev.sh testflight): archive, checks, export, altool upload.
       - name: Archive and upload
