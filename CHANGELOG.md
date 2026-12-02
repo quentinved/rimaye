@@ -31,6 +31,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Latest outings is never empty for no reason**: with none in the last 30 days within 20 km, Explore lists the
+  newest ones reported there, else within 60 km, else within 150 km, and says how far it looked.
 - **Cliffs read as rock** in 3D: an aerial photo has only a few pixels for a wall and the map stretched them into
   streaks; the steepest faces now get plain rock, shaped by the relief shading.
 - **Plan** starts from what people have done. Say where you start, where you are going, or both: it lists the

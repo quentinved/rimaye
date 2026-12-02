@@ -605,18 +605,36 @@ export function createCatalog(
     const bbox = viewBbox(map, 1.1);
     // Outings are few: zoomed in on a village, as the locate button leaves the map, the view would hold none.
     const around = viewBbox(map, 1.1, 35, 20);
+    // None lately: the newest ever reported, in a box grown until it holds one (150 km is about the widest the
+    // API takes). An empty list tells nothing about the snow; an older outing nearby still does.
+    const wider: [string, number][] = [
+      [around, 20],
+      [viewBbox(map, 1, 60, 60), 60],
+      [viewBbox(map, 1, 150, 150), 150],
+    ];
+    const outingsIn = (box: string, since?: string): Promise<DocCard[]> =>
+      api<DocCard[]>(
+        '/api/search',
+        { bbox: box, act: f.act, kind: 'outing', since, sort: 'date', limit: 12, ...f.doc },
+        abort.signal,
+      );
     const skeleton = '<div class="card ghost"></div>'.repeat(3);
     if (!routesEl.children.length) routesEl.innerHTML = skeleton;
     if (!outingsEl.children.length) outingsEl.innerHTML = skeleton;
     try {
-      const [routes, outings] = await Promise.all([
+      const [routes, recent] = await Promise.all([
         api<DocCard[]>('/api/search', { bbox, act: f.act, kind: 'route', limit: routeLimit, ...f.doc }, abort.signal),
-        api<DocCard[]>(
-          '/api/search',
-          { bbox: around, act: f.act, kind: 'outing', since: f.recentSince, sort: 'date', limit: 12, ...f.doc },
-          abort.signal,
-        ),
+        outingsIn(around, f.recentSince),
       ]);
+      let outings = recent;
+      let reach = 0;
+      for (const [box, km] of recent.length ? [] : wider) {
+        outings = await outingsIn(box);
+        if (outings.length) {
+          reach = km;
+          break;
+        }
+      }
       const filtered = Object.values(f.doc).some((v) => v != null && v !== '');
       const known = (d: DocCard): CardDoc => ({ ...d, photo: d.photo ?? covers.get(ref(d)) });
       shown.clear();
@@ -630,9 +648,12 @@ export function createCatalog(
             ? '<button type="button" class="pill more" data-more-routes>Show more itineraries</button>'
             : '')
         : `<p class="empty">No itineraries ${filtered ? 'match your filters' : 'for this activity'} in view.</p>`;
+      const matching = filtered ? 'matching your filters ' : '';
       outingsEl.innerHTML = outings.length
-        ? outings.map((d) => card(known(d))).join('')
-        : `<p class="empty">No outings ${filtered ? 'matching your filters ' : ''}reported within 20 km in the last ${f.recentDays} days.</p>`;
+        ? (reach
+            ? `<p class="empty">None ${matching}within 20 km in the last ${f.recentDays} days: the latest ${reach === 20 ? 'before that' : `within ${reach} km`}.</p>`
+            : '') + outings.map((d) => card(known(d))).join('')
+        : `<p class="empty">No outings ${matching}reported within 150 km.</p>`;
       peek(null); // its card was just replaced
       watchCovers();
     } catch (err) {
