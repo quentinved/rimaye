@@ -194,7 +194,13 @@
             <p id="plan-mode-hint" class="plan-note"></p>
           </details>
 
-          <ol id="plan-points" class="plan-points" aria-label="Points of the itinerary"></ol>
+          <div id="plan-drive" class="plan-drive" hidden>
+            <label class="sr-only" for="plan-drive-from">Where you drive from</label>
+            <input id="plan-drive-from" type="search" placeholder="Drive from: a town, a village…" autocomplete="off" spellcheck="false">
+            <button type="button" class="pill" id="plan-drive-here">From where I am</button>
+            <div class="plan-suggest" hidden></div>
+          </div>
+          <ol id="plan-points" class="plan-points" aria-label="The trip, stop by stop"></ol>
           <div class="plan-add">
             <label class="sr-only" for="plan-search">Add a point by its name</label>
             <input id="plan-search" type="search" placeholder="Start from a summit, hut, village…" autocomplete="off" spellcheck="false">

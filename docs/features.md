@@ -114,9 +114,22 @@
   the goal run within 150 m of each other, and what the sites say of them does not differ (ski grade within a
   step, ascent within 15 %). The order is said under the list: lines people reported on lately first, then the
   most written about, those both sites tell, those that fit the two points best. Difficulty is not weighed.
-  A way opens on the map with its car park and its arrival pinned, its distance, ascent and time, and its
+  Each way has its own colour, the same on its card and on the map, and the car park it starts from is a
+  named "P" on the map (OpenStreetMap's other car parks show, quieter, from zoom 13). Pointing at a card or a
+  line lights the other, with its car park and arrival. A way without a line says so on its card ("No GPX for
+  this one"). A way opens with its car park and its arrival pinned, its distance, ascent and time, and its
   latest trip reports from both sites, each unfolding to the author's own words; its whole page is one click
-  further. One line makes the whole trip: two are not chained (valley to hut, hut to summit).
+  further.
+
+  **Plan this trip** turns a way into a trip in the line editor, leg by leg like directions: the drive from
+  where you say (a place you type, kept for next time, or where you are) to the car park, by OSRM, with Google
+  and Apple Maps one click away; the documented line, named and credited, cut where the trip reaches the
+  goal; and, where the line starts or stops more than 150 m from an end, a leg **Versant draws** (in orange,
+  said to be a guess). Each leg has its distance, ascent and time, and the trip a door-to-door total. Any
+  documented leg can be handed to Versant ("Let Versant draw it", and back again); click the line to leave it
+  at that point and let Versant draw on from there. A stop typed in goes on the leg passing nearest it, stops
+  drag (or move with the arrow keys) to another place, and a leg whose ends still meet keeps its line. The
+  profile, GPX, Save and Share take the whole trip, the drive left out.
 
   Where nobody wrote the line, **The Versant line** draws one, and says what it is: a computer's guess from
   the paths on the map and the angle of the slopes. It opens the line editor, which also takes a line from a
@@ -126,7 +139,7 @@
   a ski track at a gentle angle that zigzags when it steepens, kept off slopes over 30, 35 or 40° as you
   choose, drawn towards known itineraries), or **Straight**. A few seconds after a leg is drawn, the other
   ways BRouter finds between its ends (up to three, along paths) are listed with their distance, ascent and
-  time and drawn in white on the map: a click on either takes that way. Click the map to go further, type
+  time and drawn in their colours on the map: a click on either takes that way. Click the map to go further, type
   a place to add it, drag a point, click the line to bend it, undo and redo, reverse, out and back. Distance, ascent and time up front (DIN 33466 on foot,
   Munter on skis: 4 up, 10 down), descent, highest point and steepest slope folded under More details, how
   much of the line is over your slope limit; save on the device, GPX in and out.

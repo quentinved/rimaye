@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byStart, endName, latestReports, startNotes, wayNotes } from '../web/src/ways.ts';
+import { byStart, endName, latestReports, noGpx, startNotes, wayNotes } from '../web/src/ways.ts';
 import type { DocCard, DocDetail, Place, RecentOuting, Way } from '../web/src/types.ts';
 
 const doc = (source: string, up: number | null = 1300): DocCard => ({
@@ -67,7 +67,11 @@ test('a way says what put it where it is: who tells it and how many wrote about 
 test('a way says what is unsure about it: a borrowed track, no track, a gap to what was asked', () => {
   const track = { kind: 'outing' as const, id: 2, title: 'Sortie', author: 'A', date: null, license: '', url: '' };
   assert.ok(wayNotes(way({ line_from: track })).includes('Drawn from one GPS track'));
-  assert.ok(wayNotes(way({ line: null })).includes('No track on record'));
+  assert.equal(
+    noGpx(way({ line: null, docs: [doc('c2c'), doc('skitour')] })),
+    'No GPX for this one: nobody has drawn its line on Camptocamp or Skitour yet.',
+  );
+  assert.equal(noGpx(way()), null);
   const off = wayNotes(way({ from_gap: 668, to_gap: 199, passing: true }));
   assert.deepEqual(off.slice(1), [
     'Starts 668 m from your start',

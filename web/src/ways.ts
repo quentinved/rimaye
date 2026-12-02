@@ -1,7 +1,8 @@
 // Plan: say where the day starts, where it goes, or both, and see the lines Camptocamp and Skitour hold for it,
 // found and put in order by the server (/api/plan). Both ends: the ways from one to the other. A mountain
 // alone: the car parks it is climbed from. A car park alone: where its lines go. A way opens with its car park,
-// its arrival and its latest trip reports. Where nobody wrote the line, Versant draws its own (planner.ts).
+// its arrival and its latest trip reports, and turns into a trip: the drive, the line, and what Versant draws
+// where the line stops (planner.ts). Where nobody wrote the line, Versant draws its own.
 import { haversine, formatDuration, lineParts } from './geo.ts';
 import type { LngLat } from './geo.ts';
 import { facts } from './difficulty.ts';
@@ -26,7 +27,7 @@ import {
   sourceBadge,
   tapBox,
 } from './ui.ts';
-import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker, Point } from 'maplibre-gl';
 import type { Planner, PlanPoint } from './planner.ts';
 import type { Profile, ProfileStats } from './profile.ts';
 import type { DocDetail, DocGeometry, DocRef, Place, RecentOuting, Source, Way, Ways } from './types.ts';
@@ -47,6 +48,8 @@ export interface WaysPlan {
   setActive(on: boolean): void;
   /** Where the day goes: a place's "Plan a route". */
   goTo(place: Pick<Place, 'name' | 'lon' | 'lat'>): void;
+  /** A trip asked from elsewhere: both ends at once (either may be null), then the ways for them. */
+  trip(from: PlanPoint | null, to: PlanPoint | null): void;
   /** The planner took a line to edit. */
   edit(): void;
   /** Another activity: the ways are asked for again. */
@@ -65,6 +68,9 @@ export interface Start {
 
 /** A gap worth telling: closer than this, the line starts where the person said. */
 const TOLD_FROM_M = 150;
+/** Each way found with a line, in the order listed: its card's swatch and its line on the map. Away from the
+ *  orange of the lines Versant draws, and dark enough to read on snow. */
+export const WAY_COLORS = ['#3b82f6', '#d946ef', '#14b8a6', '#8b5cf6', '#f43f5e', '#0891b2', '#65a30d', '#ca8a04'];
 /** How near its place an end has to be to take its name, and to be said near it. */
 const AT_M = 200;
 const NEAR_M = 500;
@@ -84,11 +90,18 @@ export function wayNotes(way: Way): string[] {
     way.reports > 0
       ? `${plural(way.reports, 'trip report')}${when ? `, the last ${when}` : ''}`
       : 'No trip report on record',
-    !way.line ? 'No track on record' : way.line_from && 'Drawn from one GPS track',
+    way.line && way.line_from && 'Drawn from one GPS track',
     (way.from_gap ?? 0) > TOLD_FROM_M && `Starts ${fmtM(way.from_gap ?? 0)} from your start`,
     (way.to_gap ?? 0) > TOLD_FROM_M && `Comes within ${fmtM(way.to_gap ?? 0)} of where you are going`,
     way.passing && 'Passes there on its way to another top',
   ].filter((note): note is string => !!note);
+}
+
+/** What a way without a line says on its card: a fact about the data, not an error. */
+export function noGpx(way: Way): string | null {
+  if (way.line) return null;
+  const sites = [...new Set(way.docs.map((d) => site(d.source)))].join(' or ');
+  return `No GPX for this one: nobody has drawn its line on ${sites} yet.`;
 }
 
 /** The ways up a mountain by where they start, the start with the most trip reports first and the ways
@@ -164,10 +177,14 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   let opened: Opened | null = null;
   let hover = '';
   let active = false;
-  /** The planner has the panel: with Versant's own line (`guessing`) or with one the person brought. */
+  /** The planner has the panel: with Versant's own line (`guessing`), a trip on a documented line
+   *  (`following`), or a line the person brought. */
   let editing = false;
   let guessing = false;
+  let following = false;
   let pins: Marker[] = [];
+  /** The car parks the ways listed start from, on the map: each lights up while one of its ways is hovered or open. */
+  let parks: { el: HTMLElement; keys: string[] }[] = [];
   /** The map's own lines are stepping back for the ways found. */
   let lit = false;
   const body = $('#ways-body');
@@ -185,6 +202,16 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     return found?.[list as ListName]?.[Number(i)];
   }
   const keyOf = (list: ListName, way: Way): string => `${list}.${found?.[list].indexOf(way)}`;
+  /** Every way listed, by key, in the order of the lists. */
+  const shown = (): [string, Way][] =>
+    lists().flatMap((list) => (found?.[list] ?? []).map((way, i): [string, Way] => [`${list}.${i}`, way]));
+  /** A way's colour: its place among the ways listed that have a line. */
+  function colorOf(key: string): string {
+    const i = shown()
+      .filter(([, way]) => way.line)
+      .findIndex(([k]) => k === key);
+    return i < 0 ? '' : (WAY_COLORS[i % WAY_COLORS.length] ?? '');
+  }
   /** A route without a stored line may get one as its page loads (the track of an outing on it). */
   const lineOf = (way: Way): DocGeometry | null =>
     way.line ?? (opened?.way === way ? (opened.pages?.[0]?.line ?? null) : null);
@@ -232,8 +259,10 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     if (!doc) return '';
     const sites = [...new Set(way.docs.map((d) => d.source))];
     const start = from && (way.parking?.name ?? (way.starts_at ? '' : 'a start nothing records'));
+    const none = noGpx(way);
+    const color = colorOf(key);
     return `<button type="button" class="card way" data-way="${key}">
-      <span class="card-bar" style="background:${activityColor(doc.activities[0])}"></span>
+      <span class="card-bar way-swatch"${color ? ` style="background:${color}"` : ''}></span>
       <span class="card-body">
         ${first ? '<em class="way-first">Look at this one first</em>' : ''}
         <b>${escapeHtml(doc.title)}</b>
@@ -241,14 +270,16 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
         ${start ? `<small>From ${escapeHtml(start)}</small>` : ''}
         <span class="facts">${facts(doc)}</span>
         <small class="way-notes">${wayNotes(way).map(escapeHtml).join(' · ')}</small>
+        ${none ? `<small class="way-no-gpx">${escapeHtml(none)}</small>` : ''}
       </span>
       <span class="way-sites">${sites.map((s) => sourceBadge(s)).join('')}</span>
     </button>`;
   }
 
   const GUESS = `<button type="button" class="card way guess" data-guess>
+      <span class="card-bar way-swatch"></span>
       <span class="card-body">
-        <b>The Versant line 🤷</b>
+        <b>The Versant line</b>
         <small class="way-notes">Nobody wrote this one. A computer draws it from the paths on the map and the angle of the slopes, and it has never set foot up there.</small>
       </span>
     </button>`;
@@ -348,7 +379,29 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
           .join('')
       : '';
 
-  function sheetHtml({ way, pages, stats }: Opened): string {
+  /** The trip a way makes, leg by leg, before the planner draws it: the drive, the line, and where Versant draws
+   *  on at either end. */
+  function tripHtml(way: Way, key: string, park: Place | null): string {
+    const head = (way.from_gap ?? 0) > TOLD_FROM_M ? (way.from_gap ?? 0) : 0;
+    const tail = (way.to_gap ?? 0) > TOLD_FROM_M ? (way.to_gap ?? 0) : 0;
+    const on = site(way.docs[0]?.source ?? 'c2c');
+    const goal = way.to_gap != null ? ends.to?.name : null;
+    const leg = (kind: string, what: string, how: string, color = ''): string =>
+      `<li class="trip-leg ${kind}"${color ? ` style="--leg:${color}"` : ''}><span class="trip-line"></span><span><b>${escapeHtml(what)}</b><small>${escapeHtml(how)}</small></span></li>`;
+    return `<section class="trip-preview">
+      <h3>Make it your trip</h3>
+      <ol class="trip-legs">
+        ${park ? `<li class="trip-leg drive">${ICON.car}<span><b>${escapeHtml(`Drive to ${park.name}`)}</b><small>Say where you drive from next, and see how long the road takes.</small></span></li>` : ''}
+        ${head ? leg('guess', `Versant draws the first ${fmtM(head)}`, `From ${ends.from?.name ?? 'your start'} to where the line begins. This part is a guess.`) : ''}
+        ${leg('doc', 'Follow this line', goal ? `As drawn on ${on}, up to ${goal}.` : `As drawn on ${on}, to its end.`, colorOf(key))}
+        ${tail ? leg('guess', `Versant draws the last ${fmtM(tail)}`, `From where the line stops to ${goal ?? 'where you are going'}. This part is a guess.`) : ''}
+      </ol>
+      <button type="button" class="pill primary" data-trip>Plan this trip</button>
+      <p class="plan-note">Then add stops, let Versant draw any part instead, and keep the whole trip: its profile, a GPX, saved on this device.</p>
+    </section>`;
+  }
+
+  function sheetHtml({ key, way, pages, stats }: Opened): string {
     const [doc] = way.docs;
     if (!doc) return '';
     const act = doc.activities[0];
@@ -364,8 +417,9 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
         <span class="facts big">${facts(doc)}</span>
       </header>
       <dl class="stat-grid" id="way-stats">${statsHtml(stats)}</dl>
-      ${!line && pages ? '<p class="note">Neither site has a track for this line: its page says where it goes.</p>' : ''}
+      ${!line && pages ? `<p class="note">${escapeHtml(noGpx(way) ?? '')} Its page says where it goes.</p>` : ''}
       ${gaps.length ? `<p class="note">${gaps.map(escapeHtml).join(' · ')}.</p>` : ''}
+      ${line ? tripHtml(way, key, park) : ''}
       <section>
         <h3>Car park and arrival</h3>
         ${
@@ -424,8 +478,10 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     $('#ways').hidden = editing;
     $('#plan-editor').hidden = !editing;
     $('#plan-editor-head').innerHTML = guessing
-      ? `<h3 class="section-title">The Versant line 🤷</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>`
-      : '<h3 class="section-title">Your line</h3>';
+      ? `<h3 class="section-title">The Versant line</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>`
+      : following
+        ? `<h3 class="section-title">Your trip</h3><p class="plan-note">The documented line keeps the colour of its card. The orange parts are Versant's guess, drawn from the paths on the map and the angle of the slopes. ${tap()} the line where you want to leave it, then let Versant draw on from there.</p>`
+        : '<h3 class="section-title">Your line</h3>';
     renderEnds();
     body.innerHTML = opened ? sheetHtml(opened) : listHtml();
     draw();
@@ -452,61 +508,88 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     return new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '1' }).setLngLat(at).addTo(map);
   }
 
-  /** How a way is drawn among the others: open, hovered in the list, or the one to look at first. */
+  /** How a way is drawn among the others: open, hovered, faint beside one of those, or the one to look at first. */
   function stateOf(key: string): string {
-    if (opened) return key === opened.key ? 'open' : 'faint';
-    const first = ends.from && ends.to && (found?.joins.length ?? 0) > 1 ? 'joins.0' : '';
-    return key === hover ? 'hover' : key === first ? 'first' : '';
+    const picked = opened?.key ?? hover;
+    if (picked) return key === picked ? (opened ? 'open' : 'hover') : 'faint';
+    return ends.from && ends.to && (found?.joins.length ?? 0) > 1 && key === 'joins.0' ? 'first' : '';
   }
 
   function drawLines(): void {
-    const shown = active && !editing ? lists() : [];
     // Absent until the map's style is in: Plan is drawn once before that.
     map.getSource<GeoJSONSource>('plan-found')?.setData({
       type: 'FeatureCollection',
-      features: shown.flatMap((list) =>
-        (found?.[list] ?? []).flatMap((way, i) => {
-          const key = `${list}.${i}`;
-          const geometry = lineOf(way);
-          return geometry ? [{ type: 'Feature' as const, properties: { key, state: stateOf(key) }, geometry }] : [];
-        }),
-      ),
+      features: (active && !editing ? shown() : []).flatMap(([key, way]) => {
+        const geometry = lineOf(way);
+        const properties = { key, state: stateOf(key), color: colorOf(key) || WAY_COLORS[0] };
+        return geometry ? [{ type: 'Feature' as const, properties, geometry }] : [];
+      }),
     });
+    light();
+  }
+
+  /** The car park and the arrival of the way hovered or open stand out; its card too, when the line was hovered. */
+  let arrivalPin: Marker | null = null;
+  function light(): void {
+    const picked = opened?.key ?? hover;
+    for (const { el, keys } of parks) el.classList.toggle('lit', keys.includes(picked));
+    for (const card of body.querySelectorAll<HTMLElement>('[data-way]'))
+      card.classList.toggle('lit', card.dataset.way === hover);
+    arrivalPin?.remove();
+    arrivalPin = null;
+    const way = active && !editing && !opened && hover ? wayAt(hover) : undefined;
+    if (way && !(ends.to && haversine(way.ends_at, ends.to.at) < AT_M))
+      arrivalPin = pin('end', way.ends_at, `▲ ${arrival(way)}`);
+  }
+
+  /** A P where each way listed starts, named after its car park: a click starts the trip there. */
+  function drawParks(): void {
+    const from = ends.from?.at;
+    const listed = shown();
+    for (const start of byStart(listed.map(([, way]) => way))) {
+      const at = start.at;
+      if (!at || (from && haversine(from, at) < AT_M)) continue;
+      const name = start.parking?.name;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'way-park';
+      el.innerHTML = `<i>P</i>${name ? `<b>${escapeHtml(name)}</b>` : ''}`;
+      el.title = `Start from ${name ?? 'where the line starts'}: ${startNotes(start)}`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startFrom(start);
+      });
+      parks.push({ el, keys: listed.filter(([, way]) => start.ways.includes(way)).map(([key]) => key) });
+      pins.push(new maplibregl.Marker({ element: el, opacityWhenCovered: '1' }).setLngLat(at).addTo(map));
+    }
   }
 
   function draw(): void {
-    drawLines();
     for (const p of pins) p.remove();
     pins = [];
+    parks = [];
+    if (map.getLayer('plan-parkings'))
+      map.setLayoutProperty('plan-parkings', 'visibility', active ? 'visible' : 'none');
     banner();
-    const told = !active || editing ? [] : opened ? [opened.way] : lists().flatMap((list) => found?.[list] ?? []);
+    // A trip keeps its line in the light and the rest of the catalogue dim, as the way sheet did.
+    const told =
+      !active || (editing && !following) ? [] : opened ? [opened.way] : editing ? [] : shown().map(([, way]) => way);
     if (told.length || lit) spotlight(told.length ? told.flatMap((way) => way.docs) : null);
     lit = told.length > 0;
-    if (!active || editing) return;
-    if (opened) {
-      const { way, pages } = opened;
-      const park = pages?.[0]?.parking?.[0] ?? way.parking;
-      const start: LngLat | null = park ? [park.lon, park.lat] : way.starts_at;
-      if (start) pins.push(pin('start', start, `P · ${park?.name ?? 'Start'}`));
-      pins.push(pin('end', way.ends_at, `▲ ${arrival(way)}`));
-      return;
-    }
-    if (ends.from) pins.push(pin('start', ends.from.at, `P · ${ends.from.name ?? 'Start'}`));
-    if (ends.to) pins.push(pin('end', ends.to.at, `▲ ${ends.to.name ?? 'Going there'}`));
-    // A mountain alone: a P where each of its starts is, to take as the start.
-    if (ends.to && !ends.from && found)
-      for (const start of byStart(found.to_goal)) {
-        if (!start.at) continue;
-        const el = document.createElement('button');
-        el.className = 'plan-wp start way-park';
-        el.textContent = 'P';
-        el.title = `${start.parking?.name ?? 'Where the line starts'}: ${startNotes(start)}`;
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          startFrom(start);
-        });
-        pins.push(new maplibregl.Marker({ element: el, opacityWhenCovered: '1' }).setLngLat(start.at).addTo(map));
+    if (active && !editing) {
+      if (opened) {
+        const { way, pages } = opened;
+        const park = pages?.[0]?.parking?.[0] ?? way.parking;
+        const start: LngLat | null = park ? [park.lon, park.lat] : way.starts_at;
+        if (start) pins.push(pin('start', start, `P · ${park?.name ?? 'Where the line starts'}`));
+        pins.push(pin('end', way.ends_at, `▲ ${arrival(way)}`));
+      } else {
+        drawParks();
+        if (ends.from) pins.push(pin('start', ends.from.at, `P · ${ends.from.name ?? 'Start'}`));
+        if (ends.to) pins.push(pin('end', ends.to.at, `▲ ${ends.to.name ?? 'Going there'}`));
       }
+    }
+    drawLines();
   }
 
   /** The map on what was found: the ends and the lines of the main list. */
@@ -595,6 +678,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       const [source, kind, id] = page.split('/');
       if (source && (kind === 'route' || kind === 'outing')) open({ source, kind, id: Number(id) });
     } else if (closest(e, '[data-back]')) back();
+    else if (closest(e, '[data-trip]')) planTrip();
     else if (closest(e, '[data-guess]') && ends.from && ends.to) {
       editing = guessing = true;
       render();
@@ -602,6 +686,30 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       planner.guess(ends.from, ends.to);
     }
   });
+
+  /** The open way as a trip in the planner: from the start asked for (else its car park) along its line, to
+   *  where the person is going when the line goes there (else to its end). */
+  function planTrip(): void {
+    if (!opened) return;
+    const { key, way, pages } = opened;
+    const [doc] = way.docs;
+    const parts = lineParts(lineOf(way));
+    if (!doc || !parts.length) return;
+    const park = pages?.[0]?.parking?.[0] ?? way.parking;
+    const from: PlanPoint | null =
+      way.from_gap != null && ends.from ? ends.from : park && { at: [park.lon, park.lat], name: park.name };
+    const to = way.to_gap != null && ends.to ? ends.to : null;
+    editing = following = true;
+    guessing = false;
+    render();
+    planner.setActive(active);
+    planner.follow(parts, from, to, {
+      source: doc.source,
+      id: doc.id,
+      title: doc.title,
+      color: colorOf(key) || (WAY_COLORS[0] ?? ''),
+    });
+  }
   // A line named in the list stands out on the map.
   body.addEventListener('pointerover', (e) => {
     const key = closest(e, '[data-way]')?.dataset.way ?? '';
@@ -634,12 +742,29 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     true,
   );
 
+  // Over 3D terrain a point query finds no line: look in a small box around the pointer.
+  const lineAt = (point: Point, r = 8): string => {
+    const [hit]: (MapGeoJSONFeature | undefined)[] = map.getLayer('plan-found')
+      ? map.queryRenderedFeatures(tapBox(point, r), { layers: ['plan-found'] })
+      : [];
+    return hit ? String(hit.properties.key) : '';
+  };
+  // A line pointed at on the map lights its card, as a card pointed at lights its line.
+  let pointedAt = 0;
+  map.on('mousemove', (e) => {
+    if (!active || editing || opened || performance.now() - pointedAt < 40) return;
+    pointedAt = performance.now();
+    const key = lineAt(e.point, 6);
+    if (key === hover) return;
+    hover = key;
+    drawLines();
+    if (key) body.querySelector(`[data-way="${key}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+
   map.on('click', (e) => {
     if (!active || editing || e.defaultPrevented) return;
-    const [hit]: (MapGeoJSONFeature | undefined)[] = map.queryRenderedFeatures(tapBox(e.point, 8), {
-      layers: ['plan-found'],
-    });
-    if (hit) return openWay(String(hit.properties.key));
+    const hit = lineAt(e.point);
+    if (hit) return openWay(hit);
     const missing = !ends[next] ? next : !ends.from ? 'from' : !ends.to ? 'to' : null;
     if (!opened && missing) setEnd(missing, { at: e.lngLat.toArray(), name: null });
   });
@@ -657,11 +782,12 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   $('#plan-editor-back').addEventListener('click', () => {
     planner.cancel();
     planner.clear();
-    editing = guessing = false;
+    editing = guessing = following = false;
     planner.setActive(false);
     profile.hide();
     render();
     frame();
+    if (opened) void showLine(opened);
   });
 
   render();
@@ -677,9 +803,16 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       if (editing) $('#plan-editor-back').click();
       setEnd('to', { at: [place.lon, place.lat], name: place.name });
     },
+    trip(from, to): void {
+      if (editing) $('#plan-editor-back').click();
+      ends.from = from;
+      ends.to = to;
+      next = from ? 'to' : 'from';
+      void ask();
+    },
     edit(): void {
       editing = true;
-      guessing = false;
+      guessing = following = false;
       opened = null;
       render();
       planner.setActive(active);

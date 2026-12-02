@@ -1,8 +1,9 @@
 // The line editor behind Plan (ways.ts opens it): Versant's own line between two places when nobody wrote
-// one, or a line from a file, a link or the catalogue. Points are added by clicking the map or by typing a
-// summit, a hut or a village; each leg is drawn the way the activity moves (routing.ts): along trails, across
-// the terrain or straight. Points drag, the line bends where it is clicked, everything undoes. GPX in and out,
-// saved on this device.
+// one, a trip along a documented line with Versant drawing on where it stops, or a line from a file, a link or
+// the catalogue. Points are added by clicking the map or by typing a summit, a hut or a village; each leg is
+// drawn the way the activity moves (routing.ts): along trails, across the terrain or straight. The trip reads
+// as its legs, from the drive to the last stop. Points drag, stops reorder, the line bends where it is
+// clicked, everything undoes. GPX in and out, saved on this device.
 import {
   toGPX,
   parseGPX,
@@ -14,23 +15,42 @@ import {
   steepLength,
   decodeLine,
   disciplineOf,
+  driveLinks,
 } from './geo.ts';
 import type { Coord, Crux, Discipline, LngLat, ProfileSample } from './geo.ts';
-import { bend, fixedRoute, linkText, offPathLength, pieces, reversed, routeParts, samePoint } from './route.ts';
-import type { Route, Segment } from './route.ts';
+import {
+  addStop,
+  bend,
+  fixedRoute,
+  followAgain,
+  followLine,
+  leaveLine,
+  linkText,
+  offPathLength,
+  pieces,
+  reorder,
+  reversed,
+  routeParts,
+  samePoint,
+  stretch,
+} from './route.ts';
+import type { Drive, Followed, Route, Segment } from './route.ts';
 import { terrainAt } from './terrain.ts';
 import { flyAlong } from './flyover.ts';
 import { findPlaces } from './sites/versant.ts';
+import { driveBetween } from './sites/osrm.ts';
 import { placeSearch } from './place-search.ts';
 import { DISCIPLINES, MODES, otherWays, routeLeg } from './routing.ts';
 import type { DisciplineInfo, LegOptions, Mode } from './routing.ts';
 import { showBrief, terrainOf } from './safety.ts';
 import { EMPTY, geojsonSource } from './map.ts';
-import { analyse } from './profile.ts';
-import type { Profile, ProfileStats } from './profile.ts';
+import { analyse, legFigures } from './profile.ts';
+import type { LegFigures, Profile, ProfileStats } from './profile.ts';
 import type { Place } from './types.ts';
+import { WAY_COLORS } from './ways.ts';
 import {
   $,
+  $$,
   closest,
   toast,
   escapeHtml,
@@ -41,6 +61,7 @@ import {
   onPhone,
   readStored,
   share,
+  sourceBadge,
   tapBox,
   writeStored,
 } from './ui.ts';
@@ -61,12 +82,14 @@ interface SavedRoute {
 }
 
 /** What the planner remembers between visits (localStorage): the activity, how each one draws its legs,
- *  the steepest terrain allowed (degrees) and the hardest path on foot (Swiss hiking scale). */
+ *  the steepest terrain allowed (degrees), the hardest path on foot (Swiss hiking scale) and where the car
+ *  leaves from. */
 interface PlanPrefs {
   discipline: Discipline;
   modes: Partial<Record<Discipline, Mode>>;
   limit: number;
   sac: number;
+  driveFrom?: PlanPoint;
 }
 
 /** One of the ways found between the two ends of a leg, with what it adds up to on its own. */
@@ -100,6 +123,9 @@ export interface Planner {
   discipline(): Discipline;
   /** Its own line from one place to the other, drawn the way the activity moves. */
   guess(from: PlanPoint, to: PlanPoint): void;
+  /** A trip along a documented line between two ends (a null end is the line's own), the way to an end it
+   *  stops short of drawn by Versant. */
+  follow(parts: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void;
   /** Forgets the line. */
   clear(): void;
   /** Gives up the search in flight; true when there was one. */
@@ -124,6 +150,8 @@ const SAC: Record<number, string> = {
   6: 'T6, difficult alpine hiking: climbing to grade II, very exposed',
 };
 const TAP = matchMedia('(hover: none)').matches ? 'Tap' : 'Click';
+const GRIP =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 /** True for an activity the planner draws for: what a link, a file or the catalogue names may be another. */
 const isDiscipline = (id: string | undefined): id is Discipline => id != null && Object.hasOwn(DISCIPLINES, id);
 
@@ -224,9 +252,20 @@ export function createPlanner(
     lookForWays(seg, a, b, how);
     return seg;
   }
-  // The same leg again after one of its ends moved: drawn as it was first drawn, for today's activity.
-  const again = (seg: Segment, a: LngLat, b: LngLat): Promise<Segment> =>
-    leg(a, b, { ...drawing(), mode: seg.mode ?? mode() });
+  // The same leg again after one of its ends moved: drawn as it was first drawn, for today's activity. A
+  // documented line it followed stays with it, to follow again.
+  async function again(seg: Segment, a: LngLat, b: LngLat): Promise<Segment> {
+    const was = seg.line ? { coords: seg.coords, line: seg.line } : seg.was;
+    const drawn = await leg(a, b, { ...drawing(), mode: seg.mode ?? mode() });
+    return { ...drawn, ...(seg.gap && { gap: true }), ...(was && { was }) };
+  }
+  /** The legs a change left for Versant, drawn in turn. */
+  async function drawLegs(legs: readonly number[]): Promise<void> {
+    for (const k of legs) {
+      const [seg, a, b] = [route.segments[k], route.waypoints[k], route.waypoints[k + 1]];
+      if (seg && a && b) route.segments[k] = await again(seg, a, b);
+    }
+  }
 
   // ---- Other ways for the leg drawn last ----
 
@@ -277,6 +316,8 @@ export function createPlanner(
     return { at: -1, chosen: -1 };
   }
 
+  // The way drawn is in the route's own colour; each other one has its own, on its button and on the map.
+  const wayColor = (i: number): string => WAY_COLORS[i % WAY_COLORS.length] ?? '';
   function drawWays(): void {
     const { at, chosen } = wayLeg();
     geojsonSource(map, 'route-ways').setData({
@@ -289,7 +330,7 @@ export function createPlanner(
                 : [
                     {
                       type: 'Feature',
-                      properties: { way: i, hover: i === hovered },
+                      properties: { way: i, hover: i === hovered, color: wayColor(i) },
                       geometry: { type: 'LineString', coordinates: w.seg.coords },
                     },
                   ],
@@ -319,7 +360,10 @@ export function createPlanner(
       !mixed ? '' : w.seg.mode === 'terrain' ? ', across the terrain' : ', along paths';
     el.innerHTML = `<h4>${ways.length} ways${between}</h4>${ways
       .map(
-        (w, i) => `<button type="button" data-way="${i}" aria-pressed="${i === chosen}">
+        (
+          w,
+          i,
+        ) => `<button type="button" data-way="${i}" aria-pressed="${i === chosen}"${i === chosen ? '' : ` style="--way:${wayColor(i)}"`}>
         <b>Way ${i + 1}${kind(w)}${w.stats.hours === quickest ? ' <em>quickest</em>' : ''}</b>
         <span>${fmtKm(w.stats.distance)} · ↑ ${fmtM(w.stats.gain)} · ≈ ${formatDuration(w.stats.hours)}</span>
       </button>`,
@@ -332,7 +376,8 @@ export function createPlanner(
     if (!w) return;
     change(() => {
       const { at } = wayLeg();
-      if (at >= 0) route.segments[at] = structuredClone(w.seg);
+      const was = route.segments[at]?.was;
+      if (at >= 0) route.segments[at] = { ...structuredClone(w.seg), ...(was && { was }) };
     });
   }
   $('#plan-ways').addEventListener('click', (e) => chooseWay(Number(closest(e, '[data-way]')?.dataset.way)));
@@ -358,7 +403,12 @@ export function createPlanner(
     i === n - 1 && (n > 1 || route.toward) ? 'end' : i === 0 ? 'start' : '';
   const label = (i: number, n: number): string => ({ start: 'A', end: 'B', '': String(i + 1) })[role(i, n)];
   const pointName = (i: number, n: number): string =>
-    route.names[i] ?? { start: 'Start', end: 'End', '': `Point ${i + 1}` }[role(i, n)];
+    route.names[i] ??
+    (route.segments[i - 1]?.line
+      ? 'Where the line stops'
+      : route.segments[i]?.line
+        ? 'Where the line starts'
+        : { start: 'Start', end: 'End', '': `Point ${i + 1}` }[role(i, n)]);
 
   function renderMarkers(): void {
     markers.forEach((m) => m.remove());
@@ -451,25 +501,92 @@ export function createPlanner(
     if (!$('#plan-sac-row').hidden) $('#plan-mode-hint').textContent += ` Paths up to ${SAC[prefs.sac] ?? SAC[3]}.`;
   }
 
+  const figuresText = (f: LegFigures): string =>
+    `${fmtKm(f.distance)} · ↑ ${fmtM(f.gain)} · ≈ ${formatDuration(f.hours)}`;
+
+  /** A leg as the trip tells it: what draws it, its figures, and what it can be turned into. */
+  function legRow(seg: Segment, i: number, figures: LegFigures | undefined): string {
+    const numbers = figures ? `<span class="plan-leg-figures">${figuresText(figures)}</span>` : '';
+    if (seg.line)
+      return `<li class="plan-leg line" style="--leg:${seg.line.color}"><span class="plan-leg-line"></span>
+        <span class="plan-leg-body"><b>${escapeHtml(`Follow ${seg.line.title}`)}</b>
+          <small>${sourceBadge(seg.line.source, true)} The line its authors drew.</small>${numbers}
+          <button type="button" class="pill" data-leave="${i}">Let Versant draw it</button></span></li>`;
+    if (seg.fixed)
+      return `<li class="plan-leg kept"><span class="plan-leg-line"></span>
+        <span class="plan-leg-body"><b>As your line has it</b><small>Kept as it came, from a file, a link or the catalogue.</small>${numbers}</span></li>`;
+    const how =
+      seg.mode === 'straight'
+        ? 'A straight line, where you put it.'
+        : seg.mode === 'terrain'
+          ? 'A guess across the terrain: nobody wrote this part.'
+          : 'A guess along the paths on the map: nobody wrote this part.';
+    return `<li class="plan-leg guess"><span class="plan-leg-line"></span>
+      <span class="plan-leg-body"><b>Versant draws this part</b><small>${how}</small>${numbers}
+        ${seg.was ? `<button type="button" class="pill" data-follow="${i}">Back on the documented line</button>` : ''}</span></li>`;
+  }
+
+  /** The drive to the first stop, or the button that adds one. */
+  function driveRow(): string {
+    const d = route.drive;
+    const from = d ? { at: d.from, name: d.name } : (here ?? prefs.driveFrom);
+    const start = route.waypoints[0];
+    if (!start || route.toward) return '';
+    if (!from || driveFailed === driveKey(from.at, start))
+      return `<li class="plan-leg drive add"><button type="button" data-drive-add>${ICON.car}<span>${from ? `No road found from ${escapeHtml(from.name ?? 'there')}: drive from somewhere else` : 'Add the drive there'}</span></button></li>`;
+    const place = escapeHtml(from.name ?? 'where you are');
+    if (!d)
+      return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span><span class="plan-leg-body"><b>Finding the road from ${place}…</b></span></li>`;
+    const { google, apple } = driveLinks(start, d.from);
+    return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span>
+      <span class="plan-leg-body"><b>Drive from ${place}</b>
+        <small>OpenStreetMap roads, without traffic.</small>
+        <span class="plan-leg-figures">${fmtKm(d.distance)} · ≈ ${formatDuration(d.duration / 3600)} by car</span>
+        <span class="plan-leg-links"><a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a><button type="button" data-drive-add>Another start</button></span></span>
+      <button type="button" class="icon-btn" data-drive-off aria-label="Leave the drive out">${ICON.close}</button></li>`;
+  }
+
   function renderPoints(samples?: readonly ProfileSample[]): void {
     const n = route.waypoints.length;
     const along = (i: number): number => lineLength(route.segments.slice(0, i).flatMap((s) => s.coords));
+    const legs = samples?.length
+      ? legFigures(
+          samples,
+          route.segments.map((s) => lineLength(s.coords)),
+          prefs.discipline,
+        )
+      : [];
+    const stop = (p: LngLat, i: number): string => {
+      const e = samples && nearestElevation(samples, p);
+      const facts = [e != null && Number.isFinite(e) && fmtM(e), i > 0 && `${fmtKm(along(i))} from the start`]
+        .filter(Boolean)
+        .join(' · ');
+      const called = escapeHtml(pointName(i, n));
+      return `<li class="plan-stop">${n > 1 ? `<button type="button" class="plan-drag" data-drag="${i}" aria-label="Move ${called}: drag it, or use the arrow keys">${GRIP}</button>` : ''}
+          <i class="plan-wp ${role(i, n)}">${label(i, n)}</i>
+          <span><b>${called}</b><small>${facts}</small></span>
+          <button type="button" class="icon-btn" data-remove="${i}" aria-label="Remove ${called}">${ICON.close}</button></li>`;
+    };
+    const walk = profile.stats;
+    const drive = route.drive;
+    const total =
+      drive && walk && n > 1
+        ? `<li class="plan-total">Door to door ≈ ${formatDuration(walk.hours + drive.duration / 3600)}: ${formatDuration(drive.duration / 3600)} on the road, then ${formatDuration(walk.hours)} on foot.</li>`
+        : '';
     $('#plan-points').innerHTML =
       n === 0
         ? `<li class="plan-empty"><b>${TAP} the map</b> to set your start, or type a place just below. Then the next point, and the next: the line follows.</li>`
-        : route.waypoints
-            .map((p, i) => {
-              const e = samples && nearestElevation(samples, p);
-              const facts = [e != null && Number.isFinite(e) && fmtM(e), i > 0 && `${fmtKm(along(i))} from the start`]
-                .filter(Boolean)
-                .join(' · ');
-              return `<li><i class="plan-wp ${role(i, n)}">${label(i, n)}</i>
-          <span><b>${escapeHtml(pointName(i, n))}</b><small>${facts}</small></span>
-          <button type="button" class="icon-btn" data-remove="${i}" aria-label="Remove this point">${ICON.close}</button></li>`;
-            })
-            .join('');
+        : driveRow() +
+          route.waypoints
+            .map((p, i) => stop(p, i) + (route.segments[i] ? legRow(route.segments[i], i, legs[i]) : ''))
+            .join('') +
+          total;
     $<HTMLInputElement>('#plan-search').placeholder =
-      n === 0 || route.toward ? 'Start from a summit, hut, village…' : 'Add a summit, hut, village…';
+      n === 0 || route.toward
+        ? 'Start from a summit, hut, village…'
+        : n === 1
+          ? 'Add a summit, hut, village…'
+          : 'Add a stop: a hut, a pass, a summit…';
     // A tool shows once it can act: an empty plan is the map and one search box.
     $('#undo').hidden = !past.length;
     $('#redo').hidden = !future.length;
@@ -499,13 +616,14 @@ export function createPlanner(
       // `seg` is what a click on the line reads back, to bend that leg.
       features: pieces(route).map(({ seg, off, coords }) => ({
         type: 'Feature',
-        properties: { seg, off },
+        properties: { seg, off, color: route.segments[seg]?.line?.color },
         geometry: { type: 'LineString', coordinates: coords },
       })),
     });
     renderMarkers();
     renderWays();
     banner();
+    void findDrive();
     $('#plan-result').hidden = !p.length;
     if (!p.length) {
       renderPoints();
@@ -707,6 +825,16 @@ export function createPlanner(
       await add(to.at, to.name ?? undefined);
     }).then(fit);
   }
+  function follow(p: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void {
+    change(async () => {
+      const coords = stretch(p, from?.at ?? null, to?.at ?? null);
+      if (coords.length < 2) throw new Error('This line does not go between these two points: try another one.');
+      const draft = followLine(coords, line, from, to);
+      route = draft.route;
+      name.value = line.title;
+      await drawLegs(draft.draw);
+    }).then(fit);
+  }
   $('#fit').addEventListener('click', fit);
   // The drone view of your own line, drawn or imported: the same fly-over as an itinerary of the catalogue.
   $('#fly-plan').addEventListener('click', () => {
@@ -721,9 +849,76 @@ export function createPlanner(
       },
     });
   });
-  $('#plan-points').addEventListener('click', (e) => {
+  const points = $('#plan-points');
+  points.addEventListener('click', (e) => {
     const i = closest(e, '[data-remove]')?.dataset.remove;
+    const leave = closest(e, '[data-leave]')?.dataset.leave;
+    const back = closest(e, '[data-follow]')?.dataset.follow;
     if (i != null) change(() => remove(Number(i)));
+    else if (leave != null)
+      change(async () => {
+        const k = leaveLine(route, Number(leave));
+        if (k != null) await drawLegs([k]);
+      });
+    else if (back != null) change(() => drawLegs(followAgain(route, Number(back))));
+    else if (closest(e, '[data-drive-add]')) {
+      $('#plan-drive').hidden = false;
+      $<HTMLInputElement>('#plan-drive-from').focus();
+    } else if (closest(e, '[data-drive-off]')) {
+      here = null;
+      prefs.driveFrom = undefined;
+      savePrefs();
+      route.drive = lastDrive = undefined;
+      void findDrive();
+      renderPoints(profile.samples);
+    }
+  });
+
+  // A stop is dragged by its handle to another place in the trip; the arrow keys move it one place.
+  const moveStop = (from: number, to: number): Promise<void> =>
+    change(() => drawLegs(reorder(route, from, to))).then(() =>
+      document.querySelector<HTMLElement>(`[data-drag="${to}"]`)?.focus(),
+    );
+  let dragged: { from: number; to: number; el: HTMLElement; y: number } | null = null;
+  points.addEventListener('pointerdown', (e) => {
+    const handle = closest(e, '[data-drag]');
+    const el = handle?.closest<HTMLElement>('.plan-stop');
+    if (!handle || !el) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const from = Number(handle.dataset.drag);
+    dragged = { from, to: from, el, y: e.clientY };
+    el.classList.add('dragging');
+  });
+  points.addEventListener('pointermove', (e) => {
+    if (!dragged) return;
+    const { el, from, y } = dragged;
+    el.style.transform = `translateY(${e.clientY - y}px)`;
+    const others = $$('.plan-stop', points).filter((s) => s !== el);
+    const middle = (s: HTMLElement): number => s.getBoundingClientRect().top + s.offsetHeight / 2;
+    const to = (dragged.to = others.filter((s) => middle(s) < e.clientY).length);
+    // A line where it would land: above the stop it goes before, or under the last one.
+    others.forEach((s, k) => s.classList.toggle('drop', k === to && to !== from));
+    others.at(-1)?.classList.toggle('drop-after', to === others.length && to !== from);
+  });
+  const drop = (): void => {
+    if (!dragged) return;
+    const { from, to } = dragged;
+    dragged = null;
+    for (const s of $$('.plan-stop', points)) {
+      s.classList.remove('dragging', 'drop', 'drop-after');
+      s.style.transform = '';
+    }
+    if (to !== from) void moveStop(from, to);
+  };
+  points.addEventListener('pointerup', drop);
+  points.addEventListener('pointercancel', drop);
+  points.addEventListener('keydown', (e) => {
+    const at = closest(e, '[data-drag]')?.dataset.drag;
+    const to = Number(at) + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0);
+    if (at == null || to === Number(at) || to < 0 || to >= route.waypoints.length) return;
+    e.preventDefault();
+    void moveStop(Number(at), to);
   });
   name.addEventListener('change', () => parts().length && render());
   document.addEventListener('keydown', (e) => {
@@ -780,12 +975,92 @@ export function createPlanner(
     (place) => addPlace(place),
   );
 
+  // A place typed once the trip has two ends is a stop on the way; before that, or beside a line kept as it was
+  // imported, the next end.
   function addPlace(place: Pick<Place, 'name' | 'lon' | 'lat'>): void {
-    change(() => add([place.lon, place.lat], place.name)).then(() => {
+    const at: LngLat = [place.lon, place.lat];
+    change(() => {
+      const legs = route.segments.length ? addStop(route, at, place.name) : [];
+      return legs.length ? drawLegs(legs) : add(at, place.name);
+    }).then(() => {
       if (route.waypoints.length > 1) fit();
-      else map.flyTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 13), pitch: 60, duration: 1800 });
+      else map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 13), pitch: 60, duration: 1800 });
     });
   }
+
+  // ---- The drive there ----
+
+  const driveKey = (from: LngLat, to: LngLat): string => [...from, ...to].map((v) => v.toFixed(5)).join();
+  /** The drive found last: an undo brings back a route without it, and the road is the same. */
+  let lastDrive: Drive | undefined;
+  /** Where the car leaves from when it is where the person is now: not kept between visits. */
+  let here: PlanPoint | null = null;
+  let driveAsked = '';
+  let driveFailed = '';
+  let driveShown = false;
+
+  // The car goes to the first stop. Asked of OSRM once per pair of places, and set on the route outside the
+  // undo history: it follows the start, it is not a change of its own.
+  async function findDrive(): Promise<void> {
+    const start = route.waypoints[0];
+    const from = route.drive ? { at: route.drive.from, name: route.drive.name } : (here ?? prefs.driveFrom ?? null);
+    const key = start && from && !route.toward ? driveKey(from.at, start) : '';
+    if (route.drive && driveKey(route.drive.from, route.drive.to) !== key) route.drive = undefined;
+    if (key && lastDrive && driveKey(lastDrive.from, lastDrive.to) === key) route.drive = lastDrive;
+    drawDrive();
+    if (!start || !from || !key || route.drive || key === driveAsked || key === driveFailed) return;
+    driveAsked = key;
+    try {
+      const road = await driveBetween(from.at, start);
+      const { distance, duration, geometry } = road;
+      lastDrive = { from: from.at, name: from.name, to: start, coords: geometry.coordinates, distance, duration };
+    } catch {
+      driveFailed = key;
+    }
+    driveAsked = '';
+    void findDrive();
+    renderPoints(profile.samples);
+  }
+
+  function drawDrive(): void {
+    const road = active ? route.drive?.coords : undefined;
+    // While Plan is away the drive source is the catalogue's: left alone unless the trip's drive is on it.
+    if (!road && !driveShown) return;
+    driveShown = !!road;
+    geojsonSource(map, 'drive').setData(
+      road ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: road } } : EMPTY,
+    );
+  }
+
+  const driveFrom = (point: PlanPoint | null): void => {
+    $('#plan-drive').hidden = true;
+    driveFailed = '';
+    route.drive = undefined;
+    void findDrive();
+    renderPoints(profile.samples);
+    if (point) toast(`The drive starts from ${point.name ?? 'where you are'} from now on.`);
+  };
+  placeSearch(
+    $<HTMLInputElement>('#plan-drive-from'),
+    $('#plan-drive .plan-suggest'),
+    () => route.waypoints[0] ?? map.getCenter().toArray(),
+    (place) => {
+      here = null;
+      prefs.driveFrom = { at: [place.lon, place.lat], name: place.name };
+      savePrefs();
+      driveFrom(prefs.driveFrom);
+    },
+  );
+  $('#plan-drive-here').addEventListener('click', () =>
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        here = { at: [coords.longitude, coords.latitude], name: null };
+        driveFrom(null);
+      },
+      () => toast('Your position is not available: type where you drive from instead.'),
+      { timeout: 10000, maximumAge: 600000 },
+    ),
+  );
 
   // ---- GPX ----
 
@@ -926,11 +1201,13 @@ export function createPlanner(
       if (!on) ghost(null);
       renderMarkers();
       drawWays();
+      drawDrive();
       banner();
       if (on && parts().length) render();
     },
     discipline: () => prefs.discipline,
     guess,
+    follow,
     clear,
     cancel,
     load,

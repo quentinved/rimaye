@@ -196,9 +196,83 @@ body.flying .plan-banner { opacity: 0; }
 .way-pin.start::after { border-color: #34c759; }
 .way-pin.end b { background: #101218; box-shadow: 0 0 0 1.5px #fff, 0 2px 10px rgba(0, 0, 0, 0.45); }
 .way-pin.end::after { border-color: #101218; }
-.maplibregl-marker.way-park { cursor: pointer; padding: 0; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+/* A car park a way starts from: a road-sign P and its name. The marker itself is moved by MapLibre's transform,
+   so only what is inside it grows when its way is hovered or open. */
+.way-park { padding: 0; border: 0; background: none; cursor: pointer; }
+.way-park i {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; border: 2px solid #fff;
+  background: #2f6fdf; color: #fff; font: 700 12.5px/1 var(--display); font-style: normal;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); transition: transform 0.15s ease;
+}
+.way-park b {
+  position: absolute; left: 28px; top: 50%; transform: translateY(-50%); white-space: nowrap; pointer-events: none;
+  font: 600 12px var(--display); color: var(--ink); background: var(--surface); border-radius: 999px; padding: 3px 9px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+.maplibregl-marker.way-park.lit { z-index: 1; }
+.way-park.lit i { transform: scale(1.3); box-shadow: 0 0 0 3px var(--accent), 0 2px 10px rgba(0, 0, 0, 0.45); }
+.way-park.lit b { background: var(--accent); color: var(--on-accent, #fff); }
 #plan-editor .view-bar { margin-top: -8px; }
 #plan-editor-head .section-title { margin-top: 6px; }
+
+/* Each way found has its colour, the same on its card and on the map; Versant's own line is the orange dashes. */
+.way .way-swatch { width: 4px; }
+.way.guess .way-swatch { background: repeating-linear-gradient(to bottom, #ff6a3d 0 6px, transparent 6px 10px); }
+.way.lit { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.way .way-no-gpx { color: var(--ink-3); white-space: normal; line-height: 1.4; }
+.plan-ways button[style] { box-shadow: inset 4px 0 0 var(--way); padding-left: 14px; }
+
+/* A way's sheet: the trip it makes, before the planner draws it. */
+.trip-preview { margin: 4px 0 16px; padding: 12px 12px 10px; border-radius: var(--radius-s, 12px); background: var(--accent-soft); }
+.trip-preview h3, .detail .trip-preview > h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.trip-legs { list-style: none; margin: 0 0 10px; padding: 0; }
+.trip-leg { position: relative; padding: 2px 0 10px 32px; }
+.trip-leg > span:last-child { display: grid; gap: 1px; }
+.trip-leg b { font-size: 13.5px; font-weight: 600; }
+.trip-leg small { color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+.trip-line { position: absolute; left: 10px; top: 2px; bottom: 4px; width: 4px; border-radius: 2px; background: var(--leg, var(--ink-3)); }
+.trip-leg.guess .trip-line { background: repeating-linear-gradient(to bottom, #ff6a3d 0 6px, transparent 6px 10px); }
+.trip-leg.drive svg { position: absolute; left: 0; top: 0; width: 24px; height: 24px; color: #2f6fdf; }
+.trip-preview .pill.primary { width: 100%; padding: 10px; font-size: 14px; }
+.trip-preview .plan-note { margin: 8px 2px 0; }
+
+/* The trip in the planner, stop by stop and leg by leg: a line down the side in each leg's colour. */
+.plan-points .plan-stop { padding-left: 2px; gap: 8px; }
+.plan-drag {
+  flex: none; width: 22px; height: 30px; padding: 6px 3px; border: 0; background: none; color: var(--ink-3);
+  border-radius: var(--radius-s, 6px); cursor: grab; touch-action: none;
+}
+.plan-drag:hover, .plan-drag:focus-visible { color: var(--ink); background: var(--hover, var(--fill)); }
+.plan-stop.dragging { position: relative; z-index: 2; cursor: grabbing; box-shadow: var(--shadow-s, var(--shadow)); }
+.plan-stop.drop { box-shadow: 0 -2px 0 var(--accent); }
+.plan-stop.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.plan-points .plan-leg { position: relative; display: block; background: none; padding: 4px 6px 8px 64px; border-radius: 0; }
+.plan-leg-line { position: absolute; left: 42px; top: -4px; bottom: -4px; width: 4px; border-radius: 2px; background: var(--leg, #ff6a3d); }
+.plan-leg.guess .plan-leg-line { background: repeating-linear-gradient(to bottom, #ff6a3d 0 7px, transparent 7px 11px); }
+.plan-points .plan-leg-body { display: grid; gap: 2px; justify-items: start; }
+.plan-points .plan-leg b { white-space: normal; font-size: 13.5px; line-height: 1.3; }
+.plan-points .plan-leg small { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.4; }
+.plan-points .plan-leg-figures { display: block; font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.plan-leg-body .pill { margin-top: 4px; padding: 5px 11px; font-size: 12.5px; }
+.plan-points .plan-leg.drive { display: flex; align-items: flex-start; gap: 10px; padding: 6px 4px 8px 31px; }
+.plan-points .plan-leg-icon { display: block; flex: none; width: 26px; height: 26px; color: #2f6fdf; }
+.plan-leg.drive .plan-leg-body { flex: 1; min-width: 0; }
+.plan-points .plan-leg-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-size: 12.5px; }
+.plan-points .plan-leg .src { display: inline-flex; flex: none; }
+.plan-leg-links a, .plan-leg-links button { color: var(--accent); font-weight: 600; text-decoration: none; border: 0; background: none; padding: 0; font-size: inherit; }
+.plan-points .plan-leg.add { padding: 2px 0 8px; }
+.plan-leg.add button {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; font-size: 13px;
+  color: var(--ink-2); background: none; border: 1px dashed var(--border, var(--hairline)); border-radius: var(--radius-s, 11px);
+}
+.plan-leg.add button:hover { color: var(--ink); background: var(--hover, var(--fill-2)); }
+.plan-leg.add svg { width: 20px; height: 20px; flex: none; color: #2f6fdf; }
+.plan-points .plan-total { display: block; background: var(--accent-soft); color: var(--ink); font-size: 13px; line-height: 1.45; padding: 9px 12px; margin-top: 4px; }
+.plan-drive { position: relative; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.plan-drive input { flex: 1; min-width: 0; border: 0; background: var(--fill); border-radius: 10px; padding: 9px 11px; font-size: 14px; outline: none; }
+.plan-drive input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.plan-drive .pill { flex: none; }
+.plan-drive .plan-suggest { flex-basis: 100%; margin-top: 0; }
 
 /* ---------- Avalanche bulletins ---------- */
 .avalanche-card { width: 320px; max-width: calc(100vw - 80px); font-size: 13px; }

@@ -98,6 +98,30 @@ export function lineAnalysis(samples: ProfileSample[], distance: number, activit
   };
 }
 
+/** What one leg of a line adds up to: metres along, up and down, and hours. */
+export interface LegFigures {
+  distance: number;
+  gain: number;
+  loss: number;
+  hours: number;
+}
+
+/** Each leg's figures, read off the samples of the whole line: `lengths` are the legs' lengths in metres, in
+ *  the order they come. */
+export function legFigures(
+  samples: readonly ProfileSample[],
+  lengths: readonly number[],
+  activity: Discipline,
+): LegFigures[] {
+  let from = 0;
+  return lengths.map((distance) => {
+    const to = from + distance;
+    const { gain, loss } = climbStats(samples.filter((s) => s.d >= from && s.d <= to).map((s) => s.e));
+    from = to;
+    return { distance, gain, loss, hours: estimateHours(distance, gain, loss, activity) };
+  });
+}
+
 export function createProfile(map: MapLibreMap): Profile {
   const panel = $('#profile');
   const canvas = $<HTMLCanvasElement>('#profile-canvas');

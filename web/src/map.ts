@@ -749,17 +749,40 @@ function style(): StyleSpecification {
         },
       },
 
-      // The ways Plan found for a trip (ways.ts): white, the one to look at first or the one open in alpenglow,
-      // the others stepping back while one is open.
+      // Car parks from OpenStreetMap, close in while planning (ways.ts shows them): quieter than the ones the
+      // ways found start from.
+      {
+        id: 'plan-parkings',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'poi',
+        minzoom: 13,
+        filter: ['==', ['get', 'class'], 'parking'],
+        layout: {
+          ...hidden,
+          'icon-image': 'plan-parking',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.6, 16, 0.85],
+          'text-field': ['step', ['zoom'], '', 14.5, nameField],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 10.5,
+          'text-anchor': 'left',
+          'text-offset': [0.9, 0],
+          'text-optional': true,
+          'text-max-width': 8,
+        },
+        paint: { ...halo, 'icon-opacity': 0.85, 'text-opacity': 0.85 },
+      },
+      // The ways Plan found for a trip (ways.ts), each in the colour of its card: the one hovered or open drawn
+      // bold over a light casing, the others stepping back meanwhile.
       {
         id: 'plan-found-casing',
         type: 'line',
         source: 'plan-found',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': '#101218',
-          'line-width': ['match', ['get', 'state'], ['open', 'hover'], 9, 6],
-          'line-opacity': ['match', ['get', 'state'], 'faint', 0.25, 0.55],
+          'line-color': ['match', ['get', 'state'], ['open', 'hover'], '#fff', '#101218'],
+          'line-width': ['match', ['get', 'state'], ['open', 'hover'], 10, 'first', 7, 6],
+          'line-opacity': ['match', ['get', 'state'], 'faint', 0.2, ['open', 'hover'], 0.95, 0.5],
         },
       },
       {
@@ -772,13 +795,14 @@ function style(): StyleSpecification {
           'line-sort-key': ['match', ['get', 'state'], 'open', 3, 'hover', 2, 'first', 1, 0],
         },
         paint: {
-          'line-color': ['match', ['get', 'state'], ['open', 'first'], '#ff6a3d', '#fff'],
-          'line-width': ['match', ['get', 'state'], ['open', 'hover'], 5, 'first', 4, 3],
-          'line-opacity': ['match', ['get', 'state'], 'faint', 0.4, 0.95],
+          'line-color': ['get', 'color'],
+          'line-width': ['match', ['get', 'state'], ['open', 'hover'], 5.5, 'first', 4, 3.2],
+          'line-opacity': ['match', ['get', 'state'], 'faint', 0.45, 1],
         },
       },
       // The itinerary being planned: solid along a path, dashed where it leaves them, and a thin line to the
-      // pointer (where the next click would take it). Alpenglow, not an activity's colour.
+      // pointer (where the next click would take it). Alpenglow where Versant drew it, a documented line in
+      // the colour its card had.
       {
         id: 'route-ghost',
         type: 'line',
@@ -798,7 +822,7 @@ function style(): StyleSpecification {
         type: 'line',
         source: 'route-ways',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#fff', 'line-width': ['case', ['get', 'hover'], 5, 3], 'line-opacity': 0.9 },
+        paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'hover'], 5, 3], 'line-opacity': 0.95 },
       },
       {
         id: 'route-casing',
@@ -813,7 +837,7 @@ function style(): StyleSpecification {
         source: 'route',
         filter: ['!', ['get', 'off']],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5 },
+        paint: { 'line-color': ['coalesce', ['get', 'color'], '#ff6a3d'], 'line-width': 4.5 },
       },
       {
         id: 'route-off',
@@ -821,7 +845,11 @@ function style(): StyleSpecification {
         source: 'route',
         filter: ['get', 'off'],
         layout: { 'line-join': 'round' },
-        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5, 'line-dasharray': [1.2, 1] },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#ff6a3d'],
+          'line-width': 4.5,
+          'line-dasharray': [1.2, 1],
+        },
       },
 
       // Fly: a take-off is a wind rose (green where the wind suits it), a station a disc with its speed and a
@@ -994,6 +1022,29 @@ type ImageMaker = (id: string) => ImageData | null;
 // MapLibre takes one resolver for the whole map; each feature that draws its own icons adds its maker here.
 const imageMakers: ImageMaker[] = [];
 export const drawImages = (make: ImageMaker): void => void imageMakers.push(make);
+
+// The car parks of OpenStreetMap that Plan shows close in (plan-parkings): a P on road-sign blue.
+drawImages((id) => {
+  const g = id === 'plan-parking' ? document.createElement('canvas').getContext('2d') : null;
+  if (!g) return null;
+  g.canvas.width = g.canvas.height = 36;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.roundRect(1, 1, 34, 34, 9);
+  g.fill();
+  Object.assign(g, { fillStyle: '#2f6fdf' });
+  g.beginPath();
+  g.roundRect(4, 4, 28, 28, 7);
+  g.fill();
+  Object.assign(g, {
+    fillStyle: '#fff',
+    font: '700 21px system-ui, sans-serif',
+    textAlign: 'center',
+    textBaseline: 'middle',
+  });
+  g.fillText('P', 18, 19.5);
+  return g.getImageData(0, 0, 36, 36);
+});
 
 /** A map icon of white strokes, from SVG paths in a 24 grid. */
 export function pictogram(paths: readonly string[]): ImageData | null {
