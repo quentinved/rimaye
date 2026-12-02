@@ -19,11 +19,12 @@ mod store;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
+use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use store::Kind;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
@@ -99,6 +100,22 @@ enum Job {
     },
 }
 
+impl Job {
+    /// The job as it is typed after `versant sync`, which names its run on the admin page.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::C2cList { .. } => "c2c-list",
+            Self::C2cWaypoints => "c2c-waypoints",
+            Self::C2cLines { .. } => "c2c-lines",
+            Self::C2cCrags { .. } => "c2c-crags",
+            Self::C2cChanges => "c2c-changes",
+            Self::Climbingaway { .. } => "climbingaway",
+            Self::Skitour => "skitour",
+            Self::Cron { .. } => "cron",
+        }
+    }
+}
+
 /// Enough for ~750 crag pages an hour: the first fill takes a few runs, a month's refresh one.
 const CRON_CRAG_MINUTES: u64 = 5;
 
@@ -148,6 +165,26 @@ async fn sync(pool: &PgPool, c: &c2c::Client, job: Job, skitour_key: Option<Stri
         info!("another sync is running, skipping");
         return Ok(());
     };
+    let name = job.name();
+    let started = chrono::Utc::now();
+    let mut steps = Vec::new();
+    let done = run_job(pool, c, job, skitour_key, &mut steps).await;
+    // What the admin page shows of the job: when it ended (the row's updated_at), each step's time, why it failed.
+    let run =
+        json!({ "started": started, "steps": steps, "error": done.as_ref().err().map(|e| format!("{e:#}")) });
+    if let Err(e) = store::set_state(pool, &format!("run.{name}"), &run.to_string()).await {
+        error!(error = %e, "the run could not be recorded");
+    }
+    done
+}
+
+async fn run_job(
+    pool: &PgPool,
+    c: &c2c::Client,
+    job: Job,
+    skitour_key: Option<String>,
+    steps: &mut Vec<Value>,
+) -> Result<()> {
     let mut failed = None;
     match job {
         Job::C2cList { kind } => {
@@ -169,10 +206,14 @@ async fn sync(pool: &PgPool, c: &c2c::Client, job: Job, skitour_key: Option<Stri
         }
         Job::Cron { lines_minutes } => {
             // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
+            let mut since = Instant::now();
             let mut step = |name: &str, done: Result<()>| {
+                let error = done.as_ref().err().map(|e| format!("{e:#}"));
+                steps.push(json!({ "step": name, "seconds": since.elapsed().as_secs(), "error": error }));
+                since = Instant::now();
                 if let Err(e) = done {
                     error!(step = name, error = %e, "sync step failed");
-                    failed.get_or_insert(e);
+                    failed.get_or_insert(e.context(format!("the {name} step failed")));
                 }
             };
             step("changes", run_changes(pool, c).await);

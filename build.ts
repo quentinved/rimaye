@@ -9,12 +9,13 @@ import { build } from 'esbuild';
 import type { BuildOptions } from 'esbuild';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
-import { basename, sep } from 'node:path';
+import { basename, dirname, sep } from 'node:path';
 
 const src = 'web';
 const out = 'deploy/dist/web';
 const WORKER_REF = "'./terrain-worker.ts'";
 const APP_REF = 'src="src/app.ts"';
+const ADMIN_REF = 'src="../src/admin-page.ts"';
 const HASHED = /-[A-Z0-9]{8}\.(js|css)(\.map)?$/;
 // MapLibre comes from npm, the same package that gives its types. Its folder carries the version, so a new
 // MapLibre is never served from a browser's year-long cache of the old one.
@@ -91,9 +92,19 @@ async function run(): Promise<string[]> {
   // Cloudflare Pages reads this; the Rust server sets the same header itself (cache_assets in server/src/api.rs).
   writeFileSync(`${out}/_headers`, '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n');
 
-  // Self-check: the page only points at files that exist, and the app starts the worker that was built.
-  for (const [, ref] of html.matchAll(/(?:src|href)="(?!https?:|data:|\/|#)([^"]+)"/g)) {
-    assert(existsSync(`${out}/${ref}`), `index.html points to a missing file: ${ref}`);
+  // The admin page (/admin/) has its own script; its stylesheet is served as it is, revalidated like every page.
+  const admin = await emit({ entryPoints: [`${src}/src/admin-page.ts`], entryNames: '[name]-[hash]' });
+  const adminHtml = readFileSync(`${src}/admin/index.html`, 'utf8');
+  assert(adminHtml.includes(ADMIN_REF), `web/admin/index.html no longer contains: ${ADMIN_REF}`);
+  writeFileSync(`${out}/admin/index.html`, adminHtml.replace(ADMIN_REF, `src="../assets/${admin}"`));
+
+  // Self-check: the pages only point at files that exist, and the app starts the worker that was built.
+  for (const page of ['index.html', 'admin/index.html']) {
+    for (const [, ref] of readFileSync(`${out}/${page}`, 'utf8').matchAll(
+      /(?:src|href)="(?!https?:|data:|\/|#)([^"]+)"/g,
+    )) {
+      assert(existsSync(`${out}/${dirname(page)}/${ref}`), `${page} points to a missing file: ${ref}`);
+    }
   }
   assert(
     readFileSync(`${out}/assets/${app}`, 'utf8').includes(worker),
@@ -101,12 +112,12 @@ async function run(): Promise<string[]> {
   );
 
   // Earlier builds' files go once they are an hour old: by then no open page or parallel build needs them.
-  const current = [app, worker, css].flatMap((f) => [f, `${f}.map`]);
+  const current = [app, worker, css, admin].flatMap((f) => [f, `${f}.map`]);
   for (const f of readdirSync(`${out}/assets`)) {
     const path = `${out}/assets/${f}`;
     if (HASHED.test(f) && !current.includes(f) && Date.now() - statSync(path).mtimeMs > 3600e3) rmSync(path);
   }
-  return [app, worker, css];
+  return [app, worker, css, admin];
 }
 
 const report = (files: readonly string[]): string =>

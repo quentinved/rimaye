@@ -105,6 +105,21 @@ fn rows(step: &Step) -> Vec<(String, String)> {
     table.rows.iter().skip(1).map(|r| (r[0].clone(), r[1].clone())).collect()
 }
 
+/// The (source, kind, count) rows of one of the admin page's lists, its count read from `field`.
+fn counted(list: &Value, field: &str) -> Vec<Vec<String>> {
+    let text = |d: &Value, k: &str| d[k].as_str().unwrap_or_default().to_string();
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| vec![text(d, "source"), text(d, "kind"), d[field].to_string()])
+        .collect()
+}
+
+/// A step's table under its header, every column.
+fn table(step: &Step) -> Vec<Vec<String>> {
+    step.table.as_ref().expect("the step has a table").rows.iter().skip(1).cloned().collect()
+}
+
 #[given(expr = "Camptocamp's summit {int} {string} at {float}, {float}")]
 async fn summit(_: &mut Versant, id: i64, name: String, lon: f64, lat: f64) {
     sqlx::query(
@@ -134,6 +149,16 @@ async fn skitour_topo(_: &mut Versant, title: String, lon: f64, lat: f64) {
     route("skitour", &title, lon, lat).await;
 }
 
+#[given(expr = "someone sent {string} from {string}")]
+async fn feedback_sent(_: &mut Versant, message: String, email: String) {
+    sqlx::query("INSERT INTO feedback (message, email) VALUES ($1, $2)")
+        .bind(message)
+        .bind(email)
+        .execute(&harness().pool)
+        .await
+        .expect("insert the message");
+}
+
 #[given("Camptocamp does not answer")]
 fn camptocamp_down(_: &mut Versant) {
     harness().camptocamp.down.store(true, Ordering::SeqCst);
@@ -149,6 +174,34 @@ async fn search_around(w: &mut Versant, src: String, summit: i64) {
     let (lon, lat) = summit_at(summit).await;
     let bbox = format!("{},{},{},{}", lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05);
     w.get(&format!("/api/search?bbox={bbox}&kind=route&src={src}&limit=12")).await;
+}
+
+#[when("I open the admin page")]
+async fn open_admin(w: &mut Versant) {
+    w.get("/api/admin").await;
+}
+
+#[then("it counts these documents:")]
+fn counts_documents(w: &mut Versant, step: &Step) {
+    assert_eq!(w.status, 200, "{}", w.answer);
+    assert_eq!(counted(&w.answer["docs"]["kinds"], "docs"), table(step));
+}
+
+#[then("it counts these places:")]
+fn counts_places(w: &mut Versant, step: &Step) {
+    assert_eq!(counted(&w.answer["places"], "places"), table(step));
+}
+
+#[then(expr = "it counts {int} message(s) to read")]
+fn counts_messages(w: &mut Versant, n: i64) {
+    assert_eq!(w.answer["database"]["feedback"]["inbox"], n, "{}", w.answer["database"]["feedback"]);
+}
+
+#[then(expr = "nothing in it reads {string} or {string}")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn holds_neither(w: &mut Versant, message: String, email: String) {
+    let answer = w.answer.to_string();
+    assert!(!answer.contains(&message) && !answer.contains(&email), "{answer}");
 }
 
 #[then("its ways up are:")]

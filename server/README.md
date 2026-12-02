@@ -52,6 +52,17 @@ versant sync cron             # what the hourly timer runs
   place page. `?review=climbingaway` in the app shows what became of every crag. The hourly job gives it 5
   minutes.
 - `sync cron`: what the hourly timer runs. Only one sync runs at a time (Postgres advisory lock).
+- Every job, when it ends, records its run in `sync_state` under `run.<job>`: when it started, each step of the
+  hourly job with its seconds and error, and why it failed. The admin page reads it.
+
+## The admin page
+
+`/admin/` (`GET /api/admin`) says whether the sync keeps each source fresh, from those runs and the newest
+documents stored, then what each source brought: documents by kind, lines and photos, what was stored in the
+last day and week, outings per day, the latest outings and newest itineraries, places by kind, the sync state,
+and the database's tables and sizes. It only reads; feedback is counted, never shown. It has no sign-in yet, so
+`robots.txt` and the page keep it out of search engines. Its one read of the whole `docs` table runs once a
+minute at most: the answer is kept that long.
 
 No PostGIS needed: extents are core Postgres `box` values with a GiST index; search is trigram matching on
 accent-folded text (`pg_trgm`, `unaccent`).

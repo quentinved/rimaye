@@ -27,13 +27,20 @@ use tower_http::timeout::TimeoutLayer;
 use tracing::{error, info, warn};
 
 const STATS_KEPT: Duration = Duration::from_mins(5);
+const ADMIN_KEPT: Duration = Duration::from_mins(1);
+
+/// An answer kept a while, with when it was computed.
+type Kept = Arc<Mutex<Option<(Instant, Value)>>>;
 
 #[derive(Clone)]
 struct App {
     pool: PgPool,
     c2c: Arc<c2c::Client>,
-    /// The last `/api/stats` answer and when it was computed (a scan of the whole table).
-    stats: Arc<Mutex<Option<(Instant, Value)>>>,
+    /// The last `/api/stats` answer (a scan of the whole table).
+    stats: Kept,
+    /// The last `/api/admin` answer (one such scan, and a few small reads).
+    admin: Kept,
+    started: chrono::DateTime<chrono::Utc>,
     /// What lets a request change the roadmap; None leaves it read only.
     owner: Option<Arc<str>>,
 }
@@ -58,7 +65,14 @@ pub async fn serve(
         }
         long && fits
     });
-    let app = App { pool, c2c: Arc::new(c2c), stats: Arc::default(), owner: owner.map(Arc::from) };
+    let app = App {
+        pool,
+        c2c: Arc::new(c2c),
+        stats: Kept::default(),
+        admin: Kept::default(),
+        started: chrono::Utc::now(),
+        owner: owner.map(Arc::from),
+    };
     let router = Router::new()
         .route("/api/health", get(health))
         .route("/api/version", get(|| async { Json(json!({ "version": env!("CARGO_PKG_VERSION") })) }))
@@ -69,6 +83,7 @@ pub async fn serve(
         .route("/api/board/cards", post(add_card))
         .route("/api/board/cards/{id}", put(save_card).delete(delete_card))
         .route("/api/stats", get(stats))
+        .route("/api/admin", get(admin))
         .route("/api/map", get(map))
         .route("/api/search", get(search))
         .route("/api/places", get(places))
@@ -402,6 +417,32 @@ async fn stats(State(app): State<App>) -> Result<Json<Value>, ApiError> {
         return Ok(Json(v.clone()));
     }
     let v = store::stats(&app.pool).await?;
+    *kept = Some((Instant::now(), v.clone()));
+    Ok(Json(v))
+}
+
+/// Everything the admin page shows: what each source brought, the latest documents, the sync's runs and the
+/// database. It only reads, and keeps the feedback to counts: the messages and emails stay in the inbox.
+async fn admin(State(app): State<App>) -> Result<Json<Value>, ApiError> {
+    let mut kept = app.admin.lock().await;
+    if let Some((_, v)) = kept.as_ref().filter(|(at, _)| at.elapsed() < ADMIN_KEPT) {
+        return Ok(Json(v.clone()));
+    }
+    let p = &app.pool;
+    let (docs, latest, places, database) = tokio::try_join!(
+        store::admin_docs(p),
+        store::admin_latest(p),
+        store::admin_places(p),
+        store::admin_database(p),
+    )?;
+    let v = json!({
+        "at": chrono::Utc::now(),
+        "server": { "version": env!("CARGO_PKG_VERSION"), "started": app.started },
+        "docs": docs,
+        "latest": latest,
+        "places": places,
+        "database": database,
+    });
     *kept = Some((Instant::now(), v.clone()));
     Ok(Json(v))
 }
@@ -1267,7 +1308,9 @@ mod tests {
         let app = App {
             pool: PgPool::connect_lazy("postgres://localhost/versant").unwrap(),
             c2c: Arc::new(c2c::Client::new(c2c::API).unwrap()),
-            stats: Arc::default(),
+            stats: Kept::default(),
+            admin: Kept::default(),
+            started: chrono::Utc::now(),
             owner: Some(Arc::from(token.as_str())),
         };
         let refused = |app: &App, h: &HeaderMap| owner(app, h).err().map(|ApiError(status, _)| status);

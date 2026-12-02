@@ -46,6 +46,8 @@ The server serves the page and the API on one address, so the local page always 
 The database starts empty: `scripts/setup.sh --sync` imports Camptocamp (~1 h 30), or `scripts/setup.sh --dump
 versant.dump` loads a copy someone on the project made without people's messages:
 `pg_dump -Fc --exclude-table-data=feedback -d versant -f versant.dump`.
+http://127.0.0.1:8787/admin/ shows what the database holds
+and whether the sync keeps it fresh ([server/README.md](server/README.md#the-admin-page)).
 
 By hand, step by step:
 

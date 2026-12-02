@@ -448,12 +448,15 @@ pub async fn set_state(pool: &PgPool, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// The advisory lock the sync jobs take; the admin page looks it up in `pg_locks` to tell a sync is running.
+const SYNC_LOCK: i64 = 72_420_001;
+
 /// The lock that keeps the sync jobs one at a time, held for as long as the connection given back lives.
 /// None when another sync holds it. The connection leaves the pool: back in it, it would keep the lock.
 pub async fn sync_lock(pool: &PgPool) -> Result<Option<PgConnection>> {
     let mut conn = pool.acquire().await?;
     let locked: bool =
-        sqlx::query_scalar("SELECT pg_try_advisory_lock(72420001)").fetch_one(&mut *conn).await?;
+        sqlx::query_scalar("SELECT pg_try_advisory_lock($1)").bind(SYNC_LOCK).fetch_one(&mut *conn).await?;
     Ok(locked.then(|| conn.detach()))
 }
 
@@ -1455,6 +1458,121 @@ pub async fn ping(pool: &PgPool) -> sqlx::Result<()> {
     sqlx::query("SELECT 1").execute(pool).await.map(drop)
 }
 
+// ---- The admin page ----
+// Each reads, none writes. The API keeps their answer a minute.
+
+/// Per source and kind (`kinds`): how many documents, how many have a line (their own or an outing's), how many
+/// lines are still to fetch, how many have a photo, how many were stored in the last day and week, and the
+/// newest outing. Per day and source (`stored`): the documents last stored in the last 14 days.
+///
+/// The one read of the whole table (`updated_at` has no index), done once: grouped by day as well, then added
+/// up. It may take past a visitor's 10 s while a sync writes beside it, so it has 25, inside the API's 30.
+pub async fn admin_docs(pool: &PgPool) -> sqlx::Result<Value> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL statement_timeout = '25s'").execute(&mut *tx).await?;
+    let docs = sqlx::query_scalar(
+        "WITH g AS (
+            SELECT source, kind, updated_at::date AS day, count(*) AS docs, count(line) AS lines,
+                   count(line_from) AS borrowed, count(photo) AS photos,
+                   count(*) FILTER (WHERE line_available AND line_checked_at IS NULL) AS lines_todo,
+                   count(*) FILTER (WHERE updated_at > now() - interval '1 day') AS last_day,
+                   count(*) FILTER (WHERE updated_at > now() - interval '7 days') AS last_week,
+                   max(updated_at) AS stored, max(date_start) FILTER (WHERE date_start <= current_date) AS newest
+            FROM docs GROUP BY 1, 2, 3)
+         SELECT json_build_object(
+            'kinds', (SELECT coalesce(json_agg(k ORDER BY source, kind), '[]'::json) FROM (
+                SELECT source, kind, sum(docs)::bigint AS docs, sum(lines)::bigint AS lines,
+                       sum(borrowed)::bigint AS borrowed, sum(lines_todo)::bigint AS lines_todo,
+                       sum(photos)::bigint AS photos, sum(last_day)::bigint AS day, sum(last_week)::bigint AS week,
+                       max(stored) AS stored, max(newest) AS newest
+                FROM g GROUP BY 1, 2) k),
+            'stored', (SELECT coalesce(json_agg(s ORDER BY day, source), '[]'::json) FROM (
+                SELECT day, source, sum(docs)::bigint AS n FROM g WHERE day >= current_date - 13 GROUP BY 1, 2) s))",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(docs)
+}
+
+/// What is new, read through indexes: the outings of the last 30 days per day and source (`days`, by the day
+/// people were out), the latest of them (`outings`), and the newest itineraries of each source by their number
+/// there (`routes`), as cards.
+pub async fn admin_latest(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT json_build_object(
+            'days', (SELECT coalesce(json_agg(o ORDER BY day, source), '[]'::json) FROM (
+                SELECT date_start AS day, source, count(*) AS n FROM docs
+                WHERE kind = 'outing' AND date_start > current_date - 30 AND date_start <= current_date
+                GROUP BY 1, 2) o),
+            'outings', (SELECT coalesce(json_agg(l), '[]'::json) FROM (
+                SELECT updated_at AS stored, {CARD} AS card FROM docs
+                WHERE kind = 'outing' AND date_start <= current_date
+                ORDER BY date_start DESC, updated_at DESC LIMIT 12) l),
+            'routes', (SELECT coalesce(json_agg(l ORDER BY l.card->>'source', (l.card->>'id')::bigint DESC), '[]'::json) FROM (
+                (SELECT updated_at AS stored, {CARD} AS card FROM docs
+                 WHERE source = 'c2c' AND kind = 'route' ORDER BY id DESC LIMIT 6)
+                UNION ALL
+                (SELECT updated_at AS stored, {CARD} AS card FROM docs
+                 WHERE source = 'skitour' AND kind = 'route' ORDER BY id DESC LIMIT 6)) l))"
+    )))
+    .fetch_one(pool)
+    .await
+}
+
+/// Per source and kind of place: how many, how many crags had their page read, how many are another
+/// source's twin, and when one was last stored.
+pub async fn admin_places(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(p ORDER BY source, places DESC), '[]'::json) FROM (
+            SELECT source, kind, count(*) AS places, count(crag_read_at) AS read, count(twin) AS twins,
+                   max(updated_at) AS stored
+            FROM places GROUP BY source, kind) p",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// The database itself and what is kept beside the documents: Postgres, its tables, the last migration, the
+/// sync's state and last runs (`run.<job>`, written by `main::sync`), the sync running now if one holds the
+/// lock, and how many messages and roadmap cards there are. The messages themselves stay out.
+pub async fn admin_database(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT json_build_object(
+            'version', current_setting('server_version'),
+            'bytes', pg_database_size(current_database()),
+            'started', pg_postmaster_start_time(),
+            'connections', (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()),
+            'migration', (SELECT json_build_object('version', version, 'description', description, 'at', installed_on)
+                          FROM _sqlx_migrations ORDER BY version DESC LIMIT 1),
+            'tables', (SELECT coalesce(json_agg(json_build_object(
+                            'name', relname, 'rows', n_live_tup, 'bytes', pg_total_relation_size(relid))
+                            ORDER BY pg_total_relation_size(relid) DESC), '[]'::json)
+                       FROM pg_stat_user_tables WHERE schemaname = 'public'),
+            'runs', (SELECT coalesce(json_agg(value::jsonb || jsonb_build_object('job', substr(key, 5), 'finished', updated_at)
+                                              ORDER BY key), '[]'::json)
+                     FROM sync_state WHERE key LIKE 'run.%'),
+            'state', (SELECT coalesce(json_agg(json_build_object('key', key, 'value', left(value, 160), 'at', updated_at)
+                                               ORDER BY key), '[]'::json)
+                      FROM sync_state WHERE key NOT LIKE 'run.%'),
+            'running', (SELECT json_build_object('since', a.backend_start, 'state', a.state,
+                                                 'query', left(a.query, 240), 'query_since', a.query_start)
+                        FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                        -- pg_locks lists every database of the cluster, and a branch's copy runs its own syncs.
+                        WHERE l.locktype = 'advisory' AND l.granted AND a.datname = current_database()
+                          AND l.classid = 0 AND l.objid = {SYNC_LOCK} AND l.objsubid = 1
+                        LIMIT 1),
+            'feedback', (SELECT json_build_object(
+                             'total', count(*), 'inbox', count(*) FILTER (WHERE card IS NULL AND NOT set_aside),
+                             'week', count(*) FILTER (WHERE at > now() - interval '7 days'), 'last', max(at))
+                         FROM feedback),
+            'cards', (SELECT coalesce(json_object_agg(lane, n), '{{}}'::json)
+                      FROM (SELECT lane, count(*) AS n FROM cards GROUP BY lane) c))"
+    )))
+    .fetch_one(pool)
+    .await
+}
+
 // ---- What people send ----
 
 /// A message from the Feedback sheet, checked by the API.
@@ -1698,6 +1816,33 @@ mod tests {
         );
         crags_to_read(&pool, "no such source").await.unwrap();
         set_crag(&pool, "no such source", -1, &Crag::default()).await.unwrap();
+    }
+
+    /// The admin page's statements answer in the shape the page reads, and a sync holding the lock shows as running.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn the_admin_page_reads_every_table() {
+        let pool = local().await;
+        let docs = admin_docs(&pool).await.unwrap();
+        let kinds = docs["kinds"].as_array().unwrap();
+        let c2c_routes = kinds.iter().find(|d| d["source"] == "c2c" && d["kind"] == "route");
+        assert!(c2c_routes.is_some_and(|d| d["docs"].as_i64() > Some(0)), "{docs}");
+        assert!(docs["stored"].is_array(), "{docs}");
+        let latest = admin_latest(&pool).await.unwrap();
+        assert!(latest["days"].is_array(), "{latest}");
+        assert!(latest["outings"][0]["card"]["date"].is_string(), "{latest}");
+        let routes = latest["routes"].as_array().unwrap();
+        assert!(routes.iter().all(|r| r["card"]["kind"] == "route"), "{latest}");
+        assert_eq!(routes.first().map(|r| &r["card"]["source"]), Some(&Value::from("c2c")), "{latest}");
+        let places = admin_places(&pool).await.unwrap();
+        assert!(!places.as_array().unwrap().is_empty(), "the local database has places");
+        let db = admin_database(&pool).await.unwrap();
+        assert!(db["tables"].as_array().unwrap().iter().any(|t| t["name"] == "docs"), "{db}");
+        assert!(db["migration"]["version"].is_i64(), "{db}");
+        // Another sync may hold the lock already: then there is nothing to take, and it shows anyway.
+        let lock = sync_lock(&pool).await.unwrap();
+        assert!(admin_database(&pool).await.unwrap()["running"]["since"].is_string());
+        drop(lock);
     }
 
     /// A summit's page lists Skitour's topos up it, found by the name before their comma, not by where they start.
