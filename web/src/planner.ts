@@ -511,7 +511,7 @@ export function createPlanner(
       return `<li class="plan-leg line" style="--leg:${seg.line.color}"><span class="plan-leg-line"></span>
         <span class="plan-leg-body"><b>${escapeHtml(`Follow ${seg.line.title}`)}</b>
           <small>${sourceBadge(seg.line.source, true)} The line its authors drew.</small>${numbers}
-          <button type="button" class="pill" data-leave="${i}">Let Versant draw it</button></span></li>`;
+          <button type="button" class="pill" data-leave="${i}">Let Rimaye draw it</button></span></li>`;
     if (seg.fixed)
       return `<li class="plan-leg kept"><span class="plan-leg-line"></span>
         <span class="plan-leg-body"><b>As your line has it</b><small>Kept as it came, from a file, a link or the catalogue.</small>${numbers}</span></li>`;
@@ -522,7 +522,7 @@ export function createPlanner(
           ? 'A guess across the terrain: nobody wrote this part.'
           : 'A guess along the paths on the map: nobody wrote this part.';
     return `<li class="plan-leg guess"><span class="plan-leg-line"></span>
-      <span class="plan-leg-body"><b>Versant draws this part</b><small>${how}</small>${numbers}
+      <span class="plan-leg-body"><b>Rimaye draws this part</b><small>${how}</small>${numbers}
         ${seg.was ? `<button type="button" class="pill" data-follow="${i}">Back on the documented line</button>` : ''}</span></li>`;
   }
 

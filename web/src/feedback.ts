@@ -9,7 +9,7 @@ export function createFeedback(): void {
   dialog.setAttribute('aria-labelledby', 'feedback-title');
   dialog.innerHTML = `<form>
     <header><h2 id="feedback-title">Send feedback</h2><button type="button" class="icon-btn" data-close aria-label="Close">${ICON.close}</button></header>
-    <p class="lead">Versant is in beta. Tell us what is broken, what is missing or what you like: every message is read. What we take up goes on the public roadmap in our own words; your message and email stay private.</p>
+    <p class="lead">Rimaye is in beta. Tell us what is broken, what is missing or what you like: every message is read. What we take up goes on the public roadmap in our own words; your message and email stay private.</p>
     <label class="field"><span>Your message</span><textarea name="message" required maxlength="4000" rows="6" autofocus placeholder="What happened, or what would you like?"></textarea></label>
     <label class="field"><span>Your email, if you would like an answer</span><input name="email" type="email" maxlength="254" autocomplete="email" placeholder="Optional"></label>
     <p class="footnote">Sent with the address of what is on your screen, so we can open it too.</p>

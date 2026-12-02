@@ -806,7 +806,7 @@ export function toGPX(name: string, parts: readonly (readonly Coord[])[]): strin
       )
       .join('\n')}\n    </trkseg>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Versant" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Rimaye" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <name>${escapeXml(name)}</name>
 ${parts.map(seg).join('\n')}

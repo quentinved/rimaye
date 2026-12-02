@@ -334,7 +334,7 @@ export function createBoard(): void {
   dialog.className = 'board glass';
   dialog.setAttribute('aria-labelledby', 'board-title');
   dialog.innerHTML = `<header>
-      <h2 id="board-title">Versant <span class="board-beta">Beta</span></h2>
+      <h2 id="board-title">Rimaye <span class="board-beta">Beta</span></h2>
       <div class="seg small" role="group" aria-label="Show">
         <button type="button" data-board-tab="roadmap">Roadmap</button>
         <button type="button" data-board-tab="new">What’s new</button>

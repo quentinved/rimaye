@@ -279,7 +279,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   const GUESS = `<button type="button" class="card way guess" data-guess>
       <span class="card-bar way-swatch"></span>
       <span class="card-body">
-        <b>The Versant line</b>
+        <b>The Rimaye line</b>
         <small class="way-notes">Nobody wrote this one. A computer draws it from the paths on the map and the angle of the slopes, and it has never set foot up there.</small>
       </span>
     </button>`;
@@ -312,7 +312,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     if (to) {
       const starts = byStart(found.to_goal);
       if (!starts.length)
-        return `<p class="empty">No ${sport} line on Camptocamp or Skitour reaches this place. Try another activity, or give a start and let Versant draw its own.</p>`;
+        return `<p class="empty">No ${sport} line on Camptocamp or Skitour reaches this place. Try another activity, or give a start and let Rimaye draw its own.</p>`;
       return `${title(`To ${b}: where to start`, plural(starts.length, 'start'))}
         ${starts
           .map(
@@ -331,7 +331,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     return found.from_start.length
       ? `${title(`From ${a}`, plural(found.from_start.length, 'line'))}${cards('from_start')}
          <p class="plan-note">Most reported first. Say where you are going to see only the lines that go there.</p>`
-      : `<p class="empty">No ${sport} line on Camptocamp or Skitour starts here. Try another activity, or say where you are going and let Versant draw its own.</p>`;
+      : `<p class="empty">No ${sport} line on Camptocamp or Skitour starts here. Try another activity, or say where you are going and let Rimaye draw its own.</p>`;
   }
 
   function reportRow(o: Report): string {
@@ -392,12 +392,12 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       <h3>Make it your trip</h3>
       <ol class="trip-legs">
         ${park ? `<li class="trip-leg drive">${ICON.car}<span><b>${escapeHtml(`Drive to ${park.name}`)}</b><small>Say where you drive from next, and see how long the road takes.</small></span></li>` : ''}
-        ${head ? leg('guess', `Versant draws the first ${fmtM(head)}`, `From ${ends.from?.name ?? 'your start'} to where the line begins. This part is a guess.`) : ''}
+        ${head ? leg('guess', `Rimaye draws the first ${fmtM(head)}`, `From ${ends.from?.name ?? 'your start'} to where the line begins. This part is a guess.`) : ''}
         ${leg('doc', 'Follow this line', goal ? `As drawn on ${on}, up to ${goal}.` : `As drawn on ${on}, to its end.`, colorOf(key))}
-        ${tail ? leg('guess', `Versant draws the last ${fmtM(tail)}`, `From where the line stops to ${goal ?? 'where you are going'}. This part is a guess.`) : ''}
+        ${tail ? leg('guess', `Rimaye draws the last ${fmtM(tail)}`, `From where the line stops to ${goal ?? 'where you are going'}. This part is a guess.`) : ''}
       </ol>
       <button type="button" class="pill primary" data-trip>Plan this trip</button>
-      <p class="plan-note">Then add stops, let Versant draw any part instead, and keep the whole trip: its profile, a GPX, saved on this device.</p>
+      <p class="plan-note">Then add stops, let Rimaye draw any part instead, and keep the whole trip: its profile, a GPX, saved on this device.</p>
     </section>`;
   }
 
@@ -478,9 +478,9 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     $('#ways').hidden = editing;
     $('#plan-editor').hidden = !editing;
     $('#plan-editor-head').innerHTML = guessing
-      ? `<h3 class="section-title">The Versant line</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>`
+      ? `<h3 class="section-title">The Rimaye line</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>`
       : following
-        ? `<h3 class="section-title">Your trip</h3><p class="plan-note">The documented line keeps the colour of its card. The orange parts are Versant's guess, drawn from the paths on the map and the angle of the slopes. ${tap()} the line where you want to leave it, then let Versant draw on from there.</p>`
+        ? `<h3 class="section-title">Your trip</h3><p class="plan-note">The documented line keeps the colour of its card. The orange parts are Rimaye's guess, drawn from the paths on the map and the angle of the slopes. ${tap()} the line where you want to leave it, then let Versant draw on from there.</p>`
         : '<h3 class="section-title">Your line</h3>';
     renderEnds();
     body.innerHTML = opened ? sheetHtml(opened) : listHtml();

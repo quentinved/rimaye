@@ -508,7 +508,7 @@ function page(a: Admin, now: number): string {
 /** Fills `root` with the admin page, and keeps it fresh while it is in sight. */
 export function createAdmin(root: HTMLElement): void {
   root.innerHTML = `<header class="top">
-      <h1><a href="/">Versant</a> admin</h1>
+      <h1><a href="/">Rimaye</a> admin</h1>
       <span class="updated" aria-live="polite"></span>
       <button type="button" class="refresh">Refresh</button>
     </header>

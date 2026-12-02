@@ -44,7 +44,7 @@ export interface Topo {
   photo: { src: string; credit: string };
   /** Everything drawn, in the order drawn (so undo takes the last). */
   strokes: Mark[];
-  /** false once the climber took Versant's logo off the picture. */
+  /** false once the climber took Rimaye's logo off the picture. */
   logo?: boolean;
   savedAt?: number;
 }
@@ -141,24 +141,26 @@ function casedText(
   ctx.fillText(text, x, y);
 }
 
-// Versant's split peak in a square of `size` pixels: the three shapes of the logo in index.html.
+// Rimaye's mark in a square of `size` pixels: the ice of the logo in index.html and the crack through it.
 function logo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(size / 32, size / 32);
-  ctx.fillStyle = '#ffd166';
-  ctx.beginPath();
-  ctx.arc(24.5, 8, 3.2, 0, 7);
-  ctx.fill();
-  ctx.fillStyle = '#ff6a3d';
-  ctx.fill(new Path2D('M3 27 14.5 6.5V27H3Z'));
-  ctx.fillStyle = '#7a2e1c';
-  ctx.fill(new Path2D('M14.5 6.5 29 27H14.5V6.5Z'));
+  ctx.scale(size / 64, size / 64);
+  ctx.fillStyle = '#fff';
+  ctx.fill(new Path2D('M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z'));
+  ctx.fillStyle = '#b9d3ee';
+  ctx.fill(new Path2D('M6 28V20Q6 12 14 12H50Q58 12 58 20V27L52 30 46 26 39 32 33 27 26 33 19 26.5 13 32Z'));
+  ctx.fillStyle = '#12306b';
+  ctx.fill(
+    new Path2D(
+      'M6 28 13 32 19 26.5 26 33 33 27 39 32 46 26 52 30 58 27 52 32.5 46 30 39 37 33 32.5 26 38 19 30.5 13 34.5Z',
+    ),
+  );
   ctx.restore();
 }
 
 // The photo and everything drawn on it, into a canvas. With `caption`, a band under the photo: title, photo
-// credit and Versant's logo (unless the climber took it off). Returns the photo's share of the canvas height.
+// credit and Rimaye's logo (unless the climber took it off). Returns the photo's share of the canvas height.
 function paint(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
@@ -249,10 +251,10 @@ function paint(
     let room = w - pad * 2;
     if (branded) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#ff6a3d';
-      ctx.font = `700 ${band * 0.34}px ${FONT}`;
-      ctx.fillText('Versant', w - pad, h + band / 2);
-      const mark = ctx.measureText('Versant').width + band * 0.56;
+      ctx.fillStyle = '#e8f3fb';
+      ctx.font = `700 ${band * 0.28}px Unbounded, ${FONT}`;
+      ctx.fillText('RIMAYE', w - pad, h + band / 2);
+      const mark = ctx.measureText('RIMAYE').width + band * 0.62;
       logo(ctx, w - pad - mark, h + band * 0.24, band * 0.5);
       room -= mark + pad;
     }
@@ -363,7 +365,7 @@ export function createTopo(map: MapLibre): void {
       <div class="topo-tools">
         <input class="topo-name" type="text" maxlength="80" placeholder="Title: route name, grade" aria-label="Title: route name and grade">
         <input class="topo-by" type="text" maxlength="90" placeholder="Photo credit: who took it" aria-label="Photo credit: who took the photo, where it comes from" hidden>
-        <label class="topo-logo"><input type="checkbox" class="switch" checked aria-describedby="topo-why"><span>Versant logo</span><span class="topo-why" id="topo-why" role="tooltip">Versant is free. This small logo on your picture is how the next climber finds it. It is the only thing we ask.</span></label>
+        <label class="topo-logo"><input type="checkbox" class="switch" checked aria-describedby="topo-why"><span>Rimaye logo</span><span class="topo-why" id="topo-why" role="tooltip">Rimaye is free. This small logo on your picture is how the next climber finds it. It is the only thing we ask.</span></label>
         <button type="button" class="pill primary" data-topo="share">Share</button>
       </div>
       <p class="footnote topo-credit"></p>
@@ -487,7 +489,7 @@ export function createTopo(map: MapLibre): void {
     logoBox.checked = t.logo !== false;
     // A photo the climber brought has the credit they write; a Commons photo and the 3D view keep the one
     // their sources ask for.
-    const fixed = t.photo.src.startsWith('http') || t.photo.credit.startsWith('Versant 3D view');
+    const fixed = t.photo.src.startsWith('http') || /^(Rimaye|Versant) 3D view/.test(t.photo.credit);
     by.hidden = fixed;
     by.value = fixed ? '' : t.photo.credit;
     need('.topo-credit', el).textContent = fixed ? `Photo: ${t.photo.credit}` : '';
@@ -601,7 +603,7 @@ export function createTopo(map: MapLibre): void {
     const sources = document.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim() ?? '';
     map.once(
       'render',
-      () => void own(map.getCanvas().toDataURL('image/jpeg', 0.9), `Versant 3D view · ${sources}`.slice(0, 110)),
+      () => void own(map.getCanvas().toDataURL('image/jpeg', 0.9), `Rimaye 3D view · ${sources}`.slice(0, 110)),
     );
     map.triggerRepaint();
   }
@@ -948,7 +950,7 @@ export function createTopo(map: MapLibre): void {
     canvas.toBlob(
       (blob) => {
         if (!blob) return toast('The picture could not be made.');
-        const picture = new File([blob], `${(title || 'versant-line').replace(/[^\p{L}\p{N}-]+/gu, '_')}.jpg`, {
+        const picture = new File([blob], `${(title || 'rimaye-line').replace(/[^\p{L}\p{N}-]+/gu, '_')}.jpg`, {
           type: 'image/jpeg',
         });
         if (navigator.canShare?.({ files: [picture] }))

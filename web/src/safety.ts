@@ -1002,7 +1002,7 @@ function guideHtml(): string {
   const list = (items: string[]): string => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
   return `<header><h2 id="safety-guide-title">Safety basics</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
   <div class="safety-guide-body text">
-    <p class="lead">New to the mountains? This is the short version of what experienced people do before and during every day out. Every itinerary in Versant also carries its own safety section: who it is for, what to watch out for, the weather at the top and what to bring.</p>
+    <p class="lead">New to the mountains? This is the short version of what experienced people do before and during every day out. Every itinerary in Rimaye also carries its own safety section: who it is for, what to watch out for, the weather at the top and what to bring.</p>
 
     <h3>Before you leave home</h3>
     ${list([
@@ -1068,7 +1068,7 @@ function guideHtml(): string {
 
     <h3>Learn it for real</h3>
     <p>Reading is a start, not training. Alpine clubs (FFCAM, SAC, CAI, ÖAV, DAV) and mountain guides run avalanche courses and first outings: one weekend with them is worth more than any app, this one included.</p>
-    <p class="footnote">Versant’s safety sections are computed from grades written by the Camptocamp and Skitour communities, a terrain model and a weather forecast. They can be wrong and they cannot see the snow: the decision on the mountain is yours.</p>
+    <p class="footnote">Rimaye’s safety sections are computed from grades written by the Camptocamp and Skitour communities, a terrain model and a weather forecast. They can be wrong and they cannot see the snow: the decision on the mountain is yours.</p>
   </div>`;
 }
 

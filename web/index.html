@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Versant · read the mountain</title>
+  <title>Rimaye · all the mountains in one place</title>
   <meta name="description" content="Free 3D mountain map with every Camptocamp itinerary and outing, real winter satellite imagery, slope angles and an itinerary planner.">
   <meta name="theme-color" content="#12141a">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <!-- What a shared link shows in a message or a post. -->
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Versant">
-  <meta property="og:title" content="Versant: free 3D mountain maps (beta)">
+  <meta property="og:site_name" content="Rimaye">
+  <meta property="og:title" content="Rimaye: all the mountains in one place (beta)">
   <meta property="og:description" content="Every Camptocamp itinerary on a 3D map, with slope angles, the sun at any hour, winter satellite imagery, avalanche danger and wind.">
   <meta property="og:image" content="https://versant.quentinvedrenne.com/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
-  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700&display=swap">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700|unbounded:700&display=swap">
   <!-- MapLibre comes from npm: build.ts joins its stylesheet to ours and copies its scripts to assets/maplibre-gl-<version>/. -->
   <link rel="stylesheet" href="../node_modules/maplibre-gl/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
@@ -42,9 +42,9 @@
     <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" title="Drag to widen the panel, double-click for its usual width" tabindex="0"></div>
 
     <header class="brand">
-      <a class="logo" href="/" aria-label="Versant, home"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="logo-lit" x2="0" y2="1"><stop offset="0" stop-color="#ffb27a"/><stop offset=".5" stop-color="#ff6a3d"/><stop offset="1" stop-color="#e04a24"/></linearGradient><linearGradient id="logo-shade" x2="0" y2="1"><stop offset="0" stop-color="#9a3a22"/><stop offset="1" stop-color="#5a1f12"/></linearGradient></defs><circle cx="15" cy="17" r="5.5" fill="#ffd166"/><path d="M36 55 48 22 63 55Z" fill="#4a1a10"/><path d="M36 55 48 22 46 55Z" fill="#a8402a"/><path d="M1 55 30 9 36 55Z" fill="url(#logo-lit)"/><path d="M30 9 55 55H36Z" fill="url(#logo-shade)"/><path d="M30 9 24.4 18 27 17 28.8 19.8 31.3 19Z" fill="#fff"/><path d="M30 9 35.2 18.6 33.6 17.2 31.3 19Z" fill="#c4cbd8"/></svg><span>Versant</span></a>
-      <button type="button" class="beta" data-board title="Versant is in beta: the roadmap, what’s new, and your feedback">Beta</button>
-      <button type="button" class="icon-btn" data-welcome aria-label="How Versant works" title="How Versant works"><span data-icon="help"></span></button>
+      <a class="logo" href="/" aria-label="Rimaye, home"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z" fill="#fff"/><path d="M6 28V20Q6 12 14 12H50Q58 12 58 20V27L52 30 46 26 39 32 33 27 26 33 19 26.5 13 32Z" fill="#b9d3ee"/><path d="M6 28 13 32 19 26.5 26 33 33 27 39 32 46 26 52 30 58 27 52 32.5 46 30 39 37 33 32.5 26 38 19 30.5 13 34.5Z" fill="#12306b"/><path d="M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z" fill="none" stroke="#12306b" stroke-width="2.6"/></svg><span>Rimaye</span></a>
+      <button type="button" class="beta" data-board title="Rimaye is in beta: the roadmap, what’s new, and your feedback">Beta</button>
+      <button type="button" class="icon-btn" data-welcome aria-label="How Rimaye works" title="How Rimaye works"><span data-icon="help"></span></button>
       <button type="button" class="icon-btn safety-open" data-safety="guide" aria-label="Safety basics" title="Safety basics: what to check, what to bring, who to call"><span data-icon="shield"></span></button>
     </header>
 
@@ -115,7 +115,7 @@
         <h3 class="section-title">Itineraries in view <button type="button" class="acts-button" id="explore-acts" data-lines aria-controls="lines-menu" title="Choose the activities: the same switches as Lines on the map">All activities</button></h3>
         <div id="explore-routes" class="list"></div>
         <p id="catalog-stats" class="footnote"></p>
-        <p class="footnote">Versant is in beta. Something wrong, missing, or just great? <button type="button" class="link" data-feedback>Send feedback</button> · <button type="button" class="link" data-board>Roadmap</button> · <button type="button" class="link" data-board="new">What’s new</button></p>
+        <p class="footnote">Rimaye is in beta. Something wrong, missing, or just great? <button type="button" class="link" data-feedback>Send feedback</button> · <button type="button" class="link" data-board>Roadmap</button> · <button type="button" class="link" data-board="new">What’s new</button></p>
       </section>
 
       <section class="view" data-view="search" hidden>
@@ -144,7 +144,7 @@
         <!-- Ideas (ideas.ts): while open, the rest of Plan steps aside (plan.css, body[data-ideas]). -->
         <div id="ideas">
           <button type="button" class="card ideas-door" data-ideas-open>
-            <span class="card-body"><b>Not sure where to go?</b><small>Say what you feel like doing and where, and Versant suggests a few places.</small></span>
+            <span class="card-body"><b>Not sure where to go?</b><small>Say what you feel like doing and where, and Rimaye suggests a few places.</small></span>
             <span class="pill primary">Get ideas</span>
           </button>
           <div id="ideas-panel" hidden>
@@ -253,7 +253,7 @@
           <button type="button" id="import-button" class="pill">Import a GPX file</button>
           <input id="import" type="file" accept=".gpx,application/gpx+xml" hidden>
         </div>
-        <p class="footnote">A line Versant draws is a suggestion from maps and terrain data, not a checked route: it does not know today's snow, ice, rockfall or closed paths. Read the terrain and the avalanche bulletin yourself.</p>
+        <p class="footnote">A line Rimaye draws is a suggestion from maps and terrain data, not a checked route: it does not know today's snow, ice, rockfall or closed paths. Read the terrain and the avalanche bulletin yourself.</p>
       </section>
 
       <section class="view" data-view="saved" hidden>
@@ -352,8 +352,8 @@
     </details>
   </div>
   <div id="probe" class="probe glass" hidden></div>
-  <!-- While Versant is in beta, the way to tell us what is wrong or missing stays in sight. -->
-  <button type="button" class="feedback-fab glass" data-feedback aria-label="Send feedback" title="Versant is in beta: tell us what is wrong, missing, or just great"><span data-icon="message"></span><span class="label">Feedback</span></button>
+  <!-- While Rimaye is in beta, the way to tell us what is wrong or missing stays in sight. -->
+  <button type="button" class="feedback-fab glass" data-feedback aria-label="Send feedback" title="Rimaye is in beta: tell us what is wrong, missing, or just great"><span data-icon="message"></span><span class="label">Feedback</span></button>
   <div id="plan-banner" class="plan-banner glass" role="status" aria-live="polite"></div>
 
   <div id="winter-chip" class="winter-chip glass" hidden></div>

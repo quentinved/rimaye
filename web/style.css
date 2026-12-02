@@ -468,8 +468,8 @@ body.flying .sidebar { transform: translateX(-24px); }
 .brand .icon-btn { width: 32px; height: 32px; padding: 7px; }
 .brand .icon-btn:hover { background: var(--fill); color: var(--ink); }
 .logo { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: var(--ink); }
-.logo svg { width: 28px; height: 28px; }
-.logo span { font-family: var(--display); font-weight: 700; font-size: 21px; letter-spacing: -0.035em; }
+.logo svg { width: 30px; height: 30px; }
+.logo span { font: 700 17px/1 Unbounded, var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
 /* Beside the name; it opens the Beta sheet, and its auto margin keeps the other buttons to the right. */
 .beta, .board-beta {
   border: 1px solid var(--accent); border-radius: 999px; padding: 1px 6px; background: transparent;

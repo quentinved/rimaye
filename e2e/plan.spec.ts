@@ -35,6 +35,6 @@ test('a way with a line becomes a trip that follows it, credited to its site', a
   const trip = page.locator('#plan-points');
   await expect(trip).toContainText('Follow Le Buet par le vallon de Bérard');
   await expect(trip.locator('.plan-leg .src')).toContainText('Skitour');
-  await expect(trip.getByRole('button', { name: 'Let Versant draw it' })).toBeVisible();
+  await expect(trip.getByRole('button', { name: 'Let Rimaye draw it' })).toBeVisible();
   await expect(trip.getByRole('button', { name: 'Add the drive there' })).toBeVisible();
 });

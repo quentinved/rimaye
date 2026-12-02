@@ -1,6 +1,6 @@
-# How Versant looks and talks
+# How Rimaye looks and talks
 
-Versant is a dark panel beside a full-bleed 3D map, with a few pieces of dark glass on the map itself: the colour
+Rimaye is a dark panel beside a full-bleed 3D map, with a few pieces of dark glass on the map itself: the colour
 belongs to the map, and the interface is light ink with one warm accent, the orange of alpenglow. The look is plain
 CSS on the tokens below; no design system is added.
 
@@ -85,25 +85,26 @@ Line icons on a 24 px grid, 1.8 px round-capped strokes in `currentColor` (`ICON
 everywhere. An icon stands beside a word, not instead of it, except where the convention is universal (close,
 back, zoom). No emoji in the interface: the arrows and triangles of a guidebook (↑ ascent, ▲ top) are type, and stay.
 
-The logo is a peak split in two, a face in the sun (an alpenglow gradient) and one in the shade, with a snow cap
-and the sun beside it (`index.html`). `favicon.svg` and `apple-touch-icon.png` draw the same peak; the drawing tool
-stamps a flat version of it on its dark band (`logo` in `topo.ts`).
+The app is called Rimaye on screen, the crack where a glacier pulls away from the rock. The logo is a block of ice
+with that crack through it (`index.html`), beside RIMAYE in Unbounded 700, the only place that face is used.
+`favicon.svg` and `apple-touch-icon.png` draw the same block; the drawing tool stamps it on its dark band (`logo` in
+`topo.ts`). The code, the server, the domain and the iPhone app still say Versant.
 
 ## Voice
 
-Versant talks to one person, in the second person, like someone who knows the valley and has nothing to sell.
+Rimaye talks to one person, in the second person, like someone who knows the valley and has nothing to sell.
 Short sentences, the words climbers and walkers use, honest about what it cannot know. A verdict says what it was
 computed from; nothing it says is a go.
 
 | Do | Don't |
 |---|---|
-| "Versant helps you read the mountain, it does not tell you it is safe." | "Stay safe with smart insights" |
+| "Rimaye helps you read the mountain, it does not tell you it is safe." | "Stay safe with smart insights" |
 | "Nobody reported on this line on Camptocamp or Skitour yet." | "No data available." |
 | "Zoom in on a valley or a massif to see its itineraries." | "Zoom in to load results" |
 | "Itineraries you save appear here. They stay on this device." | "Your saved items will appear here!" |
 | "Search a summit, a hut, a route" | "Search summits, routes, places" (a list, not a question) |
 | "Summit", "Where to park" | "SUMMIT", "PARKING" in tracked capitals |
-| "The Versant line" | "The Versant line 🤷" (an emoji doing the tone) |
+| "The Rimaye line" | "The Rimaye line 🤷" (an emoji doing the tone) |
 | "Something wrong, missing, or just great? Send feedback" | "We'd love your feedback! 🚀" |
 
 Sentence case everywhere, buttons included ("Plan a route", "Send feedback"). A button says what it does; a link
