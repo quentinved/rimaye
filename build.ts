@@ -103,7 +103,8 @@ async function run(): Promise<string[]> {
     for (const [, ref] of readFileSync(`${out}/${page}`, 'utf8').matchAll(
       /(?:src|href)="(?!https?:|data:|\/|#)([^"]+)"/g,
     )) {
-      assert(existsSync(`${out}/${dirname(page)}/${ref}`), `${page} points to a missing file: ${ref}`);
+      const file = ref?.split('?')[0];
+      assert(existsSync(`${out}/${dirname(page)}/${file}`), `${page} points to a missing file: ${ref}`);
     }
   }
   assert(
