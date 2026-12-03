@@ -1,5 +1,6 @@
-/* Versant: dark alpine glass over a full-bleed 3D map, one warm accent (alpenglow), a grotesk for names and
-   numbers. The map is the only thing in colour; the interface stays ink. */
+/* Rimaye: dark alpine glass over a full-bleed 3D map, one blue accent (the logo's ultramarine, bright enough to read
+   on the panel), a grotesk for names and numbers. Lines drawn on the map stay warm: blue would sink into lakes,
+   glaciers and snow. */
 :root {
   --ink: #f4f4f5;
   --ink-2: #b4b4bd;
@@ -10,8 +11,8 @@
   --surface: rgba(16, 18, 24, 0.8);
   --panel: rgba(14, 16, 21, 0.95);
   --card: rgba(255, 255, 255, 0.055);
-  --accent: #ff6a3d;
-  --accent-soft: rgba(255, 106, 61, 0.16);
+  --accent: #3d7bff;
+  --accent-soft: rgba(61, 123, 255, 0.16);
   --on-accent: #fff;
   --hover: rgba(255, 255, 255, 0.12);
   --border: rgba(255, 255, 255, 0.2);
@@ -879,8 +880,8 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
 .wind-track { position: relative; height: 30px; }
 .wind-track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--fill); }
 .wind-track input { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 18px; margin: 0; background: none; -webkit-appearance: none; appearance: none; }
-.wind-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 106, 61, 0.35), 0 1px 4px rgba(0, 0, 0, 0.4); cursor: grab; }
-.wind-track input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 106, 61, 0.35); cursor: grab; }
+.wind-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(61, 123, 255, 0.35), 0 1px 4px rgba(0, 0, 0, 0.4); cursor: grab; }
+.wind-track input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(61, 123, 255, 0.35); cursor: grab; }
 .wind-days { position: absolute; left: 9px; right: 9px; top: 0; bottom: 0; pointer-events: none; }
 .wind-days i { position: absolute; top: 3px; width: 1px; height: 12px; background: var(--border); }
 .wind-days span { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 12px; color: var(--ink-3); white-space: nowrap; }

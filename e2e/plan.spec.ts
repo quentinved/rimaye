@@ -1,6 +1,10 @@
 // Plan as someone meets it: where the day goes, then the ways there from both sites. Only the server under test
 // answers, as in mountain.spec.ts.
 import { expect, test } from '@playwright/test';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+
+type MapLibre = typeof import('maplibre-gl');
+type Kept = Window & { keptMap?: MapLibreMap };
 
 test.beforeEach(async ({ context }) => {
   await context.route('**/*', (route) =>
@@ -37,4 +41,56 @@ test('a way with a line becomes a trip that follows it, credited to its site', a
   await expect(trip.locator('.plan-leg .src')).toContainText('Skitour');
   await expect(trip.getByRole('button', { name: 'Let Rimaye draw it' })).toBeVisible();
   await expect(trip.getByRole('button', { name: 'Add the drive there' })).toBeVisible();
+});
+
+test('with the start still to place, a tap on a line drawn to the goal places the start', async ({
+  context,
+  page,
+}) => {
+  test.slow();
+  // Keeps the map the app makes, to find where Plan drew its line on screen.
+  await context.addInitScript(() => {
+    let lib: MapLibre | undefined;
+    Object.defineProperty(window, 'maplibregl', {
+      get: () => lib,
+      set(ns: MapLibre) {
+        class KeptMap extends ns.Map {
+          constructor(...args: ConstructorParameters<MapLibre['Map']>) {
+            super(...args);
+            (window as Kept).keptMap = this;
+          }
+        }
+        lib = { ...ns, Map: KeptMap };
+      },
+    });
+  });
+  await page.goto('/');
+  await page.locator('[data-tab="plan"]').click();
+  await page.locator('[data-sport="skitour"]').click();
+  await page.locator('#ways-to').fill('le buet');
+  await page.locator('#ways-to ~ .plan-suggest button').first().click();
+  // A bend of seed.sql's line up Le Buet, once drawn and in sight.
+  const onLine = (): Promise<{ x: number; y: number } | null> =>
+    page.evaluate(() => {
+      const map = (window as Kept).keptMap;
+      if (!map?.getLayer('plan-found')) return null;
+      const { x, y } = map.project([6.88, 46.012]);
+      const near = map.queryRenderedFeatures(
+        [
+          [x - 3, y - 3],
+          [x + 3, y + 3],
+        ],
+        { layers: ['plan-found'] },
+      );
+      const canvas = map.getCanvas();
+      const { left, top } = canvas.getBoundingClientRect();
+      const seen = document.elementFromPoint(left + x, top + y) === canvas;
+      return near.length && seen ? { x: left + x, y: top + y } : null;
+    });
+  await expect.poll(onLine, { timeout: 60_000 }).not.toBeNull();
+  const at = await onLine();
+  if (!at) throw new Error('the line went out of sight');
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.ways-end[data-end="from"] b')).toBeVisible();
+  await expect(page.locator('[data-trip]')).toHaveCount(0);
 });

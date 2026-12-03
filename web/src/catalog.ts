@@ -555,12 +555,13 @@ export function createCatalog(
       $('#detail-back').click();
   });
   map.on('click', 'overview-points', (e: MapLayerMouseEvent) => {
+    if (inPlanMode()) return;
     const [hit] = e.features as DocFeature[];
     if (hit) open(link(hit.properties));
   });
   map.on('click', 'overview-clusters', (e: MapLayerMouseEvent) => {
     const [f] = e.features as ClusterFeature[];
-    if (!f) return;
+    if (!f || inPlanMode()) return;
     geojsonSource(map, 'catalog-overview')
       .getClusterExpansionZoom(f.properties.cluster_id)
       .then(

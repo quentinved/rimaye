@@ -763,10 +763,11 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
 
   map.on('click', (e) => {
     if (!active || editing || e.defaultPrevented) return;
-    const hit = lineAt(e.point);
-    if (hit) return openWay(hit);
+    // An end still to place comes first: the lines drawn from the first end cover where the second one goes.
     const missing = !ends[next] ? next : !ends.from ? 'from' : !ends.to ? 'to' : null;
-    if (!opened && missing) setEnd(missing, { at: e.lngLat.toArray(), name: null });
+    if (!opened && missing) return setEnd(missing, { at: e.lngLat.toArray(), name: null });
+    const hit = lineAt(e.point);
+    if (hit) openWay(hit);
   });
 
   function back(): boolean {

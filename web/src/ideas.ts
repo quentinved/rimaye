@@ -477,7 +477,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
   // ---- The area on the map ----
 
   const accent = (): string =>
-    getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6a3d';
+    getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3d7bff';
 
   function addLayers(): void {
     map.addSource(AREA, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
