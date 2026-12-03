@@ -86,9 +86,10 @@ everywhere. An icon stands beside a word, not instead of it, except where the co
 back, zoom). No emoji in the interface: the arrows and triangles of a guidebook (↑ ascent, ▲ top) are type, and stay.
 
 The app is called Rimaye on screen, the crack where a glacier pulls away from the rock. The logo is a block of ice
-with that crack through it (`index.html`), beside RIMAYE in Unbounded 700, the only place that face is used.
-`favicon.svg` and `apple-touch-icon.png` draw the same block; the drawing tool stamps it on its dark band (`logo` in
-`topo.ts`). The code, the server, the domain and the iPhone app still say Versant.
+with that crack through it (`index.html`), beside RIMAYE in Unbounded 700, the only place that face is used; the
+drawing tool stamps the block on its dark band (`logo` in `topo.ts`). The icon is the letter: Unbounded's R in
+ultramarine on ice, the crack cut through it (`favicon.svg`, its R drawn as a path so it needs no font, and
+`favicon.ico`, `apple-touch-icon.png`, `og.png`, the card a shared link shows, drawn from it). The code, the server, the domain and the iPhone app still say Versant.
 
 ## Voice
 
