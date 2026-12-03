@@ -974,12 +974,13 @@ export function mapLinks(lon: number, lat: number, name: string): { google: stri
   };
 }
 
-/** Turn-by-turn driving to a point in Google Maps and Apple Maps, from `from`, else from wherever the
- *  phone is when the link opens. */
-export function driveLinks(to: LngLat, from?: LngLat): { google: string; apple: string } {
+/** Turn-by-turn driving to a point in Google Maps, Apple Maps and Waze, from `from`, else from wherever the
+ *  phone is when the link opens. Waze takes no start: it always drives from where the phone is. */
+export function driveLinks(to: LngLat, from?: LngLat): { google: string; apple: string; waze: string } {
   const at = ([lon, lat]: LngLat): string => `${lat.toFixed(5)},${lon.toFixed(5)}`;
   return {
     google: `https://www.google.com/maps/dir/?api=1${from ? `&origin=${at(from)}` : ''}&destination=${at(to)}&travelmode=driving`,
     apple: `https://maps.apple.com/?${from ? `saddr=${at(from)}&` : ''}daddr=${at(to)}&dirflg=d`,
+    waze: `https://waze.com/ul?ll=${at(to)}&navigate=yes`,
   };
 }

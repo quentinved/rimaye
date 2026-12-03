@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byStart, endName, latestReports, noGpx, startNotes, wayNotes } from '../web/src/ways.ts';
+import { byStart, drivesFirst, endName, latestReports, noGpx, startNotes, wayNotes } from '../web/src/ways.ts';
 import type { DocCard, DocDetail, Place, RecentOuting, Way } from '../web/src/types.ts';
 
 const doc = (source: string, up: number | null = 1300): DocCard => ({
@@ -144,4 +144,13 @@ test('the reports of a way both sites tell come together, the newest first, each
     ],
   );
   assert.deepEqual(latestReports(told, [null, page(null)]), []);
+});
+
+test('a home kilometres from every car park starts the day with a drive, a car park nearby does not', () => {
+  const up = [way({ parking: place(7, 'Pré Long') }), way({ starts_at: [5.95, 45.18] })];
+  const annecy: [number, number] = [6.129, 45.899];
+  assert.equal(drivesFirst(annecy, { joins: [], to_goal: up }), true);
+  assert.equal(drivesFirst([5.905, 45.171], { joins: [], to_goal: up }), false, 'some 500 m from Pré Long');
+  assert.equal(drivesFirst(annecy, { joins: [way()], to_goal: up }), false, 'a line leaves from there');
+  assert.equal(drivesFirst(annecy, { joins: [], to_goal: [] }), false, 'no car park to drive to');
 });

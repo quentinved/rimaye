@@ -170,6 +170,10 @@ body.flying .plan-banner { opacity: 0; }
 .way-start header small { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .way-start .pill { flex: none; padding: 6px 12px; color: var(--accent); background: var(--accent-soft); }
 .way-start .way { margin-left: 34px; width: calc(100% - 34px); }
+.way-drive { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.way-start .way-drive { margin: -2px 2px 8px 36px; }
+.way-drive a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.plan-suggest [data-osm] b { color: var(--accent); }
 
 .way-sheet .view-bar { margin-top: -8px; }
 .way-sheet .detail-head { margin-top: 6px; }

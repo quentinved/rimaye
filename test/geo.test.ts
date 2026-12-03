@@ -402,10 +402,12 @@ test('driveLinks drive to the car park from your position, or from wherever the 
     google:
       'https://www.google.com/maps/dir/?api=1&origin=45.18850,5.72450&destination=45.92310,6.48360&travelmode=driving',
     apple: 'https://maps.apple.com/?saddr=45.18850,5.72450&daddr=45.92310,6.48360&dirflg=d',
+    waze: 'https://waze.com/ul?ll=45.92310,6.48360&navigate=yes',
   });
   assert.deepEqual(driveLinks([6.4836, 45.9231]), {
     google: 'https://www.google.com/maps/dir/?api=1&destination=45.92310,6.48360&travelmode=driving',
     apple: 'https://maps.apple.com/?daddr=45.92310,6.48360&dirflg=d',
+    waze: 'https://waze.com/ul?ll=45.92310,6.48360&navigate=yes',
   });
 });
 

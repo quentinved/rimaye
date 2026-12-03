@@ -128,6 +128,8 @@ export interface Planner {
   follow(parts: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void;
   /** Forgets the line. */
   clear(): void;
+  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box. */
+  setDriveFrom(point: PlanPoint): void;
   /** Gives up the search in flight; true when there was one. */
   cancel(): boolean;
   /** An itinerary from a file or from the catalogue, to edit. */
@@ -537,12 +539,12 @@ export function createPlanner(
     const place = escapeHtml(from.name ?? 'where you are');
     if (!d)
       return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span><span class="plan-leg-body"><b>Finding the road from ${place}…</b></span></li>`;
-    const { google, apple } = driveLinks(start, d.from);
+    const { google, apple, waze } = driveLinks(start, d.from);
     return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span>
       <span class="plan-leg-body"><b>Drive from ${place}</b>
         <small>OpenStreetMap roads, without traffic.</small>
         <span class="plan-leg-figures">${fmtKm(d.distance)} · ≈ ${formatDuration(d.duration / 3600)} by car</span>
-        <span class="plan-leg-links"><a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a><button type="button" data-drive-add>Another start</button></span></span>
+        <span class="plan-leg-links"><a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a><button type="button" data-drive-add>Another start</button></span></span>
       <button type="button" class="icon-btn" data-drive-off aria-label="Leave the drive out">${ICON.close}</button></li>`;
   }
 
@@ -1040,16 +1042,18 @@ export function createPlanner(
     renderPoints(profile.samples);
     if (point) toast(`The drive starts from ${point.name ?? 'where you are'} from now on.`);
   };
+  function setDriveFrom(point: PlanPoint): void {
+    const same = !here && prefs.driveFrom?.at.join() === point.at.join();
+    here = null;
+    prefs.driveFrom = point;
+    savePrefs();
+    driveFrom(same ? null : point); // told only when the start changes
+  }
   placeSearch(
     $<HTMLInputElement>('#plan-drive-from'),
     $('#plan-drive .plan-suggest'),
     () => route.waypoints[0] ?? map.getCenter().toArray(),
-    (place) => {
-      here = null;
-      prefs.driveFrom = { at: [place.lon, place.lat], name: place.name };
-      savePrefs();
-      driveFrom(prefs.driveFrom);
-    },
+    (place) => setDriveFrom({ at: [place.lon, place.lat], name: place.name }),
   );
   $('#plan-drive-here').addEventListener('click', () =>
     navigator.geolocation.getCurrentPosition(
@@ -1209,6 +1213,7 @@ export function createPlanner(
     guess,
     follow,
     clear,
+    setDriveFrom,
     cancel,
     load,
     openShared,

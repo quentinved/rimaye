@@ -1021,9 +1021,9 @@ export function createCatalog(
     const box = document.querySelector<HTMLElement>('#detail-drive');
     if (!park || !box) return;
     const show = (title: string, sub: string, from?: LngLat): void => {
-      const { google, apple } = driveLinks(park.at, from);
+      const { google, apple, waze } = driveLinks(park.at, from);
       box.innerHTML = `<section><h3>Drive</h3><div class="park"><span><b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small></span>
-        <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a></div></section>`;
+        <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a></div></section>`;
     };
     show('Finding your position…', `To ${park.name}`);
     const pos = await new Promise<GeolocationPosition | null>((done) =>
