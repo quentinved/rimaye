@@ -1,10 +1,13 @@
 // The terrain filter (FATMAP's custom layer): one colour where slope, aspect and elevation all match. The terrain
 // worker draws it as filter:// tiles (terrain.ts).
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
-import { $, dualRange } from './ui.ts';
+import { $, closest, dualRange, escapeHtml } from './ui.ts';
 import type { Range } from './ui.ts';
 import { ASPECTS, FILTER_RGB, formatRange, formatSlopeRange } from './geo.ts';
 import { toggleChips } from './controls.ts';
+import { dangerZones, middle } from './avalanche.ts';
+import type { Bulletin, Zone } from './avalanche.ts';
+import { dangerAt } from './safety.ts';
 
 export interface TerrainFilterTool {
   readonly on: boolean;
@@ -25,7 +28,7 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
   let tfTimer: ReturnType<typeof setTimeout> | undefined;
   const tfSlope = dualRange($('#tf-slope'), applyTerrainFilter);
   const tfEle = dualRange($('#tf-ele'), applyTerrainFilter);
-  toggleChips($('#tf-asp'), (asp) => {
+  const setAspects = toggleChips($('#tf-asp'), (asp) => {
     tfAspects = asp;
     applyTerrainFilter();
   });
@@ -41,10 +44,51 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
   applyTerrainFilter();
   $('#tf-legend').innerHTML = `<span><i style="background:rgb(${FILTER_RGB})"></i>Ground that matches</span>`;
 
+  // The bulletin of the massif in the middle of the map, one button per zone it warns about: a tap sets the
+  // filter to that ground. Undefined: not read yet, or the bulletins did not answer.
+  const box = $('#tf-bulletin');
+  let zones: Zone[] = [];
+  let shown: Bulletin | null | undefined;
+  let asked = 0;
+  async function readBulletin(): Promise<void> {
+    const seq = ++asked;
+    const at = map.unproject(middle(map));
+    const danger = await dangerAt(at.lng, at.lat).catch(() => undefined);
+    if (seq !== asked || !terrainOn) return;
+    const b = danger === undefined ? undefined : (danger?.bulletin ?? null);
+    if (b !== undefined && b === shown) return; // the same massif: leave the buttons under the finger
+    shown = b;
+    zones = b ? dangerZones(b) : [];
+    const note = (text: string): string => `<p class="av-note">${text}</p>`;
+    box.innerHTML =
+      b === undefined
+        ? note('The avalanche bulletins did not answer: move the map to ask again.')
+        : !b || !danger
+          ? note('No avalanche bulletin for the middle of the map today.')
+          : !zones.length
+            ? note(`Today’s bulletin for ${escapeHtml(danger.region)} names no aspect or altitude.`)
+            : `<span>Where today’s bulletin for ${escapeHtml(danger.region)} puts the danger</span>
+              <div class="tf-zones">${zones.map((z, i) => `<button type="button" class="pill" data-zone="${i}">${escapeHtml(z.label)}</button>`).join('')}</div>
+              ${note('A tap sets facing and altitude as written, from 30°: the bulletin gives no angle.')}`;
+  }
+  box.addEventListener('click', (e) => {
+    const zone = zones[Number(closest(e, '[data-zone]')?.dataset.zone)];
+    if (!zone) return;
+    // Slab avalanches start at 30°: the bulletin's aspects and altitudes, on ground that steep or steeper.
+    tfSlope.set(30, null);
+    tfEle.set(...zone.ele);
+    tfAspects = zone.aspects;
+    setAspects(zone.aspects);
+    applyTerrainFilter();
+  });
+  // A new place's region tiles can arrive long after the move ends: read again once they are in.
+  for (const event of ['moveend', 'idle'] as const) map.on(event, () => terrainOn && void readBulletin());
+
   function setTerrainFilter(on: boolean): void {
     terrainOn = on;
     if (map.getLayer('terrain-filter')) map.setLayoutProperty('terrain-filter', 'visibility', on ? 'visible' : 'none');
     $('#terrain-card').hidden = !on;
+    if (on) void readBulletin();
     onToggle();
   }
 

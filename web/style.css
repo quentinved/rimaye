@@ -345,6 +345,8 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .slider { display: grid; gap: 4px; font-size: 13px; padding: 10px 2px 4px; color: var(--ink-2); }
 .slider output { color: var(--ink); font-weight: 600; margin-left: 4px; }
 .slider input { accent-color: var(--accent); width: 100%; }
+.tf-zones { display: flex; flex-wrap: wrap; gap: 6px; }
+.tf-zones .pill { text-align: left; color: var(--ink); }
 /* Two thumbs on one track: the inputs overlap, only their thumbs take the pointer. */
 .range { position: relative; height: 24px; }
 .range::before {

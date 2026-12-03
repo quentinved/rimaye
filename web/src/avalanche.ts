@@ -43,6 +43,8 @@ export interface Elevation {
 interface DangerRating {
   mainValue: string;
   elevation?: Elevation;
+  /** Météo-France's BERA puts its rose of dangerous aspects here, and lists no problem. */
+  aspects?: string[];
   validTimePeriod?: 'all_day' | 'earlier' | 'later';
 }
 export interface Problem {
@@ -84,6 +86,55 @@ export const problemName = (p: Problem): string => PROBLEMS[p.problemType] ?? p.
 export function problemWhere(p: Problem): string[] {
   const facing = p.aspects?.length && p.aspects.length < 8 ? `facing ${p.aspects.join(' ')}` : '';
   return [where(p.elevation), facing].filter(Boolean);
+}
+
+/** A part of the mountain a bulletin warns about: what it says there, the aspects it names (empty: all of them)
+ *  and its altitudes in metres (null: no limit). */
+export interface Zone {
+  label: string;
+  aspects: string[];
+  ele: [number | null, number | null];
+}
+
+const metres = (v?: string): number | null => (v && /^\d+$/.test(v) ? Number(v) : null);
+const aspectsOf = (a?: string[]): string[] => (a && a.length < 8 ? a : []);
+
+/** Where a bulletin puts the danger: each of its avalanche problems, or, when it lists none (the BERA as
+ *  avalanche.report gives it), its highest danger rating with the aspects attached to it. */
+export function dangerZones(b: Bulletin): Zone[] {
+  // shortcut: "treeline" has no number and is read as no limit, which colours more ground, never less; give it a
+  // height per region if a bulletin we show starts using it.
+  const zones: Zone[] = (b.avalancheProblems ?? [])
+    .filter((p) => p.problemType !== 'favourable_situation')
+    .map((p) => ({
+      label: [problemName(p), ...problemWhere(p)].join(' '),
+      aspects: aspectsOf(p.aspects),
+      ele: [metres(p.elevation?.lowerBound), metres(p.elevation?.upperBound)],
+    }));
+  if (zones.length) return zones;
+  const ratings = b.dangerRatings ?? [];
+  const top = Math.max(...ratings.map((r) => BY_WORD[r.mainValue] ?? -1));
+  return ratings
+    .filter((r) => BY_WORD[r.mainValue] === top)
+    .map((r) => ({
+      label: [
+        `${word(top)} ${where(r.elevation)}`.trim(),
+        aspectsOf(r.aspects).length ? `facing ${aspectsOf(r.aspects).join(' ')}` : '',
+        r.validTimePeriod === 'earlier' ? 'in the morning' : r.validTimePeriod === 'later' ? 'in the afternoon' : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      aspects: aspectsOf(r.aspects),
+      ele: [metres(r.elevation?.lowerBound), metres(r.elevation?.upperBound)],
+    }));
+}
+
+/** The middle of the map left free by the panel, in pixels: the massif whose bulletin is read. */
+export function middle(map: MapLibreMap): [number, number] {
+  const c = map.getCanvas();
+  return window.innerWidth < 760
+    ? [c.clientWidth / 2, c.clientHeight * 0.25]
+    : [(c.clientWidth + 400) / 2, c.clientHeight / 2];
 }
 
 /** EAWS's warning regions as a map source: a region's id is its feature's id. */
@@ -243,10 +294,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
   // The region under the middle of the map left free by the panel.
   function regionAtCentre(): string | null {
     if (!map.getLayer('avalanche-fill')) return null;
-    const c = map.getCanvas();
-    const x = window.innerWidth < 760 ? c.clientWidth / 2 : (c.clientWidth + 400) / 2;
-    const y = window.innerWidth < 760 ? c.clientHeight * 0.25 : c.clientHeight / 2;
-    const id = map.queryRenderedFeatures([x, y], { layers: ['avalanche-fill'] })[0]?.id;
+    const id = map.queryRenderedFeatures(middle(map), { layers: ['avalanche-fill'] })[0]?.id;
     return typeof id === 'string' ? id : null;
   }
 

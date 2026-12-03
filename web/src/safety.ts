@@ -892,7 +892,9 @@ function regionAt(m: MapLibreMap, lon: number, lat: number, rated: Record<string
   });
 }
 
-async function dangerAt(lon: number, lat: number): Promise<Danger | null> {
+/** Today's level and bulletin of the warning region under a point; null outside every region, or before
+ *  createSafety has given the map. */
+export async function dangerAt(lon: number, lat: number): Promise<Danger | null> {
   const m = map;
   if (!m) return null;
   if (!day || Date.now() - dayAt > 30 * 60000) {
