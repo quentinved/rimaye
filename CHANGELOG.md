@@ -90,6 +90,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Lines show their card again after you move the map** with the "itineraries here, choose one" list open: the
+  list now closes when the map moves. Before, it could slide out of sight, under the panel, and keep every
+  line's card from showing until a click on the map.
 - **Rimaye's icon in every browser**: browsers that still showed the Versant icon fetch the new one, and
   `/favicon.ico` answers.
 - In your line on a photo, a line drawn on from a belay or a night now starts at its middle, with no gap: click

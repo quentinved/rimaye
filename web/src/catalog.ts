@@ -520,6 +520,9 @@ export function createCatalog(
     clearTimeout(hoverLate);
     clearHover();
   });
+  // The choice is for one spot: once the map moves the list can slide off screen or under the panel, and while it
+  // is open no other line shows its card.
+  map.on('movestart', () => picker?.remove());
   // The pictogram inside a crag marker (map.ts catalog-crag-icons): white strokes.
   drawImages((id) => {
     const paths = id === 'crag-rock' ? CRAG_ICON.rock : id === 'crag-alpine' ? CRAG_ICON.alpine : null;
