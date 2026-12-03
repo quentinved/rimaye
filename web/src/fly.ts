@@ -683,7 +683,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   $('#fly-home').innerHTML = `
     <p class="hint"><b>Tap any slope on the map</b> to see whether you could take off there, and when. The bar on the map moves the forecast wind through the hours, from yesterday to three days ahead.</p>
     <p id="fly-hint" class="hint" hidden>Zoom in on a valley or a massif to see its take-offs and wind stations.</p>
-    <h3 class="section-title">Take-offs in view <small id="fly-when">best wind first</small></h3>
+    <h3 class="section-title">Where to fly <small id="fly-when">today</small></h3>
     <div id="fly-sites" class="list"></div>
     <h3 class="section-title">Wind stations <small>live</small></h3>
     <div id="fly-stations" class="list"></div>
@@ -710,8 +710,8 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   const timeIndex = (): number => (state.times && state.time ? state.times.indexOf(state.time) : -1);
   const timeLabel = (): string =>
     state.time ? `${dayName(wall(state.time), wall(nowKey()))} · ${wall(state.time).slice(11, 16)}` : '';
-  const atLabel = (): string =>
-    state.time ? `${dayName(wall(state.time), wall(nowKey()))} at ${wall(state.time).slice(11, 16)}` : '';
+  // The flying hours of the chosen day, which the list of take-offs reads.
+  const dayLabel = (): string => `${state.time ? dayName(wall(state.time), wall(nowKey())) : 'Today'}, in daylight`;
 
   function adoptTimes(times: string[], offset: number, zone: string): void {
     if (state.times?.[0] === times[0]) return;
@@ -848,7 +848,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     $('#wind-what').textContent = state.grid?.blank
       ? `${state.model.name} gives no wind ${state.level.what}: pick another model`
       : `${kind} ${state.level.what}${said}`;
-    $('#fly-when').textContent = isNow() ? 'best wind first' : timeLabel();
+    $('#fly-when').textContent = dayLabel();
     // Stations measure the present: fade them when the map shows another hour.
     if (map.getLayer('wind-stations')) {
       map.setPaintProperty('wind-stations', 'icon-opacity', isNow() ? 1 : 0.3);
@@ -988,17 +988,37 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     rings.setData({ type: 'FeatureCollection', features });
   }
 
+  // The field's node nearest a place; null outside the field.
+  function nodeAt(p: { lon: number; lat: number }): FieldNode | null {
+    const g = state.grid;
+    if (!g || p.lon < g.box[0] || p.lon > g.box[2] || p.lat < g.box[1] || p.lat > g.box[3]) return null;
+    return g.pts.reduce((a, b) => (km(b, p) < km(a, p) ? b : a));
+  }
+  const groundWind = (h: Series, i: number): Wind => ({
+    dir: value(h, 'wind_direction_10m', i),
+    avg: value(h, 'wind_speed_10m', i),
+    gust: value(h, 'wind_gusts_10m', i),
+  });
+
   // The model's ground wind at the chosen hour, from the field's nearest node; null outside the field.
   function modelWind(p: { lon: number; lat: number }): Wind | null {
-    const g = state.grid;
+    const node = nodeAt(p);
     const i = timeIndex();
-    if (!g || i < 0 || p.lon < g.box[0] || p.lon > g.box[2] || p.lat < g.box[1] || p.lat > g.box[3]) return null;
-    const near = g.pts.reduce((a, b) => (km(b, p) < km(a, p) ? b : a));
-    return {
-      dir: value(near.h, 'wind_direction_10m', i),
-      avg: value(near.h, 'wind_speed_10m', i),
-      gust: value(near.h, 'wind_gusts_10m', i),
-    };
+    return node && i >= 0 ? groundWind(node.h, i) : null;
+  }
+
+  // The model's ground wind at a place over the flying hours of the chosen day, in daylight as `launchable`
+  // wants it (a winter day ends long before DAY does); empty outside the field.
+  function modelDay(p: { lon: number; lat: number }): (Wind & { h: number })[] {
+    const node = nodeAt(p);
+    if (!node || !state.time || !state.times) return [];
+    const day = wall(state.time).slice(0, 10);
+    return state.times.flatMap((t, i) => {
+      const local = wall(t);
+      const h = Number(local.slice(11, 13));
+      const lit = sunPosition(keyDate(t, state.offset), p.lat, p.lon).altitude > 0;
+      return local.startsWith(day) && h >= DAY[0] && h <= DAY[1] && lit ? [{ ...groundWind(node.h, i), h }] : [];
+    });
   }
 
   // ---- Data: sites and stations ----
@@ -1104,29 +1124,32 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     const centre = { lon: c.lng, lat: c.lat };
     const inView = (p: { lon: number; lat: number }): boolean => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n;
     const rank: Record<Level, number> = { good: 0, ok: 1, unknown: 2, bad: 3 };
+    const flyHours = (s: DaySummary | null): number => s?.flyable.reduce((n, [a, b]) => n + b - a + 1, 0) ?? 0;
+    // The whole flying day of the chosen hour, not that hour alone: where to go today, and when.
     const sites = [...(state.sites?.values() ?? [])]
       .filter((p) => p.kind !== 'landing' && inView(p))
-      .map((p) => ({ p, ...judge(p), d: km(p, centre) }))
+      .map((p) => ({ p, day: daySummary(modelDay(p), p.ok, p.nok), d: km(p, centre) }))
       .sort(
-        (a, b) => Number(a.p.closed) - Number(b.p.closed) || rank[a.verdict.level] - rank[b.verdict.level] || a.d - b.d,
+        (a, b) =>
+          Number(a.p.closed) - Number(b.p.closed) ||
+          flyHours(b.day) - flyHours(a.day) ||
+          rank[a.day?.level ?? 'unknown'] - rank[b.day?.level ?? 'unknown'] ||
+          a.d - b.d,
       )
       .slice(0, 40);
-    const key = isNow()
-      ? 'Official take-offs in view, best first. The bar says how the wind now suits each one: <i class="key good">green</i> it fits, <i class="key ok">orange</i> it is marginal, <i class="key bad">red</i> it is wrong or too strong.'
-      : `Official take-offs in view, best first. ${escapeHtml(atLabel())}, the bar says how the forecast wind suits each one: <i class="key good">green</i> it fits, <i class="key ok">orange</i> it is marginal, <i class="key bad">red</i> it is wrong or too strong.`;
-    const legend = `<p class="list-key">${key} The rose is its ${term('orientation')}: the wind should come from the green side, and the arrow is where it comes from.</p>`;
+    const legend = `<p class="list-key">Official take-offs in view, the longest flying window first. ${escapeHtml(dayLabel())}, the bar says how the forecast ground wind suits each one: <i class="key good">green</i> it fits for the hours shown, <i class="key ok">orange</i> marginal at best, <i class="key bad">red</i> wrong or too strong all day. Wind only: open a take-off for cloud, rain and thermals. The rose is its ${term('orientation')}: the wind should come from the green side, and the arrow is where it blows from most of the day.</p>`;
     $('#fly-sites').innerHTML = !state.sites
       ? '<div class="card ghost"></div>'.repeat(3)
       : sites.length
         ? legend +
           sites
             .map(
-              ({ p, verdict, wind, from }) => `<button type="button" class="card" data-fly-site="${p.id}">
-            <span class="card-bar" style="background:${p.closed ? COLOR.unknown : COLOR[verdict.level]}"></span>
+              ({ p, day }) => `<button type="button" class="card" data-fly-site="${p.id}">
+            <span class="card-bar" style="background:${p.closed ? COLOR.unknown : COLOR[day?.level ?? 'unknown']}"></span>
             <span class="card-body"><b>${escapeHtml(p.name)}</b>
               <small>${fmtM(p.alt)} · ${needs(p)}</small>
-              <span class="facts">${p.closed ? '<span>Closed</span>' : `${chip(verdict)}${wind ? `<span>${windText(wind)} · ${escapeHtml(from)}</span>` : ''}`}</span>
-            </span>${rose(p.ok, p.nok, { wind: wind?.dir })}
+              <span class="facts">${p.closed ? '<span>Closed</span>' : day ? `${chip(day)}<span>${dayWind(day)}</span>` : chip({ level: 'unknown', label: 'No forecast yet' })}</span>
+            </span>${rose(p.ok, p.nok, { wind: day?.dir ? ASPECTS.indexOf(day.dir) * 45 : undefined })}
           </button>`,
             )
             .join('')
