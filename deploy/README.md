@@ -107,11 +107,13 @@ rotate ASC_KEY_P8_B64` and `ASC_KEY_ID`.
 ## Public address
 
 Since 30 Nov 2026 `versant.quentinvedrenne.com` is the VM: a proxied A record `versant`, the VM's address, as
-`whisper` has, and the only address: the web app, its API and the iPhone app's page all come from it. To set it
-up again:
+`whisper` has: the web app, its API and the iPhone app's page all come from it. Since
+3 Dec 2026 `rimaye.quentinvedrenne.com` serves the same site for the new name, a proxied A record `rimaye` to the
+same VM; `versant` stays, since iPhone builds load it and the browser keeps saved lines per address. To set it up
+again:
 
-1. Cloudflare DNS: a proxied record `versant` pointing at the VM, and no custom domain of that name on Pages.
-   Turn on Always Use HTTPS and HSTS.
+1. Cloudflare DNS: proxied records `versant` and `rimaye` pointing at the VM, and no custom domain of those names on
+   Pages. Turn on Always Use HTTPS and HSTS.
 2. The VM's front proxy is nginx on port 80, behind Cloudflare, which ends TLS (nothing listens on 443).
    nginx forwards the `X-Forwarded-Proto` Cloudflare sends, not its own `$scheme` (always `http` here), or the
    owner's sign-in cookie is not marked Secure. SELinux must let nginx reach the app. On the VM:
@@ -121,7 +123,7 @@ up again:
    server {
        listen 80;
        listen [::]:80;
-       server_name versant.quentinvedrenne.com;
+       server_name versant.quentinvedrenne.com rimaye.quentinvedrenne.com;
        location / {
            proxy_pass http://127.0.0.1:8787;
            proxy_set_header Host $host;
