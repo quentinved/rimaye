@@ -43,6 +43,7 @@ import {
   keyDate,
   wallClock,
   siteKind,
+  siteNamed,
 } from './wind.ts';
 import type {
   AirLevel,
@@ -183,7 +184,10 @@ interface FlyOptions {
 export interface Fly {
   readonly on: boolean;
   toggle(): void;
-  setActive(active: boolean): void;
+  /** `keepWind`: the wind the tab turned on stays, for a search begun in Fly and the pages it opens. */
+  setActive(active: boolean, options?: { keepWind?: boolean }): void;
+  /** The search box's rows for the flying sites named like `q`, the nearest first; '' when none. */
+  find(q: string): string;
   back(): void;
   start(): void;
 }
@@ -1799,17 +1803,37 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       setOn(!state.on);
     },
     // The Fly tab turns the wind on, and off again on leaving if it was the one to turn it on.
-    setActive(active) {
+    setActive(active, { keepWind = false } = {}) {
       if (active && !state.on) {
         state.auto = true;
         setOn(true);
-      } else if (!active && state.auto) {
+      } else if (!active && state.auto && !keepWind) {
         state.auto = false;
         setOn(false);
       }
       if (!active && state.open) back();
       if (!active) map.getCanvas().style.cursor = '';
       if (active) renderHome();
+    },
+    find(q) {
+      // shortcut: only the sites already loaded (Fly or Wind was on); sync FFVL into /api/places if a search
+      // from Explore should find them too.
+      if (q.length < 2 || !state.sites) return '';
+      const c = map.getCenter();
+      const centre = { lon: c.lng, lat: c.lat };
+      const named = [...state.sites.values()]
+        .filter((p) => siteNamed(q, { name: p.name, city: p.city, uses: p.raw.flying_functions_text }))
+        .sort((a, b) => km(a, centre) - km(b, centre))
+        .slice(0, 6);
+      return named.length
+        ? `<h3>Flying sites <small>FFVL</small></h3>${named
+            .map(
+              (p) => `<button type="button" class="place-hit" data-fly-site="${p.id}">${ICON.wind}
+              <span><b>${escapeHtml(p.name)}</b><small>${escapeHtml([KIND[p.kind], p.city, p.closed && 'closed'].filter(Boolean).join(' · '))}</small></span>
+              ${p.alt ? `<em>${fmtM(p.alt)}</em>` : ''}</button>`,
+            )
+            .join('')}`
+        : '';
     },
     back,
     // Once the map style is in: the layers exist now.

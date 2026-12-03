@@ -20,6 +20,7 @@ import {
   keyDate,
   wallClock,
   siteKind,
+  siteNamed,
   launchVerdict,
 } from '../web/src/wind.ts';
 import type { Check, Hour, Launch, LaunchVerdict } from '../web/src/wind.ts';
@@ -47,6 +48,18 @@ test('a site FFVL lists with a take-off is a take-off, whatever else it is', () 
   assert.equal(siteKind('pente-école'), 'school');
   assert.equal(siteKind(''), null);
   assert.equal(siteKind(null), null);
+});
+
+test('a flying site is found by its name, its town or what it is for, in French or English', () => {
+  const planpraz = { name: 'Chamonix - Plan Praz - Brevent', city: 'Chamonix-Mont-Blanc', uses: 'décollage' };
+  assert.ok(siteNamed('plan praz', planpraz));
+  assert.ok(siteNamed('Décollage chamonix', planpraz));
+  assert.ok(siteNamed('deco brévent', planpraz));
+  assert.ok(siteNamed('take-off', planpraz));
+  assert.ok(!siteNamed('atterrissage chamonix', planpraz));
+  assert.ok(!siteNamed('  ', planpraz));
+  const both = { name: 'Mont Blanc', city: '', uses: 'décollage;atterrissage' };
+  assert.ok(siteNamed('atterrissage', both) && siteNamed('landing', both));
 });
 
 test('sectorLabel reads arcs clockwise, across north too', () => {

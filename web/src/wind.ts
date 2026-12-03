@@ -98,6 +98,23 @@ export function siteKind(uses: string | null | undefined): SiteKind | null {
   return text.includes('pente-école') ? 'school' : null;
 }
 
+const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const USES_IN_ENGLISH: [string, string][] = [
+  ['décollage', 'take-off takeoff'],
+  ['atterrissage', 'landing'],
+  ['pente-école', 'training slope'],
+];
+
+/** Whether a flying site goes by what was typed: every word is in its name, its town or its uses, as FFVL
+ *  writes them ("décollage;atterrissage") or in English, accents and case aside. */
+export function siteNamed(typed: string, site: { name: string; city: string; uses?: string | null }): boolean {
+  const uses = site.uses ?? '';
+  const english = USES_IN_ENGLISH.filter(([fr]) => uses.includes(fr)).map(([, en]) => en);
+  const text = fold([site.name, site.city, uses, ...english].join(' '));
+  const words = fold(typed).split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => text.includes(w));
+}
+
 // Mask -> "W–N", "S, W–NW", "any direction". Arcs read clockwise.
 export function sectorLabel(mask: number): string {
   mask &= 255;

@@ -169,6 +169,8 @@ export interface CatalogOptions {
   showPhotos: (list: readonly HeroImage[], index: number) => void;
   /** The first row of the search results when what is typed asks for an outing rather than a name, or ''. */
   wish: (q: string) => string;
+  /** The search results' flying sites named like what is typed (fly.ts), or ''. */
+  flyingSites: (q: string) => string;
 }
 
 /** The itinerary catalogue, as the app drives it. */
@@ -268,7 +270,7 @@ const plainSummary = (s: string | null | undefined): string =>
 
 export function createCatalog(
   map: MapLibreMap,
-  { profile, planner, places, filters, navigate, inPlanMode, photoAt, showPhotos, wish }: CatalogOptions,
+  { profile, planner, places, filters, navigate, inPlanMode, photoAt, showPhotos, wish, flyingSites }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
   let tip: Popup | null = null;
@@ -736,6 +738,7 @@ export function createCatalog(
     ).catch((): DocCard[] => []);
     const asked = await places.search(q, abort.signal);
     const found = asked ?? [];
+    const flying = flyingSites(q);
     const show = (docs: DocCard[] | null): void => {
       if (abort.signal.aborted) return;
       const named = (docs ?? []).filter((d) => d.kind === 'route');
@@ -751,15 +754,16 @@ export function createCatalog(
       box.innerHTML = `
         ${wished}
         ${found.length ? `<h3>Mountains and places</h3>${found.map(places.row).join('')}` : ''}
+        ${flying}
         ${routes.length ? `<h3>Itineraries</h3>${routes.map(card).join('')}` : ''}
         ${outings.length ? `<h3>Outings</h3>${outings.map(card).join('')}` : ''}
         ${docs ? '' : '<div class="card ghost"></div><div class="card ghost"></div>'}
-        ${!docs || docs.length || found.length || wished ? '' : `<p class="empty">${none}</p>`}
+        ${!docs || docs.length || found.length || flying || wished ? '' : `<p class="empty">${none}</p>`}
         <button type="button" class="place-row" data-place="${escapeHtml(q)}">${ICON.search}<span>Look for “${escapeHtml(q)}” on the world map (towns, streets: OpenStreetMap)</span></button>`;
       asOptions(box);
     };
     // Enter may open the first result as soon as places, or a wish, are there (app.ts reads data-q).
-    if ((found.length || wish(q)) && !abort.signal.aborted) {
+    if ((found.length || flying || wish(q)) && !abort.signal.aborted) {
       box.dataset.q = q;
       show(null);
     }

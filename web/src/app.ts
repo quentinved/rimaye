@@ -215,6 +215,7 @@ const catalog = createCatalog(map, {
   inPlanMode: () => view === 'plan' || view === 'fly' || view === 'ideas',
   photoAt: (pt) => !!dock.photos?.hit(pt),
   wish: (q) => wishRow(q),
+  flyingSites: (q) => fly.find(q),
   navigate: (v, opts) => navigate(v, opts),
   filters: () => ({
     act: chip().acts.join(','),
@@ -257,7 +258,7 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   ways.setActive(next === 'plan');
   ideas.setActive(next === 'ideas');
   dock.drawLines();
-  fly.setActive(next === 'fly');
+  fly.setActive(next === 'fly', { keepWind: ['search', 'place', 'detail'].includes(next) });
   if (next === 'explore') {
     catalog.refreshExplore();
     hikefly.refresh();

@@ -95,6 +95,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **The search finds the take-offs and landings Fly shows.** It only knew Camptocamp's, mostly summits to fly
+  from; FFVL's official sites now come up too, by name, town, or "décollage" and "atterrissage", and open their
+  launch card. A search begun in Fly also keeps the wind and its sites on the map.
 - **Lines show their card again after you move the map** with the "itineraries here, choose one" list open: the
   list now closes when the map moves. Before, it could slide out of sight, under the panel, and keep every
   line's card from showing until a click on the map.
