@@ -45,6 +45,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Draw is now Topo**, so it no longer reads like drawing a line on the map (that is Plan). Under a topo's photo,
+  a **Climbers** field puts the names under the title, a click on the band goes to its title, and a **Photo
+  credit** switch takes the credit off the picture; when the photo's licence asks for it, the editor says so.
 - **The wind flows like on a weather map**: thin white streaks with fading tails drift across the map from the
   moment the wind is on, even with the system's reduced motion (Animate stops them). A breeze still visibly
   flows and a gale stays on screen; the colour says how hard it blows.
@@ -105,6 +108,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   `/favicon.ico` answers.
 - In your line on a photo, a line drawn on from a belay or a night now starts at its middle, with no gap: click
   the belay or the night, then the pencil. Belay in those tools renumbers the belay.
+- **Belays join the line in a topo**: a line drawn by hand that starts or ends beside a belay or a night goes to
+  its middle, and moving the belay takes its lines along. A belay is grabbed only on its disc, so a second one or
+  a line can go right beside it.
 - Skitour outings show the day they were done, not the day before.
 - Skitour topos have a top altitude, taken from the summit their outings name, so the top altitude filter finds
   them.

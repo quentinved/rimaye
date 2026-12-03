@@ -40,8 +40,12 @@ export interface Topo {
   id: string;
   /** The title in the band under the photo: route name, grade. */
   name: string;
+  /** Who climbed it, under the title. */
+  people?: string;
   /** A Commons link, or a JPEG data URL for the climber's own photo. */
   photo: { src: string; credit: string };
+  /** false once the climber took the photo's credit off the picture. */
+  credited?: boolean;
   /** Everything drawn, in the order drawn (so undo takes the last). */
   strokes: Mark[];
   /** false once the climber took Rimaye's logo off the picture. */
@@ -66,6 +70,15 @@ export const fit = (w: number, h: number, max: number): [number, number] => {
   const k = Math.min(1, max / Math.max(w, h));
   return [Math.round(w * k), Math.round(h * k)];
 };
+
+/** True for a photo whose credit comes from its source (Commons, the 3D view) rather than from the climber. */
+export const sourced = (photo: Topo['photo']): boolean =>
+  photo.src.startsWith('http') || /^(Rimaye|Versant) 3D view/.test(photo.credit);
+
+/** True when the photo's licence asks for its credit wherever it is shown: all but public-domain Commons photos,
+ *  and the 3D view, whose imagery and terrain sources ask for theirs. The climber's own photo is theirs to say. */
+export const creditAsked = (photo: Topo['photo']): boolean =>
+  sourced(photo) && !/\b(CC0|public domain)\b/i.test(photo.credit);
 
 // Commons gives the author as HTML. The result is only ever drawn as text, so dropping the tags is enough.
 const plain = (html: string | undefined): string =>
@@ -105,10 +118,10 @@ const loadImage = (src: string): Promise<HTMLImageElement> =>
 // The width of a line on a picture of w by h pixels; everything drawn is sized from it.
 const lineUnit = (w: number, h: number): number => Math.max(2, Math.max(w, h) / 230);
 
-// Is p on this mark, with a finger's margin? For the eraser. w and h: the photo in pixels, as painted.
-export function hit(m: Mark, p: Point, w: number, h: number): boolean {
+// Is p on this mark, within `reach` pixels of it? w and h: the photo in pixels, as painted. The eraser keeps a
+// finger's margin; grabbing a mark takes less, or a belay would be grabbed well outside its disc.
+export function hit(m: Mark, p: Point, w: number, h: number, reach = lineUnit(w, h) * 4.5): boolean {
   const unit = lineUnit(w, h);
-  const reach = unit * 4.5;
   const [x, y] = [p[0] * w, p[1] * h];
   if ('pts' in m) {
     return m.pts.some((a, i) => {
@@ -159,8 +172,8 @@ function logo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number)
   ctx.restore();
 }
 
-// The photo and everything drawn on it, into a canvas. With `caption`, a band under the photo: title, photo
-// credit and Rimaye's logo (unless the climber took it off). Returns the photo's share of the canvas height.
+// The photo and everything drawn on it, into a canvas. With `caption`, a band under the photo: title, climbers,
+// photo credit and Rimaye's logo (each unless the climber left it out). Returns the photo's share of the canvas height.
 function paint(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
@@ -168,9 +181,16 @@ function paint(
   { max = MAX_SIDE, caption = false }: { max?: number; caption?: boolean } = {},
 ): number {
   const [w, h] = fit(img.naturalWidth, img.naturalHeight, max);
-  const lines = [topo.name, topo.photo.credit].filter(Boolean);
+  // The band's lines, top to bottom; size is a share of `base`.
+  const lines = [
+    { text: topo.name, size: 0.32, weight: 600, color: '#f4f4f5' },
+    { text: topo.people ?? '', size: 0.22, weight: 500, color: '#d4d4d8' },
+    { text: topo.credited === false ? '' : topo.photo.credit, size: 0.2, weight: 400, color: '#b4b4bd' },
+  ].filter((l) => l.text);
   const branded = topo.logo !== false;
-  const band = caption && (lines.length || branded) ? Math.round(Math.max(44, w * 0.075)) : 0;
+  const base = Math.round(Math.max(44, w * 0.075)); // the band for two lines; a third makes it taller
+  const tall = lines.reduce((sum, l) => sum + l.size * 1.4, 0);
+  const band = caption && (lines.length || branded) ? Math.round(base * Math.max(1, tall + 0.28)) : 0;
   // A canvas given a size, even its own, drops its pixels and its memory: only a new size is set.
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h + band) canvas.height = h + band;
@@ -245,26 +265,28 @@ function paint(
     casedText(ctx, `Night ${++nights}`, x + r * 1.35, y, unit * 4.2, '#fff');
   }
   if (band) {
-    const pad = band * 0.3;
+    const pad = base * 0.3;
     ctx.fillStyle = '#12141a';
     ctx.fillRect(0, h, w, band);
     let room = w - pad * 2;
     if (branded) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#e8f3fb';
-      ctx.font = `700 ${band * 0.28}px Unbounded, ${FONT}`;
+      ctx.font = `700 ${base * 0.28}px Unbounded, ${FONT}`;
       ctx.fillText('RIMAYE', w - pad, h + band / 2);
-      const mark = ctx.measureText('RIMAYE').width + band * 0.62;
-      logo(ctx, w - pad - mark, h + band * 0.24, band * 0.5);
+      const mark = ctx.measureText('RIMAYE').width + base * 0.62;
+      logo(ctx, w - pad - mark, h + band / 2 - base * 0.26, base * 0.5);
       room -= mark + pad;
     }
     ctx.textAlign = 'left';
-    lines.forEach((text, i) => {
-      const title = text === topo.name;
-      ctx.fillStyle = title ? '#f4f4f5' : '#b4b4bd';
-      ctx.font = `${title ? 600 : 400} ${band * (title ? 0.32 : 0.2)}px ${FONT}`;
-      ctx.fillText(text, pad, h + band * (lines.length === 1 ? 0.5 : i ? 0.72 : 0.36), room);
-    });
+    let y = h + (band - tall * base) / 2;
+    for (const l of lines) {
+      const line = l.size * 1.4 * base;
+      ctx.fillStyle = l.color;
+      ctx.font = `${l.weight} ${l.size * base}px ${FONT}`;
+      ctx.fillText(l.text, pad, y + line / 2, room);
+      y += line;
+    }
   }
   return h / canvas.height;
 }
@@ -319,11 +341,11 @@ export function createTopo(map: MapLibre): void {
   el.innerHTML = `
     <header class="topo-bar">
       <button type="button" class="back" data-topo="home" hidden>${ICON.back}Photos</button>
-      <h2>Your line on a photo</h2>
+      <h2>Topo: your line on a photo</h2>
       <button type="button" class="icon-btn" data-topo="close" aria-label="Close">${ICON.close}</button>
     </header>
     <div class="topo-home">
-      <p class="hint">Pick a photo of the face, draw your route on it, add text and where you slept, share the picture.</p>
+      <p class="hint">Show your partners the way: pick a photo of the face, draw your route on it, mark the belays and where you slept, and share the picture. To plan a line on the map, use Plan.</p>
       <form class="topo-search">
         <input type="search" placeholder="Aiguille Verte north face" aria-label="Search free mountain photos" autocomplete="off" spellcheck="false">
         <button type="submit" class="pill primary">Search</button>
@@ -363,9 +385,11 @@ export function createTopo(map: MapLibre): void {
         <button type="button" class="pill" data-topo="clear">Clear</button>
       </div>
       <div class="topo-tools">
-        <input class="topo-name" type="text" maxlength="80" placeholder="Title: route name, grade" aria-label="Title: route name and grade">
+        <input class="topo-name" type="text" maxlength="80" placeholder="Title: route name, grade" aria-label="Title under the photo: route name and grade">
+        <input class="topo-people" type="text" maxlength="80" placeholder="Climbers: who was on the rope" aria-label="Climbers: names under the title">
         <input class="topo-by" type="text" maxlength="90" placeholder="Photo credit: who took it" aria-label="Photo credit: who took the photo, where it comes from" hidden>
         <label class="topo-logo"><input type="checkbox" class="switch" checked aria-describedby="topo-why"><span>Rimaye logo</span><span class="topo-why" id="topo-why" role="tooltip">Rimaye is free. This small logo on your picture is how the next climber finds it. It is the only thing we ask.</span></label>
+        <label class="topo-logo"><input type="checkbox" class="switch topo-credited" checked><span>Photo credit</span></label>
         <button type="button" class="pill primary" data-topo="share">Share</button>
       </div>
       <p class="footnote topo-credit"></p>
@@ -393,6 +417,9 @@ export function createTopo(map: MapLibre): void {
   };
   const HINT_PATH = mouse ? 'Click to add points · double-click to finish' : 'Tap to add points · Done to finish';
   const logoBox = need<HTMLInputElement>('.topo-logo input', el);
+  const people = need<HTMLInputElement>('.topo-people', el);
+  const creditBox = need<HTMLInputElement>('.topo-credited', el);
+  const creditNote = need('.topo-credit', el);
 
   let topo: Topo | null = null; // the one being drawn; null on the photo screen
   let img: HTMLImageElement | null = null;
@@ -409,8 +436,9 @@ export function createTopo(map: MapLibre): void {
   const fingers = new Map<number, { x: number; y: number }>(); // the pointers down on the photo
   let pinch: { dist: number; zoom: number } | null = null; // two fingers: their gap and the zoom when they met
   let down: { x: number; y: number; tap: boolean } | null = null; // the finger on the photo; tap: it has not moved
-  // Where the wheel opened: on the photo, in the stage, and the belay or night it opened on.
-  let spot: { at: Point; x: number; y: number; on: Belay | Night | undefined } | null = null;
+  // Where the wheel opened: on the photo, the middle of the belay or night beside it (where a line starts), in
+  // the stage, and the belay it opened on.
+  let spot: { at: Point; pin: Point; x: number; y: number; on: Belay | undefined } | null = null;
   let editing: Label | Belay | null = null; // the text or the belay being retyped, when the field is not for a new text
   let moving: { mark: Label | Belay | Night; dx: number; dy: number } | null = null; // the one being dragged, held where it was grabbed
   let results: CommonsPhoto[] = [];
@@ -478,6 +506,20 @@ export function createTopo(map: MapLibre): void {
     renderSaved();
   }
 
+  // Under the tools: where the photo comes from, and, once its credit is off the picture, that its licence
+  // still asks for it. Taking it off is the climber's call.
+  function sayCredit(): void {
+    if (!topo) return;
+    creditNote.textContent = [
+      topo.credited === false && creditAsked(topo.photo)
+        ? 'Credit off: its licence asks you to give it where you share the picture'
+        : '',
+      sourced(topo.photo) ? `Photo: ${topo.photo.credit}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
   async function open(t: Topo): Promise<void> {
     try {
       img = await loadImage(t.photo.src);
@@ -486,13 +528,15 @@ export function createTopo(map: MapLibre): void {
     }
     topo = t;
     name.value = t.name;
+    people.value = t.people ?? '';
     logoBox.checked = t.logo !== false;
+    creditBox.checked = t.credited !== false;
     // A photo the climber brought has the credit they write; a Commons photo and the 3D view keep the one
     // their sources ask for.
-    const fixed = t.photo.src.startsWith('http') || /^(Rimaye|Versant) 3D view/.test(t.photo.credit);
+    const fixed = sourced(t.photo);
     by.hidden = fixed;
     by.value = fixed ? '' : t.photo.credit;
-    need('.topo-credit', el).textContent = fixed ? `Photo: ${t.photo.credit}` : '';
+    sayCredit();
     home.hidden = true;
     edit.hidden = false;
     back.hidden = false;
@@ -688,7 +732,8 @@ export function createTopo(map: MapLibre): void {
     wheel.style.top = `${cy}px`;
     need('i', wheel).style.transform = `translate(${x - cx}px, ${y - cy}px)`;
     wheel.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.wheel === tool));
-    spot = { at: pinned(e), x, y, on: pinAt(e) };
+    const on = markAt(e);
+    spot = { at: at(e), pin: pinned(e), x, y, on: on && 'belay' in on ? on : undefined };
     wheel.hidden = false;
   }
 
@@ -698,7 +743,7 @@ export function createTopo(map: MapLibre): void {
     if (what === 'eraser') return setTool(what);
     if (what === 'pencil') {
       // The line starts where the tap was (a belay's or night's middle); every click after that is its next point.
-      path = { color, dashed, pts: [spot.at] };
+      path = { color, dashed, pts: [spot.pin] };
       topo.strokes.push(path);
       setTool(what);
       return draw();
@@ -712,7 +757,7 @@ export function createTopo(map: MapLibre): void {
       return typer.focus();
     }
     // Belay on a belay corrects its number rather than piling a second one on it.
-    if (what === 'belay' && spot.on && 'belay' in spot.on) return retype(spot.on);
+    if (what === 'belay' && spot.on) return retype(spot.on);
     // The next belay follows the highest one there.
     const next = Math.max(0, ...topo.strokes.map((m) => ('belay' in m ? m.belay : 0))) + 1;
     topo.strokes.push(what === 'belay' ? { belay: next, color, at: spot.at } : { night: 1, color, at: spot.at });
@@ -774,31 +819,50 @@ export function createTopo(map: MapLibre): void {
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     down = { x: e.clientX, y: e.clientY, tap: false };
     moving = { mark, dx: mark.at[0] - from[0], dy: mark.at[1] - from[1] };
-    mark.at = [clamp(p[0] + moving.dx), clamp(p[1] + moving.dy)];
+    place(mark, [clamp(p[0] + moving.dx), clamp(p[1] + moving.dy)]);
     draw();
   });
 
-  // The text, belay or night under the pointer: the last drawn wins, as on the picture.
-  const markAt = (e: PointerEvent): Label | Belay | Night | undefined => {
+  // The texts, belays and nights under the pointer, the last drawn first as on the picture. mouse and finger:
+  // how many pixels of the screen around a mark still count as on it.
+  const under = (e: PointerEvent, mouse: number, finger: number): (Label | Belay | Night)[] => {
     const p = at(e);
-    return topo?.strokes.findLast(
-      (m): m is Label | Belay | Night => 'at' in m && hit(m, p, canvas.width, canvas.height * photoShare),
-    );
+    const reach = ((e.pointerType === 'touch' ? finger : mouse) * canvas.width) / canvas.getBoundingClientRect().width;
+    return (topo?.strokes ?? [])
+      .filter(
+        (m): m is Label | Belay | Night => 'at' in m && hit(m, p, canvas.width, canvas.height * photoShare, reach),
+      )
+      .reverse();
   };
-  // A line started or clicked on a belay or a night goes to its middle: the tap lands anywhere on the disc
-  // or a finger's width beside it, and the line would stop short of the mark.
-  const pinAt = (e: PointerEvent): Belay | Night | undefined => {
-    const mark = markAt(e);
-    return mark && 'text' in mark ? undefined : mark;
-  };
+  // What a press grabs to move: the mark as drawn, so a line or a second belay can go right beside it.
+  const markAt = (e: PointerEvent): Label | Belay | Night | undefined => under(e, 3, 8)[0];
+  // A line started, clicked or ended near a belay or a night goes to its middle, so it never stops short of it.
+  const pinAt = (e: PointerEvent): Belay | Night | undefined =>
+    under(e, 16, 24).find((m): m is Belay | Night => !('text' in m));
   const pinned = (e: PointerEvent): Point => {
     const mark = pinAt(e);
     return mark ? [...mark.at] : at(e);
   };
+  // A belay or a night moved takes along the lines pinned to its middle: they stay joined to it.
+  function place(mark: Label | Belay | Night, to: Point): void {
+    const [x, y] = mark.at;
+    if (!('text' in mark))
+      for (const s of topo?.strokes ?? [])
+        if ('pts' in s) s.pts = s.pts.map((q) => (q[0] === x && q[1] === y ? to : q));
+    mark.at = to;
+  }
+  const onBand = (e: PointerEvent): boolean => {
+    const r = canvas.getBoundingClientRect();
+    return e.clientY > r.top + r.height * photoShare;
+  };
 
   canvas.addEventListener('pointerdown', (e) => {
-    const r = canvas.getBoundingClientRect();
-    if (!topo || e.button > 0 || e.clientY > r.top + r.height * photoShare) return; // the band is not the photo
+    if (!topo || e.button > 0) return;
+    if (onBand(e)) {
+      // The band is not the photo: a press on it goes to its title, typed in the field under it.
+      e.preventDefault(); // or the press would take the focus back off the field
+      return name.focus();
+    }
     // A click beside the text being typed only ends the typing (the field's blur keeps the text).
     if (!typer.hidden) return;
     reach = null;
@@ -824,7 +888,7 @@ export function createTopo(map: MapLibre): void {
       const p = at(e);
       moving = { mark, dx: mark.at[0] - p[0], dy: mark.at[1] - p[1] };
     } else {
-      stroke = { color, dashed, pts: [at(e)] };
+      stroke = { color, dashed, pts: [pinned(e)] };
       topo.strokes.push(stroke);
     }
   });
@@ -851,9 +915,10 @@ export function createTopo(map: MapLibre): void {
     if (!down) {
       // The line being clicked reaches for the mouse: where the next click would take it.
       if (path && e.pointerType === 'mouse') {
-        reach = at(e);
+        reach = pinned(e);
         draw();
-      } else if (!path && tool === 'pencil') canvas.style.cursor = markAt(e) ? 'move' : CURSORS.pencil; // this one can be dragged
+      }
+      canvas.style.cursor = onBand(e) ? 'text' : !path && tool === 'pencil' && markAt(e) ? 'move' : CURSORS[tool];
       return;
     }
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.tap = false; // a finger that only trembled is still a tap
@@ -861,7 +926,7 @@ export function createTopo(map: MapLibre): void {
     if (moving) {
       if (down.tap) return; // not a drag yet
       const p = at(e);
-      moving.mark.at = [clamp(p[0] + moving.dx), clamp(p[1] + moving.dy)];
+      place(moving.mark, [clamp(p[0] + moving.dx), clamp(p[1] + moving.dy)]);
       return draw();
     }
     if (!stroke) return;
@@ -892,7 +957,12 @@ export function createTopo(map: MapLibre): void {
       if (!tap) return keep();
       return 'text' in mark ? retype(mark) : openWheel(e);
     }
-    if (stroke && (tap || stroke.pts.length < 2)) drop(stroke); // a tap is not a line
+    // A tap is not a line. A line let go near a belay or a night goes on to its middle.
+    if (stroke && (tap || stroke.pts.length < 2)) drop(stroke);
+    else if (stroke) {
+      const tip = pinAt(e);
+      if (tip) stroke.pts.push([...tip.at]);
+    }
     stroke = null;
     draw();
     // A tap on the photo opens the tools there.
@@ -934,6 +1004,17 @@ export function createTopo(map: MapLibre): void {
     draw();
   });
   by.addEventListener('change', keep);
+  people.addEventListener('input', () => {
+    if (topo) topo.people = people.value.trim();
+    draw();
+  });
+  people.addEventListener('change', keep);
+  creditBox.addEventListener('change', () => {
+    if (topo) topo.credited = creditBox.checked;
+    sayCredit();
+    draw();
+    keep();
+  });
   logoBox.addEventListener('change', () => {
     if (topo) topo.logo = logoBox.checked;
     draw();
@@ -1058,7 +1139,7 @@ export function createTopo(map: MapLibre): void {
     true,
   );
 
-  // The way in: the Photo tab of the bar under the panel (any element marked data-topo-open opens it).
+  // The way in: the Topo tab of the bar under the panel (any element marked data-topo-open opens it).
   document.querySelectorAll<HTMLElement>('[data-topo-open]').forEach((b) =>
     b.addEventListener('click', () => {
       opener = b;
