@@ -15,7 +15,7 @@ export interface WindMap {
   /** Draws an hour of the model, or nothing. */
   show(hour: ModelHour | null, paint: Paint): void;
   setOn(on: boolean): void;
-  /** Whether the streaks drift with the wind; still by default when the system asks for reduced motion. */
+  /** Whether the streaks drift with the wind. */
   readonly moving: boolean;
   setMoving(moving: boolean): void;
   /** The wind drawn at a point. */
@@ -25,8 +25,9 @@ export interface WindMap {
 }
 
 const CELLS = 256; // along the longer side of the lattice: ~20 m cells close in, a valley still a few cells far out
-const TRAIL = 18; // the positions a streak keeps, one per frame: its length
-const PACE = 2; // screen pixels a 20 km/h wind moves a streak each frame
+const TRAIL = 32; // the positions a streak keeps, one per frame: its length
+const PACE = 1.6; // screen pixels a 20 km/h wind moves a streak each frame
+const LINE = 1.6; // a streak's width in CSS pixels
 const OPACITY = 0.55; // of the colour over the imagery where the wind is strong; a calm shows the ground through
 const SPAWN = 24; // the spawn table is SPAWN × SPAWN blocks of the lattice
 
@@ -55,7 +56,7 @@ layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 a_ends;
 layout(location = 2) in vec2 a_alpha;
 out float v_alpha;
-out float v_side;
+out float v_px;
 ${EDGE}
 void main() {
   vec4 a = u_matrix * vec4(a_ends.xy, 0.0, 1.0);
@@ -63,22 +64,25 @@ void main() {
   vec2 d = (b.xy / b.w - a.xy / a.w) / u_pixel;
   vec2 across = length(d) > 0.0 ? normalize(vec2(-d.y, d.x)) : vec2(0.0);
   vec4 p = mix(a, b, a_corner.x);
-  p.xy += across * u_pixel * (0.5 * u_width * a_corner.y) * p.w;
+  // Wider than the line by its shadow and a pixel to fade its edges over.
+  float half_quad = 0.5 * u_width + 1.5;
+  p.xy += across * u_pixel * (half_quad * a_corner.y) * p.w;
   gl_Position = p;
   v_alpha = mix(a_alpha.x, a_alpha.y, a_corner.x) * edge(mix(a_ends.xy, a_ends.zw, a_corner.x));
-  v_side = a_corner.y;
+  v_px = half_quad * a_corner.y;
 }`;
 const FLOW_FRAGMENT = `#version 300 es
 precision mediump float;
+uniform highp float u_width;
 in float v_alpha;
-in float v_side;
+in float v_px;
 out vec4 colour;
-// A white core in a dark casing: the streak reads on snow as on forest, over any colour of wind.
+// A thin white line in a soft shadow, so that it reads on snow as on forest; its edges fade over a pixel.
 void main() {
-  float d = abs(v_side);
-  float core = 1.0 - smoothstep(0.32, 0.5, d);
-  float rim = 0.85 * (1.0 - smoothstep(0.75, 1.0, d));
-  colour = vec4(vec3(core), core + rim * (1.0 - core)) * v_alpha;
+  float d = abs(v_px);
+  float core = clamp(0.5 * u_width + 0.5 - d, 0.0, 1.0);
+  float shadow = 0.5 * clamp(0.5 * u_width + 1.5 - d, 0.0, 1.0);
+  colour = vec4(vec3(core), core + shadow * (1.0 - core)) * v_alpha;
 }`;
 
 interface Gpu {
@@ -187,7 +191,8 @@ function onTile(z: number, x: number, y: number, wrap: number, f: Frame): Float3
 }
 
 export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void }): WindMap {
-  let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The drift is the wind's direction itself, so it moves under reduced motion too; the Animate button stops it.
+  let still = false;
   let on = false;
   let hour: ModelHour | null = null;
   let paint: Paint = 'wind';
@@ -237,11 +242,11 @@ export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void
         onMap(defaultProjectionData.mainMatrix, frame),
         context.drawingBufferWidth,
         context.drawingBufferHeight,
-        4 * (context.drawingBufferWidth / map.getCanvas().clientWidth),
+        LINE * (context.drawingBufferWidth / map.getCanvas().clientWidth),
       ),
     renderToTerrainTile: (context, { tileID: { canonical, wrap = 0 }, width, height }) =>
       frame &&
-      drawFlow(context, onTile(canonical.z, canonical.x, canonical.y, wrap, frame), width, height, width / 120),
+      drawFlow(context, onTile(canonical.z, canonical.x, canonical.y, wrap, frame), width, height, width / 300),
   };
   const redraw = (layer: CustomLayerInterface): void => {
     layer.terrainTileRevision = (layer.terrainTileRevision ?? 0) + 1;
@@ -397,8 +402,9 @@ export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void
     if (!grid) return;
     const { nx, ny, cell } = grid.lattice;
     const centre = map.getCenter();
-    // Cells per frame for each km/h, so that a streak moves at the same pace on screen at any zoom.
-    const pace = (PACE / 20) * (metersPerPixel(centre.lat, map.getZoom(), 512) / cell);
+    // Cells per frame, so that a streak moves at the same pace on screen at any zoom. The pace grows with the square
+    // root of the speed: a breeze still flows and a gale stays on screen; the colour tells the speed.
+    const pace = PACE * (metersPerPixel(centre.lat, map.getZoom(), 512) / cell);
     const prev = head;
     head = (head + 1) % TRAIL;
     for (let p = 0; p < count; p++) {
@@ -417,15 +423,17 @@ export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void
         ys[p * TRAIL + head] = y;
         continue;
       }
-      xs[p * TRAIL + head] = x + u * pace;
-      ys[p * TRAIL + head] = y - v * pace; // rows run south
-      speed[p] = Math.hypot(u, v);
+      const s = Math.hypot(u, v);
+      const k = s > 0 ? pace / Math.sqrt(20 * s) : 0;
+      xs[p * TRAIL + head] = x + u * k;
+      ys[p * TRAIL + head] = y - v * k; // rows run south
+      speed[p] = s;
       age[p]!++;
     }
   }
 
-  // Each streak as TRAIL - 1 segments, fading from its head to its tail, in and out over its life, and away in a
-  // calm, where a streak would only be a dot.
+  // Each streak as TRAIL - 1 segments, bright at its head and fading to its tail, in and out over its life, and away
+  // in a calm, where a streak would only be a dot.
   function build(): void {
     if (!grid) return;
     const { nx, ny } = grid.lattice;
@@ -441,8 +449,8 @@ export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void
         segments[o++] = (ys[from]! + 0.5) / ny;
         segments[o++] = (xs[to]! + 0.5) / nx;
         segments[o++] = (ys[to]! + 0.5) / ny;
-        segments[o++] = fade * (1 - s / (TRAIL - 1));
-        segments[o++] = fade * (1 - (s + 1) / (TRAIL - 1));
+        segments[o++] = fade * (1 - s / (TRAIL - 1)) ** 2;
+        segments[o++] = fade * (1 - (s + 1) / (TRAIL - 1)) ** 2;
       }
     }
     segmentsDirty = true;
@@ -469,7 +477,7 @@ export function createWindMap(map: MapLibreMap, { onDraw }: { onDraw: () => void
     last = 0;
     raf = requestAnimationFrame(tick);
   }
-  // With reduced motion, the streaks are drawn once, full length, and stay where they are.
+  // Stopped, the streaks are drawn once, full length, and stay where they are.
   function settle(): void {
     for (let i = 0; i < TRAIL + 20; i++) advance();
     build();

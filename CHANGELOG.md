@@ -45,6 +45,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The wind flows like on a weather map**: thin white streaks with fading tails drift across the map from the
+  moment the wind is on, even with the system's reduced motion (Animate stops them). A breeze still visibly
+  flows and a gale stays on screen; the colour says how hard it blows.
 - **Ideas has its own tab**, beside Explore, and opens on five places to go around the map rather than on a
   form. The activities are chips, the grade and the circle sliders, and the rest folds into one line. Each idea
   is a card with its photo that opens its page wherever it is tapped, and lights its pin on the map.
