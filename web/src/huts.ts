@@ -30,7 +30,8 @@ interface StayCollection {
 }
 
 export interface HutsOptions {
-  open: (p: Place) => void;
+  /** Opens the place's page in the panel; `fly: false` when the camera is already on its way there. */
+  open: (p: Place, options?: { fly?: boolean }) => void;
   /** True while a click on the map belongs to the planner or to Fly. */
   busy: () => boolean;
   onToggle: () => void;
@@ -149,6 +150,8 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       essential: true,
     });
     showTip(hut);
+    // The panel follows the walk, whatever tab it was on: the hut's page, as a click on it would open.
+    open(hut, { fly: false });
     const night = nightOf(hut.kind, hut.warden);
     const now = $<HTMLButtonElement>('#huts-card [data-hut="open"]');
     now.hidden = false;

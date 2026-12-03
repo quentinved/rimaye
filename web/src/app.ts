@@ -181,7 +181,7 @@ const ideas = createIdeas(map, {
 });
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
-  open: (p) => void places.open(p),
+  open: (p, options) => void places.open(p, options),
   busy: () => view === 'plan' || view === 'fly',
   onToggle: () => dock.sync(),
 });
