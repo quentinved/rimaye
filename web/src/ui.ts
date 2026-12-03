@@ -433,7 +433,10 @@ function sanitizeHtml(html: string): string {
             : clean(n);
           continue;
         }
-        out += `<${tag}>${clean(n)}</${tag}>`;
+        // A pitch table spans a row across its columns ("traverse the ledges..."): without colspan the text
+        // lands in the first column and widens it. Written back as a number, never as the source's text.
+        const span = tag === 'td' || tag === 'th' ? Number(n.getAttribute('colspan')) : 0;
+        out += `<${tag}${Number.isInteger(span) && span > 1 ? ` colspan="${span}"` : ''}>${clean(n)}</${tag}>`;
       }
     }
     return out;

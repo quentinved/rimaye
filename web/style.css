@@ -295,6 +295,10 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .kv dt { font-size: 12.5px; color: var(--ink-3); }
 .kv dd { margin: 2px 0 0; font-weight: 600; font-size: 14px; }
 .text { margin: 16px 2px; overflow-wrap: anywhere; }
+/* A table keeps whole words ("anywhere" would squeeze a pitch's grade to one letter a line); one still too wide
+   scrolls by itself, not the panel. */
+.text table { display: block; overflow-x: auto; border-collapse: collapse; }
+.text td, .text th { overflow-wrap: break-word; vertical-align: top; padding: 3px 10px 3px 0; }
 .text h3, .detail section > h3 { font: 600 17px/1.25 var(--display); color: var(--ink); margin: 0 0 6px; }
 .text h3 small, .detail section > h3 small { font: 400 13px var(--text); color: var(--ink-3); margin-left: 4px; }
 .text p, .text li { font-size: 15px; line-height: 1.55; margin: 0 0 8px; }
