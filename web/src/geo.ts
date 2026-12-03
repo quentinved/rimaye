@@ -460,6 +460,23 @@ export function decodeTerrarium(rgba: ArrayLike<number>): Grid {
   return dem;
 }
 
+/** Elevations back to Terrarium pixels: the `size` × `size` middle of a grid with `pad` more pixels all round. */
+export function encodeTerrarium(dem: Grid, size: number, pad = 0): Rgba {
+  const side = size + 2 * pad;
+  const out = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const v = Math.min(65535.996, Math.max(0, dem[(y + pad) * side + x + pad]! + 32768));
+      const i = (y * size + x) * 4;
+      // Floored: a clamped array rounds, which would carry a metre into the next 256.
+      out[i] = Math.floor(v / 256);
+      out[i + 1] = Math.floor(v) % 256;
+      out[i + 2] = Math.floor((v % 1) * 256);
+      out[i + 3] = 255;
+    }
+  return out;
+}
+
 // One quadrant (qx, qy in 0..1) of a size×size grid, scaled up to size×size with bilinear interpolation:
 // a child tile made from its parent where finer data does not exist.
 export function upsampleQuadrant(src: Grid, size: number, qx: number, qy: number): Grid {
@@ -923,23 +940,81 @@ export function rockRGBA(dem: Grid, size: number, cell: number, pad = 0): Rgba {
   return out;
 }
 
-// ---- Walls: plain rock where the photo is smeared ----
+// ---- Walls: the photo, combed across the wall ----
 
-// A photo from above has a few pixels for a whole wall, and the 3D map stretches them into vertical streaks.
-// Plain rock goes over the steepest ground instead, fading in from 50° to 65°: smooth, so nothing streaks, and the
-// relief shading above it gives the wall its shape. Slopes as slopeGrid gives them, at the 12 m scale.
-const WALL_FROM = 50;
-const WALL_FULL = 65;
-export const WALL_RGB: Rgb = [146, 143, 136];
+// A photo from above has a few pixels for a whole wall, and the 3D map stretches each one down the wall, tan(slope)
+// times taller than wide: pixels side by side along the contour become vertical streaks. On the steepest ground the
+// wall is drawn combed along the contour, over about as many pixels as each one is stretched: neighbouring streaks
+// merge while what changes down the wall (a band of snow, a ledge, a darker layer of rock) stays sharp. Combed with
+// the photo: the laser terrain's ribs light and gullies dark (1.5 and 6 m), and the cover itself, so that no stripe of
+// photo shows through. The map's relief shading is drawn under the wall: on a sheer face it streaks too.
+// It fades in from 60° to 75°, below which a sharp photo reads well. The stretch is read on the terrain at the 6 m
+// scale, near the spacing of the 3D mesh: the 12 m slope of `slopes` softens a cliff band. `photo` is the tile's
+// photo (RGBA, `size` a side); `dem` has `pad` pixels of the neighbouring tiles all round.
+const WALL_FROM = 60;
+const WALL_FULL = 75;
 
-export function wallRGBA(slopes: Grid): Rgba {
-  const out = new Uint8ClampedArray(slopes.length * 4);
-  for (let i = 0; i < slopes.length; i++) {
-    const cover = Math.min(1, Math.max(0, (slopes[i]! - WALL_FROM) / (WALL_FULL - WALL_FROM)));
-    if (cover === 0) continue;
-    out.set(WALL_RGB, i * 4);
-    out[i * 4 + 3] = Math.round(cover * 255);
-  }
+export function wallRGBA(dem: Grid, slopes: Grid, photo: Uint8ClampedArray, size: number, cell: number, pad = 0): Rgba {
+  const side = size + 2 * pad;
+  const n = size * size;
+  const out = new Uint8ClampedArray(n * 4);
+  const r1 = Math.max(1, Math.round(1.5 / cell));
+  const r2 = Math.max(2, Math.round(6 / cell));
+  const fine = boxBlur(dem, side, r1);
+  const mid = boxBlur(dem, side, r2);
+  const cover = new Float32Array(n);
+  const gx = new Float32Array(n);
+  const gy = new Float32Array(n);
+  let any = false;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const [dx, dy] = gradientAt(mid, side, x + pad, y + pad, cell);
+      gx[i] = dx;
+      gy[i] = dy;
+      const t = clamp01(
+        (Math.max(slopes[i]!, deg(Math.atan(Math.hypot(dx, dy)))) - WALL_FROM) / (WALL_FULL - WALL_FROM),
+      );
+      cover[i] = t * t * (3 - 2 * t);
+      any ||= t > 0;
+    }
+  if (!any) return out;
+  const light = new Float32Array(n);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const k = (y + pad) * side + x + pad;
+      light[y * size + x] =
+        1 +
+        0.2 * Math.tanh((dem[k]! - fine[k]!) / (0.35 * r1 * cell)) +
+        0.17 * Math.tanh((fine[k]! - mid[k]!) / (0.5 * r2 * cell));
+    }
+  const at = (px: number, py: number): number =>
+    Math.min(size - 1, Math.max(0, Math.round(py))) * size + Math.min(size - 1, Math.max(0, Math.round(px)));
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const g = Math.hypot(gx[i]!, gy[i]!) || 1; // tan(slope): how many times taller than wide a pixel is drawn
+      if (g < 1) continue; // under 45°: nothing within reach to comb
+      const reach = Math.min(24, Math.round(g));
+      // Along the contour, at right angles to the way down: rows run south, so a step is (-dy, dx) in pixels.
+      const cx = -gy[i]! / g;
+      const cy = gx[i]! / g;
+      let [r, gr, b, l, c] = [0, 0, 0, 0, 0];
+      for (let s = -reach; s <= reach; s++) {
+        const j = at(x + s * cx, y + s * cy);
+        r += photo[j * 4]!;
+        gr += photo[j * 4 + 1]!;
+        b += photo[j * 4 + 2]!;
+        l += light[j]!;
+        c += cover[j]!;
+      }
+      if (c === 0) continue;
+      const m = 2 * reach + 1;
+      out[i * 4] = (r * l) / m / m;
+      out[i * 4 + 1] = (gr * l) / m / m;
+      out[i * 4 + 2] = (b * l) / m / m;
+      out[i * 4 + 3] = Math.round((255 * c) / m);
+    }
   return out;
 }
 

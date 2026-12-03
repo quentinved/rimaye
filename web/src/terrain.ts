@@ -11,7 +11,7 @@ const loadDem = createDemLoader(16);
 
 /** One raster tile for the worker to draw. */
 export type TileJob =
-  | { kind: 'slope' | 'rock' | 'wall'; z: number; x: number; y: number }
+  | { kind: 'slope' | 'rock' | 'wall' | 'mesh'; z: number; x: number; y: number }
   /** `date`: the satellite pass, as YYYYMMDD; 0 for none, the snowline alone. */
   | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
   | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter };
@@ -25,6 +25,7 @@ export interface WorkerCancel {
 /** What the worker answers, under the id of the request. */
 export type WorkerReply =
   | { id: number; png: ArrayBuffer }
+  | { id: number; bitmap: ImageBitmap }
   | { id: number; path: LngLat[] | null }
   | { id: number; relief: Relief }
   | { id: number; error: string };
@@ -57,6 +58,7 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
 }
 
 // Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
+// `mesh://{z}/{x}/{y}` (the terrain of the 3D mesh, smoothed),
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
 // it draws (terrain-worker.ts).
 export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
@@ -93,10 +95,11 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
         { once: true },
       );
     });
-  const ask = async (job: TileJob, { signal }: AbortController): Promise<{ data: ArrayBuffer }> => {
+  const ask = async (job: TileJob, { signal }: AbortController): Promise<{ data: ArrayBuffer | ImageBitmap }> => {
     const reply = await askWorker(job, signal);
-    if (!('png' in reply)) throw new Error(`terrain worker: no image for a ${job.kind} tile`);
-    return { data: reply.png };
+    if ('png' in reply) return { data: reply.png };
+    if ('bitmap' in reply) return { data: reply.bitmap };
+    throw new Error(`terrain worker: no image for a ${job.kind} tile`);
   };
   // A tile URL's numbers, one per call, in the order its scheme writes them. A URL with fewer than its
   // layer takes is not a tile: reading past its end throws, and MapLibre reports the tile as failed.
@@ -120,6 +123,10 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   maplibregl.addProtocol('wall', ({ url }, abort) => {
     const next = numbers(url, 'wall');
     return ask({ kind: 'wall', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('mesh', ({ url }, abort) => {
+    const next = numbers(url, 'mesh');
+    return ask({ kind: 'mesh', z: next(), x: next(), y: next() }, abort);
   });
   maplibregl.addProtocol('winter', ({ url }, abort) => {
     const next = numbers(url, 'winter');

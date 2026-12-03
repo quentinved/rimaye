@@ -7,6 +7,7 @@ import { winterSource } from './winter.ts';
 import { clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
 import { getBitmap } from './sites/http.ts';
 import { viaApp } from './sites/phone.ts';
+import { AUSTRIA, BASEMAP_AT, ESRI, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -29,9 +30,6 @@ export interface MapView {
   zoom: number;
   bearing: number;
 }
-
-/** A box as MapLibre's sources take it: [west, south, east, north]. */
-type Bounds = [west: number, south: number, east: number, north: number];
 
 registerTerrainProtocols(maplibregl);
 
@@ -103,14 +101,9 @@ const raster = (
   maxzoom: number,
   extra: Partial<RasterSourceSpecification> = {},
 ): RasterSourceSpecification => ({ type: 'raster', tiles: [tiles], tileSize: 256, maxzoom, attribution, ...extra });
-// National open imagery, each bounded to where it has data; tiles with no data come back 404 and the layer
-// below shows through (Esri worldwide, then swisstopo, Austria, IGN on top).
-const FRANCE: Bounds = [-5.5, 41.2, 9.8, 51.2];
-const SWITZERLAND: Bounds = [5.9, 45.75, 10.6, 47.85];
-const AUSTRIA: Bounds = [9.5, 46.35, 17.2, 49.05];
-const ign = (layer: string, format: string, maxzoom: number, scheme = 'https'): RasterSourceSpecification =>
+const ign = (layer: string, format: string, maxzoom: number): RasterSourceSpecification =>
   raster(
-    `${scheme}://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}`,
+    `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}`,
     '© <a href="https://geoservices.ign.fr">IGN</a>',
     maxzoom,
     { bounds: FRANCE },
@@ -125,13 +118,8 @@ const terrain = (): RasterDEMSourceSpecification => ({
   maxzoom: DEM_MAXZOOM,
   attribution: 'Terrain <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 });
-// shortcut: Esri World Imagery is fine for a prototype; going public needs an imagery licence.
 const esri = (maxzoom: number): RasterSourceSpecification =>
-  raster(
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    'Imagery © Esri, Maxar, Earthstar Geographics',
-    maxzoom,
-  );
+  raster(ESRI.tiles, 'Imagery © Esri, Maxar, Earthstar Geographics', maxzoom);
 const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
   raster(
     `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,
@@ -209,18 +197,16 @@ function style(): StyleSpecification {
         '© <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
         17,
       ),
-      // Free national aerial photos, sharper than Esri: swisstopo SWISSIMAGE 10 cm (also its border area),
-      // basemap.at 30 cm, IGN 20–50 cm (Licence Ouverte Etalab 2.0).
-      swissimage: raster(swissTiles('ch.swisstopo.swissimage', 'jpeg'), swisstopo, 19, { bounds: SWITZERLAND }),
-      'basemap-at': raster(
-        'photo+https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',
-        '© <a href="https://basemap.at">basemap.at</a>',
-        19,
-        { bounds: AUSTRIA },
-      ),
-      // Beyond France, IGN answers zooms 13–15 with a blank white photo instead of a 404 (seen at the Swiss and
-      // Italian border, November 2026): cleared like swisstopo's blank map tiles, so the photo below shows.
-      'ign-ortho': ign('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', 19, 'map+https'),
+      // The free national photos, sharper than Esri's, each over its own country (sites/aerial.ts). Where one has no
+      // picture, the one below shows: a 404, or white cleared by the `photo+` and `map+` schemes.
+      swissimage: raster(SWISSIMAGE.tiles, swisstopo, SWISSIMAGE.maxzoom, { bounds: SWITZERLAND }),
+      'basemap-at': raster(`photo+${BASEMAP_AT.tiles}`, '© <a href="https://basemap.at">basemap.at</a>', 19, {
+        bounds: AUSTRIA,
+      }),
+      'ign-ortho': raster(`map+${IGN_ORTHO.tiles}`, '© <a href="https://geoservices.ign.fr">IGN</a>', 19, {
+        bounds: FRANCE,
+        minzoom: IGN_ORTHO.minzoom,
+      }),
       'ign-plan': ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png', 19),
       // swisstopo's national maps (free since 2021), summer and winter, and its ski touring routes. They also draw a
       // wide band of the neighbouring countries.
@@ -237,14 +223,15 @@ function style(): StyleSpecification {
       'ign-winter-trails': ign('TRACES.RANDO.HIVERNALE', 'image/png', 16),
       winter: winterSource(),
       // Declared at half its real tile size on purpose: MapLibre then builds the 3D mesh from tiles one zoom
-      // deeper, which doubles the detail of ridges and couloirs (four times the tiles, served fast).
-      dem: { ...terrain(), tileSize: DEM_SIZE / 2 },
+      // deeper, which doubles the detail of ridges and couloirs (four times the tiles, served fast). Smoothed first
+      // in the worker (`mesh://`, terrain-worker.ts): read raw, a cliff's edge comes out as a torn, jagged ridge.
+      dem: { ...terrain(), tiles: ['mesh://{z}/{x}/{y}'], tileSize: DEM_SIZE / 2 },
       'hillshade-dem': terrain(),
       // Drawn in a worker from the same terrain, 512 px like it. `rock`: steep faces from the laser terrain
       // (geo.ts rockRGBA), at its full 0.5–1 m detail.
       rock: { type: 'raster', tiles: ['rock://{z}/{x}/{y}'], tileSize: 512, minzoom: 13, maxzoom: 16 },
-      // `wall`: plain rock on the steepest ground (geo.ts wallRGBA), where the photo would streak.
-      wall: { type: 'raster', tiles: ['wall://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 14 },
+      // `wall`: the photo combed across the steepest ground, where the 3D map stretches it into streaks (geo.ts wallRGBA).
+      wall: { type: 'raster', tiles: ['wall://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 16 },
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, maxzoom: 14 },
       'terrain-filter': {
         type: 'raster',
@@ -340,14 +327,6 @@ function style(): StyleSpecification {
       // Winter snow over the photos, under the relief shading: painted snow takes the shape of the ground like
       // real snow on a photo.
       { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 200 } },
-      // Under the shading, which gives the plain rock its shape.
-      {
-        id: 'wall',
-        type: 'raster',
-        source: 'wall',
-        layout: hidden,
-        paint: { 'raster-opacity': 0.7, 'raster-fade-duration': 0 },
-      },
       {
         id: 'hillshade',
         type: 'hillshade',
@@ -355,6 +334,8 @@ function style(): StyleSpecification {
         layout: hidden,
         paint: { ...SHADE.photo, 'hillshade-accent-color': 'rgba(0,0,0,0)', 'hillshade-illumination-anchor': 'map' },
       },
+      // Over the shading: the wall brings its own light, combed like its photo, as shading on a sheer face streaks too.
+      { id: 'wall', type: 'raster', source: 'wall', layout: hidden, paint: { 'raster-fade-duration': 0 } },
       {
         id: 'rock',
         type: 'raster',

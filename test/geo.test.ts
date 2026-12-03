@@ -17,12 +17,14 @@ import {
   formatDuration,
   lngLatToTile,
   decodeTerrarium,
+  encodeTerrarium,
   upsampleQuadrant,
   boxBlur,
   sunPosition,
   rockRGBA,
   wallRGBA,
-  WALL_RGB,
+  rad,
+  deg,
   slopeAt,
   slopeClass,
   toGPX,
@@ -106,6 +108,15 @@ test('estimateHours follows DIN 33466 for hikes', () => {
 test('lngLatToTile matches a known tile (Mont Blanc, z12)', () => {
   const t = lngLatToTile(6.8652, 45.8326, 12);
   assert.deepEqual([t.x, t.y], [2126, 1459]);
+});
+
+test('elevations written back as terrarium pixels decode to the same metres, the padding left out', () => {
+  // 3×3 with one pixel of padding around the middle one, which is the tile.
+  const dem = Float32Array.from([0, 0, 0, 0, 4807.25, 0, 0, 0, 0]);
+  const px = encodeTerrarium(dem, 1, 1);
+  assert.deepEqual([...px], [146, 199, 64, 255]);
+  assert.equal(decodeTerrarium(px)[0], 4807.25);
+  assert.equal(decodeTerrarium(encodeTerrarium(Float32Array.from([-12.5]), 1))[0], -12.5);
 });
 
 test('a terrarium pixel decodes to metres, and a plane reads its slope to the edge of the grid', () => {
@@ -252,10 +263,30 @@ test('rockRGBA: clear on gentle ground, a gully on a steep face reads dark', () 
   assert.ok(at(32, 32).a > 60);
 });
 
-test('wallRGBA: only walls turn to rock, fading in from 50° to full at 65°', () => {
-  const alpha = (out: Uint8ClampedArray): number[] => [...out].filter((_, i) => i % 4 === 3);
-  assert.deepEqual(alpha(wallRGBA(Float32Array.of(30, 50, 57.5, 65, 80))), [0, 0, 128, 255, 255]);
-  assert.deepEqual([...wallRGBA(Float32Array.of(70)).slice(0, 3)], WALL_RGB);
+// A plane rising south, `tan` times as fast as it runs, with `pad` pixels round a `size` tile, 1 m a pixel.
+function wallOf(tan: number, photo: (x: number, y: number) => [number, number, number]): Uint8ClampedArray {
+  const [size, pad] = [32, 8];
+  const side = size + 2 * pad;
+  const dem = Float32Array.from({ length: side * side }, (_, i) => tan * Math.floor(i / side));
+  const slopes = new Float32Array(size * size).fill(deg(Math.atan(tan)));
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  for (let i = 0; i < size * size; i++) rgba.set([...photo(i % size, Math.floor(i / size)), 255], i * 4);
+  return wallRGBA(dem, slopes, rgba, size, 1, pad);
+}
+
+test('gentle ground keeps its photo: the wall stays clear', () => {
+  const out = wallOf(Math.tan(rad(40)), () => [200, 200, 200]);
+  assert.ok(out.every((v, i) => i % 4 !== 3 || v === 0));
+});
+
+test('a wall is combed along its contour: streaks across it merge, a band down it stays', () => {
+  // Red alternates column by column (the streaks a stretched photo draws), green changes halfway down the wall.
+  const out = wallOf(5, (x, y) => [x % 2 ? 200 : 0, y < 16 ? 200 : 0, 0]);
+  const at = (x: number, y: number): number[] => [...out.slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 4)];
+  const reds = [12, 13, 14, 15, 16].map((x) => at(x, 8)[0]!);
+  assert.ok(Math.max(...reds) - Math.min(...reds) < 30, `reds ${reds}`);
+  assert.ok(at(16, 8)[1]! > 170 && at(16, 24)[1]! < 20);
+  assert.equal(at(16, 16)[3], 255);
 });
 
 test('rock relief is lit from the north-west: a face turned to it is light, one turned away is dark', () => {

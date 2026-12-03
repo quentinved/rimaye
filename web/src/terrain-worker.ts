@@ -15,6 +15,10 @@ import {
   filterRGBA,
   rockRGBA,
   wallRGBA,
+  clearBlankTile,
+  clearWhitePixels,
+  lngLatToTile,
+  encodeTerrarium,
   metersPerPixel,
   tileCenterLat,
   SLOPE_SCALE_M,
@@ -22,6 +26,8 @@ import {
 import type { Grid, Rgba } from './geo.ts';
 import type { WorkerCancel, WorkerReply, WorkerRequest } from './terrain.ts';
 import { passImage } from './sites/esri-sentinel.ts';
+import { AERIALS, aerialTile } from './sites/aerial.ts';
+import type { Bounds } from './sites/aerial.ts';
 
 // The project is type-checked with the page's globals, where `self` is a Window: this is the part of a
 // worker's own scope the file uses.
@@ -33,6 +39,10 @@ const scope = self as unknown as WorkerScope;
 
 // A tile is drawn with the edges of its eight neighbours: room for a screen of tiles and the ring around it.
 const loadDem = createDemLoader(48);
+
+// MapLibre's 3D mesh reads the terrain every fourth pixel (128 cells over a 512 px tile). Smoothed over as much
+// first, a cliff's edge no longer falls between two readings as a row of spikes.
+const MESH_BLUR = 2;
 
 // The infrared band that tells snow from cloud is 20 m: one zoom-12 picture of a pass (13 m pixels in the Alps)
 // serves every closer zoom, and further out than zoom 10 the snowline alone draws the snow.
@@ -73,6 +83,49 @@ async function seenAt(z: number, x: number, y: number, date: number): Promise<Gr
   return grid;
 }
 
+// The photo under a terrain tile as the satellite base shows it: every photo of the stack over the tile, one zoom
+// deeper and 256 px a piece, as MapLibre draws them, each with its white "no picture" cleared. Null when Esri's,
+// at the bottom, does not load: the wall is then left to the photo itself.
+async function photoUnder(z: number, x: number, y: number): Promise<Uint8ClampedArray | null> {
+  const ctx = new OffscreenCanvas(DEM_SIZE, DEM_SIZE).getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('no 2D canvas in the worker');
+  const half = DEM_SIZE / 2;
+  const quarters = await Promise.all(
+    [0, 1].flatMap((dy) =>
+      [0, 1].map(async (dx) => {
+        const [qz, qx, qy] = [z + 1, 2 * x + dx, 2 * y + dy];
+        const over = AERIALS.filter((a) => qz >= (a.minzoom ?? 0) && (!a.bounds || coversTile(a.bounds, qz, qx, qy)));
+        const tiles = await Promise.all(over.map((a) => aerialTile(a, qz, qx, qy).catch(() => null)));
+        return { dx, dy, layers: over.map((a, i) => ({ blank: a.blank, tile: tiles[i] })) };
+      }),
+    ),
+  );
+  if (quarters.some((q) => !q.layers[0]?.tile)) return null;
+  const scratch = new OffscreenCanvas(half, half).getContext('2d', { willReadFrequently: true });
+  if (!scratch) throw new Error('no 2D canvas in the worker');
+  for (const { dx, dy, layers } of quarters)
+    for (const { blank, tile } of layers) {
+      if (!tile) continue;
+      if (blank) {
+        scratch.clearRect(0, 0, half, half);
+        scratch.drawImage(tile, 0, 0, half, half);
+        const px = scratch.getImageData(0, 0, half, half);
+        (blank === 'white pixels' ? clearWhitePixels : clearBlankTile)(px.data);
+        scratch.putImageData(px, 0, 0);
+        ctx.drawImage(scratch.canvas, dx * half, dy * half);
+      } else ctx.drawImage(tile, dx * half, dy * half, half, half);
+      tile.close();
+    }
+  return ctx.getImageData(0, 0, DEM_SIZE, DEM_SIZE).data;
+}
+
+// Whether a box holds part of tile z/x/y, as MapLibre's `bounds` decide which tiles a source asks for.
+function coversTile([west, south, east, north]: Bounds, z: number, x: number, y: number): boolean {
+  const nw = lngLatToTile(west, north, z);
+  const se = lngLatToTile(east, south, z);
+  return x >= nw.x && x <= se.x && y >= nw.y && y <= se.y;
+}
+
 async function toPng(rgba: Rgba): Promise<ArrayBuffer> {
   const canvas = new OffscreenCanvas(DEM_SIZE, DEM_SIZE);
   const ctx = canvas.getContext('2d');
@@ -97,15 +150,24 @@ scope.onmessage = async ({ data }) => {
       return scope.postMessage({ id, relief }, [elev.buffer, ax.buffer, ay.buffer, block.buffer, expo.buffer]);
     }
     const { z, x, y } = data;
+    if (data.kind === 'mesh') {
+      const pad = MESH_BLUR + 1;
+      const ground = await paddedTile(loadDem, z, x, y, pad);
+      if (!running.has(id)) return;
+      const rgba = encodeTerrarium(boxBlur(ground, DEM_SIZE + 2 * pad, MESH_BLUR), DEM_SIZE, pad);
+      const bitmap = await createImageBitmap(new ImageData(rgba, DEM_SIZE, DEM_SIZE));
+      return scope.postMessage({ id, bitmap }, [bitmap]);
+    }
     const cell = metersPerPixel(tileCenterLat(y, z), z, DEM_SIZE);
     const r = Math.round(SLOPE_SCALE_M / cell);
     // What the blurs (rockRGBA's reach 2 px) and the gradient read past the tile's edge.
     const pad = Math.max(2, r) + 1;
     const side = DEM_SIZE + 2 * pad;
     // A pass that does not load leaves the snowline to draw the tile.
-    const [ground, seen] = await Promise.all([
+    const [ground, seen, photo] = await Promise.all([
       paddedTile(loadDem, z, x, y, pad),
       data.kind === 'winter' ? seenAt(z, x, y, data.date).catch(() => null) : null,
+      data.kind === 'wall' ? photoUnder(z, x, y) : null,
     ]);
     if (!running.has(id)) return;
     if (data.kind === 'rock') {
@@ -121,7 +183,9 @@ scope.onmessage = async ({ data }) => {
         : data.kind === 'filter'
           ? filterRGBA(dem, slopes, aspectGrid(smooth, side, cell, pad), data.filter)
           : data.kind === 'wall'
-            ? wallRGBA(slopes)
+            ? photo
+              ? wallRGBA(ground, slopes, photo, DEM_SIZE, cell, pad)
+              : new Uint8ClampedArray(DEM_SIZE * DEM_SIZE * 4)
             : slopeRGBA(slopes);
     const png = await toPng(rgba);
     scope.postMessage({ id, png }, [png]);
