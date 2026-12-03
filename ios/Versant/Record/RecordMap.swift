@@ -79,6 +79,8 @@ struct RecordMap: UIViewRepresentable {
         private var showingGuide = false
         private var awaitsFraming = false
         private let flag = MKPointAnnotation()
+        /// Where the line begins: with the flag at its end, it says which way the line goes.
+        private let start = MKPointAnnotation()
         private var relief: ReliefOverlay?
         private static let reliefDistance = 9000.0
 
@@ -155,7 +157,7 @@ struct RecordMap: UIViewRepresentable {
 
         private func drawGuide(on map: MKMapView) {
             map.removeOverlays(guideLines)
-            map.removeAnnotation(flag)
+            map.removeAnnotations([flag, start])
             let parts = guide?.line ?? []
             // A cased line reads on snow and on forest alike.
             guideLines = parts.map { Self.line($0, "casing") } + parts.map { Self.line($0, "guide") }
@@ -166,6 +168,10 @@ struct RecordMap: UIViewRepresentable {
             if let end = parts.last?.last {
                 flag.coordinate = end.coordinate
                 map.addAnnotation(flag)
+            }
+            if let first = parts.first?.first {
+                start.coordinate = first.coordinate
+                map.addAnnotation(start)
             }
         }
 
@@ -273,10 +279,15 @@ struct RecordMap: UIViewRepresentable {
                 view.isAccessibilityElement = true
                 view.accessibilityLabel = String(localized: "Your position")
             } else {
-                let symbol = UIImage.SymbolConfiguration(textStyle: .title2).applying(
+                let begins = annotation === start
+                let symbol = UIImage.SymbolConfiguration(textStyle: begins ? .body : .title2).applying(
                     UIImage.SymbolConfiguration(paletteColors: [.white, RecordMap.guideColour]))
-                view.image = UIImage(systemName: "flag.checkered.circle.fill", withConfiguration: symbol)
-                view.centerOffset = CGPoint(x: 0, y: -(view.image?.size.height ?? 0) / 2)
+                // shortcut: the 3D satellite map leaves both marks out when it shows the whole line (the simulator,
+                // iOS 18.2; Standard and Relief draw them). Draw them as overlays if a phone does the same.
+                view.image = UIImage(systemName: begins ? "play.circle.fill" : "flag.checkered.circle.fill", withConfiguration: symbol)
+                view.centerOffset = begins ? .zero : CGPoint(x: 0, y: -(view.image?.size.height ?? 0) / 2)
+                view.isAccessibilityElement = true
+                view.accessibilityLabel = begins ? String(localized: "Start of the line") : String(localized: "End of the line")
             }
             return view
         }

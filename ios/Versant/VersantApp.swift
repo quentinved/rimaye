@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UserNotifications
 import VersantKit
 
 @main
@@ -32,6 +33,10 @@ final class AppModel {
     var tab: AppTab
     /// The activity pages open on top of the list.
     var activityPath: [UUID] = []
+    /// A recorded track opened from another app: follow it, or keep it as an activity?
+    var opened: WebMapModel.Offer?
+    /// A file opened in Versant that is no GPX track.
+    var unreadable = false
 
     init(options: LaunchOptions) {
         self.options = options
@@ -65,6 +70,21 @@ final class AppModel {
 
     private func wire() {
         web.onLine = { [weak self] in self?.follow($0) }
+        recorder.onLeftLine = { [weak self] in self?.leftLine($0) }
+    }
+
+    /// Off the line: the phone shakes when its screen is on, and rings a notification from a pocket.
+    private func leftLine(_ progress: RouteProgress) {
+        guard UIApplication.shared.applicationState != .active else {
+            return UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Off the line")
+        let away = Format.distance(progress.offRoute)
+        content.body = String(localized: "The line is \(away) away") + " · \(Sight.compassPoint(progress.toward))"
+        content.sound = .default
+        // One at a time: a new one replaces the last.
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "off-the-line", content: content, trigger: nil))
     }
 
     /// A screen that shows the position came up. The demo has its own position and never asks for the GPS.
@@ -110,6 +130,23 @@ final class AppModel {
         SavedLines.keep(guide)
         recorder.guide = guide
         tab = .record
+        // Asked as the first line is chosen: leaving it rings with the phone in a pocket only with this. Not over
+        // the demo's screenshots.
+        if !options.demo { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+    }
+
+    /// A GPX file sent to Versant: AirDrop from a computer, Files, Mail, another app. A line drawn on a map is
+    /// followed at once; a recorded track (its points have times) may be a day to keep, so that is asked.
+    func open(_ file: URL) {
+        guard let guide = try? Guide(gpx: file) else { return unreadable = true }
+        if guide.line.first?.first?.time == nil { follow(guide) } else { opened = WebMapModel.Offer(file: file, guide: guide) }
+    }
+
+    /// The track opened, kept with the recordings.
+    func keep(_ file: URL) {
+        guard let activity = try? store.importGPX(from: file) else { return unreadable = true }
+        activityPath = [activity.id]
+        tab = .activities
     }
 }
 
@@ -132,5 +169,17 @@ struct RootView: View {
                 .tag(AppTab.activities)
         }
         .modifier(MapHandOff(web: app.web, follow: app.follow))
+        .onOpenURL { app.open($0) }
+        .confirmationDialog(app.opened?.guide.title ?? "",
+                            isPresented: Binding(get: { app.opened != nil }, set: { if !$0 { app.opened = nil } }),
+                            titleVisibility: .visible, presenting: app.opened) { file in
+            Button("Follow this line while recording") { app.follow(file.guide) }
+            Button("Save it in Activities") { app.keep(file.file) }
+        }
+        .alert("Import failed", isPresented: $app.unreadable) {
+            Button("OK") {}
+        } message: {
+            Text("This file could not be read as a GPX track.")
+        }
     }
 }

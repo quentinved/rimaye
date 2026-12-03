@@ -24,6 +24,8 @@ extension TrackPoint {
 @Observable
 final class LocationFeed: NSObject, CLLocationManagerDelegate {
     private(set) var status: CLAuthorizationStatus
+    /// Where the top of the phone points, in degrees clockwise from north; nil until the compass answers.
+    private(set) var heading: Double?
     @ObservationIgnored var onFix: ((Fix) -> Void)?
     @ObservationIgnored private let manager = CLLocationManager()
 
@@ -45,6 +47,18 @@ final class LocationFeed: NSObject, CLLocationManagerDelegate {
     }
 
     func stop() { manager.stopUpdatingLocation() }
+
+    /// The compass, for as long as something on screen points with it.
+    func watchHeading(_ on: Bool) {
+        guard CLLocationManager.headingAvailable() else { return }
+        manager.headingFilter = 3
+        if on { manager.startUpdatingHeading() } else { manager.stopUpdatingHeading() }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading reading: CLHeading) {
+        guard reading.headingAccuracy >= 0 else { return } // a compass that needs calibrating says nothing true
+        heading = reading.trueHeading >= 0 ? reading.trueHeading : reading.magneticHeading
+    }
 
     /// On for the length of a recording.
     func keepInBackground(_ on: Bool) {

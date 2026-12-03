@@ -22,8 +22,12 @@ final class Recorder {
         didSet {
             route = guide.map { RouteGuide($0.line.map { thinned($0, to: 2000) }) }
             progress = latest.flatMap { route?.progress(at: $0.point) }
+            alarm = OffRouteAlarm()
         }
     }
+    /// Called when a reading takes the walker off the line followed, once per time they leave it.
+    @ObservationIgnored var onLeftLine: ((RouteProgress) -> Void)?
+    @ObservationIgnored private var alarm = OffRouteAlarm()
     /// Where the last reading stands on the line followed.
     private(set) var progress: RouteProgress?
     @ObservationIgnored private var route: RouteGuide?
@@ -64,6 +68,7 @@ final class Recorder {
         stats = builder.stats
         filter.reset()
         climbRate = nil
+        alarm = OffRouteAlarm()
         startedAt = now
         activeBefore = 0
         resumedAt = now
@@ -92,6 +97,7 @@ final class Recorder {
         latest = fix
         // While recording the place on the line only moves forward; before the start it is simply the nearest.
         progress = route?.progress(at: fix.point, after: phase == .idle ? nil : progress?.along)
+        if phase == .recording, let progress, alarm.leftLine(progress, accuracy: fix.accuracy) { onLeftLine?(progress) }
         guard phase == .recording, filter.accept(fix.point, accuracy: fix.accuracy) else { return }
         let newSegment = segments[segments.count - 1].isEmpty
         segments[segments.count - 1].append(fix.point)
@@ -140,6 +146,19 @@ struct Guide: Hashable, Codable {
     var ref: String
     var title: String
     var line: Segments
+
+    /// The same line walked from its end: a file often goes the other way round.
+    var reversed: Guide { Guide(ref: ref, title: title, line: line.reversed().map { $0.reversed() }) }
+}
+
+extension Guide {
+    /// A GPX file as a line to follow, named after its track or the file. `url` may come from Files (security-scoped).
+    init(gpx url: URL) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let doc = try GPX.parse(Data(contentsOf: url))
+        self.init(ref: "line", title: doc.name ?? url.deletingPathExtension().lastPathComponent, line: doc.segments)
+    }
 }
 
 extension Recorder {

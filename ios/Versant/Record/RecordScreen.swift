@@ -36,7 +36,6 @@ struct RecordScreen: View {
         }
         .background(Theme.background)
         .sensoryFeedback(.impact(weight: .heavy), trigger: recorder.phase)
-        .sensoryFeedback(trigger: recorder.isOffRoute) { _, off in off && recorder.phase == .recording ? .warning : nil }
         .sheet(isPresented: $saving) { SaveSheet() }
         .sheet(isPresented: $pickingGuide) { GuidePicker() }
         .sheet(isPresented: $managingOffline) { OfflineSheet(visible: visible) }
@@ -139,14 +138,15 @@ struct RecordScreen: View {
             HStack(spacing: 8) {
                 Image(systemName: off ? "exclamationmark.triangle.fill" : "point.topleft.down.to.point.bottomright.curvepath.fill")
                 if off, recorder.phase == .idle {
-                    Text("The line is \(distance(progress.offRoute)) away")
+                    Text("The line is \(Format.distance(progress.offRoute)) away")
                 } else if off {
-                    Text("Off the line · \(distance(progress.offRoute))")
+                    Text("Off the line · \(Format.distance(progress.offRoute))")
                 } else if let climb = progress.remainingAscent, climb >= 10 {
                     Text("\(Format.km(progress.remaining)) km left · \(Format.metres(climb)) m to climb")
                 } else {
                     Text("\(Format.km(progress.remaining)) km left")
                 }
+                if off { TowardLine(bearing: progress.toward) }
             }
             .font(.subheadline.weight(.bold))
             .padding(.horizontal, 14)
@@ -158,10 +158,6 @@ struct RecordScreen: View {
             .animation(.snappy, value: off)
             .accessibilityElement(children: .combine)
         }
-    }
-
-    private func distance(_ metres: Double) -> String {
-        metres < 1000 ? "\(Format.metres((metres / 10).rounded() * 10)) m" : "\(Format.km(metres)) km"
     }
 
     // MARK: Panel
@@ -234,6 +230,10 @@ struct RecordScreen: View {
                         Text(guideSummary).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
+                    Button("Walk it the other way", systemImage: "arrow.uturn.backward.circle.fill") { recorder.guide = guide.reversed }
+                        .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
                     Button("Stop following", systemImage: "xmark.circle.fill") { recorder.guide = nil }
                         .labelStyle(.iconOnly)
                         .font(.title3)
@@ -251,8 +251,9 @@ struct RecordScreen: View {
                         }
                     }
                     .disabled(app.web.taking)
-                    Button { pickingGuide = true } label: { chip("magnifyingglass", Text("Search")) }
-                        .frame(maxWidth: 116)
+                    // Search, the lines followed before, a GPX file, a link from a computer.
+                    Button { pickingGuide = true } label: { chip("square.and.arrow.down", Text("Other lines")) }
+                        .frame(maxWidth: 140)
                 }
                 .foregroundStyle(.primary)
             }
@@ -396,8 +397,46 @@ struct RecordScreen: View {
         }
     }
 
-    /// The climb so far, drawn small: the shape of the day at a glance.
+    /// The line followed, drawn small with the walker on it: what is still to climb, and where. Without a line
+    /// with altitudes, the climb so far: the shape of the day at a glance.
     @ViewBuilder private var sparkline: some View {
+        if let guide = recorder.guide, let length = recorder.guideLength, length > 0, recorder.guideAscent != nil {
+            ahead(profile([guide.line.flatMap { $0 }], samples: 90), at: (recorder.progress?.along ?? 0) / length)
+        } else {
+            climbSoFar
+        }
+    }
+
+    /// `fraction` is how much of the line is behind the walker.
+    @ViewBuilder private func ahead(_ samples: [ProfileSample], at fraction: Double) -> some View {
+        if let last = samples.last, let low = samples.map(\.ele).min(), let high = samples.map(\.ele).max(), high - low > 15 {
+            let here = fraction * last.distance
+            let spot = samples.min { abs($0.distance - here) < abs($1.distance - here) }
+            Chart {
+                ForEach(samples) { sample in
+                    AreaMark(x: .value("Distance", sample.distance), yStart: .value("Floor", low), yEnd: .value("Altitude", sample.ele))
+                        .foregroundStyle(LinearGradient(colors: [Self.guideColour.opacity(0.45), Self.guideColour.opacity(0.03)],
+                                                        startPoint: .top, endPoint: .bottom))
+                    LineMark(x: .value("Distance", sample.distance), y: .value("Altitude", sample.ele))
+                        .foregroundStyle(Self.guideColour)
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                }
+                if let spot {
+                    RuleMark(x: .value("Distance", spot.distance)).foregroundStyle(.white.opacity(0.5))
+                    PointMark(x: .value("Distance", spot.distance), y: .value("Altitude", spot.ele))
+                        .foregroundStyle(Theme.accent)
+                        .symbolSize(90)
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartYScale(domain: low...high)
+            .frame(height: 48)
+            .accessibilityLabel("Elevation profile of the line, with your position")
+        }
+    }
+
+    @ViewBuilder private var climbSoFar: some View {
         let samples = profile(recorder.segments, samples: 70)
         if samples.count > 8, let low = samples.map(\.ele).min(), let high = samples.map(\.ele).max(), high - low > 15 {
             Chart(samples) { sample in
@@ -428,5 +467,26 @@ struct RecordScreen: View {
                 .overlay(Capsule().strokeBorder(Theme.hairline))
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// An arrow to the line from where the walker stands. Turned with the phone when its compass answers, so it points
+/// the way to walk; else drawn as on a map with north up, which the compass point beside it says.
+private struct TowardLine: View {
+    @Environment(LocationFeed.self) private var feed
+    let bearing: Double
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "location.north.fill")
+                // Not animated: from 359° to 1° an animation would spin it a whole turn. A reading every 3° is smooth.
+                .rotationEffect(.degrees(bearing - (feed.heading ?? 0)))
+            Text(verbatim: Sight.compassPoint(bearing))
+        }
+        .padding(.leading, 4)
+        .onAppear { feed.watchHeading(true) }
+        .onDisappear { feed.watchHeading(false) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: Sight.compassPoint(bearing)))
     }
 }

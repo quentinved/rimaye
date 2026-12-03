@@ -18,6 +18,12 @@ enum Demo {
         (46.08207, 6.93742), (46.08212, 6.93748),
     ]
 
+    /// The Bel Oiseau line to follow, with the made-up altitudes of `track`.
+    static var guide: Guide {
+        Guide(ref: "c2c/route/45139", title: "Bel Oiseau : Voie Normale par le Col du Bel Oiseau",
+              line: [track(hours: 1, end: .now).map { TrackPoint(lat: $0.lat, lon: $0.lon, ele: $0.ele) }])
+    }
+
     /// Where the Peaks tab stands when there is no GPS: the Emosson dam, facing the Mont Blanc massif.
     static let viewpoint = Fix(point: TrackPoint(lat: 46.0668, lon: 6.9325, ele: 1965, time: .now), accuracy: 5)
 
@@ -84,8 +90,7 @@ enum Demo {
         let whole = track(hours: 2.9, end: .now + 0.33 * 2.9 * 3600)
         let done = Array(whole.prefix { ($0.time ?? .now) <= .now })
         recorder.sport = .skitouring
-        recorder.guide = Guide(ref: "c2c/route/45139", title: "Bel Oiseau : Voie Normale par le Col du Bel Oiseau",
-                               line: [line.map { TrackPoint(lat: $0.0, lon: $0.1) }])
+        recorder.guide = guide
         recorder.startDemo(with: done)
         Task {
             for point in whole.dropFirst(done.count) {
@@ -102,8 +107,8 @@ extension AppModel {
     func applyDebugFlags() {
         if let index = options.activity, store.activities.indices.contains(index) { activityPath = [store.activities[index].id] }
         if options.show3D, let first = store.activities.first { try? showIn3D(first) }
-        if let ref = options.follow {
-            Task { if let guide = try? await VersantAPI.guide(ref, server: options.server) { follow(guide) } }
+        if let ref = options.follow { // "demo": the demo's line, seen from the viewpoint 2 km away
+            Task { if let guide = ref == "demo" ? Demo.guide : try? await VersantAPI.guide(ref, server: options.server) { follow(guide) } }
         }
         if options.peak != nil, options.tab == .map { // "See on the 3D map", for Mont Blanc
             Task {

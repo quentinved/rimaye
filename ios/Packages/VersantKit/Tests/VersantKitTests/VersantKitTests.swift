@@ -168,6 +168,7 @@ private func line(_ eles: [Double], step: Double = 100, dt: TimeInterval = 60, f
     #expect(abs(p.along - 250) < 2)
     #expect(abs(p.remaining - 150) < 2)
     #expect(abs((p.remainingAscent ?? 0) - 75) < 5)
+    #expect(abs(p.toward - 270) < 1) // the line is to the west
 
     // Before the start and past the end, the ends of the line are the nearest places.
     let before = try #require(guide.progress(at: TrackPoint(lat: 46 - 0.001, lon: 7)))
@@ -188,6 +189,44 @@ private func line(_ eles: [Double], step: Double = 100, dt: TimeInterval = 60, f
     let comingDown = try #require(guide.progress(at: halfway, after: 250)) // already past the top
     #expect(abs(comingDown.along - 300) < 1)
     #expect(abs(comingDown.remaining - 100) < 1)
+}
+
+@Test func theAlarmRingsOnceWhenTheWalkerLeavesTheLine() throws {
+    let guide = RouteGuide([line([1000, 1000, 1000, 1000, 1000])])
+    func east(_ metres: Double) -> TrackPoint { TrackPoint(lat: 46 + 200.0 / 111_195, lon: 7 + metres / (111_195 * cos(46 * Double.pi / 180))) }
+    var alarm = OffRouteAlarm()
+    func ring(_ metres: Double) -> Bool { alarm.leftLine(guide.progress(at: east(metres)), accuracy: 5) }
+    #expect(!ring(500)) // walking to the line: it was never joined
+    #expect(!ring(10))
+    #expect(ring(80))
+    #expect(!ring(100))  // still off: said once
+    #expect(!ring(55))   // back under the limit, not yet on the line
+    #expect(!ring(70))   // a wobble around the limit rings nothing
+    #expect(!ring(5))
+    #expect(ring(90))    // on the line again, then off again
+    let withNoLine = alarm.leftLine(nil, accuracy: 5)
+    #expect(!withNoLine)
+}
+
+@Test func aSharedPlanLinkGivesItsLine() throws {
+    // Both texts made by encodeLine in web/src/geo.ts.
+    let line = try #require(decodeLine("BobQVLSrsgRkjAHaAWAE7BiQA8gBZA"))
+    #expect(line.count == 2)
+    #expect(line[0].map(\.lat) == [46.06682, 46.06752, 46.068])
+    #expect(line[0].map(\.lon) == [6.93251, 6.93301, 6.9341])
+    #expect(line[1] == [TrackPoint(lat: 46.07, lon: 6.95), TrackPoint(lat: 46.0705, lon: 6.951)])
+    #expect(decodeLine("BJ-NBo-vqAQBAw") == [[TrackPoint(lat: -45.25, lon: -0.5), TrackPoint(lat: -45.25002, lon: -0.50001)]])
+    #expect(decodeLine("BobQVLSrsgRkjAHaAWAE7BiQA8gBZ") == nil) // cut short
+    #expect(decodeLine("not a line!") == nil)
+
+    let link = "https://versant.quentinvedrenne.com/?plan=skitour.BobQVLSrsgRkjAHaAWAE7BiQA8gBZA&name=Bel%20Oiseau"
+    #expect(SharedLink(link) == .plan(name: "Bel Oiseau", sport: .skitouring, line: line))
+    #expect(SharedLink(" http://127.0.0.1:8787/?plan=BJ-NBo-vqAQBAw\n") == .plan(name: nil, sport: nil, line: decodeLine("BJ-NBo-vqAQBAw")!))
+    #expect(SharedLink("https://rimaye.quentinvedrenne.com/?plan=kayak.BJ-NBo-vqAQBAw") == .plan(name: nil, sport: nil, line: decodeLine("BJ-NBo-vqAQBAw")!))
+    #expect(SharedLink("https://rimaye.quentinvedrenne.com/?doc=c2c/route/45139#13/46/7") == .itinerary(ref: "c2c/route/45139"))
+    #expect(SharedLink("https://versant.quentinvedrenne.com/?doc=c2c/route/..%2Fadmin") == nil)
+    #expect(SharedLink("https://versant.quentinvedrenne.com/?plan=hiking.garbage") == nil)
+    #expect(SharedLink("bel oiseau") == nil)
 }
 
 @Test func bearingsAndElevationAngles() {
@@ -278,7 +317,7 @@ private func line(_ eles: [Double], step: Double = 100, dt: TimeInterval = 60, f
 
 @Test func offTheLineOnlyBeyondWhatTheGPSWanders() {
     func off(_ metres: Double, accuracy: Double) -> Bool {
-        RouteProgress(offRoute: metres, along: 0, remaining: 0).isOffRoute(accuracy: accuracy)
+        RouteProgress(offRoute: metres, along: 0, remaining: 0, toward: 0).isOffRoute(accuracy: accuracy)
     }
     #expect(!off(55, accuracy: 5))
     #expect(off(65, accuracy: 5))

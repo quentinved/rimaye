@@ -9,6 +9,11 @@ enum Format {
         return km.formatted(.number.precision(.fractionLength(km < 100 ? (km < 10 ? 2 : 1) : 0)))
     }
 
+    /// "240 m" to the nearest ten, "1.35 km" from a kilometre: how far away something is.
+    static func distance(_ metres: Double) -> String {
+        metres < 1000 ? "\(Self.metres((metres / 10).rounded() * 10)) m" : "\(km(metres)) km"
+    }
+
     static func metres(_ value: Double?) -> String {
         guard let value else { return "–" }
         return value.rounded().formatted(.number.precision(.fractionLength(0)))

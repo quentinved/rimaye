@@ -421,6 +421,26 @@
         }
       }
     },
+    "Elevation profile of the line, with your position" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil altimétrique du tracé, avec votre position"
+          }
+        }
+      }
+    },
+    "End of the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fin du tracé"
+          }
+        }
+      }
+    },
     "Export GPX" : {
       "localizations" : {
         "fr" : {
@@ -437,16 +457,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Récupération de la zone…"
-          }
-        }
-      }
-    },
-    "Find an itinerary" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trouvez un itinéraire"
           }
         }
       }
@@ -487,6 +497,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivre ce tracé pendant l'enregistrement"
+          }
+        }
+      }
+    },
+    "From a computer or another app" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis un ordinateur ou une autre app"
           }
         }
       }
@@ -771,6 +791,16 @@
         }
       }
     },
+    "Off the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors tracé"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "fr" : {
@@ -871,6 +901,16 @@
         }
       }
     },
+    "Other lines" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres tracés"
+          }
+        }
+      }
+    },
     "Outings" : {
       "localizations" : {
         "fr" : {
@@ -887,6 +927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Col"
+          }
+        }
+      }
+    },
+    "Paste a link to a line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coller le lien d’un tracé"
           }
         }
       }
@@ -917,6 +967,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sommets"
+          }
+        }
+      }
+    },
+    "Planned on a computer? In Plan, Share link copies a link to paste here, and Export GPX gives a file to AirDrop to this phone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparé sur un ordinateur ? Dans Plan, « Share link » copie un lien à coller ici, et « Export GPX » donne un fichier à envoyer sur ce téléphone par AirDrop."
           }
         }
       }
@@ -1061,22 +1121,12 @@
         }
       }
     },
-    "Search" : {
+    "Save it in Activities" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chercher"
-          }
-        }
-      }
-    },
-    "Search a summit or a route. Its line shows on the map while you record." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cherchez un sommet ou un itinéraire. Son tracé s'affiche sur la carte pendant l'enregistrement."
+            "value" : "L’enregistrer dans Activités"
           }
         }
       }
@@ -1097,6 +1147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partager le fichier GPX"
+          }
+        }
+      }
+    },
+    "Shared itinerary" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itinéraire partagé"
           }
         }
       }
@@ -1201,6 +1261,16 @@
         }
       }
     },
+    "Start of the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Début du tracé"
+          }
+        }
+      }
+    },
     "Stop following" : {
       "localizations" : {
         "fr" : {
@@ -1221,12 +1291,12 @@
         }
       }
     },
-    "Summit, route, place" : {
+    "Summit, route, place, link" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sommet, itinéraire, lieu"
+            "value" : "Sommet, itinéraire, lieu, lien"
           }
         }
       }
@@ -1447,6 +1517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versant a besoin de votre position pour enregistrer une trace."
+          }
+        }
+      }
+    },
+    "Walk it the other way" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le faire dans l’autre sens"
           }
         }
       }

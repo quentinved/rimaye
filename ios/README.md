@@ -28,10 +28,20 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
   "Recovered recording".
 - **Following a line**: on the Map tab, open an itinerary or draw a line with Plan; on the Record tab, "Use the
   line from the map" asks the page to export it (the page's own GPX export, caught as a download) and draws it
-  on the record map. No API needed, so it works on the published page. While recording, a banner says what is
-  left (distance, climb) or how far off the line you are, with a haptic warning past 60 m; the map can turn
-  with the direction of travel. The page's own GPX buttons offer "Follow this line while recording" or the
-  share sheet. Searching an itinerary by name is still there, and needs the API.
+  on the record map. No API needed, so it works on the published page. The page's own GPX buttons offer "Follow
+  this line while recording" or the share sheet. "Other lines" on the Record tab holds the rest: the itinerary
+  search (needs the API), the lines followed before (kept on the phone), a GPX file from Files, and a link
+  pasted from a computer: the web planner's "Share link" carries the whole line and its sport (`?plan=`, read by
+  `SharedLink` in VersantKit), a `?doc=` link names an itinerary. Copied on a Mac, the link pastes on the
+  iPhone. A GPX file sent to the phone (AirDrop from "Export GPX", Files, Mail, another app) opens in Versant:
+  a drawn line is followed at once, a recorded track (with times) asks "Follow" or "Save it in Activities".
+  The record map marks the line's start and end (the 3D satellite style leaves them out at the whole-line
+  overview in the simulator), and a button walks it the other way. While recording, a banner says what is left
+  (distance, climb) or how far off the line you are, with an arrow to it that turns with the phone's compass
+  and its compass point; the small profile becomes the line's, with you on it; the map can turn with the
+  direction of travel. Leaving the line (past 60 m, once you have been on it) shakes the phone, or rings a
+  notification when it is locked; it rings again only after you are back within 30 m (`OffRouteAlarm`).
+  No universal links yet: a Versant link tapped on the phone opens Safari, not the app.
 - **Peaks**: hold the phone up and the summits, passes and huts in view are named over the camera picture, each
   where it stands, from the phone's attitude (CoreMotion) and position. A ridge in front hides them: line of
   sight on the same terrain tiles as the web map (Mapterhorn, zoom 10), with the Earth's curve and refraction.
@@ -68,7 +78,8 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
 ```
 ios/Packages/VersantKit   the logic, Foundation only, with tests: stats (distance, ascent with a 4 m
                           threshold, moving time, climb rate), GPS fix filter, GPX in and out, recording log,
-                          RouteGuide (place on a line, what is left), Sight (bearings, line of sight, projection),
+                          RouteGuide (place on a line, what is left, which way
+                          it is, the off-line alarm), SharedLink (a shared plan or itinerary link), Sight (bearings, line of sight, projection),
                           Relief (shading, slope classes, contours, the tiles an area needs), OfflineCatalog
                           (the API's answers from kept areas, with the server's filters)
 ios/Versant/Record        Recorder, LocationFeed (CoreLocation), Journal (crash-safe log), RecordScreen

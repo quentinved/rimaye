@@ -9,6 +9,8 @@ public struct RouteProgress: Sendable, Equatable {
     public var remaining: Double
     /// Metres still to climb along the line; nil when the line carries no altitudes.
     public var remainingAscent: Double?
+    /// Compass bearing from the position to that nearest point, in degrees clockwise from north: where the line is.
+    public var toward: Double
 
     /// Further from the line than a GPS on a mountain path wanders by itself. `accuracy` is the fix's, in metres.
     public func isOffRoute(accuracy: Double) -> Bool { offRoute > max(60, accuracy * 2) }
@@ -68,6 +70,30 @@ public struct RouteGuide: Sendable, Equatable {
             let here = ascents[pick.index - 1] + pick.t * (ascents[pick.index] - ascents[pick.index - 1])
             remainingAscent = max(0, ascents[ascents.count - 1] - here)
         }
-        return RouteProgress(offRoute: pick.off, along: pick.along, remaining: length - pick.along, remainingAscent: remainingAscent)
+        let a = points[pick.index - 1], b = points[pick.index]
+        let toward = atan2((a.lon + pick.t * (b.lon - a.lon) - p.lon) * east, (a.lat + pick.t * (b.lat - a.lat) - p.lat) * north)
+            * 180 / .pi
+        return RouteProgress(offRoute: pick.off, along: pick.along, remaining: length - pick.along, remainingAscent: remainingAscent,
+                             toward: (toward + 360).truncatingRemainder(dividingBy: 360))
+    }
+}
+
+/// Says once that the walker left the line: only after they were on it, so the walk to its start rings nothing, and
+/// again only once they are back within 30 m of it, so a GPS that wanders around the limit does not ring at every fix.
+public struct OffRouteAlarm: Sendable {
+    private var armed = false
+
+    public init() {}
+
+    /// True when this reading has just taken the walker off the line. `accuracy` is the fix's, in metres.
+    public mutating func leftLine(_ progress: RouteProgress?, accuracy: Double) -> Bool {
+        guard let progress else { return false }
+        if progress.offRoute <= 30 {
+            armed = true
+            return false
+        }
+        guard armed, progress.isOffRoute(accuracy: accuracy) else { return false }
+        armed = false
+        return true
     }
 }
