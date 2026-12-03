@@ -171,18 +171,19 @@ const ways = createWays(map, {
 });
 const ideas = createIdeas(map, {
   open: (doc) => void catalog.open(doc),
-  planTo: (place) => ways.goTo(place),
+  planTo: (place) => {
+    navigate('plan');
+    ways.goTo(place);
+  },
   showFly: (center) => {
     navigate('fly');
     map.flyTo({ center, zoom: 13, pitch: 60, duration: 1600, essential: true });
   },
-  // While the ideas are open a tap on the map is theirs, not a start or an end for Plan.
-  onToggle: (open) => ways.setActive(view === 'plan' && !open),
 });
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
   open: (p, options) => void places.open(p, options),
-  busy: () => view === 'plan' || view === 'fly',
+  busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
   onToggle: () => dock.sync(),
 });
 const places = createPlaces(map, {
@@ -210,7 +211,8 @@ const catalog = createCatalog(map, {
   planner,
   places,
   showPhotos: (list, i) => dock.photos?.open(list, i),
-  inPlanMode: () => view === 'plan' || view === 'fly', // in Fly a tap on the map reads the wind there
+  // In Fly a tap on the map reads the wind there, in Ideas it moves the circle.
+  inPlanMode: () => view === 'plan' || view === 'fly' || view === 'ideas',
   photoAt: (pt) => !!dock.photos?.hit(pt),
   wish: (q) => wishRow(q),
   navigate: (v, opts) => navigate(v, opts),
@@ -248,12 +250,12 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   view = next;
   document.body.dataset.view = next;
   $$('.view').forEach((s) => (s.hidden = s.dataset.view !== next));
-  const tab = ['plan', 'saved', 'fly'].includes(next) ? next : 'explore';
-  $$('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
+  const tab = ['ideas', 'plan', 'saved', 'fly'].includes(next) ? next : 'explore';
+  $$('.tabbar [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   searchBox.setAttribute('aria-expanded', String(next === 'search'));
   if (next !== 'search') searchBox.removeAttribute('aria-activedescendant');
-  ways.setActive(next === 'plan' && !ideas.open);
-  ideas.setActive(next === 'plan');
+  ways.setActive(next === 'plan');
+  ideas.setActive(next === 'ideas');
   dock.drawLines();
   fly.setActive(next === 'fly');
   if (next === 'explore') {
@@ -337,7 +339,7 @@ document.addEventListener('keydown', (e) => {
     if (view === 'detail') $('#detail-back').click();
     else if (view === 'place') $('#place-back').click();
     else if (view === 'fly') fly.back();
-    else if (view === 'plan' && (ideas.close() || planner.cancel() || ways.back()))
+    else if (view === 'plan' && (planner.cancel() || ways.back()))
       return; // a search in flight: Escape stops that first; then a way's sheet goes back to the list
     else if (view === 'search' && !searchBox.value.trim())
       navigate('explore'); // the recent places: Escape closes them

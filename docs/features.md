@@ -148,14 +148,16 @@
   length, altitude, aspect, a click flies to each. **Share link** puts the line in the link itself
   (`?plan=…`): it opens in any browser, no account.
   A drawn line is a suggestion from maps and terrain data, never a checked route.
-- **Ideas** (in Plan, `web/src/ideas.ts`): "Not sure where to go?" opens a question that reads as a sentence: I
-  want to go rock climbing, mountaineering, ski touring, hiking, paragliding... up to a grade on that activity's
-  own scale (French free grades, F to ED, the ski ratings, T1 to T6, the four steps for the others), in a month,
-  around a circle dragged on the map (its radius on its handle), an avalanche warning region tapped on it, or
-  around you. The answer is five picks, each a place of its own: its photo, why it fits in a sentence (its grade
-  against the one asked, how far it is), what its trip reports say of that month, the latest and its
-  conditions, and a word when too little is known. Open the page, Plan the day (it becomes where Plan goes) or
-  Show another. The routes come from `/api/ideas` and are ranked by a tested rule (`rankIdeas`) that weighs only
+- **Ideas** (its own tab, the sparkle beside Explore, `web/src/ideas.ts`; Plan's "Not sure where to go?" leads
+  there): the tab opens on five places to go around the middle of the map, for the season's activity. Pick
+  another (rock climbing, mountaineering, ski touring, hiking, paragliding...) and the ideas follow; the settings
+  fold into one line until opened: up to a grade on that activity's own scale (French free grades, F to ED, the
+  ski ratings, T1 to T6, the four steps for the others), a month, the most ascent, and where: a circle dragged on
+  the map (its radius on its handle), an avalanche warning region tapped on it, or around you. Each pick is a
+  card that opens its page wherever it is tapped: its photo, its grade and figures, what its trip reports say of
+  that month, the latest and its conditions, how far it is, and a word when too little is known. Plan the day
+  (it becomes where Plan goes) or Another sit on the card; a card under the pointer lights its pin on the map,
+  and a pin its card. The routes come from `/api/ideas` and are ranked by a tested rule (`rankIdeas`) that weighs only
   what the data holds, said under the list. For paragliding the picks are FFVL's take-offs in the area with the
   wind Open-Meteo forecasts for today or tomorrow, judged on wind alone as Fly does.
 - **Fly** (its own tab, and the Wind button on the map): for when the way down is a wing, built like a wind

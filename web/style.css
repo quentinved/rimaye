@@ -246,6 +246,8 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .tabbar button[aria-current="page"]::after {
   content: ""; position: absolute; left: 24%; right: 24%; bottom: -0.5px; height: 2px; border-radius: 2px; background: var(--accent);
 }
+/* Ideas is the tab people miss: its sparkle keeps the accent, lit, from any tab. */
+.tabbar [data-tab="ideas"] span { color: var(--accent); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 60%, transparent)); }
 
 /* ---------- Detail ---------- */
 .view-bar { position: sticky; top: -4px; z-index: 1; gap: 8px; padding: 10px 16px; margin: 0 -16px; background: linear-gradient(var(--panel) 70%, transparent); }

@@ -6,9 +6,10 @@ VALUES ('c2c', 37194, 'summit', 'Tête Pelouse', '{Tête Pelouse}', '{tete pelou
         6.50944, 45.90917, 2537, 'https://www.camptocamp.org/waypoints/37194', 2);
 
 INSERT INTO docs (source, kind, id, title, activities, lon, lat, bbox, license, url, search, quality, rank,
-                  grade, height_diff_up, elevation_max, date_start)
+                  grade, ratings, height_diff_up, elevation_max, date_start)
 SELECT source, kind, id, title, '{skitouring}', lon, lat, box(point(lon, lat), point(lon, lat)), 'CC-BY-SA-4.0',
-       'https://example.org/' || source || '/' || id, lower(unaccent(title)), 'fine', 3, grade, 1100, 2537, day
+       'https://example.org/' || source || '/' || id, lower(unaccent(title)), 'fine', 3, grade,
+       jsonb_build_object('ski_rating', grade), 1100, 2537, day
 FROM (VALUES
   ('c2c',     'route',  1, 'Tête Pelouse : Face S en AR',            6.50944, 45.90917, '2.2', NULL::date),
   ('skitour', 'route',  2, 'Tête Pelouse, Face S depuis la Giettaz', 6.5246,  45.8794,  '2.2', NULL),

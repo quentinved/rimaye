@@ -1,5 +1,5 @@
-// Ideas, in Plan: "I want to go rock climbing, up to 6a, around here", answered with a few places to go and
-// why each one fits. Routes come from our server (/api/ideas: Camptocamp's and Skitour's, with the trip reports
+// Ideas, a tab of its own: "rock climbing, up to 6a, around here", answered with a few places to go and why each
+// one fits. Routes come from our server (/api/ideas: Camptocamp's and Skitour's, with the trip reports
 // on each), take-offs from FFVL's list (France only) with the wind Open-Meteo forecasts at each. The area is a
 // circle dragged on the map, an avalanche warning region tapped on it (EAWS), or a circle around the person.
 import { haversine } from './geo.ts';
@@ -19,6 +19,8 @@ import type { Forecast, Series } from './sites/open-meteo.ts';
 import {
   $,
   CONDITIONS,
+  ICON,
+  activityColor,
   closest,
   escapeHtml,
   fitPadding,
@@ -37,8 +39,8 @@ import type { Feature, Polygon } from 'geojson';
 /** Something to do, as the form offers it. */
 export interface Activity {
   id: string;
-  /** What follows "I want to". */
-  label: string;
+  /** As its chip reads. */
+  name: string;
   /** The Camptocamp activities it stands for; none for flying. */
   acts: string[];
   /** The grades the hardest is picked from, easiest first, with the API parameter that filters by them. No
@@ -57,21 +59,21 @@ function cut(id: string, from: string, to: string): Scale | null {
 }
 
 export const ACTIVITIES: readonly [Activity, ...Activity[]] = [
-  { id: 'rock', label: 'go rock climbing', acts: ['rock_climbing'], scale: cut('rock', '3a', '8c+'), cap: '6a' },
+  { id: 'hiking', name: 'Hiking', acts: ['hiking'], scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
+  { id: 'ski', name: 'Ski touring', acts: ['skitouring'], scale: cut('ski', '1.1', '5.6'), cap: '3.1' },
+  { id: 'rock', name: 'Rock climbing', acts: ['rock_climbing'], scale: cut('rock', '3a', '8c+'), cap: '6a' },
   {
     id: 'alpine',
-    label: 'go mountaineering',
+    name: 'Mountaineering',
     acts: ['mountain_climbing', 'snow_ice_mixed'],
     scale: cut('alpine', 'F', 'ED+'),
     cap: 'AD',
   },
-  { id: 'ski', label: 'go ski touring', acts: ['skitouring'], scale: cut('ski', '1.1', '5.6'), cap: '3.1' },
-  { id: 'hiking', label: 'go hiking', acts: ['hiking'], scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
-  { id: 'fly', label: 'go paragliding', acts: [], scale: null, cap: '', fly: true },
-  { id: 'ferrata', label: 'do a via ferrata', acts: ['via_ferrata'], scale: null, cap: 'Moderate' },
-  { id: 'snowshoe', label: 'go snowshoeing', acts: ['snowshoeing'], scale: null, cap: 'Moderate' },
-  { id: 'ice', label: 'go ice climbing', acts: ['ice_climbing'], scale: null, cap: 'Moderate' },
-  { id: 'mtb', label: 'go mountain biking', acts: ['mountain_biking'], scale: null, cap: 'Moderate' },
+  { id: 'ferrata', name: 'Via ferrata', acts: ['via_ferrata'], scale: null, cap: 'Moderate' },
+  { id: 'fly', name: 'Paragliding', acts: [], scale: null, cap: '', fly: true },
+  { id: 'snowshoe', name: 'Snowshoeing', acts: ['snowshoeing'], scale: null, cap: 'Moderate' },
+  { id: 'ice', name: 'Ice climbing', acts: ['ice_climbing'], scale: null, cap: 'Moderate' },
+  { id: 'mtb', name: 'Mountain biking', acts: ['mountain_biking'], scale: null, cap: 'Moderate' },
 ];
 
 export const gradesOf = (a: Activity): readonly string[] => a.scale?.values ?? STEPS;
@@ -213,15 +215,6 @@ export function thinNote(idea: Idea): string {
   return '';
 }
 
-/** Why a route is there, in a sentence: its grade against the one asked, and where it is. */
-export function whyRoute(idea: Idea, ask: Ask): string {
-  const where = ask.area.name ? `in ${ask.area.name}` : `${fmtKm(idea.far)} from the middle of your circle`;
-  if (!idea.grade) return `It is ${where}, but its grade is not on the scale you chose.`;
-  return ask.activity.scale
-    ? `Graded ${idea.grade}, within your ${ask.cap}, ${where}.`
-    : `Rated ${idea.grade.toLowerCase()} on our four steps, no harder than you asked, ${where}.`;
-}
-
 /** What the trip reports on a route say of the month asked, in a sentence. */
 export function seasonNote(doc: IdeaDoc, month: number | null): string {
   const n = doc.reports;
@@ -352,17 +345,12 @@ export interface IdeasOptions {
   planTo: (place: { name: string; lon: number; lat: number }) => void;
   /** Shows a take-off in Fly. */
   showFly: (at: LngLat) => void;
-  /** The ideas took Plan's place, or gave it back: Plan's own taps on the map wait meanwhile. */
-  onToggle: (open: boolean) => void;
 }
 
 export interface Ideas {
-  /** True while the ideas take the place of Plan's own form. */
-  readonly open: boolean;
-  /** Plan on screen or not: the area and the picks are on the map only while it is. */
+  /** The Ideas tab on screen or not: the area and the picks are on the map only while it is. The first time, it
+   *  asks at once, around the middle of the map, so the tab opens on ideas rather than on a form. */
   setActive(on: boolean): void;
-  /** Back to Plan; false when the ideas were not open. */
-  close(): boolean;
 }
 
 type Where = 'circle' | 'region' | 'me';
@@ -380,31 +368,35 @@ const KM = [1, 50] as const;
 const REGIONS = 'ideas-regions';
 const AREA = 'ideas-area';
 
-export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle }: IdeasOptions): Ideas {
+/** How far along its track a range input's thumb is, for the track's filled part. */
+function track(input: HTMLInputElement): void {
+  const [min, max, v] = [Number(input.min), Number(input.max), Number(input.value)];
+  input.style.setProperty('--at', `${max > min ? ((v - min) / (max - min)) * 100 : 0}%`);
+}
+
+export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOptions): Ideas {
   const root = $('#ideas');
-  const form = $<HTMLFormElement>('#ideas-ask');
-  const actSelect = $<HTMLSelectElement>('#ideas-act');
-  const capSelect = $<HTMLSelectElement>('#ideas-cap');
-  const daySelect = $<HTMLSelectElement>('#ideas-day');
+  const capInput = $<HTMLInputElement>('#ideas-cap');
   const monthSelect = $<HTMLSelectElement>('#ideas-month');
-  const upSelect = $<HTMLSelectElement>('#ideas-up');
   const radiusInput = $<HTMLInputElement>('#ideas-km');
   const picksEl = $('#ideas-picks');
 
   const stored = readStored<Partial<Stored>>(STORE, {});
   const caps: Record<string, string> = { ...stored.caps };
   let activity = ACTIVITIES.find((a) => a.id === stored.act) ?? ACTIVITIES[0];
-  // Nothing chosen yet on this device: the first open offers the season's activity.
+  // Nothing chosen yet on this device: the first ask is for the season's activity.
   let chosen = activity.id === stored.act;
   let where: Where = 'circle';
   let center: LngLat | null = null;
   let km = stored.km ? Math.min(KM[1], Math.max(KM[0], Math.round(stored.km))) : 0;
+  // Most ascent in metres, '' for any.
+  let up = '';
+  let tomorrow = false;
   // The handle's side of the circle: where it was last let go.
   let bearing = 90;
   let region: (Area & { id: string }) | null = null;
   let hovered: string | number | null = null;
   let sizing = false;
-  let isOpen = false;
   let active = false;
   let asked = false;
   let asking: AbortController | undefined;
@@ -419,6 +411,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
   let names: Promise<Record<string, string>> | null = null;
   let sites: Promise<Takeoff[]> | null = null;
   const covers = new Map<string, string | null>();
+  // The cards already on screen: only a new one comes in with a fade.
+  let drawn = new Set<string>();
 
   function defaultActivity(): Activity {
     const winter = document.body.dataset.season === 'winter';
@@ -430,36 +424,75 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
+  const capOf = (a: Activity): string => {
+    const kept = caps[a.id];
+    return kept && gradesOf(a).includes(kept) ? kept : a.cap;
+  };
 
   // ---- The question ----
 
-  actSelect.innerHTML = ACTIVITIES.map((a) => `<option value="${a.id}">${escapeHtml(a.label)}</option>`).join('');
+  $('#ideas-act').innerHTML = ACTIVITIES.map(
+    (a) =>
+      `<button type="button" data-act="${a.id}" aria-pressed="false" style="--c:${activityColor(a.fly ? 'paragliding' : a.acts[0])}"><i></i>${escapeHtml(a.name)}</button>`,
+  ).join('');
   monthSelect.innerHTML =
-    '<option value="">any month</option>' +
+    '<option value="">Any month</option>' +
     MONTHS.map(([, label], i) => `<option value="${i + 1}">${escapeHtml(label)}</option>`).join('');
   monthSelect.value = String(new Date().getMonth() + 1);
 
+  const press = (selector: string, on: (b: HTMLElement) => boolean): void => {
+    for (const b of root.querySelectorAll<HTMLElement>(selector)) b.setAttribute('aria-pressed', String(on(b)));
+  };
+
+  /** The folded settings, as one line. */
+  function summarize(): void {
+    const around =
+      where === 'region'
+        ? region
+          ? `in ${region.name ?? ''}`
+          : 'tap a region'
+        : `within ${km} km${where === 'me' ? ' of you' : ''}`;
+    const parts = activity.fly
+      ? [tomorrow ? 'Tomorrow' : 'Today', around]
+      : [
+          `Up to ${$('#ideas-cap-value').textContent ?? ''}`,
+          monthSelect.selectedOptions[0]?.textContent ?? '',
+          up ? `${up} m of ascent at most` : 'any ascent',
+          around,
+        ];
+    $('#ideas-summary').textContent = parts.join(' · ');
+  }
+
+  function showCap(): void {
+    $('#ideas-cap-value').textContent = gradesOf(activity)[Number(capInput.value)] ?? '';
+    track(capInput);
+    summarize();
+  }
+
+  function showKm(): void {
+    $('#ideas-km-value').textContent = `${km} km`;
+    track(radiusInput);
+    summarize();
+  }
+
   function renderForm(): void {
-    actSelect.value = activity.id;
+    press('[data-act]', (b) => b.dataset.act === activity.id);
     const grades = gradesOf(activity);
-    const kept = caps[activity.id];
-    const cap = kept && grades.includes(kept) ? kept : activity.cap;
-    // The four steps read in lower case in the sentence ("up to moderate").
-    capSelect.innerHTML = grades
-      .map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(activity.scale ? g : g.toLowerCase())}</option>`)
-      .join('');
-    capSelect.value = cap;
-    $('#ideas-cap-row').hidden = !!activity.fly;
-    $('#ideas-month-row').hidden = $('#ideas-up-row').hidden = !!activity.fly;
+    capInput.max = String(grades.length - 1);
+    capInput.value = String(grades.indexOf(capOf(activity)));
+    showCap();
+    $('#ideas-cap-row').hidden = $('#ideas-month-row').hidden = $('#ideas-up-row').hidden = !!activity.fly;
     $('#ideas-day-row').hidden = !activity.fly;
-    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-where]'))
-      b.setAttribute('aria-pressed', String(b.dataset.where === where));
+    press('[data-day]', (b) => b.dataset.day === (tomorrow ? '1' : '0'));
+    press('[data-up]', (b) => b.dataset.up === up);
+    press('[data-where]', (b) => b.dataset.where === where);
     radiusInput.value = String(km);
+    showKm();
     $('#ideas-circle-row').hidden = where === 'region';
     $('#ideas-circle-row small').textContent =
       where === 'me'
-        ? 'Around where you are. Tap the map to move the circle, or drag its handle to make it bigger.'
-        : 'Tap the map to move the circle, or drag its handle to make it bigger.';
+        ? 'Around where you are. Tap the map to move the circle, drag its edge to resize it.'
+        : 'Tap the map to move the circle, drag its edge to resize it.';
     $('#ideas-region-row').innerHTML =
       where !== 'region'
         ? ''
@@ -549,10 +582,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
 
   function drawArea(): void {
     if (!map.getSource(AREA)) return;
-    const on = isOpen && active;
-    const visibility = on && where === 'region' ? 'visible' : 'none';
+    const visibility = active && where === 'region' ? 'visible' : 'none';
     for (const id of [`${REGIONS}-fill`, `${REGIONS}-line`]) map.setLayoutProperty(id, 'visibility', visibility);
-    const ring = on && where !== 'region' && center ? circle(center, km * 1000) : null;
+    const ring = active && where !== 'region' && center ? circle(center, km * 1000) : null;
     const shape: Feature<Polygon>[] = ring
       ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }]
       : [];
@@ -569,7 +601,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
         center = mid?.getLngLat().toArray() ?? center;
         drawArea();
       });
-      mid.on('dragend', () => void (asked && ask()));
+      mid.on('dragend', () => void ask());
       handle = marker('ideas-handle', '<b></b>', handleAt(center), true);
       handle.on('dragstart', () => (sizing = true));
       handle.on('drag', () => {
@@ -579,13 +611,14 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
         bearing =
           (Math.atan2((at[0] - center[0]) * Math.cos((center[1] * Math.PI) / 180), at[1] - center[1]) * 180) / Math.PI;
         radiusInput.value = String(km);
+        showKm();
         drawArea();
       });
       handle.on('dragend', () => {
         sizing = false;
         save();
         drawArea();
-        if (asked) void ask();
+        void ask();
       });
     }
     mid.setLngLat(center);
@@ -656,7 +689,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
     map.getCanvas().style.cursor = '';
   });
   map.on('click', (e) => {
-    if (!isOpen || !active || e.defaultPrevented) return;
+    if (!active || e.defaultPrevented) return;
     if (where === 'region') {
       const [hit] = map.queryRenderedFeatures(e.point, { layers: [`${REGIONS}-fill`] });
       if (hit?.id != null) pickRegion(String(hit.id));
@@ -664,8 +697,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
       where = 'circle';
       center = e.lngLat.toArray();
       drawArea();
-      if (asked) void ask();
-      else renderForm();
+      void ask();
     }
   });
 
@@ -676,7 +708,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
     if (!a) return null;
     return {
       activity,
-      cap: capSelect.value,
+      cap: capOf(activity),
       month: monthSelect.value ? Number(monthSelect.value) : null,
       area: a,
       today: today(),
@@ -686,14 +718,14 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
   async function ask(): Promise<void> {
     asking?.abort();
     const q = askNow();
-    if (!q) return render();
-    const mine = (asking = new AbortController());
-    asked = true;
     lastAsk = q;
     ranked = [];
     shown = [];
     seen.clear();
     failed = '';
+    if (!q) return render();
+    const mine = (asking = new AbortController());
+    asked = true;
     render(true);
     try {
       ranked = q.activity.fly ? await takeoffsFor(q, mine.signal) : await routesFor(q, mine.signal);
@@ -721,7 +753,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
         bbox: areaBox(q.area),
         act: q.activity.acts.join(','),
         month: q.month ? MONTHS[q.month - 1]?.[0] : undefined,
-        dmax: upSelect.value,
+        dmax: up,
         ...(s ? { [s.param]: q.cap } : {}),
       },
       signal,
@@ -754,7 +786,6 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
       15000,
     );
     const forecasts = Array.isArray(answer) ? answer : [answer];
-    const tomorrow = daySelect.value === '1';
     const days = new Map<number, DaySummary | null>();
     inside.forEach((site, i) => {
       const f = forecasts[i];
@@ -793,67 +824,80 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
 
   // ---- The picks ----
 
-  const tomorrowWord = (): string => (daySelect.value === '1' ? 'tomorrow' : 'today');
+  const dayWord = (): string => (tomorrow ? 'tomorrow' : 'today');
+
+  /** A pick's card. The whole card is its title's button (`opens` says what it does); Plan and Another sit above. */
+  function card(key: string, n: number, photo: string | null, title: string, opens: string, body: string): string {
+    return `<article class="ideas-pick${drawn.has(key) ? '' : ' fresh'}" data-key="${escapeHtml(key)}" style="--i:${n - 1}">
+      ${photo ? `<img class="ideas-photo" src="${escapeHtml(photo)}" alt="" loading="lazy">` : ''}
+      <button type="button" class="ideas-open" ${opens}><i class="ideas-n">${n}</i><b>${escapeHtml(title)}</b>${ICON.chevronR}</button>
+      ${body}
+      <div class="ideas-actions">
+        <button type="button" data-plan>${ICON.plan}Plan the day</button>
+        <button type="button" data-another>${ICON.shuffle}Another</button>
+      </div>
+    </article>`;
+  }
 
   function routeCard(p: Idea, n: number, q: Ask): string {
     const { doc } = p;
-    const photo = doc.photo ?? covers.get(p.key) ?? null;
     const cond = CONDITIONS[doc.last_condition ?? ''];
-    const latest = doc.last_report
-      ? cond
-        ? `Latest trip report on ${fmtDate(doc.last_report)}, ${cond.label.toLowerCase()} conditions.`
-        : `Latest trip report on ${fmtDate(doc.last_report)}.`
-      : '';
+    const meta = [
+      doc.last_report ? `Last report ${fmtDate(doc.last_report)}${cond ? `, ${cond.label.toLowerCase()}` : ''}` : '',
+      q.area.name ? '' : `${fmtKm(p.far)} from the middle`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
     const thin = thinNote(p);
-    return `<article class="ideas-pick" data-key="${escapeHtml(p.key)}">
-      ${photo ? `<img class="ideas-photo" src="${escapeHtml(photo)}" alt="" loading="lazy">` : ''}
-      <header><i class="ideas-n">${n}</i><b>${escapeHtml(doc.title)}</b></header>
-      <span class="facts">${facts(doc)}</span>
-      <p class="ideas-why">${escapeHtml(whyRoute(p, q))} ${escapeHtml(seasonNote(doc, q.month))}</p>
-      ${latest ? `<p class="ideas-last">${cond ? `<i class="dot" style="background:${cond.color}"></i>` : ''}${escapeHtml(latest)}</p>` : ''}
-      ${thin ? `<p class="ideas-thin">${escapeHtml(thin)}</p>` : ''}
-      <div class="button-row">
-        <button type="button" class="pill" data-open>Open the page</button>
-        <button type="button" class="pill" data-plan>Plan the day</button>
-        <button type="button" class="pill" data-another>Show another</button>
-      </div>
-    </article>`;
+    return card(
+      p.key,
+      n,
+      doc.photo ?? covers.get(p.key) ?? null,
+      doc.title,
+      'data-open',
+      `<span class="facts">${facts(doc)}</span>
+      <p class="ideas-why">${escapeHtml(seasonNote(doc, q.month))}</p>
+      ${meta ? `<p class="ideas-meta">${cond ? `<i class="dot" style="background:${cond.color}"></i>` : ''}${escapeHtml(meta)}</p>` : ''}
+      ${thin ? `<p class="ideas-thin">${escapeHtml(thin)}</p>` : ''}`,
+    );
   }
 
   function flyCard(p: FlyIdea, n: number): string {
     const s = p.site;
     const facing = sectorLabel(s.ok);
-    const level = p.day?.level ?? 'unknown';
-    return `<article class="ideas-pick" data-key="${escapeHtml(p.key)}">
-      <header><i class="ideas-n">${n}</i><b>${escapeHtml(s.name)}</b></header>
-      <span class="facts">${[s.city, s.alt ? fmtM(s.alt) : '', facing ? `takes ${facing}` : 'wind sectors not given']
+    return card(
+      p.key,
+      n,
+      null,
+      s.name,
+      'data-fly',
+      `<span class="facts">${[s.city, s.alt ? fmtM(s.alt) : '', facing ? `takes ${facing}` : 'wind sectors not given']
         .filter(Boolean)
         .map((f) => `<span>${escapeHtml(f)}</span>`)
         .join('')}</span>
-      <p class="ideas-why" data-level="${level}">${escapeHtml(whyTakeoff(p, tomorrowWord()))}</p>
-      ${facing ? '' : '<p class="ideas-thin">FFVL does not say which winds this take-off takes: only the strength of the wind is judged.</p>'}
-      <div class="button-row">
-        <button type="button" class="pill" data-fly>Show in Fly</button>
-        <button type="button" class="pill" data-plan>Plan the day</button>
-        <button type="button" class="pill" data-another>Show another</button>
-      </div>
-    </article>`;
+      <p class="ideas-why" data-level="${p.day?.level ?? 'unknown'}">${escapeHtml(whyTakeoff(p, dayWord()))}</p>
+      ${facing ? '' : '<p class="ideas-thin">FFVL does not say which winds this take-off takes: only the strength of the wind is judged.</p>'}`,
+    );
   }
 
-  function footnote(q: Ask): string {
-    if (q.activity.fly)
-      return `<p class="footnote">Official take-offs from FFVL (France only), with the wind Open-Meteo forecasts at each between ${FLY_HOURS[0]} and ${FLY_HOURS[1]} h, judged as the Fly tab does: its direction against the winds the site takes, its strength and its gusts. Wind alone, never a go: you decide at the launch.</p>`;
-    const where = q.area.name ? `in ${q.area.name}` : 'in your circle';
-    return `<p class="footnote">Picked from the Camptocamp and Skitour routes ${escapeHtml(where)} graded within your ${escapeHtml(q.activity.scale ? q.cap : q.cap.toLowerCase())}, in this order: a grade close to the one you asked for, the trip reports and how many are from around the month you chose, how recent the latest is, a track to follow, a well-written page, and the distance to the middle.${upSelect.value ? ' A route whose page gives no ascent is left out.' : ''} Nothing here knows today’s snow, rock or weather.</p>`;
+  function howPicked(q: Ask): string {
+    const text = q.activity.fly
+      ? `Official take-offs from FFVL (France only), with the wind Open-Meteo forecasts at each between ${FLY_HOURS[0]} and ${FLY_HOURS[1]} h, judged as the Fly tab does: its direction against the winds the site takes, its strength and its gusts. Wind alone, never a go: you decide at the launch.`
+      : `From the Camptocamp and Skitour routes ${q.area.name ? `in ${q.area.name}` : 'in your circle'} graded up to ${q.cap}, in this order: a grade close to the one you asked for, the trip reports and how many are from around the month you chose, how recent the latest is, a track to follow, a well-written page, and the distance to the middle.${up ? ' A route whose page gives no ascent is left out.' : ''} Nothing here knows today’s snow, rock or weather.`;
+    return `<details class="ideas-how"><summary>How these are picked</summary><p>${escapeHtml(text)}</p></details>`;
   }
 
   function render(loading = false): void {
     renderForm();
     const q = lastAsk;
-    if (!asked || !q) {
+    picksEl.removeAttribute('aria-busy');
+    if (!q) {
       picksEl.innerHTML = '';
+      drawn = new Set();
     } else if (loading) {
-      picksEl.innerHTML = '<div class="skeleton"></div><div class="skeleton short"></div><div class="skeleton"></div>';
+      // Asked again: the cards on screen stay, dimmed, until the new ones come.
+      if (picksEl.querySelector('.ideas-pick')) return picksEl.setAttribute('aria-busy', 'true');
+      picksEl.innerHTML = '<div class="skeleton ideas-ghost"></div>'.repeat(3);
     } else if (failed) {
       picksEl.innerHTML = `<p class="empty">The ideas could not be read: ${escapeHtml(failed)}.</p>`;
     } else if (!shown.length) {
@@ -862,25 +906,38 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
         : '<p class="empty">Nothing on Camptocamp or Skitour fits that here. Try a bigger circle, a harder grade or another region.</p>';
     } else {
       const title = q.activity.fly
-        ? `Take-offs for ${tomorrowWord()}`
+        ? `Take-offs for ${dayWord()}`
         : shown.length === 1
           ? 'One idea'
           : `${shown.length} ideas`;
-      picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)}</h3>
+      const around = q.area.name ? `in ${q.area.name}` : `within ${km} km${where === 'me' ? ' of you' : ''}`;
+      picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)} <small>${escapeHtml(around)}</small></h3>
         ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : flyCard(p, i + 1))).join('')}
-        ${footnote(q)}`;
+        ${howPicked(q)}`;
+      drawn = new Set(shown.map((p) => p.key));
     }
     drawPins();
+  }
+
+  /** Lights a pick's pin while its card is under the pointer, and its card while its pin is. */
+  function hot(key: string | null): void {
+    for (const pin of pins) pin.getElement().classList.toggle('hot', pin.getElement().dataset.key === key);
+    for (const el of picksEl.querySelectorAll<HTMLElement>('.ideas-pick'))
+      el.classList.toggle('hot', el.dataset.key === key);
   }
 
   function drawPins(): void {
     for (const p of pins) p.remove();
     pins = [];
-    if (!isOpen || !active) return;
+    if (!active) return;
     shown.forEach((p, i) => {
       const pin = marker('ideas-pin', `<b>${i + 1}</b>`, p.at);
-      pin.getElement().title = 'doc' in p ? p.doc.title : p.site.name;
-      pin.getElement().addEventListener('click', () => {
+      const el = pin.getElement();
+      el.dataset.key = p.key;
+      el.title = 'doc' in p ? p.doc.title : p.site.name;
+      el.addEventListener('mouseenter', () => hot(p.key));
+      el.addEventListener('mouseleave', () => hot(null));
+      el.addEventListener('click', () => {
         const card = picksEl.querySelector<HTMLElement>(`[data-key="${CSS.escape(p.key)}"]`);
         card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         card?.classList.add('lit');
@@ -890,45 +947,48 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
     });
   }
 
+  /** The south-west and north-east corners of the area's box. */
+  function corners(a: Area): [LngLat, LngLat] {
+    const [w, s, e, n] = areaBox(a).split(',').map(Number) as [number, number, number, number];
+    return [
+      [w, s],
+      [e, n],
+    ];
+  }
+
   /** The map on the area and what was found in it. */
   function frame(): void {
     const a = area();
     if (!a) return;
-    const [w, s, e, n] = areaBox(a).split(',').map(Number) as [number, number, number, number];
     const padding = fitPadding();
     // The phone's sheet stands higher than half the screen while Ideas is open: fit above where it really is.
     if (onPhone()) {
       const cover = window.innerHeight - $('#sidebar').getBoundingClientRect().top;
       padding.bottom = Math.min(Math.max(padding.bottom, cover + 20), window.innerHeight - padding.top - 120);
     }
-    map.fitBounds(
-      [
-        [w, s],
-        [e, n],
-      ],
-      { padding, maxZoom: 13, duration: 1200, essential: true },
-    );
+    map.fitBounds(corners(a), { padding, maxZoom: 13, duration: 1200, essential: true });
   }
 
   // ---- What the person does ----
 
-  function setOpen(on: boolean): void {
-    if (on === isOpen) return;
-    isOpen = on;
-    document.body.toggleAttribute('data-ideas', on);
-    root.querySelector('.ideas-door')?.toggleAttribute('hidden', on);
-    $('#ideas-panel').hidden = !on;
-    if (on && !chosen) activity = defaultActivity();
-    if (on) startCircle();
-    onToggle(on);
-    drawArea();
-    render();
-    $('.views').scrollTop = 0;
+  /** A choice in the form, then the ideas for it. */
+  function choose(change: () => void): void {
+    change();
+    save();
+    void ask();
   }
 
   root.addEventListener('click', (e) => {
-    if (closest(e, '[data-ideas-open]')) return setOpen(true);
-    if (closest(e, '[data-ideas-close]')) return void setOpen(false);
+    const act = ACTIVITIES.find((a) => a.id === closest(e, '[data-act]')?.dataset.act);
+    if (act)
+      return choose(() => {
+        activity = act;
+        chosen = true;
+      });
+    const day = closest(e, '[data-day]')?.dataset.day;
+    if (day) return choose(() => (tomorrow = day === '1'));
+    const most = closest(e, '[data-up]')?.dataset.up;
+    if (most !== undefined) return choose(() => (up = most));
     const w = closest(e, '[data-where]')?.dataset.where as Where | undefined;
     if (w) return chooseWhere(w);
     const card = closest(e, '[data-key]');
@@ -942,16 +1002,16 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
       shown = shown.map((p) => (p === pick ? next : p));
       render();
       void askCovers();
+    } else if (closest(e, '[data-plan]')) {
+      planTo({ name: 'doc' in pick ? pick.doc.title : pick.site.name, lon: pick.at[0], lat: pick.at[1] });
     } else if (closest(e, '[data-open]') && 'doc' in pick) {
       open({ source: pick.doc.source, kind: 'route', id: pick.doc.id });
-    } else if (closest(e, '[data-plan]')) {
-      const name = 'doc' in pick ? pick.doc.title : pick.site.name;
-      setOpen(false);
-      planTo({ name, lon: pick.at[0], lat: pick.at[1] });
     } else if (closest(e, '[data-fly]')) {
       showFly(pick.at);
     }
   });
+  picksEl.addEventListener('pointerover', (e) => hot(closest(e, '[data-key]')?.dataset.key ?? null));
+  picksEl.addEventListener('pointerleave', () => hot(null));
 
   function chooseWhere(w: Where): void {
     if (w === 'me') {
@@ -971,47 +1031,36 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, onToggle 
     where = w;
     if (w === 'region' && map.getZoom() > 9.5) map.easeTo({ zoom: 8.5, duration: 900, essential: true });
     drawArea();
-    if (asked && (w === 'circle' || region)) void ask();
-    else render();
+    void ask();
   }
 
-  form.addEventListener('change', (e) => {
-    const target = e.target as HTMLElement;
-    if (target === actSelect) {
-      activity = ACTIVITIES.find((a) => a.id === actSelect.value) ?? activity;
-      chosen = true;
-    }
-    if (target === capSelect) caps[activity.id] = capSelect.value;
-    if (target === radiusInput) {
-      km = Math.min(KM[1], Math.max(KM[0], Math.round(Number(radiusInput.value)) || km));
-      drawArea();
-    }
-    save();
-    renderForm();
-    if (asked) void ask();
+  // A slider shows its value while it moves, and asks once it is let go.
+  capInput.addEventListener('input', () => {
+    caps[activity.id] = gradesOf(activity)[Number(capInput.value)] ?? activity.cap;
+    showCap();
   });
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (where === 'region' && !region) return toast('Tap a region on the map first.');
-    frame();
-    void ask();
+  radiusInput.addEventListener('input', () => {
+    km = Number(radiusInput.value);
+    showKm();
+    drawArea();
   });
+  for (const input of [capInput, radiusInput, monthSelect]) input.addEventListener('change', () => choose(() => {}));
 
   renderForm();
 
   return {
-    get open(): boolean {
-      return isOpen;
-    },
     setActive(on: boolean): void {
       active = on;
+      if (on && !asked) {
+        if (!chosen) activity = defaultActivity();
+        startCircle();
+        const a = area();
+        // A circle kept from another visit can be far bigger than a map zoomed in: show it, and so the picks.
+        if (a && !corners(a).every((c) => map.getBounds().contains(c))) frame();
+        void ask();
+      }
       drawArea();
       drawPins();
-    },
-    close(): boolean {
-      if (!isOpen) return false;
-      setOpen(false);
-      return true;
     },
   };
 }

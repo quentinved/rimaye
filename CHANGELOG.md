@@ -45,6 +45,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Ideas has its own tab**, beside Explore, and opens on five places to go around the map rather than on a
+  form. The activities are chips, the grade and the circle sliders, and the rest folds into one line. Each idea
+  is a card with its photo that opens its page wherever it is tapped, and lights its pin on the map.
 - **Latest outings is never empty for no reason**: with none in the last 30 days within 20 km, Explore lists the
   newest ones reported there, else within 60 km, else within 150 km, and says how far it looked.
 - **Made for fingers** on phones and tablets: the zoom, compass, location and base map buttons, the tools and the

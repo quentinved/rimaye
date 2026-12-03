@@ -12,7 +12,6 @@ import {
   seasonNote,
   takeoffOf,
   thinNote,
-  whyRoute,
   whyTakeoff,
   windHours,
 } from '../web/src/ideas.ts';
@@ -130,13 +129,6 @@ test('activities with no scale of their own are capped on the four steps', () =>
     picks.map((p) => p.doc.grade),
     ['K2'],
   );
-});
-
-test('the why of a route says its grade against the one asked and how far it is', () => {
-  const [pick] = rankIdeas([route('5c', { lon: 6.5 })], ask());
-  assert.equal(whyRoute(pick!, ask()), 'Graded 5c, within your 6a, 3.9 km from the middle of your circle.');
-  const inRegion = ask({ area: { ...AROUND, name: 'Aravis' } });
-  assert.equal(whyRoute(pick!, inRegion), 'Graded 5c, within your 6a, in Aravis.');
 });
 
 test('the season note counts only what the trip reports say', () => {

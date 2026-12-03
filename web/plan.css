@@ -46,7 +46,7 @@
 
 /* ---------- Plan ---------- */
 /* Explore's filters choose what the map lists; the planner has its own activity. */
-body[data-view="plan"] .chips-row, body[data-view="plan"] #filters { display: none; }
+body:is([data-view="plan"], [data-view="ideas"]) :is(.chips-row, #filters) { display: none; }
 .plan-options summary { cursor: pointer; font-size: 13px; color: var(--ink-2); margin: 2px 2px 8px; }
 .plan-sport { padding: 4px 0 10px; }
 .plan-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 2px; font-size: 13px; color: var(--ink-2); }
@@ -304,45 +304,132 @@ body.flying .plan-banner { opacity: 0; }
   .avalanche-card .av-problems li:nth-child(n + 3) { display: none; }
 }
 
-/* ---------- Plan: ideas (ideas.ts) ---------- */
-/* While the ideas are open they are Plan: its own form and lines step aside. */
-body[data-ideas] section[data-view="plan"] > :not(#ideas) { display: none; }
+/* ---------- Ideas (ideas.ts) ---------- */
+/* Plan's way in to the Ideas tab, for someone who opened Plan with nowhere in mind yet. */
 section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display: none; }
-.ideas-door { align-items: center; gap: 12px; margin: 0 0 14px; }
-.ideas-door .pill { flex: none; }
+.ideas-door { align-items: center; gap: 12px; margin: 0 0 14px; padding-left: 14px; }
+.ideas-door > [data-icon] { flex: none; width: 22px; height: 22px; color: var(--accent); }
+.ideas-door > [data-icon]:last-child { width: 18px; height: 18px; color: var(--ink-3); }
 .ideas-door small { white-space: normal; }
-.ideas-ask { display: grid; gap: 10px; justify-items: start; background: var(--card); border-radius: 12px; padding: 12px; margin: 4px 0 14px; }
-.ideas-sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-family: var(--display); font-size: 16px; line-height: 1.6; }
-.ideas-sentence > span { display: inline-flex; align-items: center; gap: 6px; }
-.ideas-sentence small { flex-basis: 100%; font-family: var(--text, inherit); font-size: 12px; line-height: 1.4; color: var(--ink-3); }
-.ideas-ask select, .ideas-ask input {
-  font: inherit; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 0; border-radius: 8px;
-  padding: 1px 8px; max-width: 100%;
+
+.ideas-hero {
+  margin: 10px 0 0; padding: 12px 14px; border-radius: 14px;
+  background: radial-gradient(
+    130% 120% at 0% 0%,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    color-mix(in srgb, var(--accent) 4%, transparent) 55%,
+    transparent 80%
+  );
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 22%, transparent);
 }
-.ideas-ask input { width: 4em; }
-.ideas-ask .seg { font-family: var(--text, inherit); }
-.ideas-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ideas-hero h2 { margin: 0 0 4px; font: 700 18px/1.25 var(--display); letter-spacing: -0.02em; }
+.ideas-hero p { margin: 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+
+.ideas-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+.ideas-ask { border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06); }
+.ideas-ask > summary {
+  display: flex; align-items: center; gap: 9px; padding: 10px 12px; list-style: none; cursor: pointer;
+  font-size: 13px; line-height: 1.4; color: var(--ink-2);
+}
+.ideas-ask > summary::-webkit-details-marker { display: none; }
+.ideas-ask > summary [data-icon] { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
+#ideas-summary { flex: 1; min-width: 0; }
+.ideas-ask > summary b { flex: none; color: var(--accent); font-weight: 600; }
+.ideas-ask > summary b::after { content: "Change"; }
+.ideas-ask[open] > summary b::after { content: "Done"; }
+.ideas-ask > :not(summary) { margin-inline: 12px; }
+.ideas-ask > :last-child { margin-bottom: 4px; }
+.ideas-acts button {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 999px; padding: 7px 12px 7px 10px;
+  background: var(--fill-2); color: var(--ink-2); font-size: 13px; font-weight: 550;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.ideas-acts button:hover { background: var(--fill); color: var(--ink); }
+.ideas-acts i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.ideas-acts button[aria-pressed="true"] {
+  color: var(--ink); background: color-mix(in srgb, var(--c) 26%, transparent); box-shadow: inset 0 0 0 1.5px var(--c);
+}
+/* A setting: its name and its value on a line, the control under them, as wide as the card. */
+.ideas-row {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 10px; padding: 10px 2px;
+  border-top: 0.5px solid var(--hairline); font-size: 13.5px; color: var(--ink-2);
+}
+.ideas-row > :is(.seg, input[type="range"], small) { grid-column: 1 / -1; }
+.ideas-row > output { text-align: right; font: 600 14px var(--display); color: var(--ink); }
+.ideas-row > small { font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+.ideas-row .seg button { padding-inline: 4px; white-space: nowrap; }
+.ideas-row select {
+  justify-self: end; -webkit-appearance: none; appearance: none; border: 0; border-radius: 9px; padding: 7px 30px 7px 12px;
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4b4bd' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 12px;
+  font-size: 13.5px; font-weight: 550; color: var(--ink); cursor: pointer;
+}
+.ideas-row input[type="range"] { --at: 50%; -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+.ideas-row input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--at), rgba(120, 120, 128, 0.3) var(--at));
+}
+.ideas-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); transition: transform 0.12s;
+}
+.ideas-row input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); }
+.ideas-row input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(120, 120, 128, 0.3); }
+.ideas-row input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+.ideas-row input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.ideas-note { margin: 0; padding: 9px 2px; border-top: 0.5px solid var(--hairline); font-size: 13px; line-height: 1.45; color: var(--ink-2); }
 .ideas-note b { color: var(--ink); }
-.ideas-pick { position: relative; display: grid; gap: 6px; background: var(--card); border-radius: 12px; padding: 12px; transition: box-shadow 0.3s; scroll-margin-top: 56px; }
-.ideas-pick + .ideas-pick { margin-top: 8px; }
-.ideas-pick.lit { box-shadow: inset 0 0 0 2px var(--accent); }
-.ideas-pick header { display: flex; gap: 8px; align-items: flex-start; }
-.ideas-pick header b { font-family: var(--display); font-weight: 600; font-size: 15px; line-height: 1.35; }
+
+/* The picks: the whole card is its title's button, stretched over it; Plan and Another sit on top. */
+#ideas-picks { display: grid; gap: 10px; }
+#ideas-picks > .section-title { margin: 20px 2px 0; }
+#ideas-picks[aria-busy="true"] .ideas-pick { opacity: 0.45; pointer-events: none; }
+.ideas-ghost { height: 124px; margin: 0; border-radius: 14px; }
+.ideas-ghost:first-child { margin-top: 20px; }
+.ideas-pick {
+  position: relative; display: grid; gap: 6px; overflow: hidden; padding: 12px 14px 12px;
+  background: var(--card); border-radius: 14px; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  transition: background 0.15s, transform 0.15s, box-shadow 0.2s, opacity 0.2s; scroll-margin: 64px;
+}
+.ideas-pick:is(:hover, .hot) { background: rgba(255, 255, 255, 0.09); }
+.ideas-pick:has(.ideas-open:active) { transform: scale(0.985); }
+.ideas-pick:is(.lit, :has(.ideas-open:focus-visible)) { box-shadow: inset 0 0 0 2px var(--accent); }
+.ideas-pick.fresh { animation: ideas-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 60ms); }
+@keyframes ideas-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .ideas-pick.fresh { animation-name: fade-in; } }
+.ideas-photo {
+  display: block; width: calc(100% + 28px); height: 150px; margin: -12px -14px 4px; object-fit: cover;
+  background: var(--fill-2); animation: fade-in 0.3s ease;
+}
+.ideas-open {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 0; border: 0; background: none;
+  text-align: left; color: var(--ink); font: 600 16px/1.3 var(--display); letter-spacing: -0.01em;
+}
+.ideas-open::after { content: ""; position: absolute; inset: 0; }
+.ideas-open:focus-visible { outline: none; }
+.ideas-open b { flex: 1; font-weight: 600; }
+.ideas-open svg { flex: none; width: 18px; height: 18px; margin: 1px -4px 0 0; color: var(--ink-3); transition: transform 0.15s, color 0.15s; }
+.ideas-pick:is(:hover, .hot) .ideas-open svg { transform: translateX(2px); color: var(--ink); }
 .ideas-n {
-  flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%;
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -1px; border-radius: 50%;
   background: var(--accent); color: var(--on-accent, #fff); font: 700 12px/1 var(--display);
 }
-.ideas-photo { width: 100%; height: 136px; object-fit: cover; border-radius: 9px; background: var(--fill-2); animation: fade-in 0.25s ease; }
-.ideas-why, .ideas-last, .ideas-thin { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.ideas-why, .ideas-meta, .ideas-thin { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
 .ideas-why { color: var(--ink); }
 .ideas-why[data-level]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ink-3); vertical-align: 1px; }
-.ideas-why[data-level="good"]::before { background: var(--good, #22c55e); }
-.ideas-why[data-level="ok"]::before { background: var(--warn, #f59e0b); }
-.ideas-why[data-level="bad"]::before { background: var(--danger, #ef4444); }
-.ideas-thin { color: var(--ink-3); }
-.ideas-pick .button-row { margin: 2px 0 0; }
-.ideas-pick .pill { padding: 5px 11px; font-size: 12.5px; }
-#ideas-picks > .section-title { margin-top: 4px; }
+.ideas-why[data-level="good"]::before { background: var(--good); }
+.ideas-why[data-level="ok"]::before { background: var(--warn); }
+.ideas-why[data-level="bad"]::before { background: var(--danger); }
+.ideas-meta { font-size: 12.5px; }
+.ideas-thin { font-size: 12.5px; color: var(--ink-3); }
+.ideas-actions { position: relative; z-index: 1; display: flex; gap: 6px; margin-top: 4px; }
+.ideas-actions button {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 6px 12px 6px 9px;
+  background: var(--fill-2); color: var(--ink-2); font-size: 12.5px; font-weight: 600; transition: background 0.15s, color 0.15s;
+}
+.ideas-actions button:hover { background: var(--fill); color: var(--ink); }
+.ideas-actions svg { width: 15px; height: 15px; }
+.ideas-how { margin: 4px 2px 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+.ideas-how summary { padding: 6px 0; font-weight: 600; cursor: pointer; }
+.ideas-how p { margin: 2px 0 0; }
 
 /* On the map: the circle's middle and its handle, dragged; the picks, numbered as in the panel. */
 .ideas-mid { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); cursor: grab; }
@@ -354,8 +441,20 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
 .ideas-pin b {
   display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent);
   color: var(--on-accent, #fff); border: 2px solid #fff; font: 700 13px/1 var(--display); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); cursor: pointer;
+  transition: transform 0.15s, background 0.15s, color 0.15s;
 }
+.maplibregl-marker.ideas-pin.hot { z-index: 1; }
+.ideas-pin.hot b { transform: scale(1.25); background: #fff; color: var(--accent); border-color: var(--accent); }
+/* A phone's sheet is short: the activities scroll in one row, so the first ideas are in sight. */
+@media (max-width: 760px) {
+  .ideas-hero p { display: none; }
+  .ideas-acts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  .ideas-acts::-webkit-scrollbar { display: none; }
+  .ideas-acts button { flex: none; }
+}
+
 @media (pointer: coarse) {
+  .ideas-acts button, .ideas-actions button { min-height: 40px; }
   .plan-options summary, .plan-more summary, .plan-unfold { padding-block: 12px; }
   .plan-suggest button { min-height: 44px; }
   /* A point dragged on the map: the dot stays small, the finger gets a 44 px ring around it. */

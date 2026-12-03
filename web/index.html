@@ -50,6 +50,7 @@
 
     <nav class="tabbar" aria-label="Sections">
       <button type="button" data-tab="explore" aria-current="page"><span data-icon="explore"></span>Explore</button>
+      <button type="button" data-tab="ideas" title="Not sure where to go? Five places worth the day"><span data-icon="sparkle"></span>Ideas</button>
       <button type="button" data-tab="plan"><span data-icon="plan"></span>Plan</button>
       <button type="button" id="topo-button" data-topo-open aria-haspopup="dialog" title="Draw your line on a photo of the face, and share the picture"><span data-icon="pen"></span>Draw</button>
       <button type="button" data-tab="saved"><span data-icon="saved"></span>Saved</button>
@@ -137,43 +138,59 @@
         <article id="hikefly" class="detail"></article>
       </section>
 
+      <section class="view" data-view="ideas" id="ideas" hidden>
+        <header class="ideas-hero">
+          <h2>Not sure where to go?</h2>
+          <p>Pick an activity: five places worth the day, from the trip reports people wrote there.</p>
+        </header>
+        <div id="ideas-act" class="ideas-acts" role="group" aria-label="Activity"></div>
+        <!-- Folded, the settings read as one line, and the ideas stay in sight. -->
+        <details class="ideas-ask">
+          <summary><span data-icon="filter"></span><span id="ideas-summary"></span><b></b></summary>
+          <div class="ideas-row" id="ideas-cap-row">
+            <label for="ideas-cap">Up to</label><output id="ideas-cap-value" for="ideas-cap"></output>
+            <input id="ideas-cap" type="range" min="0" step="1">
+          </div>
+          <div class="ideas-row" id="ideas-day-row" hidden>
+            <span>Day</span>
+            <div class="seg small" id="ideas-day" role="group" aria-label="Day">
+              <button type="button" data-day="0" aria-pressed="true">Today</button><button type="button" data-day="1" aria-pressed="false">Tomorrow</button>
+            </div>
+          </div>
+          <div class="ideas-row" id="ideas-month-row">
+            <label for="ideas-month">Month</label><select id="ideas-month"></select>
+          </div>
+          <div class="ideas-row" id="ideas-up-row">
+            <span>Most ascent</span>
+            <div class="seg small" id="ideas-up" role="group" aria-label="Most ascent">
+              <button type="button" data-up="" aria-pressed="true">Any</button><button type="button" data-up="500" aria-pressed="false">500 m</button><button type="button" data-up="800" aria-pressed="false">800 m</button><button type="button" data-up="1200" aria-pressed="false">1200 m</button><button type="button" data-up="1600" aria-pressed="false">1600 m</button>
+            </div>
+          </div>
+          <div class="ideas-row">
+            <span>Where</span>
+            <div class="seg small" role="group" aria-label="Where">
+              <button type="button" data-where="circle" aria-pressed="true">Circle</button><button type="button" data-where="region" aria-pressed="false">Region</button><button type="button" data-where="me" aria-pressed="false">Near me</button>
+            </div>
+          </div>
+          <div class="ideas-row" id="ideas-circle-row">
+            <label for="ideas-km">Within</label><output id="ideas-km-value" for="ideas-km"></output>
+            <input id="ideas-km" type="range" min="1" max="50" step="1">
+            <small></small>
+          </div>
+          <p id="ideas-region-row" class="ideas-note" hidden></p>
+        </details>
+        <div id="ideas-picks" aria-live="polite"></div>
+      </section>
+
       <section class="view" data-view="plan" hidden>
         <h3 class="section-title">Plan a day out</h3>
         <div id="plan-sport" class="chips plan-sport" role="group" aria-label="Activity"></div>
 
-        <!-- Ideas (ideas.ts): while open, the rest of Plan steps aside (plan.css, body[data-ideas]). -->
-        <div id="ideas">
-          <button type="button" class="card ideas-door" data-ideas-open>
-            <span class="card-body"><b>Not sure where to go?</b><small>Say what you feel like doing and where, and Rimaye suggests a few places.</small></span>
-            <span class="pill primary">Get ideas</span>
-          </button>
-          <div id="ideas-panel" hidden>
-            <div class="view-bar"><button type="button" class="back" data-ideas-close><span data-icon="back"></span>Plan</button></div>
-            <h3 class="section-title">Ideas for a day out</h3>
-            <form id="ideas-ask" class="ideas-ask">
-              <p class="ideas-sentence">
-                <span>I want to</span>
-                <label class="sr-only" for="ideas-act">Activity</label><select id="ideas-act"></select>
-                <span id="ideas-cap-row"><span>up to</span><label class="sr-only" for="ideas-cap">Hardest grade</label><select id="ideas-cap"></select></span>
-                <span id="ideas-day-row" hidden><label class="sr-only" for="ideas-day">Day</label><select id="ideas-day"><option value="0">today</option><option value="1">tomorrow</option></select></span>
-                <span id="ideas-month-row"><span>in</span><label class="sr-only" for="ideas-month">Month</label><select id="ideas-month"></select></span>
-                <span id="ideas-up-row"><label class="sr-only" for="ideas-up">Most ascent</label><select id="ideas-up"><option value="">with any ascent</option><option value="500">with 500 m of ascent at most</option><option value="800">with 800 m of ascent at most</option><option value="1200">with 1 200 m of ascent at most</option><option value="1600">with 1 600 m of ascent at most</option></select></span>
-              </p>
-              <div class="ideas-sentence">
-                <span>around</span>
-                <div class="seg small" role="group" aria-label="Where">
-                  <button type="button" data-where="circle" aria-pressed="true">a circle</button>
-                  <button type="button" data-where="region" aria-pressed="false">a region</button>
-                  <button type="button" data-where="me" aria-pressed="false">me</button>
-                </div>
-              </div>
-              <p id="ideas-circle-row" class="ideas-sentence"><span>within</span><label class="sr-only" for="ideas-km">Radius in kilometres</label><input id="ideas-km" type="number" min="1" max="50" step="1" inputmode="numeric"><span>km</span><small></small></p>
-              <p id="ideas-region-row" class="ideas-note" hidden></p>
-              <button type="submit" class="pill primary">Show me ideas</button>
-            </form>
-            <div id="ideas-picks" aria-live="polite"></div>
-          </div>
-        </div>
+        <button type="button" class="card ideas-door" data-tab="ideas">
+          <span data-icon="sparkle"></span>
+          <span class="card-body"><b>Not sure where to go?</b><small>Ideas suggests five places worth the day.</small></span>
+          <span data-icon="chevronR"></span>
+        </button>
 
         <div id="ways">
           <div class="ways-ends">
