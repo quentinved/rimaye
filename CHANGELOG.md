@@ -25,6 +25,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   skyline on a day you pick; the distance and bearing to another point; and when the sun or the full moon sits
   on a summit, with where to stand. Coordinates typed in the search go to that point, and a right click or a
   long press opens a page for any spot.
+- **Send to Strava** on the iPhone: a recording goes to your Strava account from its page, straight from the
+  phone, with a link to view it there. Rimaye asks Strava for one right, adding activities, and **Disconnect
+  Strava** takes it back.
 - **Print at scale**: a line on an A4 sheet at 1:25 000 or 1:50 000 with the UTM grid, the profile and its
   numbers.
 

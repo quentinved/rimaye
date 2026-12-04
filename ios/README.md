@@ -76,6 +76,13 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
   totals and the climbing of the last twelve weeks, and for each activity its map, numbers, elevation profile,
   **Export GPX** (share sheet), **See on the 3D map** (hands the trace to the web planner through its `#import`
   file input), rename, change sport, delete. GPX files from a watch or another app can be imported.
+  **Send to Strava** puts a recording on the athlete's own Strava account: the first time Strava's page asks
+  them to let Rimaye add activities (that right alone), then the phone hands Strava the GPX, gzipped, and the
+  page shows **View on Strava**. The tokens stay in the phone's Keychain and the file goes straight to Strava:
+  our server only trades Strava's sign-in code, or a refresh token, for tokens, with the application's secret
+  (`server/src/strava.rs`), and keeps nothing. A file sent twice is the activity Strava already has. **More,
+  Disconnect Strava** takes Rimaye off the account and forgets the tokens and the activities' Strava ids. It
+  needs a Strava application set on the server (`deploy/README.md`); without one the button says so.
 
 ```
 ios/Packages/VersantKit   the logic, Foundation only, with tests: stats (distance, ascent with a 4 m
@@ -83,13 +90,16 @@ ios/Packages/VersantKit   the logic, Foundation only, with tests: stats (distanc
                           RouteGuide (place on a line, what is left, which way
                           it is, the off-line alarm), SharedLink (a shared plan or itinerary link), Sight (bearings, line of sight, projection),
                           Relief (shading, slope classes, contours, the tiles an area needs), OfflineCatalog
-                          (the API's answers from kept areas, with the server's filters)
+                          (the API's answers from kept areas, with the server's filters), Strava (its sport
+                          types, tokens, the answer to its sign-in page and to an upload, the upload's form, gzip)
 ios/Versant/Record        Recorder, LocationFeed (CoreLocation), Journal (crash-safe log), RecordScreen
 ios/Versant/Peaks         PeakFinder (bundled places, TerrainStore: memory, disk, network), Sensors, PeaksScreen
 ios/Versant/Offline       Offline (areas, network status, offline answers), PageServer (versant://map/), Tiles
                           (the tiles kept, and their sites' terms), OfflineSheet, SavedLines
-ios/Versant/Activities    ActivityStore (two files per activity), list and activity pages
-ios/Versant/Shared        Theme, Format (metric), VersantAPI (search, itinerary line), Demo (Debug only)
+ios/Versant/Activities    ActivityStore (two files per activity), list and activity pages, StravaLink (connect,
+                          send, disconnect; the tokens in the Keychain)
+ios/Versant/Shared        Theme, Format (metric), VersantAPI (search, itinerary line, Strava's connection),
+                          Strava (uploads, asked of Strava itself, and its terms), Demo (Debug only)
 ```
 
 ```sh
@@ -117,5 +127,6 @@ for French.
 
 Not there yet: a Live Activity on the Lock Screen, Apple Health, Apple Watch, offline topo maps and satellite
 pictures outside France and Switzerland (their terms forbid keeping them), offline outings, accounts and sync,
-miles and feet, Android. Not checked on a real phone yet: background recording over
+miles and feet, Android. Not checked on a real phone yet: Send to Strava against the real Strava (only against a fake one, in the
+simulator: `-server <ours> -strava <fake> -sendToStrava`), background recording over
 hours, battery use, and altitude (the simulator reports none; the profile was checked with sample data).
