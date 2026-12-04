@@ -21,6 +21,8 @@ struct PeaksScreen: View {
     @State private var picked: PeakFinder.Seen?
     /// The tab is on screen: a tab not shown is still alive and still hears the scene change.
     @State private var shown = false
+    /// The status bar's height.
+    @State private var top: CGFloat = 0
 
     /// A name with a place on the screen: the dot on the summit and the box of its tag above it.
     private struct PlacedLabel: Identifiable {
@@ -51,7 +53,7 @@ struct PeaksScreen: View {
                     .position(x: size.width / 2, y: size.height / 2)
                     .accessibilityHidden(true)
                 // Lines first, names last: a line that crosses a lower name passes behind it.
-                let labels = labels(attitude, focal, size, aimed: aimed)
+                let labels = labels(attitude, focal, size, top: top, aimed: aimed)
                 Path { path in
                     for label in labels {
                         path.move(to: label.spot)
@@ -82,9 +84,14 @@ struct PeaksScreen: View {
                 hand.bearing = (start.bearing - degrees + 360).truncatingRemainder(dividingBy: 360)
                 hand.pitch = max(-0.6, min(0.9, start.pitch + Double(drag.translation.height) / focal))
             }.onEnded { _ in dragStart = nil })
-            .overlay(alignment: .top) { header(aim: aim, live: live) }
+            .overlay(alignment: .top) { header(aim: aim, live: live).padding(.top, top) }
             .overlay(alignment: .bottom) { footer(live: live, aimed: aimed) }
         }
+        // The view runs up under the status bar, as a camera does; the names and the header stay below it. Its height
+        // is read out here: inside, the safe area is gone.
+        .ignoresSafeArea(edges: .top)
+        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { top = $0 } }
+        .statusBarShade()
         .background(.black)
         .sheet(item: $picked) { seen in
             PeakSheet(seen: seen, eye: finder.eye, align: motion.attitude == nil ? nil : { align(on: seen) })
@@ -130,21 +137,27 @@ struct PeaksScreen: View {
 
     /// The names that fit, the one aimed at first, then the best known: a label that would cover one already
     /// placed moves a row away, and is left out when there is no room there either.
-    private func labels(_ attitude: Sight.Attitude, _ focal: Double, _ size: CGSize, aimed: PeakFinder.Seen?) -> [PlacedLabel] {
+    /// `top` is the status bar's height: the header and the names keep below it.
+    private func labels(_ attitude: Sight.Attitude, _ focal: Double, _ size: CGSize, top: Double,
+                        aimed: PeakFinder.Seen?) -> [PlacedLabel] {
         var placed: [PlacedLabel] = []
         let order = [aimed].compactMap(\.self) + finder.seen.filter { $0.id != aimed?.id }
+        // Below the header, which is about 66 points tall.
+        let ceiling = top + 74
         for seen in order where placed.count < 14 {
             let direction = Sight.direction(bearing: seen.bearing + correction, elevation: seen.elevation)
             guard let p = Sight.project(direction, attitude: attitude, focal: focal, width: size.width, height: size.height),
-                  p.x > 8, p.x < size.width - 8, p.y > 100, p.y < size.height - 90 else { continue }
-            let width = min(190, max(92, Double(seen.peak.name.count) * 7.6 + 26))
+                  p.x > 8, p.x < size.width - 8, p.y > ceiling + 4, p.y < size.height - 90 else { continue }
+            // As wide as the longer of its two lines: the name, or "3,856 m · 16.4 km" in smaller type.
+            let detail = Double(Self.detail(seen).count) * 6.5 + 22
+            let width = min(190, max(92, Double(seen.peak.name.count) * 7.6 + 26, detail))
             let x = min(max(p.x - width / 2, 6), size.width - width - 6)
             // Above the summit, or below it when it stands too high on the screen for a name above.
-            let above = p.y - 76 > 96
+            let above = p.y - 76 > ceiling
             for row in 0..<4 {
                 let y = above ? p.y - 76 - Double(row) * 48 : p.y + 34 + Double(row) * 48
                 let box = CGRect(x: x, y: y, width: width, height: 42)
-                guard box.minY > 96, box.maxY < size.height - 110 else { break }
+                guard box.minY > ceiling, box.maxY < size.height - 110 else { break }
                 if !placed.contains(where: { $0.box.insetBy(dx: -4, dy: -3).intersects(box) }) {
                     placed.append(PlacedLabel(seen: seen, spot: CGPoint(x: p.x, y: p.y), box: box))
                     break
@@ -180,15 +193,21 @@ struct PeaksScreen: View {
                              width: size.width, height: size.height)?.y ?? (aim.pitch > 0 ? size.height : 0)
     }
 
+    private static func detail(_ seen: PeakFinder.Seen) -> String {
+        "\(Format.metres(seen.peak.ele)) m · \(Format.km(seen.distance)) km"
+    }
+
     private func tag(_ seen: PeakFinder.Seen, aimed: Bool) -> some View {
         VStack(spacing: 1) {
             Text(seen.peak.name)
                 .font(.footnote.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(verbatim: "\(Format.metres(seen.peak.ele)) m · \(Format.km(seen.distance)) km")
+            Text(verbatim: Self.detail(seen))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -259,7 +278,7 @@ struct PeaksScreen: View {
             } else {
                 Group {
                     if recorder.latest == nil {
-                        Text(feed.denied ? "Versant needs your location to name what you see." : "Looking for GPS")
+                        Text(feed.denied ? "Rimaye needs your location to name what you see." : "Looking for GPS")
                     } else if finder.working && finder.eye == nil {
                         Text("Reading the terrain around you")
                     } else if finder.seen.isEmpty {

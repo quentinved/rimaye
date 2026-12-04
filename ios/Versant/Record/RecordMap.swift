@@ -255,7 +255,7 @@ struct RecordMap: UIViewRepresentable {
             switch line.title {
             case "casing": (renderer.strokeColor, renderer.lineWidth) = (.white, 7)
             case "guide": (renderer.strokeColor, renderer.lineWidth) = (RecordMap.guideColour, 4)
-            default: (renderer.strokeColor, renderer.lineWidth) = (UIColor(Theme.accent), 5)
+            default: (renderer.strokeColor, renderer.lineWidth) = (UIColor(Theme.trace), 5)
             }
             return renderer
         }

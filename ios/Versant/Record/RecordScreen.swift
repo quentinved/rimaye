@@ -34,6 +34,7 @@ struct RecordScreen: View {
                 panel
             }
         }
+        .statusBarShade()
         .background(Theme.background)
         .sensoryFeedback(.impact(weight: .heavy), trigger: recorder.phase)
         .sheet(isPresented: $saving) { SaveSheet() }
@@ -188,7 +189,7 @@ struct RecordScreen: View {
     @ViewBuilder private var idlePanel: some View {
         if feed.denied {
             VStack(spacing: 10) {
-                Text("Versant needs your location to record a trace.")
+                Text("Rimaye needs your location to record a trace.")
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
                 Button("Open Settings") {
@@ -197,29 +198,7 @@ struct RecordScreen: View {
                 .buttonStyle(.borderedProminent)
             }
         } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Sport.allCases) { sport in
-                        let chosen = sport == recorder.sport
-                        Button { recorder.sport = sport } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: sport.symbol)
-                                if chosen { Text(sport.label) }
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, chosen ? 14 : 0)
-                            .frame(minWidth: 42, minHeight: 42)
-                            .background(chosen ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.hairline))
-                        }
-                        .foregroundStyle(.white)
-                        .accessibilityLabel(Text(sport.label))
-                        .accessibilityAddTraits(chosen ? .isSelected : [])
-                    }
-                }
-            }
-            .scrollClipDisabled()
-            .sensoryFeedback(.selection, trigger: recorder.sport)
+            SportChips(recorder: recorder, inset: 16) // the panel's side padding
             if let guide = recorder.guide {
                 HStack(spacing: 12) {
                     Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
@@ -247,13 +226,13 @@ struct RecordScreen: View {
                         if app.web.taking {
                             chip("map.fill", Text("Reading the line…"))
                         } else {
-                            chip("map.fill", Text("Use the line from the map"))
+                            chip("map.fill", Text("Line from the map"))
                         }
                     }
                     .disabled(app.web.taking)
                     // Search, the lines followed before, a GPX file, a link from a computer.
                     Button { pickingGuide = true } label: { chip("square.and.arrow.down", Text("Other lines")) }
-                        .frame(maxWidth: 140)
+                        .fixedSize()
                 }
                 .foregroundStyle(.primary)
             }
@@ -424,7 +403,7 @@ struct RecordScreen: View {
                 if let spot {
                     RuleMark(x: .value("Distance", spot.distance)).foregroundStyle(.white.opacity(0.5))
                     PointMark(x: .value("Distance", spot.distance), y: .value("Altitude", spot.ele))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.trace)
                         .symbolSize(90)
                 }
             }
@@ -441,10 +420,10 @@ struct RecordScreen: View {
         if samples.count > 8, let low = samples.map(\.ele).min(), let high = samples.map(\.ele).max(), high - low > 15 {
             Chart(samples) { sample in
                 AreaMark(x: .value("Distance", sample.distance), yStart: .value("Floor", low), yEnd: .value("Altitude", sample.ele))
-                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.5), Theme.accent.opacity(0.03)],
+                    .foregroundStyle(LinearGradient(colors: [Theme.trace.opacity(0.5), Theme.trace.opacity(0.03)],
                                                     startPoint: .top, endPoint: .bottom))
                 LineMark(x: .value("Distance", sample.distance), y: .value("Altitude", sample.ele))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.trace)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
             .chartXAxis(.hidden)

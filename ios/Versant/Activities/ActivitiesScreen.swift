@@ -32,7 +32,7 @@ struct ActivitiesScreen: View {
                                 .buttonStyle(.plain)
                         }
                     }
-                    Text(verbatim: "Versant \(Format.appVersion)")
+                    Text(verbatim: "Rimaye \(Format.appVersion)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.top, 12)
@@ -140,7 +140,7 @@ private struct ActivityRow: View {
     var body: some View {
         HStack(spacing: 14) {
             TraceShape(points: activity.preview)
-                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                .stroke(Theme.trace, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 .padding(10)
                 .frame(width: 76, height: 76)
                 .background(Color.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

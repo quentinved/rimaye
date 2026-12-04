@@ -1,10 +1,12 @@
 import SwiftUI
 import VersantKit
 
-/// The look of the web app carried over: near-black surfaces, one orange accent, big tight numbers.
+/// The look of the web app carried over: near-black surfaces, Rimaye's blue accent, big tight numbers.
 enum Theme {
-    // Named, not Color.accentColor: map content does not inherit the tint and would fall back to blue.
+    // Named, not Color.accentColor: map content does not inherit the tint and would fall back to the system blue.
     static let accent = Color("AccentColor")
+    /// A recorded trace, on a map, a thumbnail or its profile. Warm as on the website: blue sinks into lakes and snow.
+    static let trace = Color(red: 1, green: 0.416, blue: 0.239)
     static let background = Color("LaunchBackground")
     static let card = Color.white.opacity(0.06)
     static let hairline = Color.white.opacity(0.1)
@@ -17,6 +19,21 @@ enum Theme {
 }
 
 extension View {
+    /// A soft shade under the status bar, on a screen that runs up behind it (a map, a camera): the clock stays readable
+    /// on snow.
+    func statusBarShade() -> some View {
+        overlay(alignment: .top) {
+            // A strip just below the status bar, whose shade grows up behind it by the status bar's own height.
+            Color.clear.frame(height: 16)
+                .background {
+                    LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea(edges: .top)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     func card(padding: CGFloat = 16) -> some View {
         self.padding(padding)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
@@ -38,6 +55,8 @@ struct StatTile: View {
                 .textCase(.uppercase)
                 .kerning(0.6)
                 .foregroundStyle(.secondary)
+                .lineLimit(1) // a label on two lines ("VITESSE MOYENNE") throws its number out of line with the row's
+                .minimumScaleFactor(0.7)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
                     .font(Theme.number(size))

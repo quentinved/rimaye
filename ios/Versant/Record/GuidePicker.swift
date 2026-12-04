@@ -22,7 +22,12 @@ struct GuidePicker: View {
             List {
                 if results.isEmpty {
                     Section {
-                        Button("Import a GPX file", systemImage: "square.and.arrow.down") { importing = true }
+                        // White as the row below, the icon tinted: Color.primary, since .primary is the tint in a button.
+                        Button { importing = true } label: {
+                            Label { Text("Import a GPX file").foregroundStyle(Color.primary) } icon: {
+                                Image(systemName: "square.and.arrow.down")
+                            }
+                        }
                         HStack {
                             Label("Paste a link to a line", systemImage: "link")
                             Spacer()
@@ -56,28 +61,33 @@ struct GuidePicker: View {
                         }
                     }
                 } else {
-                    ForEach(results) { itinerary in
-                        Button { loading = itinerary.id } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(itinerary.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                    Text([itinerary.areas.first, itinerary.grade, itinerary.heightDiffUp.map { "↑ \($0) m" }]
-                                        .compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    Section("Itineraries") {
+                        ForEach(results) { itinerary in
+                            Button { loading = itinerary.id } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(itinerary.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        // Grade and climb first, then the area, cut short when long: one line a row.
+                                        // No-break spaces keep "↑ 1,250 m" whole.
+                                        let climb = itinerary.heightDiffUp.map { "↑\u{a0}\(Format.metres(Double($0)))\u{a0}m" }
+                                        Text([itinerary.grade, climb, itinerary.areas.first].compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if loading == itinerary.id { ProgressView() }
                                 }
-                                Spacer()
-                                if loading == itinerary.id { ProgressView() }
                             }
+                            .buttonStyle(.plain)
+                            .disabled(loading != nil)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(loading != nil)
                     }
                 }
             }
             .overlay {
                 if let failure {
-                    ContentUnavailableView("Can't reach Versant", systemImage: "wifi.slash", description: Text(failure))
+                    ContentUnavailableView("Can't reach Rimaye", systemImage: "wifi.slash", description: Text(failure))
                 } else if let loading, !results.contains(where: { $0.id == loading }) {
                     ProgressView() // an itinerary from a pasted link
                 }

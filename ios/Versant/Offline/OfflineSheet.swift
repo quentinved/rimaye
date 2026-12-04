@@ -89,9 +89,11 @@ struct OfflineSheet: View {
             Task { await offline.keep(name ?? Offline.name(for: bounds), bounds) }
         } label: {
             Label {
+                // The title takes the tint, dimmed with the row when it cannot be kept. Color.secondary, not
+                // .secondary: in a list's button that would be the tint again.
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(.primary)
-                    detail.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(title)
+                    detail.font(.caption).foregroundStyle(Color.secondary).lineLimit(1)
                 }
             } icon: {
                 Image(systemName: symbol)

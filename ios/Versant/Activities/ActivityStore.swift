@@ -53,7 +53,7 @@ final class ActivityStore {
     func gpxFile(for activity: Activity) throws -> URL {
         let text = GPX.write(name: activity.name, sport: activity.sport, segments: try segments(of: activity))
         let safe = activity.name.replacing(#/[^\p{L}\p{N}-]+/#, with: "_")
-        let url = URL.temporaryDirectory.appending(path: "\(safe.isEmpty ? "Versant" : safe).gpx")
+        let url = URL.temporaryDirectory.appending(path: "\(safe.isEmpty ? "Rimaye" : safe).gpx")
         try Data(text.utf8).write(to: url, options: .atomic)
         return url
     }

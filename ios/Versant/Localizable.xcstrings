@@ -241,12 +241,12 @@
         }
       }
     },
-    "Can't reach Versant" : {
+    "Can't reach Rimaye" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant est injoignable"
+            "value" : "Rimaye est injoignable"
           }
         }
       }
@@ -567,6 +567,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import impossible"
+          }
+        }
+      }
+    },
+    "Itineraries" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itinéraires"
           }
         }
       }
@@ -1391,12 +1401,12 @@
         }
       }
     },
-    "The Versant server is not online yet." : {
+    "The Rimaye server is not online yet." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur de Versant n'est pas encore en ligne."
+            "value" : "Le serveur de Rimaye n'est pas encore en ligne."
           }
         }
       }
@@ -1491,32 +1501,32 @@
         }
       }
     },
-    "Use the line from the map" : {
+    "Line from the map" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prendre le tracé de la carte"
+            "value" : "Tracé de la carte"
           }
         }
       }
     },
-    "Versant needs your location to name what you see." : {
+    "Rimaye needs your location to name what you see." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant a besoin de votre position pour nommer ce que vous voyez."
+            "value" : "Rimaye a besoin de votre position pour nommer ce que vous voyez."
           }
         }
       }
     },
-    "Versant needs your location to record a trace." : {
+    "Rimaye needs your location to record a trace." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant a besoin de votre position pour enregistrer une trace."
+            "value" : "Rimaye a besoin de votre position pour enregistrer une trace."
           }
         }
       }

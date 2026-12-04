@@ -99,7 +99,7 @@ struct ActivityScreen: View {
         Map(initialPosition: .automatic) {
             ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
                 MapPolyline(coordinates: segment.map(\.coordinate))
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.trace, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
             if let start = segments.first?.first, let end = segments.last?.last {
                 Annotation(String(localized: "Departure"), coordinate: start.coordinate, anchor: .center) { dot(.green) }
@@ -107,7 +107,7 @@ struct ActivityScreen: View {
             }
             if let picked {
                 Annotation("", coordinate: picked.point.coordinate, anchor: .center) {
-                    Circle().fill(Theme.accent).frame(width: 16, height: 16)
+                    Circle().fill(Theme.trace).frame(width: 16, height: 16)
                         .overlay(Circle().strokeBorder(.white, lineWidth: 3))
                 }
             }
@@ -132,11 +132,13 @@ struct ActivityScreen: View {
             Text(activity.name).font(.system(size: 28, weight: .bold)).kerning(-0.5)
             Label {
                 Text(String(localized: activity.sport.label)) + Text(" · ")
-                    + Text(activity.start, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
+                    + Text(activity.start, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).year().hour().minute())
             } icon: {
                 Image(systemName: activity.sport.symbol).foregroundStyle(Theme.accent)
             }
             .font(.subheadline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .foregroundStyle(.secondary)
         }
     }
@@ -191,10 +193,10 @@ struct ActivityScreen: View {
                 ForEach(samples) { sample in
                     AreaMark(x: .value("Distance", sample.distance / 1000), yStart: .value("Floor", floor),
                              yEnd: .value("Altitude", sample.ele))
-                        .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.45), Theme.accent.opacity(0.02)],
+                        .foregroundStyle(LinearGradient(colors: [Theme.trace.opacity(0.45), Theme.trace.opacity(0.02)],
                                                         startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Distance", sample.distance / 1000), y: .value("Altitude", sample.ele))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.trace)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 }
                 if let picked {

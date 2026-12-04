@@ -8,13 +8,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant shows where you are on the map and records your trace while you are out."
+            "value" : "Rimaye shows where you are on the map and records your trace while you are out."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant affiche votre position sur la carte et enregistre votre trace pendant vos sorties."
+            "value" : "Rimaye affiche votre position sur la carte et enregistre votre trace pendant vos sorties."
           }
         }
       }
@@ -26,13 +26,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant shows the names of the summits over what your camera sees. Nothing is recorded or sent."
+            "value" : "Rimaye shows the names of the summits over what your camera sees. Nothing is recorded or sent."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versant affiche le nom des sommets par-dessus ce que voit votre caméra. Rien n'est enregistré ni envoyé."
+            "value" : "Rimaye affiche le nom des sommets par-dessus ce que voit votre caméra. Rien n'est enregistré ni envoyé."
           }
         }
       }

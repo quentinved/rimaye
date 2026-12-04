@@ -87,7 +87,7 @@ final class PageLocation: NSObject, WKScriptMessageHandlerWithReply, CLLocationM
     private func refuse() {
         wanted = false
         manager.stopUpdatingLocation()
-        view?.callAsyncJavaScript("window.__versantGeo?.fail(1, 'Location access is off for Versant in Settings')",
+        view?.callAsyncJavaScript("window.__versantGeo?.fail(1, 'Location access is off for Rimaye in Settings')",
                                   arguments: [:], in: nil, in: .page)
     }
 

@@ -202,7 +202,7 @@ struct MapScreen: View {
                 .onDisappear { model.location.pause() }
             if let failure {
                 ContentUnavailableView {
-                    Label("Can't reach Versant", systemImage: "mountain.2")
+                    Label("Can't reach Rimaye", systemImage: "mountain.2")
                 } description: {
                     Text(failure)
                 } actions: {
@@ -216,6 +216,7 @@ struct MapScreen: View {
                 }
             }
         }
+        .statusBarShade()
     }
 }
 

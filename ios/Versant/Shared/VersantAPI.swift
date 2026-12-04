@@ -27,7 +27,7 @@ enum VersantAPI {
         var errorDescription: String? {
             switch self {
             case .noLine: String(localized: "This itinerary has no line to follow.")
-            case .notOnline: String(localized: "The Versant server is not online yet.")
+            case .notOnline: String(localized: "The Rimaye server is not online yet.")
             }
         }
     }
