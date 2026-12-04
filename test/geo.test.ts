@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearBeyond,
   clearBlankTile,
   clearWhitePixels,
   snowCover,
@@ -14,6 +15,7 @@ import {
   climbStats,
   climbedSoFar,
   estimateHours,
+  passageHours,
   formatDuration,
   lngLatToTile,
   decodeTerrarium,
@@ -555,6 +557,25 @@ test('a blank white map tile is cleared, and a white one crossed by a contour li
   assert.equal(glacier[3], 255);
 });
 
+test('a photo loses the pure white beyond its border and its fringe, and a glacier keeps its near white snow', () => {
+  const at = (x: number, y: number): number => (y * 256 + x) * 4;
+  const border = new Uint8ClampedArray(256 * 256 * 4).fill(255);
+  for (let y = 0; y < 100; y++) for (let x = 0; x < 256; x++) border.set([90, 110, 80], at(x, y)); // France
+  for (let y = 100; y < 104; y++) for (let x = 0; x < 256; x++) border.set([252, 253, 251], at(x, y)); // JPEG fringe
+  clearBeyond(border);
+  assert.equal(border[at(10, 50) + 3], 255, "France's photo stays");
+  assert.equal(border[at(10, 101) + 3], 0, 'the fringe goes');
+  assert.equal(border[at(10, 200) + 3], 0, 'the white beyond goes');
+
+  const glacier = new Uint8ClampedArray(256 * 256 * 4).fill(255);
+  for (let p = 0; p < 256 * 256; p++) if (p % 7) glacier.set([251, 252, 250], p * 4); // near white, a pure pixel in 7
+  clearBeyond(glacier);
+  assert.ok(
+    glacier.every((v, i) => i % 4 !== 3 || v === 255),
+    'every pixel of snow stays',
+  );
+});
+
 test('snow is bright in green and dark in the infrared, cloud is bright in both, water is too dark for snow', () => {
   assert.equal(snowCover(0.8, 0.1), 1); // sunlit snow
   assert.equal(snowCover(0.12, 0.01), 1); // snow in a north face's shadow
@@ -588,4 +609,17 @@ test('winter snow is what the pass saw, else white above its snowline, and thin 
 test('a tile box is in Web Mercator metres, west to north', () => {
   assert.equal(tileBbox(0, 0, 0), '-20037508.34,-20037508.34,20037508.34,20037508.34');
   assert.equal(tileBbox(1, 1, 0), '0.00,0.00,20037508.34,20037508.34');
+});
+
+test('passage_hours_reach_the_whole_lines_time_and_count_no_climb_in_a_flat_wiggle', () => {
+  // 4 km on the flat, then 900 m up over 2 km.
+  const d = [0, 2000, 4000, 5000, 6000];
+  const e = [1000, 1003, 1001, 1450, 1900];
+  const hours = passageHours(d, e, 'hike');
+  assert.deepEqual(hours.slice(0, 3), [0, 0.5, 1], 'a 3 m wiggle is no climb');
+  assert.equal(hours.at(-1), estimateHours(6000, 900, 0, 'hike'));
+  assert.ok(
+    hours.every((h, i) => i === 0 || h >= hours[i - 1]!),
+    'time only goes forward',
+  );
 });

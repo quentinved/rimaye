@@ -208,6 +208,28 @@ export function climbedSoFar(samples: readonly Pick<ProfileSample, 'e' | 'part'>
   });
 }
 
+/** Hours from the start to each sample of a line at the activity's pace (estimateHours): `d` the distance along
+ *  it, `e` the height of each sample, its climbs and drops counted with climbStats' dead band. */
+export function passageHours(
+  d: readonly number[],
+  e: readonly number[],
+  activity: Discipline,
+  threshold = 4,
+): number[] {
+  let gain = 0;
+  let loss = 0;
+  let ref: number | undefined;
+  return d.map((at, i) => {
+    const h = e[i];
+    if (h !== undefined && Number.isFinite(h)) {
+      ref ??= h;
+      if (h - ref >= threshold) [gain, ref] = [gain + h - ref, h];
+      else if (ref - h >= threshold) [loss, ref] = [loss + ref - h, h];
+    }
+    return estimateHours(at, gain, loss, activity);
+  });
+}
+
 // Hours. Hike: DIN 33466 (4 km/h, 300 m/h up, 500 m/h down); snowshoes a quarter slower, running twice as
 // fast. Ski tour: Munter, 4 units/h skinning up and 10 skiing down, the way split as the climb and the
 // drop are. MTB: 12 km/h + 600 m/h of climbing.
@@ -1028,6 +1050,38 @@ const isWhite = (px: ArrayLike<number>, i: number): boolean =>
  *  white instead of leaving it empty. Sunlit snow can be as white; there the photo below, of the same snow, shows. */
 export function clearWhitePixels(px: Uint8ClampedArray): void {
   for (let i = 0; i < px.length; i += 4) if (isWhite(px, i)) px[i + 3] = 0;
+}
+
+/** Clears what an aerial photo tile (RGBA, square, in place) paints beyond its country: IGN's photos are pure white
+ *  there, in solid patches, with a fringe of near white where the JPEG meets France's photo. Snow is near white too
+ *  but almost never pure (under 1 % of a glacier tile, December 2026), so it keeps its own photo: clearing all its
+ *  near white let Esri's snow show through in blocks. */
+export function clearBeyond(px: Uint8ClampedArray): void {
+  const side = Math.round(Math.sqrt(px.length / 4));
+  const CORE = 3; // a patch is pure white over 7 x 7 pixels
+  const FRINGE = 8; // a JPEG block
+  const summed = (on: (i: number) => boolean): Int32Array => {
+    const s = new Int32Array((side + 1) * (side + 1));
+    for (let y = 0; y < side; y++)
+      for (let x = 0, row = 0; x < side; x++) {
+        row += on(y * side + x) ? 1 : 0;
+        s[(y + 1) * (side + 1) + x + 1] = s[y * (side + 1) + x + 1]! + row;
+      }
+    return s;
+  };
+  const count = (s: Int32Array, x: number, y: number, r: number): number => {
+    const x0 = Math.max(0, x - r);
+    const y0 = Math.max(0, y - r);
+    const x1 = Math.min(side, x + r + 1);
+    const y1 = Math.min(side, y + r + 1);
+    return s[y1 * (side + 1) + x1]! - s[y0 * (side + 1) + x1]! - s[y1 * (side + 1) + x0]! + s[y0 * (side + 1) + x0]!;
+  };
+  const pure = summed((p) => px[p * 4]! === 255 && px[p * 4 + 1]! === 255 && px[p * 4 + 2]! === 255);
+  const full = (2 * CORE + 1) ** 2;
+  const core = summed((p) => count(pure, p % side, Math.floor(p / side), CORE) === full);
+  if (core[core.length - 1] === 0) return;
+  for (let p = 0; p < side * side; p++)
+    if (isWhite(px, p * 4) && count(core, p % side, Math.floor(p / side), FRINGE) > 0) px[p * 4 + 3] = 0;
 }
 
 /** Clears a map tile (RGBA, in place) when it is blank white: swisstopo's maps beyond the area they draw. A map's

@@ -3,7 +3,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { $, $$, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
-import { setVisible, SHADE, SKY } from './map.ts';
+import { paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
 import { createPhotos } from './photos.ts';
@@ -140,9 +140,8 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
       save();
     }
     setVisible(map, ['satellite-base', 'satellite', 'swissimage', 'basemap-at', 'ign-ortho'], base !== 'topo');
-    setVisible(map, ['topo', 'ign-plan'], base === 'topo');
-    setVisible(map, ['swiss-map'], base === 'topo' && prefs.season === 'summer');
-    setVisible(map, ['swiss-map-winter'], base === 'topo' && prefs.season === 'winter');
+    setVisible(map, TOPO_LAYERS, base === 'topo');
+    paintTopo(map, prefs.season, base === 'topo');
     const shade = SHADE[base === 'winter' ? 'winter' : 'photo'];
     for (const name of Object.keys(shade) as (keyof typeof shade)[])
       map.setPaintProperty('hillshade', name, shade[name]);

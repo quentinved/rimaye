@@ -3,6 +3,8 @@
 import { createDemLoader, DEM_SIZE, latticeElevations, paddedTile } from './dem.ts';
 import { reliefShape } from './flow.ts';
 import { terrainPath } from './pathfind.ts';
+import { contourInterval, contourTile, halve, traceContours, withoutCliffs } from './contours.ts';
+import { rayHeights, sample, shadowRGBA } from './shadows.ts';
 import {
   boxBlur,
   slopeGrid,
@@ -15,7 +17,7 @@ import {
   filterRGBA,
   rockRGBA,
   wallRGBA,
-  clearBlankTile,
+  clearBeyond,
   clearWhitePixels,
   lngLatToTile,
   encodeTerrarium,
@@ -43,6 +45,44 @@ const loadDem = createDemLoader(48);
 // MapLibre's 3D mesh reads the terrain every fourth pixel (128 cells over a 512 px tile). Smoothed over as much
 // first, a cliff's edge no longer falls between two readings as a row of spikes.
 const MESH_BLUR = 2;
+
+// Contours are traced on the terrain smoothed over about this much: the laser terrain's every boulder would
+// otherwise curl each line into a fringe.
+const CONTOUR_SMOOTH_M = 8;
+
+// A ridge shades ground far beyond its own tile: 2 km of relief under a sun 10° up throws a shadow 11 km long. Each
+// shadow tile first follows the sun's ray over three tiles' width of coarser terrain (zoom 11 at most: 40 km in the
+// Alps), shared by every tile it holds, then over its own laser terrain for the edges.
+// shortcut: under a sun lower than about 5°, shadows longer than a coarse tile are cut short; a fourth ring of
+// coarse tiles would reach them.
+const SHADOW_FAR_ZOOM = 11;
+interface FarRay {
+  ray: Grid;
+  dem: Grid;
+  zc: number;
+  xc: number;
+  yc: number;
+}
+const farRays = new Map<string, Promise<FarRay>>();
+function farRay(z: number, x: number, y: number, azimuth: number, altitude: number): Promise<FarRay> {
+  const zc = Math.max(0, Math.min(SHADOW_FAR_ZOOM, z - 2));
+  const s = 2 ** (z - zc);
+  const xc = Math.floor(x / s);
+  const yc = Math.floor(y / s);
+  const key = `${zc}/${xc}/${yc}/${azimuth}/${altitude}`;
+  let far = farRays.get(key);
+  if (!far) {
+    far = paddedTile(loadDem, zc, xc, yc, DEM_SIZE).then((dem) => {
+      const cell = metersPerPixel(tileCenterLat(yc, zc), zc, DEM_SIZE);
+      return { ray: rayHeights(dem, 3 * DEM_SIZE, cell, azimuth, altitude), dem, zc, xc, yc };
+    });
+    far.catch(() => farRays.delete(key));
+    farRays.set(key, far);
+    const oldest = farRays.keys().next().value;
+    if (farRays.size > 4 && oldest !== undefined) farRays.delete(oldest);
+  }
+  return far;
+}
 
 // The infrared band that tells snow from cloud is 20 m: one zoom-12 picture of a pass (13 m pixels in the Alps)
 // serves every closer zoom, and further out than zoom 10 the snowline alone draws the snow.
@@ -110,7 +150,7 @@ async function photoUnder(z: number, x: number, y: number): Promise<Uint8Clamped
         scratch.clearRect(0, 0, half, half);
         scratch.drawImage(tile, 0, 0, half, half);
         const px = scratch.getImageData(0, 0, half, half);
-        (blank === 'white pixels' ? clearWhitePixels : clearBlankTile)(px.data);
+        (blank === 'white pixels' ? clearWhitePixels : clearBeyond)(px.data);
         scratch.putImageData(px, 0, 0);
         ctx.drawImage(scratch.canvas, dx * half, dy * half);
       } else ctx.drawImage(tile, dx * half, dy * half, half, half);
@@ -159,6 +199,42 @@ scope.onmessage = async ({ data }) => {
       return scope.postMessage({ id, bitmap }, [bitmap]);
     }
     const cell = metersPerPixel(tileCenterLat(y, z), z, DEM_SIZE);
+    if (data.kind === 'shadow') {
+      const { azimuth, altitude } = data;
+      // About 400 m of laser terrain all round: near a tile's edge, the ray back to the sun leaves through its side,
+      // and a ridge that close must shade the cell the same from either tile.
+      const pad = Math.min(160, Math.max(32, Math.round(400 / cell)));
+      const side = DEM_SIZE + 2 * pad;
+      const [ground, far] = await Promise.all([paddedTile(loadDem, z, x, y, pad), farRay(z, x, y, azimuth, altitude)]);
+      if (!running.has(id)) return;
+      const s = 2 ** (z - far.zc);
+      const wide = 3 * DEM_SIZE;
+      // The ray where the sweep comes in, read from the coarse terrain, which starts a coarse tile west and north
+      // of the one that holds this tile. Only a ray that clears the coarse ground there: its own slope is the
+      // laser terrain's to draw.
+      const entry = (i: number, j: number): number => {
+        const cx = (x * DEM_SIZE + i - pad + 0.5) / s - (far.xc - 1) * DEM_SIZE;
+        const cy = (y * DEM_SIZE + j - pad + 0.5) / s - (far.yc - 1) * DEM_SIZE;
+        const r = sample(far.ray, wide, cx, cy);
+        return r - sample(far.dem, wide, cx, cy) > 4 ? r : -Infinity;
+      };
+      const smooth = boxBlur(ground, side, Math.max(1, Math.round(3 / cell)));
+      const ray = rayHeights(smooth, side, cell, azimuth, altitude, entry);
+      const png = await toPng(shadowRGBA(smooth, ray, DEM_SIZE, pad, cell, azimuth, altitude, Math.max(3, cell)));
+      return scope.postMessage({ id, png }, [png]);
+    }
+    if (data.kind === 'contour') {
+      const blur = Math.max(1, Math.round(CONTOUR_SMOOTH_M / cell));
+      const pad = 2 * Math.ceil((blur + 4) / 2); // even, so the halved grid keeps whole pixels of padding
+      const side = DEM_SIZE + 2 * pad;
+      const ground = await paddedTile(loadDem, z, x, y, pad);
+      if (!running.has(id)) return;
+      const { step, index } = contourInterval(z);
+      const half = halve(boxBlur(ground, side, blur), side);
+      const lines = traceContours(withoutCliffs(half, side / 2, 2 * cell), side / 2, pad / 2, step);
+      const pbf = contourTile(lines, DEM_SIZE / 2, index).buffer as ArrayBuffer;
+      return scope.postMessage({ id, pbf }, [pbf]);
+    }
     const r = Math.round(SLOPE_SCALE_M / cell);
     // What the blurs (rockRGBA's reach 2 px) and the gradient read past the tile's edge.
     const pad = Math.max(2, r) + 1;

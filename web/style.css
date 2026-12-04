@@ -426,6 +426,20 @@ body.has-profile .winter-chip { bottom: 214px; }
 }
 .stop-flight kbd { font: 600 11px ui-monospace, monospace; color: var(--ink-3); border: 1px solid var(--hairline); border-radius: 4px; padding: 2px 5px; }
 body.flying .stop-flight { transform: translate(-50%, 0); }
+/* The hour you leave, the hour you pass and the video: under the line, out of the way of the view ahead. */
+.flight-bar {
+  position: fixed; z-index: 6; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 999px; font-size: 13px;
+  max-width: calc(100vw - 24px); white-space: nowrap;
+}
+.flight-bar label { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.flight-bar input { font: inherit; font-weight: 600; color: var(--ink); background: transparent; border: 1px solid var(--hairline); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
+.flight-bar #flight-time { font-variant-numeric: tabular-nums; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.flight-bar .pill { min-height: 40px; }
+@media (max-width: 600px) {
+  .flight-bar { flex-wrap: wrap; justify-content: center; border-radius: 18px; gap: 8px 10px; padding: 10px 12px; width: min(380px, calc(100vw - 24px)); }
+  .flight-bar #flight-time { flex-basis: 100%; text-align: center; order: -1; }
+}
 body.flying .sidebar, body.flying .profile, body.flying .map-tools, body.flying .winter-chip,
 body.flying .maplibregl-ctrl-top-right, body.flying .maplibregl-ctrl-bottom-right { opacity: 0; pointer-events: none; }
 body.flying .sidebar { transform: translateX(-24px); }

@@ -6,8 +6,8 @@
 // - swisstopo SWISSIMAGE, 10 cm, also its border area: open data since 2021, credit "© swisstopo".
 // - basemap.at orthophoto, 30 cm: CC BY 4.0, credit "basemap.at". It paints the land beyond Austria white.
 // - IGN orthophotos, 20–50 cm: Licence Ouverte Etalab 2.0, credit "© IGN". Beyond France it answers up to zoom 12
-//   with a coarse, pink world mosaic, then a blank white photo at 13 and a 404 deeper (Swiss and Italian border,
-//   December 2026). MapLibre stretches the last tile that loaded over a 404, so from zoom 12 the mosaic blurred the
+//   with a coarse, pink world mosaic, then white (Swiss and Italian border, December 2026): a tile across the
+//   border is France's photo and white for the rest. MapLibre stretches the last tile that loaded over a 404, so from zoom 12 the mosaic blurred the
 //   Valais, the Oberland and Aosta: its zooms under 13 are never asked for.
 import { getBitmap } from './http.ts';
 import { viaApp } from './phone.ts';
@@ -20,13 +20,13 @@ export const SWITZERLAND: Bounds = [5.9, 45.75, 10.6, 47.85];
 export const AUSTRIA: Bounds = [9.5, 46.35, 17.2, 49.05];
 
 /** One photo of the stack: 256 px tiles, rows from the north. `blank` says how it marks where it has no picture:
- *  white pixels (basemap.at) or a whole tile of white (IGN); the others answer 404. */
+ *  white pixels (basemap.at) or patches of pure white (IGN); the others answer 404. */
 export interface Aerial {
   tiles: string;
   bounds?: Bounds;
   minzoom?: number;
   maxzoom: number;
-  blank?: 'white pixels' | 'white tile';
+  blank?: 'white pixels' | 'pure white';
 }
 
 export const ESRI: Aerial = {
@@ -50,7 +50,7 @@ export const IGN_ORTHO: Aerial = {
   bounds: FRANCE,
   minzoom: 13,
   maxzoom: 19,
-  blank: 'white tile',
+  blank: 'pure white',
 };
 /** Bottom to top, as the satellite base draws them. */
 export const AERIALS: readonly Aerial[] = [ESRI, SWISSIMAGE, BASEMAP_AT, IGN_ORTHO];

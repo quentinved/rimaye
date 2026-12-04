@@ -4,7 +4,7 @@ import { DEM_SIZE, DEM_MAXZOOM } from './dem.ts';
 import { DEM_URL } from './sites/mapterhorn.ts';
 import { DIFFICULTY } from './difficulty.ts';
 import { winterSource } from './winter.ts';
-import { clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
+import { clearBeyond, clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
 import { getBitmap } from './sites/http.ts';
 import { viaApp } from './sites/phone.ts';
 import { AUSTRIA, BASEMAP_AT, ESRI, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
@@ -12,9 +12,11 @@ import type {
   ExpressionSpecification,
   GeoJSONSource,
   HillshadeLayerSpecification,
+  LayerSpecification,
   Map as MapLibreMap,
   PointLike,
   RasterDEMSourceSpecification,
+  RasterTileSource,
   RasterSourceSpecification,
   SkySpecification,
   StyleSpecification,
@@ -33,9 +35,9 @@ export interface MapView {
 
 registerTerrainProtocols(maplibregl);
 
-// basemap.at paints the land beyond Austria white, and swisstopo's maps and IGN's photos send a blank white tile
-// beyond the area they draw: `photo+https://` and `map+https://` tiles come with that white cleared, so the layer
-// below shows through.
+// basemap.at's and IGN's photos are white beyond their country, and swisstopo's maps send a blank white tile beyond
+// the area they draw: `photo+https://`, `ortho+https://` and `map+https://` tiles come with that white cleared, so
+// the layer below shows through.
 async function cleared(
   url: string,
   signal: AbortSignal,
@@ -52,6 +54,7 @@ async function cleared(
   return { data: ctx.canvas.transferToImageBitmap() };
 }
 maplibregl.addProtocol('photo+https', ({ url }, abort) => cleared(url, abort.signal, clearWhitePixels));
+maplibregl.addProtocol('ortho+https', ({ url }, abort) => cleared(url, abort.signal, clearBeyond));
 maplibregl.addProtocol('map+https', ({ url }, abort) => cleared(url, abort.signal, clearBlankTile));
 
 /** A GeoJSON source of the style below, to give it data: every one of them exists from the first render. */
@@ -183,6 +186,326 @@ const difficultyColor: ExpressionSpecification = [
 ];
 const hovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
 
+/** The two dresses of our own topographic map: summer on paper, winter white with the cold blue of shadow on snow. */
+interface TopoInk {
+  paper: string;
+  wood: string;
+  rock: string;
+  ice: string;
+  iceEdge: string;
+  built: string;
+  water: string;
+  stream: string;
+  contour: string;
+  contourIndex: string;
+  path: string;
+  track: string;
+  road: string;
+  roadEdge: string;
+  building: string;
+  text: string;
+  halo: string;
+  shadow: string[];
+  highlight: string[];
+}
+const TOPO_INK: Record<Season, TopoInk> = {
+  summer: {
+    paper: '#f4f0e7',
+    wood: '#d3e2bf',
+    rock: '#ebe7df',
+    ice: '#eef5fb',
+    iceEdge: '#8fb9de',
+    built: '#ebe3d6',
+    water: '#a3cbeb',
+    stream: '#5f9bd3',
+    contour: '#c4ab8c',
+    contourIndex: '#a0805c',
+    path: '#8a2b1a',
+    track: '#8b6a4b',
+    road: '#ffffff',
+    roadEdge: '#a69a8b',
+    building: '#9c8f80',
+    text: '#2a2420',
+    halo: 'rgba(244, 240, 231, 0.92)',
+    shadow: ['rgba(70, 60, 48, 0.42)', 'rgba(70, 60, 48, 0.25)', 'rgba(70, 60, 48, 0.18)', 'rgba(70, 60, 48, 0.13)'],
+    highlight: [
+      'rgba(255, 252, 244, 0.55)',
+      'rgba(255, 252, 244, 0.2)',
+      'rgba(255, 252, 244, 0.1)',
+      'rgba(0, 0, 0, 0)',
+    ],
+  },
+  winter: {
+    paper: '#f8fafc',
+    wood: '#d6e2d9',
+    rock: '#e9ecf1',
+    ice: '#f4f8fc',
+    iceEdge: '#a7c5e1',
+    built: '#e8eaee',
+    water: '#b8d4ec',
+    stream: '#86b3dc',
+    contour: '#a3b5c8',
+    contourIndex: '#7d93aa',
+    path: '#6a7a8c',
+    track: '#8796a6',
+    road: '#ffffff',
+    roadEdge: '#a7b0bb',
+    building: '#98a2ad',
+    text: '#1d2836',
+    halo: 'rgba(248, 250, 252, 0.92)',
+    shadow: [
+      'rgba(46, 74, 120, 0.55)',
+      'rgba(46, 74, 120, 0.32)',
+      'rgba(46, 74, 120, 0.24)',
+      'rgba(46, 74, 120, 0.18)',
+    ],
+    highlight: [
+      'rgba(255, 255, 255, 0.6)',
+      'rgba(255, 255, 255, 0.25)',
+      'rgba(255, 255, 255, 0.1)',
+      'rgba(0, 0, 0, 0)',
+    ],
+  },
+};
+const isIndex: ExpressionSpecification = ['==', ['get', 'idx'], 1];
+const MAJOR = ['motorway', 'trunk', 'primary', 'secondary'];
+const MINOR = ['tertiary', 'minor', 'service'];
+const ofClass = (classes: string[]): ExpressionSpecification => ['match', ['get', 'class'], classes, true, false];
+const grow = (at11: number, at16: number): ExpressionSpecification => [
+  'interpolate',
+  ['exponential', 1.6],
+  ['zoom'],
+  11,
+  at11,
+  16,
+  at16,
+];
+// A width that grows with the zoom, wider for the classes named (zoom must lead: MapLibre allows no zoom curve
+// inside a match).
+const growBy = (classes: string[], [wide11, wide16]: number[], [else11, else16]: number[]): ExpressionSpecification => [
+  'interpolate',
+  ['exponential', 1.6],
+  ['zoom'],
+  11,
+  ['match', ['get', 'class'], classes, wide11!, else11!],
+  16,
+  ['match', ['get', 'class'], classes, wide16!, else16!],
+];
+
+/** Our topographic map, bottom to top: the land, the relief, the contours, the ways. Drawn from OpenStreetMap
+ *  (OpenFreeMap's tiles) and the terrain, it stays sharp at any zoom and on any screen. */
+function topoLayers(ink: TopoInk): LayerSpecification[] {
+  const land = (id: string, cls: string, color: string): LayerSpecification => ({
+    id,
+    type: 'fill',
+    source: 'labels',
+    'source-layer': 'landcover',
+    filter: ['==', ['get', 'class'], cls],
+    layout: hidden,
+    paint: { 'fill-color': color, 'fill-antialias': false },
+  });
+  const ways = (
+    id: string,
+    filter: ExpressionSpecification,
+    minzoom = 0,
+  ): { id: string; source: string; 'source-layer': string; minzoom: number; filter: ExpressionSpecification } => ({
+    id,
+    source: 'labels',
+    'source-layer': 'transportation',
+    minzoom,
+    filter,
+  });
+  return [
+    { id: 'topo-paper', type: 'background', layout: hidden, paint: { 'background-color': ink.paper } },
+    land('topo-wood', 'wood', ink.wood),
+    land('topo-rock', 'rock', ink.rock),
+    land('topo-ice', 'ice', ink.ice),
+    {
+      id: 'topo-built',
+      type: 'fill',
+      source: 'labels',
+      'source-layer': 'landuse',
+      filter: ofClass(['residential', 'suburb', 'neighbourhood', 'commercial', 'industrial']),
+      layout: hidden,
+      paint: { 'fill-color': ink.built },
+    },
+    {
+      id: 'topo-water',
+      type: 'fill',
+      source: 'labels',
+      'source-layer': 'water',
+      layout: hidden,
+      paint: { 'fill-color': ink.water, 'fill-outline-color': ink.stream },
+    },
+    // The relief, lit from four directions as on a printed map: each face reads, whichever way it turns.
+    {
+      id: 'topo-relief',
+      type: 'hillshade',
+      source: 'hillshade-dem',
+      layout: hidden,
+      paint: {
+        'hillshade-method': 'multidirectional',
+        'hillshade-illumination-anchor': 'map',
+        'hillshade-illumination-direction': [315, 270, 0, 225],
+        'hillshade-illumination-altitude': [40, 35, 45, 30],
+        'hillshade-shadow-color': ink.shadow,
+        'hillshade-highlight-color': ink.highlight,
+        'hillshade-accent-color': 'rgba(0, 0, 0, 0)',
+        'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 15, 0.36],
+      },
+    },
+    // Cliffs, from the laser terrain, where the contours stop (withoutCliffs in contours.ts).
+    {
+      id: 'topo-cliffs',
+      type: 'raster',
+      source: 'rock',
+      minzoom: 12,
+      layout: hidden,
+      paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.3, 15, 0.55], 'raster-fade-duration': 0 },
+    },
+    {
+      id: 'topo-ice-edge',
+      type: 'line',
+      source: 'labels',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'ice'],
+      layout: hidden,
+      paint: { 'line-color': ink.iceEdge, 'line-width': grow(0.4, 1), 'line-dasharray': [3, 1.5] },
+    },
+    {
+      id: 'topo-contours',
+      type: 'line',
+      source: 'contours',
+      'source-layer': 'contours',
+      layout: { ...hidden, 'line-join': 'round' },
+      paint: {
+        'line-color': ['case', isIndex, ink.contourIndex, ink.contour],
+        'line-width': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          11,
+          ['case', isIndex, 0.7, 0.35],
+          16,
+          ['case', isIndex, 1.4, 0.75],
+        ],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.35, 13, 0.75],
+      },
+    },
+    {
+      id: 'topo-streams',
+      type: 'line',
+      source: 'labels',
+      'source-layer': 'waterway',
+      minzoom: 11,
+      layout: { ...hidden, 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ink.stream,
+        'line-width': growBy(['river'], [1, 3], [0.4, 1.2]),
+      },
+    },
+    {
+      ...ways('topo-roads-casing', ofClass([...MAJOR, ...MINOR])),
+      type: 'line',
+      layout: { ...hidden, 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': ink.roadEdge,
+        'line-width': growBy(MAJOR, [1.6, 8], [0.8, 5]),
+      },
+    },
+    {
+      ...ways('topo-roads', ofClass([...MAJOR, ...MINOR])),
+      type: 'line',
+      layout: { ...hidden, 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': ink.road, 'line-width': growBy(MAJOR, [0.9, 6], [0.3, 3.4]) },
+    },
+    {
+      ...ways('topo-tracks', ['==', ['get', 'class'], 'track'], 12),
+      type: 'line',
+      layout: { ...hidden, 'line-join': 'round' },
+      paint: { 'line-color': ink.track, 'line-width': grow(0.6, 1.8), 'line-dasharray': [4, 1.5] },
+    },
+    {
+      ...ways('topo-paths', osmPaths, 12),
+      type: 'line',
+      layout: { ...hidden, 'line-join': 'round' },
+      paint: { 'line-color': ink.path, 'line-width': grow(0.6, 1.6), 'line-dasharray': [2.5, 1.5] },
+    },
+    {
+      ...ways('topo-lifts', ['==', ['get', 'class'], 'aerialway'], 12),
+      type: 'line',
+      layout: hidden,
+      paint: { 'line-color': ink.text, 'line-width': grow(0.5, 1.2) },
+    },
+    {
+      id: 'topo-buildings',
+      type: 'fill',
+      source: 'labels',
+      'source-layer': 'building',
+      minzoom: 13,
+      layout: hidden,
+      paint: { 'fill-color': ink.building },
+    },
+    {
+      id: 'topo-contour-labels',
+      type: 'symbol',
+      source: 'contours',
+      'source-layer': 'contours',
+      minzoom: 12.5,
+      filter: isIndex,
+      layout: {
+        ...hidden,
+        'symbol-placement': 'line',
+        'text-field': ['to-string', ['get', 'ele']],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 9.5,
+        'symbol-spacing': 320,
+        'text-max-angle': 28,
+        'text-padding': 4,
+      },
+      paint: { 'text-color': ink.contourIndex, 'text-halo-color': ink.paper, 'text-halo-width': 1.6 },
+    },
+    {
+      id: 'topo-peaks',
+      type: 'symbol',
+      source: 'labels',
+      'source-layer': 'mountain_peak',
+      minzoom: 11,
+      filter: ['in', ['get', 'class'], ['literal', ['peak', 'volcano']]],
+      layout: { ...hidden, 'icon-image': 'topo-peak', 'icon-allow-overlap': true },
+      paint: { 'icon-opacity': 0.9 },
+    },
+  ] as LayerSpecification[];
+}
+/** Draws the shadows the ridges cast under a sun at `azimuth` and `altitude` (degrees); null takes them away.
+ *  Rounded to 2° and 1°: a sun moved by a few minutes asks for no new tiles. */
+export function castShadows(map: MapLibreMap, sun: { azimuth: number; altitude: number } | null): void {
+  const up = sun && sun.altitude >= 1;
+  setVisible(map, ['shadows'], !!up);
+  if (!up) return;
+  const tiles = [`shadow://{z}/{x}/{y}/${(Math.round(sun.azimuth / 2) * 2) % 360}/${Math.round(sun.altitude)}`];
+  const source = map.getSource<RasterTileSource>('shadow');
+  if (source && source.tiles?.[0] !== tiles[0]) source.setTiles(tiles);
+}
+
+/** Every layer of our topographic map. */
+export const TOPO_LAYERS: readonly string[] = topoLayers(TOPO_INK.summer).map((l) => l.id);
+
+/** Dresses the topographic map for the season, and the map's names for the ground they sit on. */
+export function paintTopo(map: MapLibreMap, season: Season, on: boolean): void {
+  const ink = TOPO_INK[season];
+  const paint = (id: string, props: object): void => {
+    for (const [name, value] of Object.entries(props))
+      map.setPaintProperty(id, name as Parameters<MapLibreMap['setPaintProperty']>[1], value);
+  };
+  for (const layer of topoLayers(ink)) if ('paint' in layer && layer.paint) paint(layer.id, layer.paint);
+  const text = on ? { 'text-color': ink.text, 'text-halo-color': ink.halo } : halo;
+  for (const id of ['peak-labels', 'place-labels', 'pass-labels']) paint(id, text);
+  map.setPaintProperty('water-labels', 'text-color', on ? ink.stream : '#d7ebff');
+  map.setPaintProperty('water-labels', 'text-halo-color', on ? ink.halo : halo['text-halo-color']);
+  setVisible(map, ['peak-dots'], !on);
+}
+
 function style(): StyleSpecification {
   return {
     version: 8,
@@ -192,18 +515,13 @@ function style(): StyleSpecification {
       // The same imagery, never deeper than zoom 15 and drawn under the sharp layers: its few large tiles are always
       // there, so a fast move (the fly-over) shows a soft picture instead of black holes while the sharp tiles load.
       'satellite-base': esri(15),
-      topo: raster(
-        'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-        '© <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
-        17,
-      ),
       // The free national photos, sharper than Esri's, each over its own country (sites/aerial.ts). Where one has no
-      // picture, the one below shows: a 404, or white cleared by the `photo+` and `map+` schemes.
+      // picture, the one below shows: a 404, or white cleared by the `photo+` and `ortho+` schemes.
       swissimage: raster(SWISSIMAGE.tiles, swisstopo, SWISSIMAGE.maxzoom, { bounds: SWITZERLAND }),
       'basemap-at': raster(`photo+${BASEMAP_AT.tiles}`, '© <a href="https://basemap.at">basemap.at</a>', 19, {
         bounds: AUSTRIA,
       }),
-      'ign-ortho': raster(`map+${IGN_ORTHO.tiles}`, '© <a href="https://geoservices.ign.fr">IGN</a>', 19, {
+      'ign-ortho': raster(`ortho+${IGN_ORTHO.tiles}`, '© <a href="https://geoservices.ign.fr">IGN</a>', 19, {
         bounds: FRANCE,
         minzoom: IGN_ORTHO.minzoom,
       }),
@@ -233,6 +551,8 @@ function style(): StyleSpecification {
       // `wall`: the photo combed across the steepest ground, where the 3D map stretches it into streaks (geo.ts wallRGBA).
       wall: { type: 'raster', tiles: ['wall://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 16 },
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, maxzoom: 14 },
+      // The shadows ridges cast at the sun's azimuth and altitude, written in the address (castShadows below).
+      shadow: { type: 'raster', tiles: ['shadow://{z}/{x}/{y}/180/45'], tileSize: 512, minzoom: 8, maxzoom: 15 },
       'terrain-filter': {
         type: 'raster',
         tiles: ['filter://{z}/{x}/{y}/30/45/255/-500/9000'],
@@ -247,6 +567,8 @@ function style(): StyleSpecification {
         18,
       ),
       labels: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+      // Contour lines traced by the worker from the same terrain (contours.ts); past zoom 15, drawn larger.
+      contours: { type: 'vector', tiles: ['contour://{z}/{x}/{y}'], minzoom: 10, maxzoom: 15 },
       catalog: {
         type: 'geojson',
         data: EMPTY,
@@ -320,10 +642,10 @@ function style(): StyleSpecification {
       { id: 'swissimage', type: 'raster', source: 'swissimage', paint: darkPhotoPaint },
       { id: 'basemap-at', type: 'raster', source: 'basemap-at', paint: darkPhotoPaint },
       { id: 'ign-ortho', type: 'raster', source: 'ign-ortho', paint: ignPaint },
-      { id: 'topo', type: 'raster', source: 'topo', layout: hidden },
       { id: 'swiss-map', type: 'raster', source: 'swiss-map', layout: hidden },
       { id: 'swiss-map-winter', type: 'raster', source: 'swiss-map-winter', layout: hidden },
       { id: 'ign-plan', type: 'raster', source: 'ign-plan', layout: hidden },
+      ...topoLayers(TOPO_INK.summer),
       // Winter snow over the photos, under the relief shading: painted snow takes the shape of the ground like
       // real snow on a photo.
       { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 200 } },
@@ -359,6 +681,13 @@ function style(): StyleSpecification {
           'hillshade-shadow-color': 'rgba(8, 14, 40, 0.78)',
           'hillshade-highlight-color': 'rgba(255, 248, 230, 0.28)',
         },
+      },
+      {
+        id: 'shadows',
+        type: 'raster',
+        source: 'shadow',
+        layout: hidden,
+        paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 120 },
       },
       {
         id: 'night',
@@ -977,6 +1306,22 @@ function style(): StyleSpecification {
         paint: halo,
       },
       {
+        id: 'pass-labels',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'mountain_peak',
+        minzoom: 12,
+        filter: ['==', ['get', 'class'], 'saddle'],
+        layout: {
+          'text-field': ['case', ['has', 'ele'], ['concat', nameField, '\n', ['to-string', ['get', 'ele']]], nameField],
+          'text-font': ['Noto Sans Italic'],
+          'text-size': 10.5,
+          'text-max-width': 8,
+          'text-padding': 6,
+        },
+        paint: halo,
+      },
+      {
         id: 'peak-dots',
         type: 'circle',
         source: 'labels',
@@ -1024,6 +1369,25 @@ type ImageMaker = (id: string) => ImageData | null;
 // MapLibre takes one resolver for the whole map; each feature that draws its own icons adds its maker here.
 const imageMakers: ImageMaker[] = [];
 export const drawImages = (make: ImageMaker): void => void imageMakers.push(make);
+
+// The summit mark of the topographic map: a small dark triangle, drawn at twice its size for sharp screens.
+drawImages((id) => {
+  if (id !== 'topo-peak') return null;
+  const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.canvas.width = g.canvas.height = 18;
+  g.fillStyle = '#2a2420';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(9, 3);
+  g.lineTo(15.5, 14.5);
+  g.lineTo(2.5, 14.5);
+  g.closePath();
+  g.stroke();
+  g.fill();
+  return g.getImageData(0, 0, 18, 18);
+});
 
 // The car parks of OpenStreetMap that Plan shows close in (plan-parkings): a P on road-sign blue.
 drawImages((id) => {

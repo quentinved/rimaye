@@ -1,9 +1,10 @@
 // The sun dial: pick an hour and the 3D terrain is lit from where the sun really is at that moment, so you
 // read which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
-// shortcut: faces are shaded by their angle to the sun; a ridge does not yet cast its shadow across a valley.
+// Each face is shaded by its angle to the sun, and each ridge casts its shadow across the valley (shadows.ts).
 import { sunPosition, sunTimes } from './geo.ts';
 import { compass } from './wind.ts';
 import { $, ICON } from './ui.ts';
+import { castShadows } from './map.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 /** The sky's colours and the veil over the map for one height of the sun. */
@@ -67,6 +68,7 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     </div>
     <button type="button" class="pill" id="sun-now">Now</button>`;
   const slider = $<HTMLInputElement>('#sun-slider');
+  let shadowsAt = 0;
 
   function apply(): void {
     const { lng, lat } = map.getCenter();
@@ -98,6 +100,11 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
       'hillshade-highlight-color',
       sun.altitude < 12 ? 'rgba(255, 178, 120, 0.4)' : 'rgba(255, 248, 230, 0.28)',
     );
+    // While the day plays, the shadows keep up twice a second: every new hour of them is a screen of tiles to draw.
+    if (!state.timer || performance.now() - shadowsAt > 500) {
+      castShadows(map, sun);
+      shadowsAt = performance.now();
+    }
     map.setPaintProperty('night', 'background-color', l.veil);
     map.setPaintProperty('night', 'background-opacity', l.veilOpacity);
     map.setSky({
@@ -122,7 +129,10 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     stop();
     for (const id of ['sun-shade', 'night']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     if (on) apply();
-    else restoreSky();
+    else {
+      castShadows(map, null);
+      restoreSky();
+    }
     onToggle(on);
   }
 
@@ -139,7 +149,10 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
   });
   // Play: the whole day in about twenty seconds, from an hour before sunrise.
   $('#sun-play').addEventListener('click', () => {
-    if (state.timer) return stop();
+    if (state.timer) {
+      stop();
+      return apply();
+    }
     const { lng, lat } = map.getCenter();
     const { rise, set } = sunTimes(new Date(), lat, lng);
     const from = Math.max(0, (rise ?? 360) - 60);
@@ -148,7 +161,10 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     $('#sun-play').innerHTML = ICON.pause;
     state.timer = setInterval(() => {
       state.minutes += 4;
-      if (state.minutes >= to) return stop();
+      if (state.minutes >= to) {
+        stop();
+        return apply();
+      }
       apply();
     }, 90);
   });

@@ -11,10 +11,12 @@ const loadDem = createDemLoader(16);
 
 /** One raster tile for the worker to draw. */
 export type TileJob =
-  | { kind: 'slope' | 'rock' | 'wall' | 'mesh'; z: number; x: number; y: number }
+  | { kind: 'slope' | 'rock' | 'wall' | 'mesh' | 'contour'; z: number; x: number; y: number }
   /** `date`: the satellite pass, as YYYYMMDD; 0 for none, the snowline alone. */
   | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
-  | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter };
+  | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter }
+  /** The sun's azimuth (degrees from north) and altitude (degrees). */
+  | { kind: 'shadow'; z: number; x: number; y: number; azimuth: number; altitude: number };
 /** What the page asks the terrain worker: a tile, a line across open terrain, or the relief under the wind map. */
 export type WorkerJob = TileJob | ({ kind: 'path' } & PathJob) | { kind: 'relief'; lattice: Lattice };
 export type WorkerRequest = WorkerJob & { id: number };
@@ -25,6 +27,8 @@ export interface WorkerCancel {
 /** What the worker answers, under the id of the request. */
 export type WorkerReply =
   | { id: number; png: ArrayBuffer }
+  /** A vector tile (contours). */
+  | { id: number; pbf: ArrayBuffer }
   | { id: number; bitmap: ImageBitmap }
   | { id: number; path: LngLat[] | null }
   | { id: number; relief: Relief }
@@ -58,7 +62,8 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
 }
 
 // Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
-// `mesh://{z}/{x}/{y}` (the terrain of the 3D mesh, smoothed),
+// `mesh://{z}/{x}/{y}` (the terrain of the 3D mesh, smoothed), `contour://{z}/{x}/{y}` (vector contour lines),
+// `shadow://{z}/{x}/{y}/{azimuth}/{altitude}` (the shadows ridges cast),
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
 // it draws (terrain-worker.ts).
 export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
@@ -98,8 +103,9 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   const ask = async (job: TileJob, { signal }: AbortController): Promise<{ data: ArrayBuffer | ImageBitmap }> => {
     const reply = await askWorker(job, signal);
     if ('png' in reply) return { data: reply.png };
+    if ('pbf' in reply) return { data: reply.pbf };
     if ('bitmap' in reply) return { data: reply.bitmap };
-    throw new Error(`terrain worker: no image for a ${job.kind} tile`);
+    throw new Error(`terrain worker: nothing drawn for a ${job.kind} tile`);
   };
   // A tile URL's numbers, one per call, in the order its scheme writes them. A URL with fewer than its
   // layer takes is not a tile: reading past its end throws, and MapLibre reports the tile as failed.
@@ -127,6 +133,14 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   maplibregl.addProtocol('mesh', ({ url }, abort) => {
     const next = numbers(url, 'mesh');
     return ask({ kind: 'mesh', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('contour', ({ url }, abort) => {
+    const next = numbers(url, 'contour');
+    return ask({ kind: 'contour', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('shadow', ({ url }, abort) => {
+    const next = numbers(url, 'shadow');
+    return ask({ kind: 'shadow', z: next(), x: next(), y: next(), azimuth: next(), altitude: next() }, abort);
   });
   maplibregl.addProtocol('winter', ({ url }, abort) => {
     const next = numbers(url, 'winter');

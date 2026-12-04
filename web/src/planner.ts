@@ -844,6 +844,8 @@ export function createPlanner(
     if (line.length < 2) return toast('Draw an itinerary first.');
     document.body.classList.add('flying');
     flyAlong(map, line, {
+      activity: prefs.discipline,
+      title: name.value.trim(),
       onEnd: (finished) => {
         flightEndedAt = performance.now();
         document.body.classList.remove('flying');
