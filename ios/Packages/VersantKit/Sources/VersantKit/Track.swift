@@ -64,6 +64,8 @@ public struct Activity: Codable, Sendable, Identifiable, Equatable {
     public var preview: [[Double]]
     /// The Versant itinerary that was followed, as "source/kind/id", when there was one.
     public var followed: String?
+    /// The activity's id on Strava, once it was sent there.
+    public var strava: Int?
 
     public init(id: UUID = UUID(), name: String, sport: Sport, start: Date, segments: Segments, followed: String? = nil) {
         self.id = id

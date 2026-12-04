@@ -434,3 +434,89 @@ private func pixel(_ picture: [UInt8], _ x: Int, _ y: Int, size: Int) -> (r: Int
     // 1,500 m is a fifth line: drawn heavier than 1,520 m.
     #expect(row[2] < row[7] - 15)
 }
+
+@Test func everySportHasItsStravaType() {
+    #expect(Sport.skitouring.stravaType == "BackcountrySki")
+    #expect(Sport.mountaineering.stravaType == "Hike") // Strava has no mountaineering
+    #expect(Sport.other.stravaType == "Workout")
+    #expect(Set(Sport.allCases.map(\.stravaType)).count == Sport.allCases.count - 1)
+}
+
+@Test func stravaTokensAreReadAsTheServerGivesThemAndRunOutAMinuteEarly() throws {
+    let answer = Data(#"{"access_token":"a4b","refresh_token":"e5n","expires_at":1800000000}"#.utf8)
+    let tokens = try JSONDecoder().decode(StravaTokens.self, from: answer)
+    #expect(tokens == StravaTokens(accessToken: "a4b", refreshToken: "e5n", expiresAt: 1_800_000_000))
+    #expect(!tokens.expired(at: t0 - 61))
+    #expect(tokens.expired(at: t0 - 59))
+}
+
+@Test func theCodeIsReadFromStravasAnswerToOurOwnQuestion() throws {
+    func back(_ query: String) -> URL { URL(string: "versant://versant.quentinvedrenne.com/strava?\(query)")! }
+    #expect(try StravaCallback.code(in: back("state=s1&code=abc&scope=read,activity:write"), state: "s1") == "abc")
+    #expect(throws: StravaCallback.Refusal.notOurs) {
+        try StravaCallback.code(in: back("state=other&code=abc&scope=activity:write"), state: "s1")
+    }
+    #expect(throws: StravaCallback.Refusal.declined) { try StravaCallback.code(in: back("state=s1&error=access_denied"), state: "s1") }
+    #expect(throws: StravaCallback.Refusal.noUploadRight) { try StravaCallback.code(in: back("state=s1&code=abc&scope=read"), state: "s1") }
+}
+
+@Test func anUploadIsFollowedByItsIdUntilStravaNamesTheActivity() {
+    let waiting = #"{"id":123456,"id_str":"123456","external_id":"a.gpx","error":null,"status":"Your activity is still being processed.","activity_id":null}"#
+    let taken = StravaUpload(Data(waiting.utf8))
+    #expect(taken?.id == "123456" && taken?.activity == nil && taken?.error == nil)
+    let ready = StravaUpload(Data(#"{"id":123456,"error":null,"status":"Your activity is ready.","activity_id":16345678901}"#.utf8))
+    #expect(ready?.id == "123456" && ready?.activity == 16_345_678_901)
+    #expect(StravaUpload(Data("{}".utf8)) == nil)
+    #expect(StravaUpload(Data("<html>Bad Gateway</html>".utf8)) == nil)
+}
+
+@Test(arguments: [
+    ("Test_Walk.gpx duplicate of activity 21234316", 21_234_316),
+    ("a.gpx.gz duplicate of <a href='/activities/5881234' target='_blank'>Hike 2</a>", 5_881_234),
+])
+func aFileStravaAlreadyHasIsItsActivity(error: String, activity: Int) throws {
+    let answer = try JSONSerialization.data(withJSONObject: ["id_str": "9", "error": error, "status": "There was an error processing your activity."])
+    let refused = StravaUpload(answer)
+    #expect(refused?.activity == activity && refused?.error == nil)
+}
+
+@Test func aRefusalIsSaidWithoutItsHtml() {
+    let empty = StravaUpload(Data(#"{"id_str":"9","activity_id":null,"error":"The file is <strong>empty</strong>"}"#.utf8))
+    #expect(empty?.activity == nil && empty?.error == "The file is empty")
+    let fault = StravaUpload(Data(#"{"message":"Bad Request","errors":[{"resource":"Upload","code":"invalid"}]}"#.utf8))
+    #expect(fault?.id == nil && fault?.error == "Bad Request")
+}
+
+@Test func anUploadFormCarriesItsFieldsThenTheFileUntouched() {
+    let file = Data([0x1f, 0x8b, 0, 13, 10, 45, 45, 255])
+    let body = Multipart.body(fields: ["data_type": "gpx.gz", "name": "Bel Oiseau"], file: file, named: "ab-12.gpx.gz", boundary: "xyz")
+    var expected = Data("--xyz\r\nContent-Disposition: form-data; name=\"data_type\"\r\n\r\ngpx.gz\r\n".utf8)
+    expected.append(Data("--xyz\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nBel Oiseau\r\n".utf8))
+    expected.append(Data("--xyz\r\nContent-Disposition: form-data; name=\"file\"; filename=\"ab-12.gpx.gz\"\r\n".utf8))
+    expected.append(Data("Content-Type: application/octet-stream\r\n\r\n".utf8))
+    expected.append(file)
+    expected.append(Data("\r\n--xyz--\r\n".utf8))
+    #expect(body == expected)
+}
+
+@Test func aGzippedFileIsSmallAndOpensWithGunzip() throws {
+    #expect(Gzip.crc32(Data("123456789".utf8)) == 0xCBF4_3926) // the checksum's usual test value
+    let gpx = Data(String(repeating: "<trkpt lat=\"46.0851200\" lon=\"6.9778600\"><ele>1303.0</ele></trkpt>\n", count: 2000).utf8)
+    let packed = try Gzip.pack(gpx)
+    #expect(packed.count < gpx.count / 8)
+    #if os(macOS)
+    // gunzip checks the header, the checksum and the length.
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).gz")
+    try packed.write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let gunzip = Process(), out = Pipe()
+    gunzip.executableURL = URL(filePath: "/usr/bin/gunzip")
+    gunzip.arguments = ["-c", file.path]
+    gunzip.standardOutput = out
+    try gunzip.run()
+    let unpacked = out.fileHandleForReading.readDataToEndOfFile()
+    gunzip.waitUntilExit()
+    #expect(gunzip.terminationStatus == 0)
+    #expect(unpacked == gpx)
+    #endif
+}
