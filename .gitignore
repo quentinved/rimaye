@@ -20,6 +20,12 @@ research_notes/
 # Old screenshots of the iPhone app, kept on the Mac only.
 ios/Docs/screenshots/
 
+# The Garmin app: what the Connect IQ compiler writes, and the developer key that signs it.
+garmin/bin/
+garmin/developer_key*
+*.prg
+*.iq
+
 # Credentials never belong in the repo (server/.env holds SKITOUR_KEY).
 .env*
 *.p8
