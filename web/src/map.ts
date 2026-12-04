@@ -562,9 +562,10 @@ function style(): StyleSpecification {
         bounds: FRANCE,
         minzoom: IGN_ORTHO.minzoom,
       }),
-      // Beyond France IGN's plan is a coarse sketch up to zoom 12, stretched over the 404s deeper: from 13 it draws
-      // France only, and swisstopo's map shows in Switzerland.
-      'ign-plan': { ...ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png', 19), minzoom: 13 },
+      // Beyond France IGN's plan is a coarse sketch without contours up to zoom 12 or 13 (13 west of Zermatt,
+      // December 2026), stretched over the 404s deeper: from 14 it draws France only, and swisstopo's map shows in
+      // Switzerland. Below 14 our topo stands in for it.
+      'ign-plan': { ...ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png', 19), minzoom: 14 },
       // swisstopo's national maps (free since 2021), summer and winter, and its ski touring routes. They also draw a
       // wide band of the neighbouring countries.
       // shortcut: a tile straddling the edge of what they draw keeps its white part; a mask of that edge would fix it.
