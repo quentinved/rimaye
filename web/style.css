@@ -342,7 +342,7 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
   max-height: calc(100vh - 90px); overflow-y: auto;
 }
 .popover h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 14px 0 8px; }
-.bases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .bases button { border: 0; background: transparent; padding: 0; display: grid; gap: 5px; font-size: 12px; font-weight: 500; }
 .bases img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1); transition: box-shadow 0.15s; }
 .bases button[aria-pressed="true"] img { box-shadow: 0 0 0 2.5px var(--accent); }

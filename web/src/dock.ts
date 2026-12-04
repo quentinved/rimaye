@@ -1,9 +1,9 @@
 // The tools on the map: the dock's buttons, the Layers popover and the Lines menu. From them the map draws its base,
 // relief shading, slope, trails and itinerary lines.
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
-import { paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
 import { createPhotos } from './photos.ts';
@@ -16,8 +16,10 @@ import type { Chip } from './activities.ts';
 import { checked, input, popover, valueOf } from './controls.ts';
 import type { Season } from './types.ts';
 
-/** The base map: aerial photos, the winter satellite imagery, or the topographic map. */
-export type Base = 'satellite' | 'winter' | 'topo';
+/** The base map: aerial photos, the winter satellite imagery, the topographic map, or each country's own map. */
+export type Base = 'satellite' | 'winter' | 'topo' | 'official';
+// The two bases that are maps, not photos: no relief shading drawn over them.
+const onPaper = (base: Base | null): boolean => base === 'topo' || base === 'official';
 
 /** A layer a dock button turns on and off. */
 interface Tool {
@@ -134,14 +136,31 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
       map.setLayerZoomRange(id, climbView ? 10 : 12, 24);
   }
 
+  let shown: Base = 'satellite';
+  // Only the national maps in view are on, so the credits name the countries on screen, not all of them.
+  function applyOfficial(): void {
+    const view = map.getBounds();
+    for (const id of OFFICIAL_MAPS) {
+      const box = map.getSource<RasterTileSource>(id)?.bounds;
+      setVisible(map, [id], shown === 'official' && (!box || view.intersects(box)));
+    }
+  }
+  map.on('moveend', applyOfficial);
+
   function setBase(base: Base, { remember = true }: { remember?: boolean } = {}): void {
+    shown = base;
     if (remember) {
       prefs.base = base;
       save();
     }
-    setVisible(map, ['satellite-base', 'satellite', 'swissimage', 'basemap-at', 'ign-ortho'], base !== 'topo');
-    setVisible(map, TOPO_LAYERS, base === 'topo');
-    paintTopo(map, prefs.season, base === 'topo');
+    setVisible(map, ['satellite-base', 'satellite', 'swissimage', 'basemap-at', 'ign-ortho'], !onPaper(base));
+    // Our topo is the paper of both: the national maps of the Official base lie over it where they draw.
+    setVisible(map, TOPO_LAYERS, onPaper(base));
+    paintTopo(map, prefs.season, onPaper(base));
+    setVisible(map, ['ign-plan'], base === 'official');
+    setVisible(map, ['swiss-map'], base === 'official' && prefs.season === 'summer');
+    setVisible(map, ['swiss-map-winter'], base === 'official' && prefs.season === 'winter');
+    applyOfficial();
     const shade = SHADE[base === 'winter' ? 'winter' : 'photo'];
     for (const name of Object.keys(shade) as (keyof typeof shade)[])
       map.setPaintProperty('hillshade', name, shade[name]);
@@ -154,10 +173,10 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
   // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
   // The sun dial brings its own light.
   function applyShade(): void {
-    setVisible(map, ['hillshade'], (prefs.base ?? 'photo') !== 'topo' && !sun?.on);
-    setVisible(map, ['wall'], (prefs.base ?? 'photo') !== 'topo');
+    setVisible(map, ['hillshade'], !onPaper(prefs.base) && !sun?.on);
+    setVisible(map, ['wall'], !onPaper(prefs.base));
     // Off unless asked for: drawn shading on top of the photo reads as fake rock.
-    setVisible(map, ['rock'], input('#rock').checked && (prefs.base ?? 'photo') !== 'topo');
+    setVisible(map, ['rock'], input('#rock').checked && !onPaper(prefs.base));
   }
 
   function applyTrails(): void {
@@ -189,6 +208,8 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
     '<small>Measured from laser scans in the Alps (a coarser 30 m grid elsewhere), in the colours of IGN’s slope map.</small>';
 
   $('#rock').addEventListener('change', applyShade);
+  for (const box of $$<HTMLInputElement>('[data-overlay]'))
+    box.addEventListener('change', () => setVisible(map, OVERLAYS[box.dataset.overlay ?? ''] ?? [], box.checked));
   $('#relief').addEventListener('input', (e) => {
     const v = Number(valueOf(e));
     $('#relief-value').textContent = v === 0 ? 'Flat' : v === 1 ? 'True heights' : `${v.toFixed(2)}×`;

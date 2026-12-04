@@ -166,6 +166,43 @@ export const SHADE: Record<'photo' | 'winter', NonNullable<HillshadeLayerSpecifi
 const swisstopo = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>';
 const swissTiles = (layer: string, format: string): string =>
   `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${format}`;
+const usgs = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}';
+const usgsCredit = '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS</a>';
+/** The national maps of the Official base, bottom to top, each over its own country (the style below). */
+export const OFFICIAL_MAPS = [
+  'official-usa',
+  'official-alaska',
+  'official-canada',
+  'official-spain',
+  'official-austria',
+  'official-bavaria',
+  'official-south-tyrol',
+  'official-czechia',
+  'official-norway',
+  'official-svalbard',
+  'official-japan',
+  'official-taiwan',
+  'official-nsw',
+] as const;
+/** What each overlay switch of the Layers popover shows: its layers in the style. */
+export const OVERLAYS: Record<string, readonly string[]> = {
+  'avalanche-paths': ['avalanche-paths-bavaria', 'avalanche-paths-catalonia'],
+  protected: ['protected-france', 'protected-switzerland'],
+  drones: ['drones-france', 'drones-switzerland'],
+};
+// A WMS asked for one 256 px tile at a time, transparent where it has nothing.
+const wms = (
+  url: string,
+  layers: string,
+  attribution: string,
+  extra: Partial<RasterSourceSpecification> = {},
+): RasterSourceSpecification =>
+  raster(
+    `${url}SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=${layers}&STYLES=&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true`,
+    attribution,
+    18,
+    extra,
+  );
 const nameField: ExpressionSpecification = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
 const halo: NonNullable<SymbolLayerSpecification['paint']> = {
   'text-color': '#fff',
@@ -635,6 +672,136 @@ function style(): StyleSpecification {
         attribution:
           'Thermals <a href="https://thermal.kk7.ch">thermal.kk7.ch</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA</a>)',
       },
+
+      // ---- Official maps and overlays: free national services, no key, terms checked December 2026 ----
+      // Each map is bounded to its country and answers transparent, 404 or white (`map+`) beyond it, so the one
+      // below shows; docs/data.md lists the terms.
+      // USGS topo, public domain. It also draws Canada and northern Mexico, so Canada's map sits on it.
+      // shortcut: its relief shading shows in Mexico up to the box's edge; split the box to follow the border.
+      'official-usa': raster(usgs, usgsCredit, 16, { bounds: [-125, 24.4, -66.9, 49.4] }),
+      'official-alaska': raster(usgs, usgsCredit, 16, { bounds: [-170, 51.2, -129.9, 71.5] }),
+      // CanVec (Natural Resources Canada), Open Government Licence – Canada: its statement is the credit.
+      'official-canada': wms(
+        'https://maps.geogratis.gc.ca/wms/canvec_en?',
+        'canvec',
+        'CanVec © NRCan, <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>',
+        { bounds: [-141.1, 41.6, -52.5, 83.2], maxzoom: 17 },
+      ),
+      // IGN España's 1:25,000 map (MTN), CC BY 4.0, credit "ign.es". Its WMS is clear beyond Spain from zoom 12;
+      // further out it draws France too.
+      'official-spain': wms(
+        'https://www.ign.es/wms-inspire/mapa-raster?',
+        'mtn_rasterizado',
+        'MTN CC BY 4.0 <a href="https://www.ign.es">ign.es</a>',
+        { bounds: [-18.2, 27.6, 4.4, 43.8], minzoom: 12, maxzoom: 17 },
+      ),
+      // basemap.at's map (the Austrian states and BEV), CC BY 4.0.
+      'official-austria': raster(
+        'https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{z}/{y}/{x}.png',
+        '© <a href="https://basemap.at">basemap.at</a>',
+        19,
+        { bounds: AUSTRIA },
+      ),
+      // Bavaria's surveying office, CC BY 4.0, credit "Bayerische Vermessungsverwaltung – www.geodaten.bayern.de".
+      'official-bavaria': raster(
+        'https://wmtsod1.bayernwolke.de/wmts/by_webkarte/smerc/{z}/{x}/{y}',
+        'Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de">www.geodaten.bayern.de</a> (CC BY 4.0)',
+        19,
+        { bounds: [8.95, 47.25, 13.85, 50.57] },
+      ),
+      // South Tyrol's base map, CC0. White beyond the province.
+      'official-south-tyrol': raster(
+        'map+https://geoservices.buergernetz.bz.it/mapproxy/root/wmts/p_bz-BaseMap:Basemap-Standard/EPSG_3857/{z}/{x}/{y}.jpeg',
+        '© <a href="https://geoservices.buergernetz.bz.it">Autonome Provinz Bozen – Südtirol</a>',
+        19,
+        { bounds: [10.38, 46.21, 12.48, 47.1] },
+      ),
+      // ČÚZK's base topographic map, open data (CC BY 4.0) since July 2023. Slow: one to five seconds a tile.
+      'official-czechia': raster(
+        'https://ags.cuzk.gov.cz/arcgis1/rest/services/ZTM_WM/MapServer/tile/{z}/{y}/{x}',
+        '© <a href="https://geoportal.cuzk.gov.cz">ČÚZK</a>',
+        18,
+        { bounds: [12.0, 48.5, 18.9, 51.1] },
+      ),
+      // Kartverket, CC BY 4.0. From zoom 12 its data is Geovekst's: shown through the service, never copied (offline).
+      'official-norway': raster(
+        'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png',
+        '© <a href="https://www.kartverket.no">Kartverket</a>',
+        18,
+        { bounds: [4.0, 57.9, 31.2, 71.3] },
+      ),
+      // Norwegian Polar Institute, CC BY 4.0.
+      'official-svalbard': raster(
+        'https://geodata.npolar.no/arcgis/rest/services/Basisdata/NP_Basiskart_Svalbard_WMTS_3857/MapServer/WMTS/tile/1.0.0/Basisdata_NP_Basiskart_Svalbard_WMTS_3857/default/default028mm/{z}/{y}/{x}',
+        '© <a href="https://www.npolar.no">Norwegian Polar Institute</a>',
+        15,
+        { bounds: [10.0, 76.3, 34.0, 80.9] },
+      ),
+      // GSI's standard map: no application needed for live use, credit with a link to its tile list. Under zoom 9 it
+      // needs more credits (GEBCO...). It paints the land beyond Japan blue, so the box leaves out the Korean coast.
+      // shortcut: the box also leaves out Tsushima, the Gotō islands and Okinawa; a second source would add them.
+      'official-japan': raster(
+        'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
+        '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a> (GSI Japan)',
+        18,
+        { bounds: [129.6, 30.9, 146.0, 45.6], minzoom: 9 },
+      ),
+      // NLSC's Taiwan e-map, Open Government Data License 1.0 (credit the source).
+      'official-taiwan': raster(
+        'https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',
+        '© <a href="https://maps.nlsc.gov.tw">NLSC</a> (Open Government Data License)',
+        18,
+        { bounds: [119.4, 21.8, 122.1, 25.35] },
+      ),
+      // New South Wales topographic map, CC BY 4.0.
+      'official-nsw': raster(
+        'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        '© State of New South Wales (<a href="https://www.spatial.nsw.gov.au">Spatial Services</a>)',
+        16,
+        { bounds: [140.99, -37.6, 153.7, -28.1] },
+      ),
+      // Known avalanche paths: Bavaria's cadastre (LfU, CC BY 4.0) and Catalonia's avalanche zones (ICGC, CC BY 4.0).
+      // shortcut: LfU answers 403 to a page served over plain http, so Bavaria's stay empty on scripts/local.sh.
+      'avalanche-paths-bavaria': wms(
+        'https://www.lfu.bayern.de/gdi/wms/wasser/lawinenkataster?',
+        'ueberwachte_lawinenstriche,nicht_ueberwachte_lawinenstriche',
+        'Avalanche paths <a href="https://www.lfu.bayern.de">Bayerisches Landesamt für Umwelt</a> (CC BY 4.0)',
+        { bounds: [9.9, 47.25, 13.1, 47.8], minzoom: 11 },
+      ),
+      'avalanche-paths-catalonia': wms(
+        'https://geoserveis.icgc.cat/geoserver/nivoallaus/wms?',
+        'zonesallaus',
+        'Avalanche zones <a href="https://www.icgc.cat">ICGC</a> (CC BY 4.0)',
+        { bounds: [0.15, 41.9, 3.35, 42.9], minzoom: 11 },
+      ),
+      // Protected areas: France's national parks, nature reserves, biotope orders and wildlife reserves (INPN, on
+      // the Géoplateforme, Licence Ouverte); Switzerland's wildlife quiet zones, game reserves and national park
+      // (FOEN, free with credit).
+      'protected-france': wms(
+        'https://data.geopf.fr/wms-v/ows?',
+        'Patrinat_PN_France,Patrinat_RNN_France,Patrinat_RNR_France,Patrinat_APB_France,Patrinat_RNCFS_France',
+        'Protected areas <a href="https://inpn.mnhn.fr">INPN</a>',
+        { bounds: FRANCE, minzoom: 7 },
+      ),
+      'protected-switzerland': wms(
+        'https://wms.geo.admin.ch/?',
+        'ch.bafu.wrz-wildruhezonen_portal,ch.bafu.wrz-jagdbanngebiete_select,ch.bafu.schutzgebiete-schweizerischer_nationalpark',
+        'Wildlife zones © <a href="https://www.bafu.admin.ch">BAFU</a>',
+        { bounds: SWITZERLAND, minzoom: 7 },
+      ),
+      // Where drones may not fly or only under conditions: DGAC's map on the Géoplateforme (Licence Ouverte) and
+      // the FOCA's (free with credit). Both say they are for information, not the law itself.
+      'drones-france': {
+        ...ign('TRANSPORTS.DRONES.RESTRICTIONS', 'image/png', 15),
+        attribution: 'Drone zones © DGAC, IGN',
+      },
+      'drones-switzerland': raster(
+        swissTiles('ch.bazl.einschraenkungen-drohnen', 'png'),
+        'Drone zones © <a href="https://www.bazl.admin.ch">BAZL</a>',
+        18,
+        { bounds: SWITZERLAND },
+      ),
+      // ---- end of official maps and overlays ----
     },
     layers: [
       { id: 'satellite-base', type: 'raster', source: 'satellite-base', paint: photoPaint },
@@ -642,10 +809,12 @@ function style(): StyleSpecification {
       { id: 'swissimage', type: 'raster', source: 'swissimage', paint: darkPhotoPaint },
       { id: 'basemap-at', type: 'raster', source: 'basemap-at', paint: darkPhotoPaint },
       { id: 'ign-ortho', type: 'raster', source: 'ign-ortho', paint: ignPaint },
+      ...topoLayers(TOPO_INK.summer),
       { id: 'swiss-map', type: 'raster', source: 'swiss-map', layout: hidden },
       { id: 'swiss-map-winter', type: 'raster', source: 'swiss-map-winter', layout: hidden },
       { id: 'ign-plan', type: 'raster', source: 'ign-plan', layout: hidden },
-      ...topoLayers(TOPO_INK.summer),
+      // ---- Official maps ----
+      ...OFFICIAL_MAPS.map((id) => ({ id, type: 'raster' as const, source: id, layout: hidden })),
       // Winter snow over the photos, under the relief shading: painted snow takes the shape of the ground like
       // real snow on a photo.
       { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 200 } },
@@ -704,6 +873,16 @@ function style(): StyleSpecification {
         layout: hidden,
         paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0 },
       },
+      // ---- Overlays: known avalanche paths, protected areas, drone zones ----
+      ...Object.values(OVERLAYS)
+        .flat()
+        .map((id) => ({
+          id,
+          type: 'raster' as const,
+          source: id,
+          layout: hidden,
+          paint: { 'raster-opacity': id.startsWith('protected') ? 0.45 : 0.8 },
+        })),
       // Every OpenStreetMap path and track, from the label tiles already loaded: the ways Plan's Trails mode
       // follows, and many more than Plan IGN draws in France or the waymarked networks above.
       {
