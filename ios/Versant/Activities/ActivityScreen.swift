@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Charts
 import MapKit
 import SwiftUI
@@ -8,6 +9,7 @@ struct ActivityScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(ActivityStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var signIn
     let activity: Activity
 
     @State private var segments: Segments = []
@@ -19,6 +21,9 @@ struct ActivityScreen: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmingDelete = false
+    @State private var sendingToStrava = false
+    /// Debug: `-sendToStrava` presses the button by itself.
+    @State private var pressSend = false
 
     private var picked: ProfileSample? {
         guard let scrub else { return nil }
@@ -53,6 +58,9 @@ struct ActivityScreen: View {
                     ForEach(Sport.allCases) { Label(String(localized: $0.label), systemImage: $0.symbol).tag($0) }
                 }
                 .pickerStyle(.menu)
+                if StravaLink.connected {
+                    Button("Disconnect Strava", systemImage: "xmark.circle") { disconnectStrava() }
+                }
                 Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
             }
         }
@@ -72,7 +80,16 @@ struct ActivityScreen: View {
         } message: {
             Text("The trace will be deleted for good. Export it as GPX first if you want a copy.")
         }
-        .task(id: activity) { load() }
+        .task(id: activity) {
+            load()
+            #if DEBUG
+            if app.options.sendToStrava, activity.strava == nil, !pressSend {
+                try? await Task.sleep(for: .seconds(3)) // Strava's page opens over a screen that is up
+                pressSend = true
+            }
+            #endif
+        }
+        .onChange(of: pressSend) { if let gpx { sendToStrava(gpx) } }
     }
 
     private func load() {
@@ -91,6 +108,31 @@ struct ActivityScreen: View {
         var edited = activity
         edit(&edited)
         do { try store.update(edited) } catch { failure = error.localizedDescription }
+    }
+
+    private func sendToStrava(_ gpx: URL) {
+        sendingToStrava = true
+        failure = nil
+        Task {
+            defer { sendingToStrava = false }
+            do {
+                let id = try await StravaLink.send(activity, gpx: gpx, server: app.options.server, strava: app.options.strava, signIn: signIn)
+                change { $0.strava = id }
+            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+                // Strava's page was closed: nothing to say.
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func disconnectStrava() {
+        store.forgetStrava()
+        Task {
+            do { try await StravaLink.disconnect(server: app.options.server, strava: app.options.strava) } catch {
+                failure = String(localized: "Strava could not be told. Remove Rimaye from My Apps in Strava's settings.")
+            }
+        }
     }
 
     // MARK: Pieces
@@ -234,6 +276,22 @@ struct ActivityScreen: View {
                 do { try app.showIn3D(activity) } catch { failure = error.localizedDescription }
             } label: {
                 ActionLabel(title: "See on the 3D map", symbol: "mountain.2.fill", filled: false)
+            }
+            if let id = activity.strava {
+                // Strava's terms: these words, told apart as a link by its orange.
+                Link("View on Strava", destination: StravaLink.page(of: id))
+                    .font(.headline)
+                    .foregroundStyle(Color(red: 0xFC / 255, green: 0x52 / 255, blue: 0))
+                    .frame(height: 44)
+            } else if let gpx {
+                Button { sendToStrava(gpx) } label: {
+                    ActionLabel(title: sendingToStrava ? "Sending to Strava…" : "Send to Strava", symbol: "arrow.up.forward", filled: false)
+                }
+                .disabled(sendingToStrava)
+                Text("Rimaye asks Strava for one right: adding activities. The GPX file goes straight from this phone to Strava. To take it back: More, Disconnect Strava.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
         }
         .foregroundStyle(.white)

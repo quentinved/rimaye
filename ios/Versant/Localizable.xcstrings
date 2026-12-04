@@ -381,6 +381,16 @@
         }
       }
     },
+    "Disconnect Strava" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecter Strava"
+          }
+        }
+      }
+    },
     "Distance" : {
       "localizations" : {
         "fr" : {
@@ -1101,6 +1111,26 @@
         }
       }
     },
+    "Rimaye asks Strava for one right: adding activities. The GPX file goes straight from this phone to Strava. To take it back: More, Disconnect Strava." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimaye demande un seul droit à Strava : ajouter des activités. Le fichier GPX part directement de ce téléphone vers Strava. Pour le retirer : Plus, Déconnecter Strava."
+          }
+        }
+      }
+    },
+    "Rimaye needs the right to upload activities: leave it ticked on Strava's page." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimaye a besoin du droit d'envoyer des activités : laissez-le coché sur la page de Strava."
+          }
+        }
+      }
+    },
     "Satellite" : {
       "localizations" : {
         "fr" : {
@@ -1147,6 +1177,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voir sur la carte 3D"
+          }
+        }
+      }
+    },
+    "Send to Strava" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer sur Strava"
+          }
+        }
+      }
+    },
+    "Sending to Strava…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoi vers Strava…"
           }
         }
       }
@@ -1287,6 +1337,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne plus suivre"
+          }
+        }
+      }
+    },
+    "Strava could not be told. Remove Rimaye from My Apps in Strava's settings." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strava n'a pas pu être prévenu. Retirez Rimaye de « Mes applications » dans les réglages de Strava."
+          }
+        }
+      }
+    },
+    "Strava did not connect." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La connexion à Strava n'a pas abouti."
+          }
+        }
+      }
+    },
+    "Strava is not answering. Try again later." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strava ne répond pas. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "Strava is not set up on the Rimaye server yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strava n'est pas encore configuré sur le serveur de Rimaye."
+          }
+        }
+      }
+    },
+    "Strava is still reading the file. Send again in a minute to get its link." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strava lit encore le fichier. Renvoyez-le dans une minute pour avoir son lien."
+          }
+        }
+      }
+    },
+    "Strava refused the connection. Send again to connect." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strava a refusé la connexion. Renvoyez l'activité pour vous reconnecter."
+          }
+        }
+      }
+    },
+    "Strava takes no more uploads from Rimaye for now. Try again in a quarter of an hour." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strava n'accepte plus d'envois de Rimaye pour l'instant. Réessayez dans un quart d'heure."
           }
         }
       }
@@ -1527,6 +1647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rimaye a besoin de votre position pour enregistrer une trace."
+          }
+        }
+      }
+    },
+    "View on Strava" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir sur Strava"
           }
         }
       }

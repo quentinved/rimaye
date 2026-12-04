@@ -39,6 +39,14 @@ final class ActivityStore {
         if let i = activities.firstIndex(where: { $0.id == activity.id }) { activities[i] = activity }
     }
 
+    /// Strava's ids go with the connection: its terms ask that nothing of an athlete outlives it.
+    func forgetStrava() {
+        for var activity in activities where activity.strava != nil {
+            activity.strava = nil
+            try? update(activity)
+        }
+    }
+
     func segments(of activity: Activity) throws -> Segments {
         try JSONDecoder().decode(Segments.self, from: Data(contentsOf: trackURL(activity.id)))
     }

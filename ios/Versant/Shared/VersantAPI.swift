@@ -95,6 +95,37 @@ enum VersantAPI {
         return data
     }
 
+    // MARK: Strava's two steps that need its application's secret, kept on our server (server/src/strava.rs).
+    // The rest is asked of Strava itself, in Strava.swift.
+
+    /// Strava's page that asks the athlete to let Rimaye add activities. `state` comes back with the answer.
+    static func stravaAuthorize(state: String, server: URL) async throws -> URL {
+        struct Answer: Decodable { var authorize: URL }
+        let url = server.appending(path: "api/strava/connect").appending(queryItems: [URLQueryItem(name: "state", value: state)])
+        return try JSONDecoder().decode(Answer.self, from: try await strava(URLRequest(url: url))).authorize
+    }
+
+    /// Tokens for the code Strava gave, or new ones for a refresh token.
+    static func stravaTokens(code: String? = nil, refresh: String? = nil, server: URL) async throws -> StravaTokens {
+        var request = URLRequest(url: server.appending(path: "api/strava/token"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(["code": code, "refresh_token": refresh].compactMapValues { $0 })
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return try JSONDecoder().decode(StravaTokens.self, from: try await strava(request))
+    }
+
+    private static func strava(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 200: return data
+        case 401: throw Strava.Failure.refused
+        case 429: throw Strava.Failure.busy
+        // A server from before this feature knows no such address.
+        case 404, 501: throw Strava.Failure.notSetUp
+        default: throw Strava.Failure.down
+        }
+    }
+
     private static func get(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
