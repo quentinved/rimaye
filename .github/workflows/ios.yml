@@ -33,5 +33,7 @@ jobs:
         run: ./Tools/dev.sh test
       - name: Build the app
         run: ./Tools/dev.sh build -quiet
+      - name: Build the watch app
+        run: ./Tools/dev.sh watch -quiet
       - name: Every string has its French
         run: ./Tools/check-strings.sh

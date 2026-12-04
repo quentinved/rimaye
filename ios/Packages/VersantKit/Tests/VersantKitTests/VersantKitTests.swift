@@ -434,3 +434,15 @@ private func pixel(_ picture: [UInt8], _ x: Int, _ y: Int, size: Int) -> (r: Int
     // 1,500 m is a fifth line: drawn heavier than 1,520 m.
     #expect(row[2] < row[7] - 15)
 }
+
+@Test func aSmallMapTurnsWithTheWayTheScreenLooks() {
+    let here = TrackPoint(lat: 46, lon: 7)
+    let east = TrackPoint(lat: 46, lon: 7 + 100 / (TrackPoint.metresPerDegree * cos(46 * Double.pi / 180)))
+    let north = TrackPoint(lat: 46 + 100 / TrackPoint.metresPerDegree, lon: 7)
+    // North up: east is to the right, north is ahead.
+    #expect(abs(east.offset(from: here).right - 100) < 0.01 && abs(east.offset(from: here).ahead) < 0.01)
+    #expect(abs(north.offset(from: here).ahead - 100) < 0.01 && abs(north.offset(from: here).right) < 0.01)
+    // Looking east: what lies east is ahead, what lies north is on the left.
+    #expect(abs(east.offset(from: here, up: 90).ahead - 100) < 0.01 && abs(east.offset(from: here, up: 90).right) < 0.01)
+    #expect(abs(north.offset(from: here, up: 90).right + 100) < 0.01)
+}

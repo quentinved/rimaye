@@ -30,6 +30,7 @@ final class AppModel {
     let feed = LocationFeed()
     let web = WebMapModel()
     let offline: Offline
+    let watch = WatchLink()
     var tab: AppTab
     /// The activity pages open on top of the list.
     var activityPath: [UUID] = []
@@ -58,6 +59,8 @@ final class AppModel {
         recorder = Recorder()
         Recorder.recoverInterrupted(into: store)
         feed.onFix = { [recorder] in recorder.ingest($0) }
+        watch.onRecording = { [store] in (try? store.importGPX(from: $0)) != nil }
+        watch.start()
         wire()
         #if DEBUG
         if options.autostart {
@@ -129,6 +132,7 @@ final class AppModel {
     func follow(_ guide: Guide) {
         SavedLines.keep(guide)
         recorder.guide = guide
+        watch.send(guide)
         tab = .record
         // Asked as the first line is chosen: leaving it rings with the phone in a pocket only with this. Not over
         // the demo's screenshots.

@@ -26,6 +26,15 @@ public struct TrackPoint: Codable, Sendable, Hashable {
         let a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
         return 2 * Self.earthRadius * asin(min(1, sqrt(a)))
     }
+
+    /// Where this point is drawn on a small map centred on `centre`: metres across the screen and metres up it, when
+    /// the top of the screen looks `up` degrees clockwise from north. Flat metres, exact enough within a few kilometres.
+    public func offset(from centre: TrackPoint, up: Double = 0) -> (right: Double, ahead: Double) {
+        let north = (lat - centre.lat) * Self.metresPerDegree
+        let east = (lon - centre.lon) * Self.metresPerDegree * cos(centre.lat * .pi / 180)
+        let turn = up * .pi / 180
+        return (east * cos(turn) - north * sin(turn), east * sin(turn) + north * cos(turn))
+    }
 }
 
 /// A trace: one segment per stretch between two pauses, as in a GPX file.
