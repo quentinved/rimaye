@@ -248,15 +248,24 @@ export function createPlaces(
   function flyTo(p: Spot): void {
     // The middle of the map left free by the panel, not of the window.
     const pad = fitPadding();
-    const to: { center: LngLat; offset: [x: number, y: number] } = {
-      center: [p.lon, p.lat],
-      offset: [(pad.left - pad.right) / 2, onPhone() ? (pad.top - pad.bottom) / 2 : 30],
-    };
-    map.flyTo({ ...to, zoom: ZOOM[p.kind] ?? 14.3, pitch: 62, duration: 2600, essential: true });
+    // Phones: camera padding, as an offset this tall under a pitched camera overshoots several times over and
+    // puts the summit above the screen. The padding stays on the map and follows the sheet (app.ts).
+    const phone = onPhone();
+    const center: LngLat = [p.lon, p.lat];
+    const offset: [number, number] = phone ? [0, 0] : [(pad.left - pad.right) / 2, 30];
+    map.flyTo({
+      center,
+      offset,
+      ...(phone && { padding: pad }),
+      zoom: ZOOM[p.kind] ?? 14.3,
+      pitch: 62,
+      duration: 2600,
+      essential: true,
+    });
     // The camera lands before the terrain there is loaded, aimed at the height it left from: a summit
-    // then sits too high in the view. Once the ground is known, settle on it.
+    // then sits too high in the view. Once the ground is known, settle on it, in the padding the sheet left.
     map.once('moveend', () =>
-      map.once('idle', () => selected === p && !map.isMoving() && map.easeTo({ ...to, duration: 700 })),
+      map.once('idle', () => selected === p && !map.isMoving() && map.easeTo({ center, offset, duration: 700 })),
     );
   }
 

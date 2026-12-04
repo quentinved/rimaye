@@ -6,7 +6,6 @@ import {
   activityColor,
   closest,
   escapeHtml,
-  onPhone,
   readStored,
   setUrlParams,
   toast,
@@ -143,7 +142,20 @@ const initialHash = location.hash.length > 1;
 // Read before the sheets a link opens (?roadmap, ?plan) take their parameter off the address.
 const linked = new URLSearchParams(location.search);
 const map = createMap('map', HOME);
-const panel = createPanel({ reading });
+// MapLibre opens its credits over a third of a small map until the first drag: marked folded before they arrive,
+// they wait in their (i) button.
+if (matchMedia('(max-width: 760px), (max-height: 500px), (pointer: coarse)').matches)
+  document.querySelector('.maplibregl-ctrl-attrib')?.classList.add('maplibregl-compact');
+const panel = createPanel({
+  reading,
+  // A finger moved the sheet: the page open stays in the middle of the map left in sight.
+  onMove: (from, to, ms) => {
+    if (!reading() || map.isMoving()) return;
+    const pad = map.getPadding();
+    if (pad.bottom) map.easeTo({ padding: { ...pad, bottom: Math.max(0, pad.bottom + to - from) }, duration: ms });
+    else map.panBy([0, (to - from) / 2], { duration: ms });
+  },
+});
 const profile = createProfile(map);
 // Before Fly: a walk under the finger opens the walk, and Fly keeps its take-offs and stations.
 const hikefly = createHikeFly(map, {
@@ -269,7 +281,9 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   }
   if (next !== 'plan' && next !== 'detail') profile.hide();
   $('.views').scrollTop = 0;
-  panel.expand();
+  // A page opens half way up a phone's sheet, the map above framing what it is about.
+  if (reading() || next === 'hikefly') panel.sheet('half');
+  else panel.expand();
 }
 
 $$('[data-tab]').forEach((b) =>
@@ -277,6 +291,7 @@ $$('[data-tab]').forEach((b) =>
     if (b.dataset.tab === 'explore') searchBox.value = '';
     if (b.dataset.tab === 'fly' && view === 'fly') fly.back(); // the tab again: back to the list
     navigate(b.dataset.tab as View);
+    panel.expand(); // the tab already open, on a folded sheet
   }),
 );
 $('#detail-back').addEventListener('click', () =>
@@ -543,7 +558,8 @@ $('#stop-flight').addEventListener('click', () => catalog.stopFlight());
 function reading(): boolean {
   return view === 'detail' || view === 'place';
 }
-searchBox.addEventListener('focus', () => panel.expand());
+// The results need the room, and the keyboard takes half of it.
+searchBox.addEventListener('focus', () => panel.sheet('full'));
 // Before a letter is typed: the places opened lately.
 searchBox.addEventListener('focus', () => {
   if (view === 'explore' && !searchBox.value.trim() && places.showRecent()) navigate('search');
@@ -569,12 +585,6 @@ api<CatalogStats>('/api/stats')
 
 const start = (): void => {
   document.body.dataset.ready = 'true';
-  // Phones: credits fold into their (i) button instead of covering a third of the map.
-  const foldCredits = (): void => {
-    if (onPhone()) document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-  };
-  foldCredits();
-  map.once('idle', foldCredits); // MapLibre opens them again once sources report their credits
   dock.start();
   setSeason(prefs.season, { initial: true });
   fly.start();

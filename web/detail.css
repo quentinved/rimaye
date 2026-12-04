@@ -103,7 +103,7 @@
   body.side-full .page-side > :first-child { margin-top: 14px; }
   body.side-full .page-main .text, body.side-full .page-main .note { max-width: 70ch; }
   body.side-full .page-main .text p, body.side-full .page-main .text li { font-size: 15px; line-height: 1.6; }
-  body.side-full .detail .hero { margin: 8px 0 0; border-radius: 14px; aspect-ratio: auto; height: min(52vh, 480px); }
+  body.side-full .detail .hero { margin: 8px 0 0; border-radius: 14px; aspect-ratio: auto; height: min(52dvh, 480px); }
   body.side-full .detail .thumbs { margin-inline: 0; padding: 0; }
   body.side-full .page-main :is(.stat-grid, .kv) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   body.side-full .page-main .actions { max-width: 600px; }

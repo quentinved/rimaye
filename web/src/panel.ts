@@ -1,33 +1,192 @@
-// The side panel: dragged wider, or over the whole window to read a topo. On a phone it is a bottom sheet.
-import { $, $$, ICON, readStored, writeStored } from './ui.ts';
+// The side panel: dragged wider, or over the whole window to read a topo. On a phone it is a bottom sheet that
+// follows a finger between three heights, as an iOS sheet does: folded to its tabs, half open, and almost the
+// whole screen.
+import { $, $$, ICON, SHEET, readStored, sheetHeights, writeStored } from './ui.ts';
+
+/** A height the phone's sheet rests at. */
+export type Stop = 'peek' | 'half' | 'full';
+const STOPS: readonly Stop[] = ['peek', 'half', 'full'];
 
 export interface PanelOptions {
   /** True while a page is open in the panel: the only views that go full screen. */
   reading: () => boolean;
+  /** A finger moved the sheet: it showed `from` pixels of the screen and comes to rest at `to`, in `ms`. */
+  onMove?: (from: number, to: number, ms: number) => void;
 }
 
 export interface Panel {
   /** True while the panel covers the whole window. */
   readonly full: boolean;
   setFull(on: boolean): void;
-  /** Opens the phone's bottom sheet, if it was folded down. */
+  /** Opens the phone's bottom sheet half way, if it was folded down. */
   expand(): void;
+  /** Takes the phone's bottom sheet to a stop. */
+  sheet(stop: Stop): void;
 }
 
 const SIDE = 'versant.side';
 const SIDE_MIN = 320;
 
-export function createPanel({ reading }: PanelOptions): Panel {
-  // Phone: the sidebar is a bottom sheet.
-  function expandSheet(): void {
-    document.body.classList.remove('sheet-collapsed');
-    $('#grabber').setAttribute('aria-expanded', 'true');
+/** Which of `stops` (pixels shown, lowest first) a sheet let go at `h` comes to rest at, moving at `speed` px/s
+ *  (up is positive): the one nearest where it would coast to, half a second on as UIKit projects a flick at its
+ *  normal deceleration, and never more than one past the stop nearest the finger. */
+export function settle(stops: readonly number[], h: number, speed: number): number {
+  const nearest = (y: number): number =>
+    stops.reduce((best, s, i) => (Math.abs(s - y) < Math.abs((stops[best] ?? s) - y) ? i : best), 0);
+  const at = nearest(h);
+  return Math.max(at - 1, Math.min(at + 1, nearest(h + speed * 0.5)));
+}
+
+export function createPanel({ reading, onMove }: PanelOptions): Panel {
+  const body = document.body;
+  const side = $('#sidebar');
+  const grab = $('#grabber');
+  const phone = matchMedia(SHEET);
+  const is = (name: string): boolean => body.classList.contains(name);
+  // The iPhone app's MapPhone.js drives this same sheet with its own copy of the code below, while it has one.
+  // shortcut: known by the style it adds; delete with that block of MapPhone.js.
+  const app = (): boolean => $$('head > style').some((s) => s.textContent?.includes('sheet-dragging'));
+
+  const stopNow = (): Stop => (is('sheet-collapsed') ? 'peek' : is('sheet-full') ? 'full' : 'half');
+  function sheet(stop: Stop): void {
+    body.classList.toggle('sheet-collapsed', stop === 'peek');
+    body.classList.toggle('sheet-full', stop === 'full');
+    grab.setAttribute('aria-expanded', String(stop !== 'peek'));
+    grab.setAttribute('aria-label', stop === 'peek' ? 'Open the panel' : 'Fold the panel');
   }
-  $('#grabber').addEventListener('click', () => {
-    const collapsed = document.body.classList.toggle('sheet-collapsed');
-    $('#grabber').setAttribute('aria-expanded', String(!collapsed));
+  /** Moves the sheet for a finger, and tells the map how far. */
+  function moved(stop: Stop, ms: number): void {
+    const from = sheetHeights().now;
+    sheet(stop);
+    if (phone.matches) onMove?.(from, sheetHeights().now, ms);
+  }
+  // A tap on the handle unfolds the sheet, or folds it from any height.
+  grab.addEventListener('click', () => moved(stopNow() === 'peek' ? 'half' : 'peek', 450));
+
+  // A drag is led by the pointer on the handle row and the tabs, by the touch on the rest of the panel: never both.
+  // Times are the events' own: a page busy drawing the map hands them over in bursts.
+  interface Drag {
+    y: number;
+    by: 'pointer' | 'touch';
+    h: number;
+    moves: [t: number, y: number][];
+    last: number;
+    moved: boolean;
+  }
+  let drag: Drag | null = null;
+  let dragged = false;
+  const clamp = (h: number): number => {
+    const { peek, full } = sheetHeights();
+    return Math.max(peek, Math.min(full, h));
+  };
+  function begin(y: number, t: number, by: Drag['by']): void {
+    if (!phone.matches || is('side-full') || app()) return;
+    // What is on screen now, halfway through a slide too.
+    drag = { y, by, h: window.innerHeight - side.getBoundingClientRect().top, moves: [[t, y]], last: y, moved: false };
+  }
+  function follow(y: number, t: number): void {
+    if (!drag) return;
+    drag.last = y;
+    if (!drag.moved && Math.abs(drag.y - y) < 6) return; // a tap that trembles is still a tap
+    drag.moved = dragged = true;
+    body.classList.add('sheet-dragging');
+    drag.moves.push([t, y]);
+    side.style.transform = `translateY(${side.offsetHeight - clamp(drag.h + drag.y - y)}px)`;
+  }
+  function release(y: number, t: number): void {
+    const was = drag;
+    drag = null;
+    if (!was?.moved) return;
+    // The speed of the last tenth of a second: a finger that stopped before it lifted throws nothing.
+    const [t0, y0] = was.moves.find(([at]) => t - at <= 100) ?? [t - 100, y];
+    const speed = (y0 - y) / Math.max((t - t0) / 1000, 0.016);
+    const h = clamp(was.h + was.y - y);
+    const { peek, half, full } = sheetHeights();
+    const stops = [peek, half, full];
+    const to = settle(stops, h, speed);
+    // It leaves at the finger's speed: the curve starts at about 4.5 times its mean speed.
+    const ms = Math.round(
+      Math.max(240, Math.min(550, (4500 * Math.abs((stops[to] ?? h) - h)) / Math.max(Math.abs(speed), 1))),
+    );
+    side.style.transitionDuration = `${ms}ms`;
+    side.style.removeProperty('transform');
+    body.classList.remove('sheet-dragging');
+    moved(STOPS[to] ?? 'half', ms);
+    setTimeout(() => side.style.removeProperty('transition-duration'), ms);
+    setTimeout(() => (dragged = false), 80);
+  }
+  // The click that ends a drag is not a tap on the handle or on a tab.
+  addEventListener(
+    'click',
+    (e) => {
+      if (!dragged) return;
+      dragged = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true,
+  );
+  for (const zone of [grab, $('.brand'), $('.tabbar')])
+    zone.addEventListener('pointerdown', (e) => begin(e.clientY, e.timeStamp, 'pointer'));
+  addEventListener('pointermove', (e) => {
+    if (drag?.by === 'pointer') follow(e.clientY, e.timeStamp);
+  });
+  addEventListener('pointerup', (e) => {
+    if (drag?.by === 'pointer') release(e.clientY, e.timeStamp);
+  });
+  // A cancelled pointer has no position of its own: the sheet settles from the last one.
+  addEventListener('pointercancel', (e) => {
+    if (drag?.by === 'pointer') release(drag.last, e.timeStamp);
   });
 
+  // The rest of the panel hands a vertical drag to the sheet: the search and the rows above the list always; a list
+  // pushed up while the sheet is not at its tallest, or pulled down from its first line. Decided on the first move,
+  // while the page can still keep it from scrolling. A sideways swipe stays with a row of photos, a finger drawing
+  // on a canvas with the drawing.
+  let pull: { x: number; y: number; t: number; sheet: boolean | null } | null = null;
+  side.addEventListener(
+    'touchstart',
+    (e) => {
+      const touch = e.touches[0];
+      const own =
+        e.target instanceof Element &&
+        e.target.closest(
+          '.grabber, .brand, .tabbar, canvas, textarea, select, input[type="range"], [draggable="true"]',
+        );
+      pull =
+        touch && e.touches.length === 1 && !own
+          ? { x: touch.clientX, y: touch.clientY, t: e.timeStamp, sheet: null }
+          : null;
+    },
+    { passive: true },
+  );
+  side.addEventListener(
+    'touchmove',
+    (e) => {
+      const touch = e.touches[0];
+      if (!pull || !touch || e.touches.length !== 1) return;
+      if (pull.sheet === null) {
+        const dx = touch.clientX - pull.x;
+        const dy = touch.clientY - pull.y;
+        if (Math.hypot(dx, dy) < 3) return;
+        const list = e.target instanceof Element ? e.target.closest('.views, .filters') : null;
+        const tallest = is('sheet-full') || !$('#filters').hidden;
+        pull.sheet = Math.abs(dy) > Math.abs(dx) && (!list || (dy > 0 ? list.scrollTop <= 0 : !tallest));
+        if (pull.sheet) begin(pull.y, pull.t, 'touch');
+        pull.sheet &&= !!drag;
+      }
+      if (!pull.sheet) return;
+      e.preventDefault();
+      follow(touch.clientY, e.timeStamp);
+    },
+    { passive: false },
+  );
+  const done = (e: TouchEvent): void => {
+    if (pull?.sheet && drag?.by === 'touch') release(e.changedTouches[0]?.clientY ?? drag.last, e.timeStamp);
+    pull = null;
+  };
+  side.addEventListener('touchend', done);
+  side.addEventListener('touchcancel', done);
   const sideEdge = $('#side-edge');
   function setSide(width: number | null): void {
     // Wider, the map would have no room left for its tool column and the cards they open beside it.
@@ -88,9 +247,12 @@ export function createPanel({ reading }: PanelOptions): Panel {
     writeStored(SIDE, Math.round($('#sidebar').getBoundingClientRect().width));
   });
 
+  function expand(): void {
+    if (is('sheet-collapsed')) sheet('half');
+  }
   function setFull(on: boolean): void {
     document.body.classList.toggle('side-full', on);
-    if (on) expandSheet();
+    if (on) expand();
     for (const b of $$('[data-full]')) {
       $('span', b).innerHTML = ICON[on ? 'shrink' : 'expand'];
       $('b', b).textContent = on ? 'Exit full screen' : 'Full screen';
@@ -105,6 +267,7 @@ export function createPanel({ reading }: PanelOptions): Panel {
       return document.body.classList.contains('side-full');
     },
     setFull,
-    expand: expandSheet,
+    expand,
+    sheet,
   };
 }

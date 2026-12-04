@@ -1,7 +1,7 @@
 // The tools on the map: the dock's buttons, the Layers popover and the Lines menu. From them the map draws its base,
 // relief shading, slope, trails and itinerary lines.
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
-import { $, $$, closest } from './ui.ts';
+import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
 import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
 import { createSun } from './sun.ts';
@@ -109,6 +109,40 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
     if (tool === 'terrain') return terrain.toggle();
     if (tool === 'lines') toggleLinesMenu();
   });
+
+  // On a small screen a row of bare icons says nothing: the tools fold into one button, the ones on beside it
+  // (style.css); open, they are a grid of named tools that folds again once one is picked.
+  const dock = $('.dock');
+  const fold = document.createElement('button');
+  fold.type = 'button';
+  fold.className = 'dock-fold';
+  let folding = true;
+  function setFold(open: boolean): void {
+    if (!folding) return;
+    dock.classList.toggle('folded', !open);
+    fold.setAttribute('aria-expanded', String(open));
+    fold.innerHTML = open ? `${ICON.close}<b>Close</b>` : `${ICON.filter}<b>Tools</b>`;
+    // Folded, the button leads the row; open, it closes the grid from its last cell.
+    if (open) dock.append(fold);
+    else dock.prepend(fold);
+  }
+  setFold(false);
+  fold.addEventListener('click', () => setFold(dock.classList.contains('folded')));
+  // A tool picked: a moment to see it switch on, then the grid folds.
+  dock.addEventListener('click', (e) => {
+    if (closest(e, '[data-tool]') && !dock.classList.contains('folded')) setTimeout(() => setFold(false), 350);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!dock.classList.contains('folded') && !closest(e, '.dock')) setFold(false);
+  });
+  // The iPhone app's MapPhone.js adds its own fold while it carries a copy of this one: the fold is then the app's.
+  // shortcut: delete with that block of MapPhone.js.
+  new MutationObserver((_, watch) => {
+    if ($$('.dock-fold', dock).length < 2) return;
+    folding = false;
+    fold.remove();
+    watch.disconnect();
+  }).observe(dock, { childList: true });
 
   const toggleLinesMenu = popover($('#lines-menu'), $('[data-tool="lines"]'));
   document.addEventListener('pointerdown', (e) => {
@@ -266,7 +300,8 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
     },
     setSlope,
     close() {
-      if (!$('#layers').hidden) toggleLayers(false);
+      if (!dock.classList.contains('folded') && folding) setFold(false);
+      else if (!$('#layers').hidden) toggleLayers(false);
       else if (!$('#lines-menu').hidden) toggleLinesMenu(false);
       else return false;
       return true;

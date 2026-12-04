@@ -135,9 +135,6 @@ body[data-view="plan"] .profile-head .more { display: none; }
 }
 @keyframes plan-spin { to { transform: rotate(360deg); } }
 body.flying .plan-banner { opacity: 0; }
-@media (max-width: 760px) {
-  .plan-banner { top: calc(60px + env(safe-area-inset-top)); left: 10px; transform: none; max-width: calc(100vw - 70px); }
-}
 @media (prefers-reduced-motion: reduce) { .plan-banner.busy::before { animation: none; } }
 
 /* ---------- Plan: the two ends, the ways found, one way's sheet (ways.ts) ---------- */
@@ -148,6 +145,10 @@ body.flying .plan-banner { opacity: 0; }
 .ways-end:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .ways-end input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 7px 2px; font-size: 14px; outline: none; }
 .ways-end input::placeholder { color: var(--ink-3); }
+@media (pointer: coarse) {
+  .ways-end { padding-block: 0; min-height: 44px; }
+  .ways-end input { min-height: 44px; padding-block: 0; }
+}
 .ways-end > b { flex: 1; min-width: 0; font-family: var(--display); font-weight: 600; font-size: 14.5px; padding: 7px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ways-end > b::first-letter { text-transform: uppercase; }
 .ways-end .plan-suggest { flex-basis: 100%; margin: 0 5px 4px 0; background: var(--fill-2); }
@@ -295,8 +296,8 @@ body.flying .plan-banner { opacity: 0; }
 .av-note.past { color: var(--warn); }
 .av-note a { color: var(--accent); text-decoration: none; }
 /* Eight tools in the dock: tighter until the window is wide enough for them. */
-@media (max-width: 1100px) and (min-width: 761px) { .dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
-@media (max-width: 1020px) and (min-width: 761px) { .dock button:not([aria-pressed="true"]) b { display: none; } }
+@media (max-width: 1100px) and (min-width: 761px) and (min-height: 501px) { .dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
+@media (max-width: 1020px) and (min-width: 761px) and (min-height: 501px) { .dock button:not([aria-pressed="true"]) b { display: none; } }
 @media (max-width: 760px) {
   .av-body { gap: 4px; }
   .avalanche-card .av-title { display: none; }

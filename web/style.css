@@ -38,6 +38,11 @@
 }
 
 * { box-sizing: border-box; }
+/* The bottom sheet's heights, typed so that a script reads them in pixels (ui.ts sheetHeights). */
+@property --sheet-h { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --sheet-peek { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --sheet-half { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --sheet-full { syntax: "<length>"; inherits: true; initial-value: 0px; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0e13; }
 #map { position: fixed; inset: 0; }
 [hidden] { display: none !important; }
@@ -339,7 +344,7 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .maplibregl-ctrl-group button { width: 36px; height: 36px; }
 .popover {
   position: absolute; top: 54px; right: 50px; width: 310px; z-index: 2; border-radius: 16px; padding: 6px 14px 14px; /* 50px: left of the control column */
-  max-height: calc(100vh - 90px); overflow-y: auto;
+  max-height: calc(100dvh - 90px); overflow-y: auto;
 }
 .popover h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 14px 0 8px; }
 .bases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -421,7 +426,7 @@ body.has-profile .winter-chip { bottom: 214px; }
 
 /* ---------- Fly-over: the map alone ---------- */
 .stop-flight {
-  position: fixed; z-index: 6; top: 18px; left: 50%; transform: translate(-50%, -80px); border: 0; border-radius: 999px;
+  position: fixed; z-index: 6; top: calc(18px + env(safe-area-inset-top)); left: 50%; transform: translate(-50%, -80px); border: 0; border-radius: 999px;
   padding: 9px 16px; font-size: 13px; font-weight: 600; transition: transform 0.4s; display: flex; gap: 8px; align-items: center;
 }
 .stop-flight kbd { font: 600 11px ui-monospace, monospace; color: var(--ink-3); border: 1px solid var(--hairline); border-radius: 4px; padding: 2px 5px; }
@@ -453,36 +458,121 @@ body.flying .sidebar { transform: translateX(-24px); }
 .toast:empty, .plan-banner:empty { opacity: 0; pointer-events: none; }
 
 /* ---------- Phones: the sidebar becomes a bottom sheet ---------- */
-@media (max-width: 760px) {
+.overlays { display: contents; } /* each overlay places itself, but on a small screen (below) */
+/* What the map tools say, one column down the left of the map from under the tools to above the sheet or the
+   map's foot: they never cover each other, the controls on the right or the panel. The feedback button closes it,
+   in sight. Cards taller than the room left scroll, as they do on a laptop. */
+@media (max-width: 760px), (max-height: 500px) {
+  .overlays {
+    position: fixed; z-index: 3; top: calc(60px + env(safe-area-inset-top)); left: calc(var(--side) + 8px); right: calc(60px + env(safe-area-inset-right));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none;
+  }
+  body.has-profile .overlays { bottom: 148px; }
+  body .overlays > * { position: static; inset: auto; transform: none; flex: none; max-width: 100%; margin: 0; pointer-events: auto; }
+  .overlays > .tray { flex: 0 1 auto; min-height: 0; max-height: none; width: 100%; padding: 0; justify-items: start; pointer-events: none; overscroll-behavior: contain; }
+  .overlays > :empty { padding-block: 0; border: 0; }
+  .overlays > .toast { margin-top: auto; }
+  .overlays .legend-card { max-width: 100%; }
+  .overlays :is(.sun-bar, .wind-bar) { width: 100%; max-width: none; }
+  .winter-chip .seg { display: none; }
+  .overlays .plan-banner { white-space: normal; border-radius: 16px; }
+}
+/* Held upright, a phone's panel is a sheet over the bottom of the map. A finger moves it between three heights
+   (panel.ts): folded to the logo and the tabs, half the screen, and all of it but a strip of map. It is always at
+   its tallest and slid down: moving a transform is the GPU's work alone, where a height would lay the panel out
+   again on every frame of a drag. The iPhone app's MapPhone.js uses the same classes and --sheet-h. */
+@media (max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait) {
   :root { --side: 0px; }
+  body {
+    --ease: cubic-bezier(0.2, 0.9, 0.25, 1); /* close to an iOS sheet's: quick off the mark, no bounce */
+    --sheet-peek: calc(104px + env(safe-area-inset-bottom));
+    --sheet-half: 50dvh;
+    --sheet-full: calc(100dvh - 60px - env(safe-area-inset-top));
+    --sheet-h: var(--sheet-half);
+  }
+  body.sheet-full, body:has(#filters:not([hidden])) { --sheet-h: var(--sheet-full); }
+  body.sheet-collapsed { --sheet-h: var(--sheet-peek); }
+  /* The handle row holds the logo and its buttons; the tabs come under it, so a folded sheet keeps both. */
   .sidebar {
-    top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 58vh;
-    border-radius: var(--radius) var(--radius) 0 0; transition: height 0.3s ease;
-    border-right: 0; border-top: 0.5px solid var(--hairline); box-shadow: var(--shadow);
+    top: auto; left: 0; right: 0; bottom: 0; width: auto; height: var(--sheet-full);
+    display: grid; grid-template-columns: auto auto 1fr auto auto; column-gap: 2px;
+    grid-template-rows: 52px auto auto auto minmax(0, max-content) minmax(0, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: var(--radius) var(--radius) 0 0; border-right: 0; border-top: 0.5px solid var(--hairline); box-shadow: var(--shadow);
+    transform: translateY(calc(var(--sheet-full) - var(--sheet-h)));
+    transition: transform 0.45s var(--ease), opacity 0.4s; will-change: transform;
   }
-  .tabbar {
-    order: 99; margin: 0; border-bottom: 0; border-top: 0.5px solid var(--hairline);
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, 0.03);
-  }
-  .tabbar button { padding: 4px 0; }
+  body.sheet-dragging .sidebar { transition: none; }
+  body.flying .sidebar { transform: translateY(calc(var(--sheet-full) - var(--sheet-h) + 24px)); }
+  .grabber { grid-area: 1 / 1 / 2 / -1; display: block; position: relative; border: 0; background: transparent; padding: 0; touch-action: none; }
+  .grabber::before { content: ""; position: absolute; top: 6px; left: calc(50% - 19px); width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
+  .sidebar .brand { display: contents; }
+  .brand > * { grid-row: 1; align-self: end; z-index: 1; touch-action: none; }
+  .logo { grid-column: 1; margin-left: 14px; }
+  .brand .beta { grid-column: 2; justify-self: start; margin: 0 0 0 4px; }
+  .brand [data-welcome] { grid-column: 4; }
+  .brand .safety-open { grid-column: 5; margin-right: 6px; }
+  .tabbar { grid-area: 2 / 1 / 3 / -1; margin: 0; padding: 0 4px 4px; grid-auto-columns: minmax(0, 1fr); touch-action: none; }
+  .tabbar button { padding: 5px 0 3px; font-size: 11.5px; }
   .tabbar button[aria-current="page"], .tabbar button[aria-current="page"] span { color: var(--accent); }
   .tabbar button[aria-current="page"]::after { display: none; }
-  .grabber { display: block; border: 0; background: transparent; padding: 8px 0 0; height: 18px; flex: none; }
-  .grabber::before { content: ""; display: block; width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); margin: 0 auto; }
-  .search { margin-top: 8px; }
-  body.sheet-collapsed .sidebar { height: calc(150px + env(safe-area-inset-bottom)); }
-  body.sheet-collapsed .views { visibility: hidden; }
+  .search { grid-area: 3 / 1 / 4 / -1; margin: 8px 12px 2px; }
+  .chips-row { grid-area: 4 / 1 / 5 / -1; padding: 8px 12px; }
+  .filters { grid-area: 5 / 1 / 6 / -1; }
+  .views { grid-area: 6 / 1 / 7 / -1; padding-inline: 12px; }
+  /* The list's last lines stay in reach while part of the sheet is below the screen. */
+  body:not(.side-full) .views { padding-bottom: calc(24px + var(--sheet-full) - var(--sheet-h)); }
   .side-edge { display: none; }
-  body.side-full .sidebar { top: 0; right: 0; height: auto; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  /* Folded, what slid out of sight is out of reach too, once it is out of sight. */
+  body.sheet-collapsed:not(.sheet-dragging) .sidebar > :not(.grabber, .brand, .tabbar) { visibility: hidden; transition: visibility 0s 0.45s; }
+  body.side-full .sidebar { top: 0; height: auto; transform: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
   body.side-full .grabber { display: none; }
-  .profile { left: 8px; right: 8px; bottom: calc(58vh + 8px); height: 140px; }
-  body.sheet-collapsed .profile { bottom: calc(158px + env(safe-area-inset-bottom)); }
-  .winter-chip { left: 10px; transform: none; top: calc(10px + env(safe-area-inset-top)); bottom: auto; max-width: calc(100vw - 70px); }
-  .winter-chip .seg { display: none; }
-  body.has-profile .winter-chip { bottom: auto; }
-  .maplibregl-ctrl-bottom-right { bottom: 58vh; }
-  body.sheet-collapsed .maplibregl-ctrl-bottom-right { bottom: 150px; }
-  .popover { width: min(300px, calc(100vw - 70px)); }
+
+  /* Over the map, above the sheet and following it: the profile, the scale and the credits. */
+  .profile { left: 8px; right: 62px; bottom: calc(var(--sheet-h) + 8px); height: 132px; grid-template-columns: minmax(0, 1fr); }
+  .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h); }
+  :is(.profile, .maplibregl-ctrl-bottom-right, .overlays) { transition: bottom 0.45s var(--ease), opacity 0.2s; }
+  body.sheet-dragging :is(.profile, .maplibregl-ctrl-bottom-right, .overlays) { transition: none; }
+  /* With the panel up or a profile open, the scale would land under the control column. */
+  body:not(.sheet-collapsed) .maplibregl-ctrl-scale, body.has-profile .maplibregl-ctrl-scale { display: none; }
+  /* At its tallest the sheet leaves a strip of map: no room for tools, only the feedback button. */
+  body.sheet-full :is(.profile, .maplibregl-ctrl-bottom-right, .map-tools, .maplibregl-ctrl-top-right),
+  body:has(#filters:not([hidden])):not(.sheet-collapsed) :is(.profile, .maplibregl-ctrl-bottom-right, .map-tools, .maplibregl-ctrl-top-right) {
+    opacity: 0; pointer-events: none;
+  }
+
+  .overlays { bottom: calc(var(--sheet-h) + 8px); }
+  body.has-profile .overlays { bottom: calc(var(--sheet-h) + 148px); }
+  body.sheet-full .overlays, body:has(#filters:not([hidden])):not(.sheet-collapsed) .overlays { top: calc(8px + env(safe-area-inset-top)); justify-content: flex-end; }
+  body.sheet-full .overlays > :not(.feedback-fab, .toast),
+  body:has(#filters:not([hidden])):not(.sheet-collapsed) .overlays > :not(.feedback-fab, .toast) { display: none; }
+  /* With the sheet at its tallest or a page over the whole screen, what the toast says goes over the sheet. */
+  body:is(.sheet-full, .side-full) .overlays > .toast, body:has(#filters:not([hidden])) .overlays > .toast {
+    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  }
+  body.side-full .overlays { z-index: 7; }
+  body.side-full .overlays > :not(.toast) { visibility: hidden; }
+}
+/* A page has a small screen's panel to itself: its name first, above its photos, so half a sheet or a phone turned
+   sideways says what opened. */
+@media (max-width: 760px), (max-height: 500px) {
+  body:is([data-view="detail"], [data-view="place"], [data-view="hikefly"]) :is(.search, .chips-row) { display: none; }
+  .page-main { display: flex; flex-direction: column; }
+  .page-main > .detail-head { order: -1; }
+  .page-main > :not(.detail-head) { margin-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .profile, .maplibregl-ctrl-bottom-right, .overlays { transition: none; }
+}
+/* A phone turned sideways is too short for a sheet: the panel stays at the side, narrower, clear of the notch. */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root { --side: var(--side-set, min(340px, 46vw)); }
+  .sidebar { padding-left: env(safe-area-inset-left); }
+  .brand { padding-block: 6px 2px; }
+  .search { margin-top: 8px; }
+  .chips-row { padding-block: 6px; }
+  .profile { bottom: 12px; height: 128px; right: 62px; }
 }
 
 /* ---------- Identity ---------- */
@@ -507,7 +597,7 @@ body.flying .sidebar { transform: translateX(-24px); }
 [data-news]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 0 2px #12141a; }
 
 /* The Beta sheet: roadmap lanes side by side, What's new, the versions running. */
-.board { width: min(1180px, calc(100vw - 16px)); height: min(86vh, 900px); padding: 0; border: 0; border-radius: var(--radius); color: var(--ink); overflow: hidden; }
+.board { width: min(1180px, calc(100vw - 16px)); height: min(86dvh, 900px); padding: 0; border: 0; border-radius: var(--radius); color: var(--ink); overflow: hidden; }
 .board[open] { display: flex; flex-direction: column; }
 .board::backdrop { background: rgba(6, 8, 12, 0.62); }
 .board > header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px 20px; border-bottom: 0.5px solid var(--hairline); }
@@ -551,7 +641,7 @@ body.flying .sidebar { transform: translateX(-24px); }
 .owner-in { display: flex; gap: 6px; margin-left: auto; }
 .owner-in input { border: 0; border-radius: 8px; padding: 5px 9px; background: var(--fill); color: var(--ink); font-size: 12.5px; }
 @media (max-width: 760px) {
-  .board { width: 100vw; max-width: 100vw; height: 92vh; margin-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+  .board { width: 100vw; max-width: 100vw; height: 92dvh; margin-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
   .board > header { flex-wrap: wrap; padding-left: 16px; }
   .board > header .seg { order: 3; }
   /* One lane per screen, swiped like Trello on a phone. */
@@ -569,7 +659,7 @@ button.link { border: 0; background: none; padding: 0; font: inherit; color: var
 .feedback .button-row { justify-content: flex-end; margin-bottom: 0; }
 .feedback-error { color: #ff8a65; font-size: 13px; line-height: 1.4; }
 /* The first-visit guide: large type, one idea per line, for any age. */
-.welcome { width: min(540px, calc(100vw - 16px)); max-height: 92vh; overflow-y: auto; padding: 0 22px 18px; border: 0; border-radius: var(--radius); color: var(--ink); }
+.welcome { width: min(540px, calc(100vw - 16px)); max-height: 92dvh; overflow-y: auto; padding: 0 22px 18px; border: 0; border-radius: var(--radius); color: var(--ink); }
 .welcome::backdrop { background: rgba(6, 8, 12, 0.62); }
 .welcome header { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px 0 0; padding: 18px 0 0; }
 .welcome h2 { font-family: var(--display); font-size: 25px; font-weight: 700; letter-spacing: -0.03em; margin: 0; }
@@ -610,6 +700,7 @@ button.link { border: 0; background: none; padding: 0; font: inherit; color: var
 .dock button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
 .dock button[aria-pressed="true"] span { color: var(--accent); }
 .map-tools > #layers-ctrl { display: none; } /* until app.ts moves it next to the zoom buttons */
+.dock .dock-fold { display: none; } /* a small screen's (below) */
 #layers-button { display: grid; place-items: center; color: var(--ink); }
 #layers-button span { width: 18px; height: 18px; }
 #layers-button[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
@@ -620,7 +711,7 @@ button.link { border: 0; background: none; padding: 0; font: inherit; color: var
 }
 .tray > * { pointer-events: auto; }
 body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px) {
   .dock { flex-direction: column; gap: 2px; width: var(--dock-w); padding: 5px; border-radius: var(--radius); }
   .dock button { flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px 7px; border-radius: 11px; font-size: 11.5px; }
   .dock button span { width: 20px; height: 20px; }
@@ -628,12 +719,12 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
   .tray { top: var(--gap); right: calc(var(--gap) + var(--dock-w) - 2px); max-height: calc(100dvh - 210px); }
   .tray > * { max-width: calc(100vw - var(--side) - var(--dock-w) - 64px); }
   .popover { top: 0; right: calc(var(--dock-w) + 10px); }
-  #layers { position: fixed; top: auto; bottom: 138px; right: 60px; max-height: calc(100vh - 150px); }
+  #layers { position: fixed; top: auto; bottom: 138px; right: 60px; max-height: calc(100dvh - 150px); }
   /* Clear of the credits, which open on two lines on a narrow map until it is first moved. */
   .maplibregl-ctrl-top-right { top: auto; bottom: 104px; }
 }
 /* A short laptop screen: the tools keep their icons and their names as tooltips, so both columns fit. */
-@media (min-width: 761px) and (max-height: 760px) {
+@media (min-width: 761px) and (min-height: 501px) and (max-height: 760px) {
   .dock button { padding: 9px 2px; }
   .dock button b { display: none; }
 }
@@ -715,7 +806,7 @@ body.flying .probe, body.flying .tray { opacity: 0; }
 body.has-profile .feedback-fab { bottom: 214px; }
 body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 /* On a narrow map the winter chip reaches the left edge: the button goes above it */
-@media (min-width: 761px) and (max-width: 1140px) {
+@media (min-width: 761px) and (min-height: 501px) and (max-width: 1140px) {
   body[data-season="winter"] .feedback-fab { bottom: 72px; }
   body[data-season="winter"].has-profile .feedback-fab { bottom: 264px; }
 }
@@ -731,21 +822,29 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 .search input::-webkit-search-cancel-button { filter: invert(1) grayscale(1); }
 .readout { color: var(--ink); }
 
-@media (max-width: 760px) {
-  .dock button b { display: none; }
-  .dock button { padding: 8px 6px; }
-  .dock { max-width: calc(100vw - 16px); overflow-x: auto; } /* eight tools: narrower phones scroll */
-  /* Each named under its icon (the iPhone app folds the row instead, see MapPhone.js). */
-  .dock:not(.folded) button { flex-direction: column; gap: 1px; padding: 5px 4px 4px; font-size: 11px; }
-  .dock:not(.folded) button b { display: block; }
-  .tray { right: -4px; top: 62px; }
-  .maplibregl-ctrl-top-right { top: 62px; }
-  .brand { padding-top: 4px; }
+/* A small screen, upright or sideways: a row of bare icons says nothing, so the tools fold into one button with
+   the ones that are on beside it, each as wide as a fingertip; open, a grid of named tools (dock.ts). The map's
+   controls go down the right edge under it. */
+@media (max-width: 760px), (max-height: 500px) {
+  .map-tools { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
+  .maplibregl-ctrl-top-right { top: calc(50px + env(safe-area-inset-top)); bottom: auto; right: env(safe-area-inset-right); }
+  .dock { margin-left: auto; width: fit-content; max-width: calc(100vw - var(--side) - 16px); }
+  .dock .dock-fold { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 12px 0 10px; color: var(--ink); font-weight: 600; }
+  .dock .dock-fold svg { width: 18px; height: 18px; }
+  .dock.folded button[data-tool]:not([aria-pressed="true"]) { display: none; }
+  .dock.folded button[data-tool] { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .dock.folded button[data-tool] b { display: none; }
+  .dock:not(.folded) { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; padding: 8px; width: calc(100vw - var(--side) - 16px); }
+  .dock:not(.folded) button { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 9px 2px 7px; font-size: 11px; min-height: 54px; }
+  .dock:not(.folded) button b { display: block; font-weight: 600; }
+  .dock:not(.folded) :is(button span, .dock-fold svg) { width: 22px; height: 22px; }
+  .tray { top: calc(58px + env(safe-area-inset-top)); right: 48px; max-height: calc(100dvh - 70px); }
+  .tray > * { max-width: calc(100vw - var(--side) - 100px); }
+  .popover { width: min(300px, calc(100vw - var(--side) - 70px)); }
 }
-@media (max-width: 400px) {
-  .brand { gap: 3px; padding-inline: 10px; }
-  .brand .beta { margin-left: 2px; }
-  .logo span { font-size: 17px; }
+/* On a touch screen people pinch to zoom: the compass and the locate button stay. */
+@media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .maplibregl-ctrl-group :is(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out) { display: none; }
 }
 .maplibregl-ctrl-attrib-inner { color: #a1a1aa; }
 .maplibregl-popup { z-index: 5; }
@@ -757,25 +856,23 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 .from { margin: 6px 0 0; }
 .from .src img { width: 20px; height: 20px; }
 
-/* Phones: keep the map tools clear of the status bar and of each other */
-@media (max-width: 760px) {
-  .map-tools { top: calc(8px + env(safe-area-inset-top)); right: 8px; }
-  .maplibregl-ctrl-top-right { top: calc(58px + env(safe-area-inset-top)); }
-  .winter-chip { top: calc(60px + env(safe-area-inset-top)); max-width: calc(100vw - 66px); overflow: hidden; }
+@media (max-width: 760px), (max-height: 500px) {
+  .winter-chip { overflow: hidden; }
   .winter-chip .chip-text { min-width: 0; }
   .winter-chip .chip-text > * { overflow: hidden; text-overflow: ellipsis; }
   .winter-chip .icon-btn { flex-shrink: 0; }
-  /* Under the tool dock, and under the winter chip when it is there */
-  .feedback-fab, body.has-profile .feedback-fab { left: 10px; bottom: auto; top: calc(60px + env(safe-area-inset-top)); padding: 0 13px 0 10px; height: 34px; }
-  body[data-season="winter"] .feedback-fab { top: calc(110px + env(safe-area-inset-top)); }
-  .tray { top: calc(116px + env(safe-area-inset-top)); }
-  .profile { height: 132px; right: 62px; grid-template-columns: minmax(0, 1fr); }
-  /* With the panel up or a profile open, the scale would land under the control column. */
-  body:not(.sheet-collapsed) .maplibregl-ctrl-scale, body.has-profile .maplibregl-ctrl-scale { display: none; }
+  .feedback-fab { padding: 0 13px 0 10px; }
+  /* The time of day on its own line when the hours and the sun's facts do not fit beside it. */
+  .sun-line { flex-wrap: wrap; row-gap: 0; }
+  .sun-line span { white-space: normal; }
+  .overlays :is(.wind-line, .wind-group) { flex-wrap: wrap; }
+  .overlays .wind-line span { white-space: normal; }
+  .overlays .wind-foot .seg { flex: 0 1 auto; min-width: 0; }
+  .overlays .wind-foot .seg button { padding-inline: 6px; }
 }
 
 /* Selecting on the map: the list of itineraries under one click, and how to let go of the open one */
-.map-tip.map-pick .maplibregl-popup-content { pointer-events: auto; padding: 10px; gap: 6px; max-height: min(420px, 55vh); overflow-y: auto; }
+.map-tip.map-pick .maplibregl-popup-content { pointer-events: auto; padding: 10px; gap: 6px; max-height: min(420px, 55dvh); overflow-y: auto; }
 .map-pick .tip-kind { color: var(--ink-3); padding: 0 4px 2px; }
 .card[aria-current="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .view-bar { display: flex; align-items: center; justify-content: space-between; container-type: inline-size; }
@@ -793,9 +890,8 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
    of a short screen or a phone's bottom sheet */
 .filters { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .brand, .search, .chips-row, .tabbar { flex: none; }
-@media (max-width: 760px) {
-  /* Phones: the open filters take the list's place, in a taller sheet */
-  body:has(#filters:not([hidden])):not(.sheet-collapsed) .sidebar { height: 80vh; }
+@media (max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait) {
+  /* Phones: the open filters take the list's place, in a sheet at its tallest */
   .filters:not([hidden]) ~ .views { display: none; }
 }
 /* What the line colours mean: a table, one column per difficulty step, one row per grading scale. On the map
@@ -810,10 +906,12 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 .mark-crag { background: #2f6fec; box-shadow: 0 0 0 1.5px #fff; }
 .mark-crag svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #lines-card { max-width: none; }
+/* A tablet held upright leaves the map little room: the card stays on it, clear of the panel. */
+.tray > #lines-card { max-width: calc(100vw - var(--side) - var(--dock-w) - 64px); }
 .lines-legend:empty { display: none; }
 #huts-legend i { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; }
-@media (min-width: 761px) { .views .lines-fold { display: none; } }
-@media (max-width: 760px) { .tray #lines-card { display: none; } }
+@media (min-width: 761px) and (min-height: 501px) { .views .lines-fold { display: none; } }
+@media (max-width: 760px), (max-height: 500px) { .tray #lines-card { display: none; } }
 /* Source chips in the filters: the badge takes the chip's colour, pressed or not */
 .chips button .src { color: inherit; align-self: center; font-size: inherit; font-weight: inherit; }
 .chips button .src img { width: 16px; height: 16px; }
@@ -824,7 +922,7 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 .photo-tip b { font-size: 12.5px; padding: 0 4px 2px; }
 .lightbox { position: fixed; inset: 0; z-index: 20; background: rgba(6, 8, 12, 0.9); display: grid; place-items: center; padding: 24px; }
 .lightbox figure { margin: 0; display: grid; gap: 10px; max-width: min(1200px, 100%); max-height: 100%; }
-.lightbox img { max-width: 100%; max-height: calc(100vh - 130px); border-radius: 12px; object-fit: contain; margin: 0 auto; display: block; }
+.lightbox img { max-width: 100%; max-height: calc(100dvh - 130px); border-radius: 12px; object-fit: contain; margin: 0 auto; display: block; }
 .lightbox figcaption { display: grid; gap: 3px; text-align: center; font-size: 12.5px; color: var(--ink-2); }
 .lightbox figcaption b { font-family: var(--display); font-size: 16px; color: var(--ink); }
 .lightbox a { color: var(--accent); text-decoration: none; }
@@ -941,7 +1039,7 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
 .checks li::before { content: ""; position: absolute; left: 9px; top: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--v); }
 .checks b { font-weight: 600; }
 .checks span { color: var(--ink-2); }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 500px) {
   .wind-bar { width: auto; max-width: none; }
   .wind-key { row-gap: 0; }
   .wind-scale { width: 100%; }
@@ -972,46 +1070,48 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   /* Side by side: only up and down, or a segment would take its neighbour's taps. */
   .seg button { position: relative; }
   .seg button::before { content: ""; position: absolute; inset: -9px 0; }
-  .maplibregl-ctrl-attrib-button::before { content: ""; position: absolute; inset: -10px; }
+  /* The credits' (i) as big as a fingertip, and the box around it to match. */
+  .maplibregl-ctrl-attrib.maplibregl-compact { min-height: 44px; padding-right: 44px; border-radius: 22px; }
+  .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 12px 48px 12px 14px; }
+  .maplibregl-ctrl-attrib-button { width: 44px; height: 44px; border-radius: 22px; background-position: center; background-repeat: no-repeat; }
   /* A keyboard shortcut means nothing to a finger. */
   .search kbd { display: none; }
-  .brand .icon-btn { width: 40px; height: 40px; padding: 9px; }
-  .seg button { min-height: 40px; }
+  .brand .icon-btn { width: 44px; height: 44px; padding: 11px; }
+  .logo { min-height: 44px; }
+  .seg button { min-height: 44px; }
+  .wind-model { min-height: 44px; }
   .chips button, .filters-button, .pill, .back, .full-btn, .park-show, .hut-walk button { min-height: 44px; }
   .chips.aspects button { min-width: 44px; }
   .chips.rose { --r: 62px; --b: 44px; }
   .hut-walk button { min-width: 44px; }
   .dock button { min-width: 44px; min-height: 44px; justify-content: center; }
   .tabbar button { min-height: 48px; }
-  .grabber { height: 28px; padding-top: 12px; }
   .maplibregl-ctrl-group button { width: 44px; height: 44px; }
-  .feedback-fab, body.has-profile .feedback-fab { height: 44px; }
+  .feedback-fab { height: 44px; }
   .row-toggle, .place-row { min-height: 48px; }
-  .legend-card > summary { padding-block: 13px; }
+  .legend-card > summary { padding-block: 14px; }
   .legend-more summary, .lines-fold summary, .other-ways summary, .beyond summary, .welcome-how summary, .safety-guide summary { padding-block: 14px; }
   .search { height: 44px; }
   /* Buttons inside a line of text keep the line; only the area that takes a tap grows. */
   .acts-button, button.link { position: relative; }
   .acts-button::before, button.link::before { content: ""; position: absolute; inset: -12px -4px; }
-  .beta::before { inset: -12px -4px; }
+  /* Beta keeps its small outline, drawn inside a button a finger can hit. */
+  .beta { min-height: 44px; padding: 0 9px; border-color: transparent; }
+  .beta::before { inset: 13px 2px; border: 1px solid var(--accent); border-radius: 999px; }
+  .beta:hover { background: transparent; color: var(--accent); }
   /* Slider thumbs a thumb can hold, on tracks moved to their middle. */
   .range { height: 32px; }
   .range::before { left: 14px; right: 14px; top: 14px; }
   .range input::-webkit-slider-thumb { width: 28px; height: 28px; }
   .range input::-moz-range-thumb { width: 28px; height: 28px; }
-  .sun-track { height: 28px; }
-  .sun-track::before, .sun-track i { top: 12px; }
+  .sun-track { height: 44px; }
+  .sun-track::before, .sun-track i { top: 20px; }
   .sun-track input::-webkit-slider-thumb { width: 26px; height: 26px; }
   .sun-track input::-moz-range-thumb { width: 26px; height: 26px; }
-  .wind-track { height: 38px; }
-  .wind-track input { height: 26px; }
-  .wind-track::before { top: 11px; }
-  .wind-days i { top: 7px; }
+  .wind-track { height: 52px; }
+  .wind-track input { height: 44px; }
+  .wind-track::before { top: 20px; }
+  .wind-days i { top: 16px; }
   .wind-track input::-webkit-slider-thumb { width: 26px; height: 26px; }
   .wind-track input::-moz-range-thumb { width: 26px; height: 26px; }
-}
-/* Under 390 px the logo's row has no room for 40 px buttons: they keep their size and take taps 44 px tall. */
-@media (pointer: coarse) and (max-width: 389px) {
-  .brand .icon-btn { position: relative; width: 28px; height: 28px; padding: 5px; }
-  .brand .icon-btn::before { content: ""; position: absolute; inset: -8px -1px; }
 }

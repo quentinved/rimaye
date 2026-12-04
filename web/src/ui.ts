@@ -42,8 +42,28 @@ export function writeStored(key: string, value: unknown): boolean {
   }
 }
 
-/** The width under which the sidebar is a bottom sheet (style.css). */
-export const onPhone = (): boolean => window.innerWidth < 760;
+/** Where the panel is a bottom sheet (style.css): a narrow window held upright. A phone turned sideways is too
+ *  short for one and keeps the side panel. */
+export const SHEET = '(max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait)';
+/** True while the sidebar is a bottom sheet. */
+export const onPhone = (): boolean => matchMedia(SHEET).matches;
+
+/** The bottom sheet's heights in pixels: folded to its tabs, half open, at its tallest, and the one it is at or
+ *  going to. style.css sets them as typed lengths, so the browser hands them over worked out. */
+export function sheetHeights(): { peek: number; half: number; full: number; now: number } {
+  const css = getComputedStyle(document.body);
+  const px = (name: string, otherwise: number): number => {
+    const v = css.getPropertyValue(name).trim();
+    return v.endsWith('px') ? parseFloat(v) : otherwise;
+  };
+  const half = px('--sheet-half', window.innerHeight / 2);
+  return {
+    peek: px('--sheet-peek', 104),
+    half,
+    full: px('--sheet-full', window.innerHeight - 60),
+    now: px('--sheet-h', half),
+  };
+}
 
 /** The box around a click on the map that counts as on a feature: an exact point finds nothing on 3D terrain, and
  *  a fingertip covers about twice what a mouse pointer does. */
@@ -63,15 +83,19 @@ export interface FitPadding {
   right: number;
 }
 export function fitPadding(): FitPadding {
-  return onPhone()
-    ? { top: 90, bottom: Math.round(window.innerHeight * 0.5), left: 30, right: 30 }
-    : {
-        top: 80,
-        bottom: document.body.classList.contains('has-profile') ? 230 : 80,
-        // The panel can be dragged wider, or fill the window to read: past half of it, the line is framed for when it shrinks.
-        left: Math.round(Math.min($('#sidebar').getBoundingClientRect().right, window.innerWidth / 2)) + 44,
-        right: 90,
-      };
+  if (onPhone()) {
+    // Under the tools at the top, over the sheet and the profile above it, clear of the controls on the right.
+    const top = Math.round($('.maplibregl-ctrl-top-right').getBoundingClientRect().top) + 16;
+    const cover = sheetHeights().now + (document.body.classList.contains('has-profile') ? 148 : 0) + 16;
+    return { top, bottom: Math.round(Math.min(cover, window.innerHeight - top - 120)), left: 30, right: 64 };
+  }
+  return {
+    top: 80,
+    bottom: document.body.classList.contains('has-profile') ? 230 : 80,
+    // The panel can be dragged wider, or fill the window to read: past half of it, the line is framed for when it shrinks.
+    left: Math.round(Math.min($('#sidebar').getBoundingClientRect().right, window.innerWidth / 2)) + 44,
+    right: 90,
+  };
 }
 
 /** Changes parameters of the page's address in place (null removes one): a link to what is on screen. */

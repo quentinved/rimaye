@@ -40,11 +40,12 @@
   </script>
   <script type="module" src="src/app.ts"></script>
 </head>
-<body data-view="explore" data-season="summer">
+<!-- sheet-collapsed: a phone opens on the map, its panel folded to the tabs (panel.ts). -->
+<body data-view="explore" data-season="summer" class="sheet-collapsed">
   <div id="map" aria-label="3D map"></div>
 
   <aside id="sidebar" class="sidebar glass" aria-label="Itineraries">
-    <button id="grabber" class="grabber" type="button" aria-label="Collapse panel" aria-expanded="true"></button>
+    <button id="grabber" class="grabber" type="button" aria-label="Open the panel" aria-expanded="false"></button>
     <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" title="Drag to widen the panel, double-click for its usual width" tabindex="0"></div>
 
     <header class="brand">
@@ -342,52 +343,55 @@
     </div>
   </div>
 
-  <!-- One card per map tool that is on, titled like its button; folded cards stay folded (app.ts). -->
-  <div class="tray">
-    <div id="sun-bar" class="sun-bar glass" hidden></div>
-    <div id="wind-bar" class="wind-bar glass" hidden></div>
-    <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
-      <summary><span data-icon="slope"></span>Avalanche danger</summary>
-      <div id="avalanche-body" class="av-body"></div>
-    </details>
-    <details id="slope-card" class="legend-card glass" open hidden>
-      <summary><span data-icon="slope"></span>Slope</summary>
-      <p class="legend-lead">How steep the ground is. Snow can slide from 30°.</p>
-      <div class="legend" id="slope-legend"></div>
-    </details>
-    <details id="terrain-card" class="legend-card glass" open hidden>
-      <summary><span data-icon="terrain"></span>Terrain</summary>
-      <p class="legend-lead">Colours the ground that matches all three settings.</p>
-      <div class="slider" id="tf-bulletin"><p class="av-note">Reading today’s avalanche bulletin…</p></div>
-      <div class="slider"><span>Slope <output id="tf-slope-value"></output></span><div class="range" id="tf-slope"><input type="range" min="0" max="60" step="1" value="30" aria-label="Minimum slope"><input type="range" min="0" max="60" step="1" value="45" aria-label="Maximum slope"></div></div>
-      <div class="slider"><span>Facing</span><div class="chips aspects rose" id="tf-asp" role="group" aria-label="Facing"></div></div>
-      <div class="slider"><span>Altitude <output id="tf-ele-value">Any</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum altitude"></div></div>
-      <div class="legend" id="tf-legend"></div>
-    </details>
-    <details id="lines-card" class="legend-card glass" open>
-      <summary><span data-icon="route"></span>Line colours</summary>
-      <div class="lines-legend"></div>
-    </details>
-    <details id="huts-card" class="legend-card glass" open hidden>
-      <summary><span data-icon="hut"></span>Huts</summary>
-      <p class="legend-lead">Open one for its details.</p>
-      <div class="hut-walk">
-        <button type="button" data-hut="near" title="Fly to the nearest hut to the middle of the map that is open today"><span data-icon="locate"></span>Nearest</button>
-        <button type="button" data-hut="surprise" title="Fly to a hut open today around the middle of the map, a different one each time"><span data-icon="shuffle"></span>Surprise me</button>
-        <button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
-        <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button>
-      </div>
-      <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
-      <p class="hut-note" hidden></p>
-      <div class="legend" id="huts-legend"></div>
-    </details>
+  <!-- What the map tools say. On a small screen, one column down the left of the map in this order (style.css). -->
+  <div class="overlays">
+    <div id="winter-chip" class="winter-chip glass" hidden></div>
+    <div id="plan-banner" class="plan-banner glass" role="status" aria-live="polite"></div>
+    <!-- One card per map tool that is on, titled like its button; folded cards stay folded (app.ts). -->
+    <div class="tray">
+      <div id="sun-bar" class="sun-bar glass" hidden></div>
+      <div id="wind-bar" class="wind-bar glass" hidden></div>
+      <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
+        <summary><span data-icon="slope"></span>Avalanche danger</summary>
+        <div id="avalanche-body" class="av-body"></div>
+      </details>
+      <details id="slope-card" class="legend-card glass" open hidden>
+        <summary><span data-icon="slope"></span>Slope</summary>
+        <p class="legend-lead">How steep the ground is. Snow can slide from 30°.</p>
+        <div class="legend" id="slope-legend"></div>
+      </details>
+      <details id="terrain-card" class="legend-card glass" open hidden>
+        <summary><span data-icon="terrain"></span>Terrain</summary>
+        <p class="legend-lead">Colours the ground that matches all three settings.</p>
+        <div class="slider" id="tf-bulletin"><p class="av-note">Reading today’s avalanche bulletin…</p></div>
+        <div class="slider"><span>Slope <output id="tf-slope-value"></output></span><div class="range" id="tf-slope"><input type="range" min="0" max="60" step="1" value="30" aria-label="Minimum slope"><input type="range" min="0" max="60" step="1" value="45" aria-label="Maximum slope"></div></div>
+        <div class="slider"><span>Facing</span><div class="chips aspects rose" id="tf-asp" role="group" aria-label="Facing"></div></div>
+        <div class="slider"><span>Altitude <output id="tf-ele-value">Any</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum altitude"></div></div>
+        <div class="legend" id="tf-legend"></div>
+      </details>
+      <details id="lines-card" class="legend-card glass" open>
+        <summary><span data-icon="route"></span>Line colours</summary>
+        <div class="lines-legend"></div>
+      </details>
+      <details id="huts-card" class="legend-card glass" open hidden>
+        <summary><span data-icon="hut"></span>Huts</summary>
+        <p class="legend-lead">Open one for its details.</p>
+        <div class="hut-walk">
+          <button type="button" data-hut="near" title="Fly to the nearest hut to the middle of the map that is open today"><span data-icon="locate"></span>Nearest</button>
+          <button type="button" data-hut="surprise" title="Fly to a hut open today around the middle of the map, a different one each time"><span data-icon="shuffle"></span>Surprise me</button>
+          <button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
+          <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button>
+        </div>
+        <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
+        <p class="hut-note" hidden></p>
+        <div class="legend" id="huts-legend"></div>
+      </details>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <!-- While Rimaye is in beta, the way to tell us what is wrong or missing stays in sight. -->
+    <button type="button" class="feedback-fab glass" data-feedback aria-label="Send feedback" title="Rimaye is in beta: tell us what is wrong, missing, or just great"><span data-icon="message"></span><span class="label">Feedback</span></button>
   </div>
   <div id="probe" class="probe glass" hidden></div>
-  <!-- While Rimaye is in beta, the way to tell us what is wrong or missing stays in sight. -->
-  <button type="button" class="feedback-fab glass" data-feedback aria-label="Send feedback" title="Rimaye is in beta: tell us what is wrong, missing, or just great"><span data-icon="message"></span><span class="label">Feedback</span></button>
-  <div id="plan-banner" class="plan-banner glass" role="status" aria-live="polite"></div>
-
-  <div id="winter-chip" class="winter-chip glass" hidden></div>
 
   <section id="profile" class="profile glass" hidden aria-label="Elevation profile">
     <header><div id="profile-head" class="profile-head"></div><button type="button" id="profile-close" class="icon-btn" aria-label="Close profile"><span data-icon="close"></span></button></header>
@@ -403,6 +407,5 @@
     <span id="flight-time" aria-live="off"></span>
     <button type="button" id="flight-record" class="pill">Record video</button>
   </div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
