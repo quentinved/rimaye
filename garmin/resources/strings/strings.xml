@@ -1,0 +1,12 @@
+<strings>
+    <string id="AppName">Rimaye</string>
+    <string id="Locating">Finding where you are...</string>
+    <string id="NoPosition">No position yet. Go outside, then press START.</string>
+    <string id="Asking">Looking for lines around you...</string>
+    <string id="NoLines">No line around here.</string>
+    <string id="Again">Press START to look again.</string>
+    <string id="Downloading">Getting the line...</string>
+    <string id="Ready">The line is in your courses.</string>
+    <string id="NoPhone">The phone is not connected.</string>
+    <string id="Failed">No answer</string>
+</strings>

@@ -19,6 +19,11 @@
 #   ./Tools/dev.sh walk [m/s] | walk stop     move the simulator's GPS along a mountain path (stop: clear it)
 #   ./Tools/dev.sh unstick                    clear a permission alert stuck on the simulator
 #   ./Tools/dev.sh status                     who holds the queues
+#   ./Tools/dev.sh watch                      compile the Apple Watch app for watchOS
+#
+# VS_APP=watch points build, run, shot and video at the Apple Watch app, built for the iPhone simulator:
+# there it draws its screens inside a watch's rectangle, so a Mac with no watch simulator can show them
+# (VS_APP=watch ./Tools/dev.sh shot out.png 6 -demoRecord; its flags are in Watch/WatchApp.swift).
 #
 # App args: -open c2c/route/45139 (an itinerary), -server <url>, -tab map|record|activities, -demo,
 # -demoRecord, -activity 0... The full list is in Versant/LaunchOptions.swift.
@@ -29,6 +34,11 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCHEME=Versant
 BUNDLE_ID=com.quentinvedrenne.versant
+PLATFORM='iOS Simulator'
+if [ "${VS_APP:-}" = watch ]; then
+  SCHEME=VersantWatch
+  BUNDLE_ID=com.quentinvedrenne.versant.watchkitapp
+fi
 # The pinned phone; VS_DEVICE points a command at another one. A Mac without it uses its first iPhone.
 DEVICE=${VS_DEVICE:-DAC7D539-91EB-424E-9F44-A3017F1A0F04}   # iPhone 16 Pro, iOS 18.2
 DERIVED="$HOME/Library/Developer/Xcode/DerivedData/Versant-shared-cli"
@@ -81,10 +91,10 @@ do_build() {
   log "building into $DERIVED"
   cd "$PROJECT_DIR"
   xcodebuild build \
-    -project "$SCHEME.xcodeproj" \
+    -project Versant.xcodeproj \
     -scheme "$SCHEME" \
     -configuration "$CONFIG" \
-    -destination 'generic/platform=iOS Simulator' \
+    -destination "generic/platform=$PLATFORM" \
     -derivedDataPath "$DERIVED" \
     CODE_SIGNING_ALLOWED=NO \
     "$@"
@@ -255,7 +265,8 @@ case "${1:-}" in
   walk)   shift; do_walk "$@" ;;
   unstick) do_unstick ;;
   status) show_status ;;
+  watch)  shift; SCHEME=VersantWatch; PLATFORM='watchOS Simulator'; do_build "$@" ;;
   device) pick_device; printf '%s\n' "$DEVICE" ;;
   derived) printf '%s\n' "$DERIVED" ;;
-  *) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

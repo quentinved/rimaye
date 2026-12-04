@@ -36,7 +36,9 @@ final class LocationFeed: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.distanceFilter = kCLDistanceFilterNone // FixFilter decides what is kept
         manager.activityType = .fitness
+        #if os(iOS) // a watch never pauses them by itself
         manager.pausesLocationUpdatesAutomatically = false // a long stop at a summit must not end the trace
+        #endif
     }
 
     var denied: Bool { status == .denied || status == .restricted }
@@ -63,7 +65,9 @@ final class LocationFeed: NSObject, CLLocationManagerDelegate {
     /// On for the length of a recording.
     func keepInBackground(_ on: Bool) {
         manager.allowsBackgroundLocationUpdates = on
+        #if os(iOS) // a watch has no such indicator to show
         manager.showsBackgroundLocationIndicator = on
+        #endif
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

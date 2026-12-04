@@ -8,6 +8,7 @@ real winter satellite imagery, slope angles, an itinerary planner with elevation
 web/      the app: HTML, CSS and strict TypeScript (web/src), MapLibre GL JS from npm; built by build.ts
 server/   Rust (axum, sqlx, reqwest): API + static files + sync jobs
 ios/      the iPhone app (SwiftUI): the web map in a web view, GPS recording, a peak finder, offline areas
+garmin/   a prototype for Garmin watches (Connect IQ): the lines around the watch, into its own courses
 deploy/   systemd service and hourly timer, build for the Oracle VM, install guide
 test/     unit tests of the web app's rules
 scripts/  setup.sh (a new machine, once) and local.sh (run it here)

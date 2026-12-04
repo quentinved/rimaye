@@ -1,0 +1,12 @@
+<strings>
+    <string id="AppName">Rimaye</string>
+    <string id="Locating">Recherche de votre position...</string>
+    <string id="NoPosition">Pas encore de position. Sortez, puis appuyez sur START.</string>
+    <string id="Asking">Recherche des tracés autour de vous...</string>
+    <string id="NoLines">Aucun tracé par ici.</string>
+    <string id="Again">Appuyez sur START pour chercher à nouveau.</string>
+    <string id="Downloading">Téléchargement du tracé...</string>
+    <string id="Ready">Le tracé est dans vos parcours.</string>
+    <string id="NoPhone">Le téléphone n'est pas connecté.</string>
+    <string id="Failed">Pas de réponse</string>
+</strings>

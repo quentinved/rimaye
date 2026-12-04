@@ -45,6 +45,9 @@ fn harness() -> &'static Harness {
 struct Versant {
     status: u16,
     answer: Value,
+    /// The same answer as it came, for the ones that are no JSON, and what it said it was.
+    text: String,
+    content_type: String,
 }
 
 impl Versant {
@@ -61,7 +64,10 @@ impl Versant {
         let h = harness();
         let r = h.http.get(format!("{}{path}", h.base)).send().await.expect("the server answers");
         self.status = r.status().as_u16();
-        self.answer = r.json().await.unwrap_or(Value::Null);
+        let said = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default();
+        self.content_type = said.to_string();
+        self.text = r.text().await.unwrap_or_default();
+        self.answer = serde_json::from_str(&self.text).unwrap_or(Value::Null);
     }
 }
 
@@ -280,6 +286,69 @@ fn idea_reports(w: &mut Versant, title: String, reports: i64, around: i64, last:
 fn refused(w: &mut Versant, field: String) {
     assert_eq!(w.status, 400, "{}", w.answer);
     assert!(w.answer["error"].as_str().is_some_and(|e| e.contains(&field)), "{}", w.answer);
+}
+
+#[given(expr = "the line of {string} goes from {float}, {float} to {float}, {float}")]
+async fn line_of(_: &mut Versant, title: String, lon0: f64, lat0: f64, lon1: f64, lat1: f64) {
+    sqlx::query("UPDATE docs SET line = $2 WHERE title = $1")
+        .bind(title)
+        .bind(json!({ "type": "LineString", "coordinates": [[lon0, lat0], [lon1, lat1]] }))
+        .execute(&harness().pool)
+        .await
+        .expect("store the line");
+}
+
+#[when(expr = "a watch at {float}, {float} asks for the lines around it")]
+async fn lines_around(w: &mut Versant, lon: f64, lat: f64) {
+    let bbox = format!("{},{},{},{}", lon - 0.1, lat - 0.1, lon + 0.1, lat + 0.1);
+    w.get(&format!("/api/watch/lines?bbox={bbox}&kind=route&line=true")).await;
+}
+
+#[then(expr = "it is offered {string} and nothing else")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn offered(w: &mut Versant, title: String) {
+    assert_eq!(w.status, 200, "{}", w.text);
+    let lines = w.answer["lines"].as_array().expect("an object holding the lines");
+    assert_eq!(lines.iter().filter_map(|l| l["title"].as_str()).collect::<Vec<_>>(), [title.as_str()]);
+    assert!(lines[0]["doc"].as_str().is_some_and(|d| d.starts_with("skitour/route/")), "{}", w.text);
+}
+
+#[when("it asks for the first of them as a file")]
+async fn first_as_a_file(w: &mut Versant) {
+    let doc = w.answer["lines"][0]["doc"].as_str().expect("a first line").to_string();
+    w.get(&format!("/api/doc/{doc}/line.gpx")).await;
+}
+
+#[when(expr = "a watch asks for the file of {string}")]
+async fn file_of(w: &mut Versant, title: String) {
+    let id: i64 = sqlx::query_scalar("SELECT id FROM docs WHERE title = $1")
+        .bind(title)
+        .fetch_one(&harness().pool)
+        .await
+        .expect("the topo was given first");
+    w.get(&format!("/api/doc/skitour/route/{id}/line.gpx")).await;
+}
+
+#[then(expr = "it gets a GPX track named {string} from {float}, {float} to {float}, {float}")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn gpx_track(w: &mut Versant, name: String, lon0: f64, lat0: f64, lon1: f64, lat1: f64) {
+    assert_eq!((w.status, w.content_type.as_str()), (200, "application/gpx+xml"), "{}", w.text);
+    assert!(w.text.contains(&format!("<trk><name>{name}</name>")), "{}", w.text);
+    let points = format!(
+        "<trkseg><trkpt lat=\"{lat0}\" lon=\"{lon0}\"/><trkpt lat=\"{lat1}\" lon=\"{lon1}\"/></trkseg>"
+    );
+    assert!(w.text.contains(&points), "{}", w.text);
+}
+
+#[then(expr = "the file is credited to {string}")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn credited(w: &mut Versant, license: String) {
+    assert!(w.text.contains(&format!("<desc>{license}</desc>")), "{}", w.text);
+}
+
+#[then("there is none")]
+fn no_file(w: &mut Versant) {
+    assert_eq!(w.status, 404, "{}", w.text);
 }
 
 /// What the fake Camptocamp says of a waypoint: the routes it links to it, as `c2c::linked_routes` reads them.

@@ -180,6 +180,7 @@ const ways = createWays(map, {
   profile,
   open: (doc) => void catalog.open(doc),
   spotlight: (docs) => catalog.spotlight(docs),
+  markAt: (pt) => catalog.markAt(pt),
 });
 const ideas = createIdeas(map, {
   open: (doc) => void catalog.open(doc),
@@ -218,13 +219,16 @@ createReview(places);
 
 let view: View = 'explore';
 let previous: View = 'explore';
+/** The tab a place's page was opened from: Back from a crag tapped in Plan returns to Plan. */
+let placeFrom: View = 'explore';
 const catalog = createCatalog(map, {
   profile,
   planner,
   places,
   showPhotos: (list, i) => dock.photos?.open(list, i),
-  // In Fly a tap on the map reads the wind there, in Ideas it moves the circle.
-  inPlanMode: () => view === 'plan' || view === 'fly' || view === 'ideas',
+  // In Fly a tap on the map reads the wind there, in Ideas it moves the circle: neither draws the itineraries
+  // (noLines below).
+  taken: () => (view === 'plan' ? ways.tapHint() : null),
   photoAt: (pt) => !!dock.photos?.hit(pt),
   wish: (q) => wishRow(q),
   flyingSites: (q) => fly.find(q),
@@ -244,7 +248,16 @@ const catalog = createCatalog(map, {
 const saved = createSaved({
   open: (p) => void (p.kind === 'place' ? places.open({ source: p.source, id: p.id }) : catalog.open(p)),
 });
-const dock = createDock(map, { prefs, save: savePrefs, chip, planning: () => view === 'plan', fly, huts, avalanche });
+const dock = createDock(map, {
+  prefs,
+  save: savePrefs,
+  chip,
+  planning: () => view === 'plan',
+  noLines: () => view === 'ideas' || view === 'fly',
+  fly,
+  huts,
+  avalanche,
+});
 const filters = createFilters({ prefs, save: savePrefs, chip, onChange: refresh });
 
 const climbing = (): boolean => climbingOnly(chip().acts);
@@ -260,6 +273,7 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
     panel.setFull(false); // full screen is for reading a page; the lists and tools need the map beside them
   }
   if (next === 'detail' && view !== 'detail') previous = view;
+  if (next === 'place' && view !== 'detail') placeFrom = view;
   view = next;
   document.body.dataset.view = next;
   $$('.view').forEach((s) => (s.hidden = s.dataset.view !== next));
@@ -267,10 +281,10 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   $$('.tabbar [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   searchBox.setAttribute('aria-expanded', String(next === 'search'));
   if (next !== 'search') searchBox.removeAttribute('aria-activedescendant');
-  ways.setActive(next === 'plan');
   ideas.setActive(next === 'ideas');
   dock.drawLines();
   fly.setActive(next === 'fly', { keepWind: ['search', 'place', 'detail'].includes(next) });
+  ways.setActive(next === 'plan'); // after Fly, which lets go of the cursor: Plan's crosshair says a tap is its own
   if (next === 'explore') {
     catalog.refreshExplore();
     hikefly.refresh();
@@ -299,7 +313,9 @@ $('#detail-back').addEventListener('click', () =>
     previous === 'place' ? 'place' : searchBox.value.trim() ? 'search' : previous === 'detail' ? 'explore' : previous,
   ),
 );
-$('#place-back').addEventListener('click', () => navigate(searchBox.value.trim() ? 'search' : 'explore'));
+$('#place-back').addEventListener('click', () =>
+  navigate(searchBox.value.trim() ? 'search' : placeFrom === 'plan' ? 'plan' : 'explore'),
+);
 $('#hikefly-back').addEventListener('click', () => navigate('explore'));
 
 // ---- Search ----

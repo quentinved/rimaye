@@ -35,6 +35,9 @@ export interface DockOptions {
   chip: () => Chip;
   /** True while drawing a line. */
   planning: () => boolean;
+  /** True in a tab that draws no itineraries (Ideas, Fly): there a tap on the map is the tab's, and a marker that
+   *  cannot answer it is not drawn. */
+  noLines: () => boolean;
   fly: Tool;
   huts: Tool;
   avalanche: Tool;
@@ -70,7 +73,10 @@ const LINE_LAYERS = [
   'overview-points',
 ];
 
-export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly, huts, avalanche }: DockOptions): Dock {
+export function createDock(
+  map: MapLibreMap,
+  { prefs, save, chip, planning, noLines, fly, huts, avalanche }: DockOptions,
+): Dock {
   let winter: WinterImagery | null = null;
   let sun: Sun | null = null;
   let photos: Photos | null = null;
@@ -82,7 +88,7 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
   let trailsOn = false;
   function syncDock(): void {
     $('[data-tool="terrain"]').setAttribute('aria-pressed', String(terrain.on));
-    $('[data-tool="lines"]').setAttribute('aria-pressed', String(prefs.sports?.length !== 0));
+    $('[data-tool="lines"]').setAttribute('aria-pressed', String(linesOn()));
     $('[data-tool="sun"]').setAttribute('aria-pressed', String(!!sun?.on));
     $('[data-tool="wind"]').setAttribute('aria-pressed', String(fly.on));
     $('[data-tool="avalanche"]').setAttribute('aria-pressed', String(avalanche.on || slopeOn));
@@ -157,8 +163,9 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
   });
 
   let climbView = false;
+  const linesOn = (): boolean => prefs.sports?.length !== 0 && !noLines();
   function applyLines(): void {
-    const on = prefs.sports?.length !== 0;
+    const on = linesOn();
     $('#lines-card').hidden = !on; // no lines, no legend of their colours
     setVisible(map, LINE_LAYERS, on);
     setVisible(map, ['catalog-names'], on && climbing());
@@ -297,6 +304,7 @@ export function createDock(map: MapLibreMap, { prefs, save, chip, planning, fly,
     drawLines() {
       applyTrails();
       applyLines();
+      syncDock();
     },
     setSlope,
     close() {

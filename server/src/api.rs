@@ -2,7 +2,7 @@
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{avalanche, brouter, c2c, climbingaway, plan, store, strava};
+use crate::{avalanche, brouter, c2c, climbingaway, geo, plan, store, strava};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -101,6 +101,8 @@ pub async fn serve(
         .route("/api/avalanche/ratings", get(avalanche::ratings))
         .route("/api/avalanche/bulletin", get(avalanche::bulletin))
         .route("/api/doc/{source}/{kind}/{id}", get(doc))
+        .route("/api/doc/{source}/{kind}/{id}/line.gpx", get(line_gpx))
+        .route("/api/watch/lines", get(watch_lines))
         .route("/api/plan", get(plan))
         .route("/api/photos", get(photos))
         .route("/api/covers", get(covers))
@@ -773,6 +775,70 @@ async fn doc(
     Ok(Json(doc))
 }
 
+/// A document's line as a GPX file, for what follows a file and reads no JSON: a watch's own navigation opens
+/// it as a course. The line is the one the store holds, the document's own or the one its page borrows, and the
+/// file names whose it is.
+// shortcut: a line Camptocamp has and the backfill has not fetched yet is not asked for here, as `doc` does;
+// ask for it when watches are more than a prototype.
+async fn line_gpx(
+    State(app): State<App>,
+    Path((source, kind, id)): Path<(String, String, i64)>,
+) -> Result<Response, ApiError> {
+    let kind = Kind::parse(&kind).ok_or_else(|| bad("kind"))?;
+    let (line, card) = match store::line(&app.pool, &source, kind, id).await? {
+        Some(own) => own,
+        None => store::borrowed_line(&app.pool, &source, kind, id).await?.ok_or_else(not_found)?,
+    };
+    let parts = geo::parts(&line).ok_or_else(not_found)?;
+    Ok(([(header::CONTENT_TYPE, "application/gpx+xml")], gpx(&card, &parts)).into_response())
+}
+
+/// A line as a GPX 1.1 track, a segment for each part, named and credited from the card of the document it
+/// comes from.
+fn gpx(card: &Value, parts: &[Vec<Point>]) -> String {
+    let text = |k: &str| card[k].as_str().unwrap_or_default();
+    let title = xml(text("title"));
+    let credit: Vec<&str> = [text("author"), text("license")].into_iter().filter(|t| !t.is_empty()).collect();
+    let segment = |part: &Vec<Point>| {
+        let points: Vec<String> =
+            part.iter().map(|(lon, lat)| format!("<trkpt lat=\"{lat}\" lon=\"{lon}\"/>")).collect();
+        format!("<trkseg>{}</trkseg>\n", points.concat())
+    };
+    let segments: Vec<String> = parts.iter().filter(|p| p.len() > 1).map(segment).collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <gpx version=\"1.1\" creator=\"Rimaye\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n\
+         <metadata><name>{title}</name><desc>{}</desc><link href=\"{}\"/></metadata>\n\
+         <trk><name>{title}</name>\n{}</trk>\n</gpx>\n",
+        xml(&credit.join(", ")),
+        xml(text("url")),
+        segments.concat(),
+    )
+}
+
+/// Text as XML holds it, between tags or inside a double-quoted attribute.
+fn xml(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The itineraries in a box as a watch takes them: a dozen at most, each a title, its climb and the document
+/// to ask `line_gpx` for, inside an object (a Garmin watch reads no bare list). The search's filters apply.
+async fn watch_lines(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    let limit = f.limit.unwrap_or(12).clamp(1, 12);
+    let cards = store::search(&app.pool, "", Some(b), f.sort, limit, f.wanted()?).await?;
+    Ok(Json(json!({ "lines": brief(&cards) })))
+}
+
+/// The little of each card a watch keeps: an answer past a few kilobytes does not fit its memory.
+fn brief(cards: &Value) -> Vec<Value> {
+    let one = |c: &Value| {
+        let doc = format!("{}/{}/{}", c["source"].as_str()?, c["kind"].as_str()?, c["id"].as_i64()?);
+        Some(json!({ "doc": doc, "title": c["title"], "up": c["height_diff_up"] }))
+    };
+    cards.as_array().into_iter().flatten().filter_map(one).collect()
+}
+
 #[derive(Deserialize)]
 struct PlanQuery {
     /// Where the day starts and where it goes, each as "lon,lat". One of them is enough.
@@ -1151,6 +1217,43 @@ mod tests {
 
     fn query(q: &str) -> Filters {
         axum::extract::Query::<Filters>::try_from_uri(&format!("/api/map?{q}").parse().unwrap()).unwrap().0
+    }
+
+    #[test]
+    fn a_line_becomes_a_gpx_track_named_and_credited_with_a_segment_for_each_part() {
+        let card = json!({ "title": "Tête <Pelouse> & co", "author": "A. \"B\"", "license": "CC-BY-SA-4.0",
+                           "url": "https://example.org/?a=1&b=2" });
+        let parts =
+            vec![vec![(6.5, 45.9), (6.51, 45.91)], vec![(6.6, 46.0)], vec![(6.7, 46.1), (6.71, 46.11)]];
+        let file = gpx(&card, &parts);
+        assert!(file.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\""));
+        assert_eq!(file.matches("<name>Tête &lt;Pelouse&gt; &amp; co</name>").count(), 2);
+        assert!(file.contains("<desc>A. &quot;B&quot;, CC-BY-SA-4.0</desc>"));
+        assert!(file.contains("<link href=\"https://example.org/?a=1&amp;b=2\"/>"));
+        // A part of one point is no line.
+        assert_eq!(file.matches("<trkseg>").count(), 2);
+        assert!(file.contains(
+            "<trkseg><trkpt lat=\"45.9\" lon=\"6.5\"/><trkpt lat=\"45.91\" lon=\"6.51\"/></trkseg>"
+        ));
+        assert!(file.ends_with("</trk>\n</gpx>\n"));
+    }
+
+    #[test]
+    fn a_watch_is_told_a_title_a_climb_and_the_document_of_each_line() {
+        let cards = json!([
+            { "source": "c2c", "kind": "route", "id": 45139, "title": "Bel Oiseau", "height_diff_up": 1252,
+              "summary": "A long text a watch has no room for" },
+            { "source": "skitour", "kind": "route", "id": 7, "title": "Tête Pelouse", "height_diff_up": null },
+            { "title": "A card without its document" },
+        ]);
+        assert_eq!(
+            json!(brief(&cards)),
+            json!([
+                { "doc": "c2c/route/45139", "title": "Bel Oiseau", "up": 1252 },
+                { "doc": "skitour/route/7", "title": "Tête Pelouse", "up": null },
+            ])
+        );
+        assert_eq!(brief(&Value::Null), Vec::<Value>::new());
     }
 
     #[test]

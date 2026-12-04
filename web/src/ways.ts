@@ -40,12 +40,17 @@ export interface WaysOptions {
   open: (doc: DocRef) => void;
   /** Keeps these itineraries bright among the map's own lines while the others step back; null brings them back. */
   spotlight: (docs: readonly DocRef[] | null) => void;
+  /** The itinerary marker under this point of the screen, as an end of the day: where it stands and its name. */
+  markAt: (pt: Point) => PlanPoint | null;
 }
 
 /** Plan, as the app drives it. */
 export interface WaysPlan {
   /** Plan on or off: a tap on the map gives an end only while it is on. */
   setActive(on: boolean): void;
+  /** What a tap on the map does in Plan, as a map tip ends ("Click to start here"); null when Plan leaves the tap
+   *  to what is under it. */
+  tapHint(): string | null;
   /** Where the day goes: a place's "Plan a route". */
   goTo(place: Pick<Place, 'name' | 'lon' | 'lat'>): void;
   /** A trip asked from elsewhere: both ends at once (either may be null), then the ways for them. */
@@ -150,6 +155,11 @@ export function endName(at: LngLat, place: Place | null): string {
   return `${at[1].toFixed(4)}, ${at[0].toFixed(4)}`;
 }
 
+/** The end a tap on the map gives: the one Plan asks for next, else the one still empty; null with both given. */
+export function waitingEnd(ends: Record<EndName, unknown>, next: EndName): EndName | null {
+  return !ends[next] ? next : !ends.from ? 'from' : !ends.to ? 'to' : null;
+}
+
 /** A trip report in a way's list: an outing and the site it is on. */
 export interface Report extends RecentOuting {
   source: Source;
@@ -176,7 +186,7 @@ interface Opened {
   stats: ProfileStats | null;
 }
 
-export function createWays(map: MapLibreMap, { planner, profile, open, spotlight }: WaysOptions): WaysPlan {
+export function createWays(map: MapLibreMap, { planner, profile, open, spotlight, markAt }: WaysOptions): WaysPlan {
   const ends: Record<EndName, PlanPoint | null> = { from: null, to: null };
   /** The end a tap on the map gives. */
   let next: EndName = 'from';
@@ -527,7 +537,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     if (active && editing) return; // the editor says its own
     const el = $('#plan-banner');
     el.classList.remove('busy');
-    const missing = !ends[next] ? next : !ends.from ? 'from' : !ends.to ? 'to' : null;
+    const missing = waitingEnd(ends, next);
     el.textContent =
       !active || opened || !missing
         ? ''
@@ -805,10 +815,13 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   map.on('click', (e) => {
     if (!active || editing || e.defaultPrevented) return;
     // An end still to place comes first: the lines drawn from the first end cover where the second one goes.
-    const missing = !ends[next] ? next : !ends.from ? 'from' : !ends.to ? 'to' : null;
-    if (!opened && missing) return setEnd(missing, { at: e.lngLat.toArray(), name: null });
-    const hit = lineAt(e.point);
-    if (hit) openWay(hit);
+    const missing = opened ? null : waitingEnd(ends, next);
+    const hit = missing ? '' : lineAt(e.point);
+    if (!missing && !hit) return; // nothing of Plan's here: the itinerary under the tap opens (catalog.ts)
+    e.preventDefault();
+    // A marker tapped is the place meant: the end stands on it and takes its name.
+    if (missing) setEnd(missing, markAt(e.point) ?? { at: e.lngLat.toArray(), name: null });
+    else openWay(hit);
   });
 
   function back(): boolean {
@@ -840,6 +853,12 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       planner.setActive(on && editing);
       draw();
       if (on && opened && !editing) void showLine(opened);
+    },
+    tapHint(): string | null {
+      if (!active) return null;
+      if (editing) return `${tap()} to add a point to your line`;
+      const end = opened ? null : waitingEnd(ends, next);
+      return end && `${tap()} to ${end === 'from' ? 'start' : 'go'} here`;
     },
     goTo(place): void {
       if (editing) $('#plan-editor-back').click();

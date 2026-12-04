@@ -83,6 +83,16 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
   (`server/src/strava.rs`), and keeps nothing. A file sent twice is the activity Strava already has. **More,
   Disconnect Strava** takes Rimaye off the account and forgets the tokens and the activities' Strava ids. It
   needs a Strava application set on the server (`deploy/README.md`); without one the button says so.
+- **Apple Watch**, a prototype (`ios/Watch`, target `VersantWatch`): the line chosen on the iPhone arrives on the
+  wrist, and Start records there with the watch's own GPS, through the same recorder, fix filter and crash-safe
+  journal as the phone. Three pages while recording: the numbers (time, distance, ascent, altitude, climb rate);
+  the line, with you in the middle and the way you go at the top, what is left or how far off the line you are
+  and which way (a tap or the crown looks further out, the wrist is tapped when you leave the line); and pause,
+  finish, discard. A finished recording goes to the iPhone's Activities as a GPX file, and waits on the watch
+  until the phone has it (`Shared/WatchLink.swift` on the phone, `Watch/PhoneLink.swift` on the watch, files both
+  ways over WatchConnectivity). What it is not yet: embedded in the iPhone app, so TestFlight does not carry it
+  (the watch bundle id needs signing first); run on a real watch (the transfers, the GPS with the wrist down and
+  the taps are untested); a workout session, without which watchOS may suspend it on a long day.
 
 ```
 ios/Packages/VersantKit   the logic, Foundation only, with tests: stats (distance, ascent with a 4 m
@@ -99,7 +109,11 @@ ios/Versant/Offline       Offline (areas, network status, offline answers), Page
 ios/Versant/Activities    ActivityStore (two files per activity), list and activity pages, StravaLink (connect,
                           send, disconnect; the tokens in the Keychain)
 ios/Versant/Shared        Theme, Format (metric), VersantAPI (search, itinerary line, Strava's connection),
-                          Strava (uploads, asked of Strava itself, and its terms), Demo (Debug only)
+                          Strava (uploads, asked of Strava itself, and its terms), WatchLink (the Apple
+                          Watch: the line out, its recordings in), Demo (Debug only)
+ios/Watch                 the watch app: WatchApp (its model, and the frame that shows it on an iPhone),
+                          Screens, LineMap, PhoneLink. It compiles the phone's Recorder, LocationFeed, Journal,
+                          ActivityStore, SavedLines, Theme and Format as its own (target membership)
 ```
 
 ```sh
@@ -112,6 +126,9 @@ cd ios
 ./Tools/dev.sh shot out.png 10 -demo -activity 0 # sample activities, the first one open
 ./Tools/dev.sh grant && ./Tools/dev.sh walk 3    # real CoreLocation: location access, then a simulated walk
 ./Tools/dev.sh run -autostart                    # ...recorded from launch; `walk stop` when done
+./Tools/dev.sh watch                             # the watch app, compiled for watchOS
+VS_APP=watch ./Tools/dev.sh shot out.png 6 -demoRecord -page 1   # its screens in the iPhone simulator, in a
+                                                 # watch-sized frame: this Mac has no watch simulator
 ./Tools/check-strings.sh                         # after a build: every string has its French
 ./Tools/dev.sh testflight                        # Release archive, uploaded to App Store Connect
 ```
@@ -125,8 +142,8 @@ for French.
 
 `ios/Tools/make-peaks.sh` rebuilds `Peaks.json` from the local database (run it after a waypoint sync).
 
-Not there yet: a Live Activity on the Lock Screen, Apple Health, Apple Watch, offline topo maps and satellite
-pictures outside France and Switzerland (their terms forbid keeping them), offline outings, accounts and sync,
-miles and feet, Android. Not checked on a real phone yet: Send to Strava against the real Strava (only against a fake one, in the
-simulator: `-server <ours> -strava <fake> -sendToStrava`), background recording over
-hours, battery use, and altitude (the simulator reports none; the profile was checked with sample data).
+Not there yet: a Live Activity on the Lock Screen, Apple Health, the Apple Watch app in TestFlight, offline topo
+maps and satellite pictures outside France and Switzerland (their terms forbid keeping them), offline outings,
+accounts and sync, miles and feet, Android. Not checked on a real phone yet: Send to Strava against the real
+Strava (only against a fake one, in the simulator: `-server <ours> -strava <fake> -sendToStrava`), background
+recording over hours, battery use, and altitude (the simulator reports none; the profile was checked with sample data).
