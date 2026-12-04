@@ -2,7 +2,7 @@
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{avalanche, brouter, c2c, climbingaway, plan, store};
+use crate::{avalanche, brouter, c2c, climbingaway, plan, store, strava};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -51,6 +51,7 @@ pub async fn serve(
     web: &std::path::Path,
     owner_token: Option<String>,
     c2c: c2c::Client,
+    strava: Option<strava::Client>,
 ) -> anyhow::Result<()> {
     // Short enough to be guessed by trying: better a read-only roadmap.
     let owner = owner_token.filter(|t| {
@@ -104,6 +105,7 @@ pub async fn serve(
         .route("/api/photos", get(photos))
         .route("/api/covers", get(covers))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
+        .merge(strava::routes(strava))
         .fallback_service(ServeDir::new(web))
         .layer(CompressionLayer::new())
         .layer(axum::middleware::from_fn(cache_assets))

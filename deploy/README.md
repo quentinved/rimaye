@@ -36,6 +36,10 @@ RUST_LOG=info
 # SKITOUR_KEY=        a skitour.fr API key, for the Skitour sync
 # The roadmap's owner sign-in (/?roadmap=owner); make one with: openssl rand -hex 32
 # VERSANT_OWNER_TOKEN=
+# The Strava application athletes connect the iPhone app through (strava.com/settings/api, with
+# "Authorization Callback Domain" set to this server's host). Without them the app says Strava is not set up.
+# VERSANT_STRAVA_CLIENT_ID=
+# VERSANT_STRAVA_CLIENT_SECRET=
 ENV
 sudo chown root:versant /opt/versant/.env && sudo chmod 640 /opt/versant/.env   # the Skitour key: not for every user
 ```

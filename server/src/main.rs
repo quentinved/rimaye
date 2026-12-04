@@ -21,6 +21,7 @@ mod plan;
 mod season;
 mod skitour;
 mod store;
+mod strava;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -61,6 +62,15 @@ enum Cmd {
         /// roadmap can be read but not changed.
         #[arg(long, env = "VERSANT_OWNER_TOKEN", hide_env_values = true)]
         owner_token: Option<String>,
+        /// The Strava application athletes connect the iPhone app through (strava.com/settings/api).
+        /// Without its id and its secret the app says Strava is not set up.
+        #[arg(long, env = "VERSANT_STRAVA_CLIENT_ID")]
+        strava_client_id: Option<String>,
+        #[arg(long, env = "VERSANT_STRAVA_CLIENT_SECRET", hide_env_values = true)]
+        strava_client_secret: Option<String>,
+        /// Strava's address. The tests give the address of a fake one.
+        #[arg(long, env = "VERSANT_STRAVA_API", default_value = strava::API)]
+        strava_api: String,
     },
     /// Import or refresh itineraries.
     Sync {
@@ -175,7 +185,15 @@ async fn main() -> Result<()> {
 
     let c2c = c2c::Client::new(&cli.c2c_api)?;
     match cli.cmd {
-        Cmd::Serve { addr, web, owner_token } => api::serve(pool, addr, &web, owner_token, c2c).await,
+        Cmd::Serve { addr, web, owner_token, strava_client_id, strava_client_secret, strava_api } => {
+            let strava = match (strava_client_id, strava_client_secret) {
+                (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => {
+                    Some(strava::Client::new(&strava_api, id, secret)?)
+                }
+                _ => None,
+            };
+            api::serve(pool, addr, &web, owner_token, c2c, strava).await
+        }
         Cmd::Sync { job } => sync(&pool, &c2c, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
     }
 }
