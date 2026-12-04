@@ -4,6 +4,7 @@
 import { findPlaces } from './sites/versant.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { closest, escapeHtml, fmtM, placeKind } from './ui.ts';
+import { formatCoords, parseCoordinates } from './coords.ts';
 import type { LngLat } from './geo.ts';
 import type { NominatimPlace } from './sites/nominatim.ts';
 import type { Place } from './types.ts';
@@ -48,6 +49,15 @@ export function placeSearch(
     const q = input.value.trim();
     if (q.length < 2) {
       list.hidden = true;
+      return;
+    }
+    // Coordinates in any usual form are the place itself.
+    const at = parseCoordinates(q);
+    if (at) {
+      found = [{ name: formatCoords(at.lat, at.lon, 'deg') ?? q, lon: at.lon, lat: at.lat, about: 'Coordinates' }];
+      foundFor = q;
+      list.hidden = false;
+      list.innerHTML = rows();
       return;
     }
     timer = setTimeout(async () => {

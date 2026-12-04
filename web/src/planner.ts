@@ -67,6 +67,7 @@ import {
 } from './ui.ts';
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
 import { shareable } from './sites/phone.ts';
+import { createPrint } from './print.ts';
 
 /** A route saved on this device (localStorage). */
 interface SavedRoute {
@@ -137,6 +138,8 @@ export interface Planner {
   /** The `plan` parameter of a shared link. */
   openShared(param: string, title?: string | null): void;
   exportGpx(parts: readonly (readonly Coord[])[], title: string): Promise<void>;
+  /** A map of the line at 1:25 000 or 1:50 000 on A4, to print. */
+  print(parts: readonly (readonly Coord[])[], title: string, activity?: string): void;
   renderSaved(): void;
 }
 
@@ -1106,6 +1109,16 @@ export function createPlanner(
 
   const routeName = (): string => name.value.trim() || `Itinerary ${new Date().toLocaleDateString()}`;
   $('#export').addEventListener('click', () => exportGpx(parts(), routeName()));
+
+  // ---- On paper ----
+  const printer = createPrint(map);
+  const print = (p: readonly (readonly Coord[])[], title: string, activity?: string): void =>
+    printer.open(p, title, disciplineOf(activity) ?? (isDiscipline(activity) ? activity : prefs.discipline));
+  $('#export').insertAdjacentHTML(
+    'afterend',
+    '<button type="button" id="print-plan" class="pill">Print a map</button>',
+  );
+  $('#print-plan').addEventListener('click', () => print(parts(), routeName(), prefs.discipline));
   $('#import-button').addEventListener('click', () => $('#import').click());
   $('#import').addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement;
@@ -1220,6 +1233,7 @@ export function createPlanner(
     load,
     openShared,
     exportGpx,
+    print,
     renderSaved,
   };
 }

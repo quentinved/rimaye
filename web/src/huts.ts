@@ -141,10 +141,14 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     // Landing beside the cards on the right, not under them: this card is one of them.
     const pad = fitPadding();
     const tray = $('.tray').getBoundingClientRect();
-    const right = onPhone() || !tray.width ? pad.right : Math.max(pad.right, window.innerWidth - tray.left);
+    const phone = onPhone();
+    const right = phone || !tray.width ? pad.right : Math.max(pad.right, window.innerWidth - tray.left);
     map.flyTo({
       center: [hut.lon, hut.lat],
-      offset: [(pad.left - right) / 2, (pad.top - pad.bottom) / 2],
+      // On a phone, camera padding: a tall offset under a pitched camera overshoots several times over (places.ts).
+      ...(phone
+        ? { padding: pad }
+        : { offset: [(pad.left - right) / 2, (pad.top - pad.bottom) / 2] as [number, number] }),
       zoom: Math.max(map.getZoom(), 13),
       maxDuration: 3000,
       essential: true,

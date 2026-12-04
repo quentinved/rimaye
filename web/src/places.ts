@@ -33,7 +33,9 @@ import { photosNear } from './sites/commons.ts';
 import { forecast } from './safety.ts';
 import type { Day } from './safety.ts';
 import { card } from './catalog.ts';
-import { haversine, parseLatLon, rad } from './geo.ts';
+import { haversine, rad } from './geo.ts';
+import { formatCoords, parseCoordinates } from './coords.ts';
+import { createSpotTools } from './spot.ts';
 import { waysUp } from './wish.ts';
 import { bookingSaid, dayIdeas, dayOf, endsHere, namesPlace, openOn, seasonWords } from './nights.ts';
 import type { DayIdea, Keeping, Open } from './nights.ts';
@@ -186,20 +188,24 @@ function hostOf(url: string): string | null {
   }
 }
 
-// Coordinates typed in the search box: a place of its own.
-function coordinates(q: string): Spot | null {
-  const at = parseLatLon(q);
-  if (!at) return null;
+// A spot known by its coordinates alone: typed or pasted in the search box in any usual form, or pressed on the map.
+function pointAt(lat: number, lon: number): Spot {
   return {
     source: 'at',
-    id: `${at.lat},${at.lon}`,
+    id: `${lat.toFixed(6)},${lon.toFixed(6)}`,
     kind: 'coordinates',
-    name: `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`,
+    name: formatCoords(lat, lon, 'deg') ?? '',
     names: [],
-    ...at,
+    lat,
+    lon,
     areas: [],
     routes: 0,
   };
+}
+
+function coordinates(q: string): Spot | null {
+  const at = parseCoordinates(q);
+  return at && pointAt(at.lat, at.lon);
 }
 
 export function createPlaces(
@@ -214,6 +220,8 @@ export function createPlaces(
   let pin: Marker | null = null;
   let parkPins: Marker[] = [];
   let asked: Date | null = null; // the night a place to sleep's page is read for; null for tonight
+  // Before the clicks below: picking a second point on the map is the tools' click.
+  const tools = createSpotTools(map, ([lon, lat]) => void open(pointAt(lat, lon)));
 
   // Places for what is typed, nearer the middle of the map first when names tie. Never throws.
   async function search(q: string, signal?: AbortSignal): Promise<Spot[] | null> {
@@ -856,6 +864,7 @@ export function createPlaces(
     const side = `
       ${glance(p, more)}
       ${weather(more?.days, p)}
+      ${tools.html(p)}
       ${p.kind === 'access' ? parkingRow('Open in', '', [p.lon, p.lat], p.name) : ''}
       ${parkingBlock(p, more?.parking, more?.facts.facts.parking)}
       ${text('Getting there', live?.access)}
@@ -994,6 +1003,13 @@ export function createPlaces(
       });
   });
 
+  // A right click on the map, or a long press on a phone, opens a page for that very spot: its sun, its
+  // coordinates, the bearing from it. MapLibre gives both as `contextmenu`, and not for a right drag that turns.
+  map.on('contextmenu', ({ lngLat }) => {
+    if (['explore', 'search', 'detail', 'place'].includes(document.body.dataset.view ?? ''))
+      void open(pointAt(lngLat.lat, lngLat.lng), { fly: false });
+  });
+
   async function open(link: Spot | PlaceLink, { fly = true }: { fly?: boolean } = {}): Promise<void> {
     // From a shared link only the reference is known: the index has the rest.
     const p: Spot | undefined = link.name ? link : (await findPlaces({ id: ref(link) }).catch(() => []))[0];
@@ -1001,6 +1017,7 @@ export function createPlaces(
     remember(p);
     selected = p;
     shown = null;
+    tools.open(p);
     navigate('place');
     setUrlParams({ doc: null, place: p.source === 'at' ? null : ref(p) });
     render(p, null);
@@ -1024,6 +1041,7 @@ export function createPlaces(
     if (!selected) return;
     selected = null;
     shown = null;
+    tools.close();
     spotlight(null);
     pin?.remove();
     pin = null;

@@ -9,6 +9,25 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **A new Topo map**, our own: clean vector lines on paper in summer and on snow in winter, with contour lines
+  traced from the laser terrain, sharp at every zoom and labelled, and the cliffs drawn as rock. It replaces
+  OpenTopoMap's blurry tiles.
+- **Official**, a base with each country's own free national map where it publishes one (IGN, swisstopo,
+  Austria, Bavaria, South Tyrol, Spain, Norway, the USA, Japan and more), our Topo elsewhere; and overlays for
+  avalanche paths (Bavaria, Catalonia), protected areas and drone zones (France, Switzerland).
+- **Ridges cast their shadows** under the Sun dial: a summit shades the valley under it as the sun goes round.
+- **The fly-over in the day's light**: pick the hour you leave and it lights the mountain as you would see it
+  at each step of the walk, at a hike's or a ski tour's pace. The camera flies lower and lifts only where a
+  ridge would hide the line. **Record video** saves the flight as an MP4 with the line's name and the hour.
+- **On a phone**, the panel is a sheet you drag between three heights, the map's tools fold into one button,
+  and the map's cards stay in one column clear of each other.
+- **A place's tools**: its coordinates in degrees, UTM or the Swiss grid; its hours of sun behind the real
+  skyline on a day you pick; the distance and bearing to another point; and when the sun or the full moon sits
+  on a summit, with where to stand. Coordinates typed in the search go to that point, and a right click or a
+  long press opens a page for any spot.
+- **Print at scale**: a line on an A4 sheet at 1:25 000 or 1:50 000 with the UTM grid, the profile and its
+  numbers.
+
 - **Can I sleep here?** at the top of a hut's page: open or closed tonight, or on another night you pick, with or
   without its warden; the season the warden is in, quoting the hut's own words; whether to book and how; the
   beds, the winter room and what it holds; and what to bring. Where the hut's pages do not say, the page says

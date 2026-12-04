@@ -1097,6 +1097,7 @@ export function createCatalog(
           <button type="button" class="action" data-action="share">${ICON.share}<span>Share</span></button>
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
+        ${doc.line ? '<p class="print-row"><button type="button" class="link" data-action="print">Print a map of it at 1:25 000 or 1:50 000</button></p>' : ''}
         ${lineNote(doc, loading)}
         <div id="detail-drive"></div>
         ${conditionsBlock(doc, live)}
@@ -1215,6 +1216,8 @@ export function createCatalog(
       void driveThere(selected);
     } else if (action === 'gpx') {
       planner.exportGpx(parts, selected.title ?? '');
+    } else if (action === 'print') {
+      planner.print(parts, selected.title ?? '', selected.activities?.[0]);
     } else if (action === 'share') {
       share(selected.title ?? '', shareable());
     }

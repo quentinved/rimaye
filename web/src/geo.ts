@@ -1113,3 +1113,23 @@ export function driveLinks(to: LngLat, from?: LngLat): { google: string; apple: 
     waze: `https://waze.com/ul?ll=${at(to)}&navigate=yes`,
   };
 }
+
+// ---- Bearings ----
+
+/** The true bearing from one point to another, in degrees clockwise from north (0–360), along the great circle. */
+export function bearing([lon1, lat1]: Coord, [lon2, lat2]: Coord): number {
+  const dLon = rad(lon2 - lon1);
+  const y = Math.sin(dLon) * Math.cos(rad(lat2));
+  const x = Math.cos(rad(lat1)) * Math.sin(rad(lat2)) - Math.sin(rad(lat1)) * Math.cos(rad(lat2)) * Math.cos(dLon);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+
+/** The point `metres` away from `from` on a true bearing (degrees). */
+export function destination([lon, lat]: Coord, bearingDeg: number, metres: number): LngLat {
+  const d = metres / EARTH_RADIUS;
+  const b = rad(bearingDeg);
+  const p1 = rad(lat);
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  const l2 = rad(lon) + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return [((deg(l2) + 540) % 360) - 180, deg(p2)];
+}
