@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rimaye · a free 3D map of every mountain, every route</title>
+  <meta name="description" content="Rimaye is a free 3D mountain map for hiking, ski touring, climbing, paragliding and more: the routes and recent outings of Camptocamp and Skitour, each country's own map, slope angles, the sun at any hour, satellite snow, the avalanche bulletin and the wind. No account.">
+  <link rel="canonical" href="https://versant.quentinvedrenne.com/about/">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="icon" href="../favicon.ico?v=letter" sizes="32x32">
+  <link rel="icon" href="../favicon.svg?v=letter" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png?v=letter">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rimaye">
+  <meta property="og:url" content="https://versant.quentinvedrenne.com/about/">
+  <meta property="og:title" content="Rimaye: all the mountains in one place">
+  <meta property="og:description" content="A free 3D mountain map for every activity: community routes and outings, each country's own map, slope, sun, snow, the avalanche bulletin and the wind. No account.">
+  <meta property="og:image" content="https://versant.quentinvedrenne.com/og.png?v=letter">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Rimaye's logo, an R with a glacier crack through it, and its line: all the mountains in one place.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.bunny.net">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700|unbounded:700&display=swap">
+  <link rel="preload" as="image" href="media/hero.webp" fetchpriority="high">
+  <link rel="stylesheet" href="about.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="top">
+    <a class="brand" href="./" aria-label="Rimaye, about">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14.5" fill="#e8f3fb"/><path d="M23.52 30.12H34.44Q36.44 30.12 37.56 29.2Q38.68 28.28 38.68 26.64Q38.68 24.96 37.56 24.06Q36.44 23.16 34.44 23.16H22.36L26.08 19.2V47H17.8V17H35.6Q39.04 17 41.6 18.22Q44.16 19.44 45.6 21.58Q47.04 23.72 47.04 26.64Q47.04 29.48 45.6 31.64Q44.16 33.8 41.6 35Q39.04 36.2 35.6 36.2H23.52ZM28 32.96H37.32L48.08 47H38.48Z" fill="#12306b"/><polyline points="8,31 17,34 24,29 32,35 40,29 47,34 56,30" fill="none" stroke="#e8f3fb" stroke-width="3" stroke-linejoin="round"/></svg>
+      <span>Rimaye</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#three-d">3D</a>
+      <a href="#maps">Maps</a>
+      <a href="#routes">Routes</a>
+      <a href="#plan">Plan</a>
+      <a href="#safety">Safety</a>
+      <a href="#fly">Fly</a>
+      <a href="#iphone">iPhone</a>
+      <a href="#beta">Beta</a>
+    </nav>
+    <a class="button small" href="/">Open the map</a>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-media">
+        <img class="hero-still" src="media/hero.webp" width="1920" height="1080" alt="The Mont Blanc massif in 3D on Rimaye's map in summer: glaciers, ridges and the routes up them drawn in colour.">
+        <video class="hero-film" autoplay muted loop playsinline poster="media/hero.webp" aria-hidden="true" tabindex="-1">
+          <source src="media/hero-960.mp4" type="video/mp4" media="(max-width: 760px)">
+          <source src="media/hero.mp4" type="video/mp4">
+        </video>
+      </div>
+      <div class="hero-text">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Free 3D mountain map · in beta</p>
+        <h1 id="hero-title">All the mountains in <em>one place.</em></h1>
+        <p class="lede">The routes people hike, climb, ski and fly, on a 3D map of the relief, with what they found up there last week. The slope, the sun, the snow, the avalanche bulletin and the wind beside them. Free, and you need no account.</p>
+        <div class="actions">
+          <a class="button" href="/">Open the map</a>
+          <a class="button quiet" href="#three-d">See what it does</a>
+        </div>
+      </div>
+      <div class="hero-foot">
+        <p class="readout"><b>Mont Blanc massif</b> Summer imagery on the 3D relief, the routes in colour by difficulty</p>
+        <input type="checkbox" id="film-toggle" class="sr-only">
+        <label for="film-toggle" class="chip"><span class="say-pause">Pause the film</span><span class="say-play">Play the film</span></label>
+      </div>
+    </section>
+
+    <section class="activities" aria-label="Activities on the map">
+      <ul>
+        <li><i style="--c:#f0772a"></i>Hiking</li>
+        <li><i style="--c:#2f6fec"></i>Ski touring</li>
+        <li><i style="--c:#8b5cf6"></i>Snowshoeing</li>
+        <li><i style="--c:#e0344c"></i>Mountaineering</li>
+        <li><i style="--c:#18a3c9"></i>Ice climbing</li>
+        <li><i style="--c:#c58a14"></i>Rock climbing</li>
+        <li><i style="--c:#a35d2e"></i>Via ferrata</li>
+        <li><i style="--c:#1f9d55"></i>Mountain biking</li>
+        <li><i style="--c:#d946ef"></i>Paragliding</li>
+      </ul>
+    </section>
+
+    <section id="three-d" class="section" aria-labelledby="three-d-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>The mountain in 3D</p>
+        <h2 id="three-d-title">See the face before you stand under it.</h2>
+        <p class="lede">Rimaye draws the relief from the sharpest open laser scans each country publishes, and lays on it the national aerial photos where they exist. Tilt it, turn it, then fly over the line you are going to take.</p>
+      </header>
+      <figure class="shot wide">
+        <video controls loop muted playsinline preload="none" poster="media/flyover.webp" width="1920" height="1080" aria-describedby="flyover-caption">
+          <source src="media/flyover.mp4" type="video/mp4">
+        </video>
+        <figcaption id="flyover-caption"><b>Fly over</b> The Lac Blanc hike from La Flégère, flown by the map itself (here at three times its speed). The camera follows the line, and the sun lights each place from where it stands at the hour you would pass: leave at eight, and the morning's shadows lie across the slope. Record video saves the flight as a film. Any itinerary, any GPS track, any line you plan.</figcaption>
+      </figure>
+      <ul class="facts four">
+        <li><h3>Relief from laser scans</h3><p>Terrain from Mapterhorn: the best open LiDAR of each country, in France, Switzerland, Austria and Italy among them, and Copernicus 30 m everywhere else.</p></li>
+        <li><h3>Photos down to 10 cm</h3><p>Aerial photos from IGN in France, swisstopo in Switzerland and basemap.at in Austria, matched in colour where they meet. Steep walls get plain rock, shaped by the relief.</p></li>
+        <li><h3>Every line in 3D</h3><p>Open an itinerary and the camera flies to it, tilted to face the slope it climbs, the whole line in view, with its elevation profile coloured by the slope under it.</p></li>
+        <li><h3>A summit's own tools</h3><p>Its coordinates as you read them, its sun on any day behind the real ridges, the bearing to another point, and where to stand to see the sun or the full moon right behind it.</p></li>
+      </ul>
+      <figure class="shot wide">
+        <picture>
+          <source type="image/avif" srcset="media/map-3d.avif">
+          <img src="media/map-3d.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="Rimaye in a browser: the panel of the latest outings on the left, the Dent du Géant, the Grandes Jorasses and the glaciers below them in 3D on the right, with coloured route lines, huts and the tool dock.">
+        </picture>
+        <figcaption><b>The map</b> Search a summit, a hut or a route in any language, or ask in words: “easy hike near me”, “rando à ski facile moins de 1000 m”.</figcaption>
+      </figure>
+    </section>
+
+    <section id="maps" class="section maps" aria-labelledby="maps-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>The maps</p>
+        <h2 id="maps-title">Every country draws its own mountains best.</h2>
+        <p class="lede">Where a country publishes its topographic map for anyone to use, Rimaye takes it as it is: the rock hatching of swisstopo, the glaciers of Plan IGN, the contour lines of the USGS. Each card below was printed from that agency's own tiles, around a mountain of the country. The Official base lays them all on one map, each up to its border.</p>
+      </header>
+
+      <div class="drawer">
+        <h3 class="hand-title">The Alps and the Pyrenees</h3>
+        <ul class="hand">
+          <li style="--i:-2;--c:#c60b1e"><a href="/#13/42.6311/0.6573/0/55" aria-label="Open the map at Aneto, Spain">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/es-ign.avif"><img src="media/maps/es-ign.webp" width="640" height="640" loading="lazy" decoding="async" alt="The Spanish national topographic map around Aneto: shaded rock, glacier and dozens of named peaks."></picture></span>
+            <span class="label"><i>ES</i><b>Aneto <small>3,404 m</small></b><span>Spain · Mapa Topográfico</span><span class="credit">© IGN España, CC BY 4.0</span></span>
+          </a></li>
+          <li style="--i:-1;--c:#0055a4"><a href="/#13/45.8785/6.8873/0/55" aria-label="Open the map at the Aiguille du Midi, France">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/fr-ign.avif"><img src="media/maps/fr-ign.webp" width="640" height="640" loading="lazy" decoding="async" alt="Plan IGN around the Aiguille du Midi: the Bossons and Pèlerins glaciers in blue, the cable car line and the Vallée Blanche."></picture></span>
+            <span class="label"><i>FR</i><b>Aiguille du Midi <small>3,842 m</small></b><span>France · Plan IGN</span><span class="credit">© IGN, Licence Ouverte 2.0</span></span>
+          </a></li>
+          <li style="--i:0;--c:#d52b1e"><a href="/#13/45.9763/7.6586/0/55" aria-label="Open the map at the Matterhorn, Switzerland">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/ch-swisstopo.avif"><img src="media/maps/ch-swisstopo.webp" width="640" height="640" loading="lazy" decoding="async" alt="The Swiss national map around the Matterhorn: hand-drawn rock hatching, glaciers and the border with Italy."></picture></span>
+            <span class="label"><i>CH</i><b>Matterhorn <small>4,478 m</small></b><span>Switzerland · National Map</span><span class="credit">© swisstopo</span></span>
+          </a></li>
+          <li style="--i:1;--c:#007a3d"><a href="/#13/46.6075/11.76/0/55" aria-label="Open the map at Sass Rigais, South Tyrol, Italy">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/it-bz.avif"><img src="media/maps/it-bz.webp" width="640" height="640" loading="lazy" decoding="async" alt="South Tyrol's basemap over its laser-scanned relief: the Odle towers above green alpine meadows."></picture></span>
+            <span class="label"><i>IT</i><b>Sass Rigais <small>3,025 m</small></b><span>South Tyrol · Basemap, LiDAR relief</span><span class="credit">Province of Bolzano, CC0</span></span>
+          </a></li>
+          <li style="--i:2;--c:#0072b5"><a href="/#13/47.5547/12.9225/0/55" aria-label="Open the map at the Watzmann, Bavaria, Germany">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/de-by.avif"><img src="media/maps/de-by.webp" width="640" height="640" loading="lazy" decoding="async" alt="Bavaria's web map around the Watzmann: its three summits, the rock in grey and the last ice in blue."></picture></span>
+            <span class="label"><i>DE</i><b>Watzmann <small>2,713 m</small></b><span>Bavaria · WebKarte</span><span class="credit">© Bayerische Vermessungsverwaltung</span></span>
+          </a></li>
+        </ul>
+
+        <h3 class="hand-title">Central and northern Europe</h3>
+        <ul class="hand">
+          <li style="--i:-2;--c:#c8102e"><a href="/#13/47.0742/12.6947/0/55" aria-label="Open the map at the Großglockner, Austria">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/at-basemap.avif"><img src="media/maps/at-basemap.webp" width="640" height="640" loading="lazy" decoding="async" alt="basemap.at around the Großglockner: glaciers in pale blue on shaded relief, with the huts and the trails up."></picture></span>
+            <span class="label"><i>AT</i><b>Großglockner <small>3,798 m</small></b><span>Austria · basemap.at</span><span class="credit">basemap.at, CC BY 4.0</span></span>
+          </a></li>
+          <li style="--i:-1;--c:#11457e"><a href="/#13/50.722/15.737/0/55" aria-label="Open the map at Sněžka, Czechia">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/cz-cuzk.avif"><img src="media/maps/cz-cuzk.webp" width="640" height="640" loading="lazy" decoding="async" alt="The Czech base topographic map below Sněžka: forest in green, the border ridge along the top, valleys named in brown."></picture></span>
+            <span class="label"><i>CZ</i><b>Sněžka <small>1,603 m</small></b><span>Czechia · Základní mapa</span><span class="credit">© ČÚZK, CC BY 4.0</span></span>
+          </a></li>
+          <li style="--i:0;--c:#dc143c"><a href="/#13/49.251/19.934/0/55" aria-label="Open the map at Giewont, Poland">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/pl-gugik.avif"><img src="media/maps/pl-gugik.webp" width="640" height="640" loading="lazy" decoding="async" alt="The Polish topographic map of the Tatras around Giewont: dense forest, rock drawn in black and the trails in red."></picture></span>
+            <span class="label"><i>PL</i><b>Giewont <small>1,894 m</small></b><span>Poland · Mapa topograficzna</span><span class="credit">GUGiK, geoportal.gov.pl</span></span>
+          </a></li>
+          <li style="--i:1;--c:#171796"><a href="/#13/43.3417/17.0539/0/55" aria-label="Open the map at Sveti Jure, Croatia">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/hr-dgu.avif"><img src="media/maps/hr-dgu.webp" width="640" height="640" loading="lazy" decoding="async" alt="Croatia's 1:25,000 map of Biokovo around Sveti Jure: karst hollows, scrub in green and the road to the top."></picture></span>
+            <span class="label"><i>HR</i><b>Sveti Jure <small>1,762 m</small></b><span>Croatia · TK25</span><span class="credit">Državna geodetska uprava</span></span>
+          </a></li>
+          <li style="--i:2;--c:#ba0c2f"><a href="/#13/61.6364/8.3125/0/55" aria-label="Open the map at Galdhøpiggen, Norway">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/no-kartverket.avif"><img src="media/maps/no-kartverket.webp" width="640" height="640" loading="lazy" decoding="async" alt="Kartverket's topographic map of Galdhøpiggen, Norway's highest summit, between its glaciers."></picture></span>
+            <span class="label"><i>NO</i><b>Galdhøpiggen <small>2,469 m</small></b><span>Norway · Norgeskart topo</span><span class="credit">© Kartverket, CC BY 4.0</span></span>
+          </a></li>
+        </ul>
+
+        <h3 class="hand-title">Further away</h3>
+        <ul class="hand">
+          <li style="--i:-1.5;--c:#d80621"><a href="/#13/53.1104/-119.1561/0/55" aria-label="Open the map at Mount Robson, Canada">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/ca-nrcan.avif"><img src="media/maps/ca-nrcan.webp" width="640" height="640" loading="lazy" decoding="async" alt="Canada's Toporama map around Mount Robson: fine contour lines, glaciers and the cirque below the summit."></picture></span>
+            <span class="label"><i>CA</i><b>Mount Robson <small>3,954 m</small></b><span>Canada · Toporama</span><span class="credit">NRCan, Open Government Licence</span></span>
+          </a></li>
+          <li style="--i:-0.5;--c:#3c3b6e"><a href="/#13/46.8529/-121.7604/0/55" aria-label="Open the map at Mount Rainier, United States">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/us-usgs.avif"><img src="media/maps/us-usgs.webp" width="640" height="640" loading="lazy" decoding="async" alt="USGS Topo of Mount Rainier: the summit crater ringed by glaciers on shaded relief."></picture></span>
+            <span class="label"><i>US</i><b>Mount Rainier <small>4,392 m</small></b><span>United States · USGS Topo</span><span class="credit">USGS, public domain</span></span>
+          </a></li>
+          <li style="--i:0.5;--c:#bc002d"><a href="/#13/35.3606/138.7274/0/55" aria-label="Open the map at Mount Fuji, Japan">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/jp-gsi.avif"><img src="media/maps/jp-gsi.webp" width="640" height="640" loading="lazy" decoding="async" alt="The GSI map of Mount Fuji's summit: the crater, the trails climbing to it and the station names in Japanese."></picture></span>
+            <span class="label"><i>JP</i><b>Mount Fuji <small>3,776 m</small></b><span>Japan · GSI Maps</span><span class="credit">GSI Japan</span></span>
+          </a></li>
+          <li style="--i:1.5;--c:#012169"><a href="/#13/-36.4559/148.2636/0/55" aria-label="Open the map at Mount Kosciuszko, Australia">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/au-nsw.avif"><img src="media/maps/au-nsw.webp" width="640" height="640" loading="lazy" decoding="async" alt="The New South Wales topographic map around Mount Kosciuszko: the main range, its tarns and the Snowy River's source."></picture></span>
+            <span class="label"><i>AU</i><b>Mount Kosciuszko <small>2,228 m</small></b><span>Australia · NSW Topo</span><span class="credit">© Spatial Services NSW, CC BY</span></span>
+          </a></li>
+        </ul>
+      </div>
+
+      <div class="own">
+        <div class="own-text">
+          <h3>And everywhere else, Rimaye's own.</h3>
+          <p>Three bases that cover every mountain: the sharpest satellite and aerial photos, the same photos with the snow a satellite really saw on them, and a topographic map drawn in your browser from OpenStreetMap, its contour lines traced from the same laser-scanned relief as the 3D, sharp at any zoom. On top of any of them, the layers: slope angles, the terrain filter, trails and ski pistes, huts, photos, avalanche regions and the wind.</p>
+        </div>
+        <ul class="hand own-hand">
+          <li style="--i:-1;--c:#2e6cf0"><a href="/#13/46.565/7.99/0/55" aria-label="Open the map at the Eiger, satellite">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/base-satellite.avif"><img src="media/maps/base-satellite.webp" width="640" height="640" loading="lazy" decoding="async" alt="Rimaye's satellite base seen from above: the Eiger, the Mönch and their glaciers in summer, in swisstopo's photos."></picture></span>
+            <span class="label"><i>R</i><b>Satellite</b><span>National aerial photos first</span><span class="credit">swisstopo, IGN, basemap.at, Esri</span></span>
+          </a></li>
+          <li style="--i:0;--c:#2e6cf0"><a href="/#13/45.8785/6.8873/0/55" aria-label="Open the map at the Aiguille du Midi, winter">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/base-winter.avif"><img src="media/maps/base-winter.webp" width="640" height="640" loading="lazy" decoding="async" alt="Rimaye's winter base from above: snow laid on the Mont Blanc massif where a Sentinel-2 pass saw it."></picture></span>
+            <span class="label"><i>R</i><b>Winter</b><span>Snow a satellite saw</span><span class="credit">Copernicus Sentinel-2</span></span>
+          </a></li>
+          <li style="--i:1;--c:#2e6cf0"><a href="/#13.2/45.975/6.885/0/55" aria-label="Open the map at Lac Blanc, topographic">
+            <span class="print"><picture><source type="image/avif" srcset="media/maps/base-topo.avif"><img src="media/maps/base-topo.webp" width="640" height="640" loading="lazy" decoding="async" alt="Rimaye's topographic base around Lac Blanc and the Aiguilles Rouges: contour lines traced from the relief, lakes, paths, lifts and summits."></picture></span>
+            <span class="label"><i>R</i><b>Topo</b><span>Contours from the relief</span><span class="credit">OpenStreetMap, Mapterhorn</span></span>
+          </a></li>
+        </ul>
+      </div>
+      <figure class="shot wide">
+        <picture>
+          <source type="image/avif" srcset="media/topo-3d.avif">
+          <img src="media/topo-3d.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="Rimaye's topographic map in 3D: the Aiguilles Rouges in the foreground with their lakes and contour lines, the Chamonix valley, and the Mont Blanc massif with its glaciers beyond.">
+        </picture>
+        <figcaption><b>The Topo, in 3D</b> From the Aiguilles Rouges across the Chamonix valley to the Mont Blanc massif: contour lines traced from the laser-scanned relief, cliffs drawn where they stop, and the glaciers, lakes and paths of OpenStreetMap.</figcaption>
+      </figure>
+    </section>
+
+    <section id="routes" class="section" aria-labelledby="routes-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Routes and conditions</p>
+        <h2 id="routes-title">Every way up, and who went up it last week.</h2>
+        <p class="lede">The itineraries and the trip reports of two communities, Camptocamp and Skitour, on one map. Each line is coloured by how hard it is; open one for its grade, its ascent, the text its authors wrote and the latest outings on it, with how the snow, the ice or the rock was.</p>
+      </header>
+      <dl class="numbers">
+        <div><dt>Itineraries</dt><dd>66,000+</dd></div>
+        <div><dt>Trip reports</dt><dd>468,000+</dd></div>
+        <div><dt>Summits, huts and passes in search</dt><dd>48,800</dd></div>
+        <div><dt>Crags</dt><dd>5,300+</dd></div>
+      </dl>
+      <figure class="shot wide">
+        <picture>
+          <source type="image/avif" srcset="media/winter-explore.avif">
+          <img src="media/winter-explore.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="Winter in Rimaye: the latest ski touring outings listed on the left with their grades and conditions, the massif covered in satellite snow on the right with the ski tours drawn on it.">
+        </picture>
+        <figcaption><b>Latest outings</b> In winter the map wears the snow a satellite saw, and the panel lists who went where in the last 30 days, with how they found it.</figcaption>
+      </figure>
+      <div class="pair">
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="media/route.avif">
+            <img src="media/route.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="An itinerary's page in Rimaye, the Arête des Cosmiques: its grade, figures and photos beside the line in 3D.">
+          </picture>
+          <figcaption><b>An itinerary</b> Grade, ascent, aspect and time, the route as written, the latest trip reports, then Drive, Fly over, Plan, GPX and Share.</figcaption>
+        </figure>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="media/ideas.avif">
+            <img src="media/ideas.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="The Ideas tab in Rimaye: five places to go around the middle of the map, each a card with its photo, grade and why it fits.">
+          </picture>
+          <figcaption><b>Ideas</b> Not sure where to go? Five places worth the day around you, for your activity, up to your grade, from what the trip reports say of that month.</figcaption>
+        </figure>
+      </div>
+      <ul class="facts four">
+        <li><h3>Huts, and whether you can sleep there</h3><p>Guarded huts, winter rooms, gîtes and bivouac spots from both communities. A hut's page opens on one question: open tonight, with or without its warden, and how to book.</p></li>
+        <li><h3>Crags with their grades</h3><p>Every crag Camptocamp knows, with its number of routes and their grades, the way it faces, the walk from the car and whether it suits children at the foot.</p></li>
+        <li><h3>Photos where they were taken</h3><p>Real photos from Camptocamp pinned on the 3D map, and Wikimedia Commons for the places that have none, each with its author.</p></li>
+        <li><h3>Topos on a photo</h3><p>Draw your line on a picture of the face, mark the belays and the nights, name the climbers, share the picture.</p></li>
+      </ul>
+    </section>
+
+    <section id="plan" class="section" aria-labelledby="plan-title">
+      <div class="split">
+        <header class="head">
+          <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Plan</p>
+          <h2 id="plan-title">Start from what people have done.</h2>
+          <p class="lede">Say where the day starts and where it goes. Rimaye answers with the lines both communities hold for it, before it draws anything of its own.</p>
+          <ol class="steps">
+            <li><b>The ways that exist.</b> The lines that join your two points, the same line told by both sites shown once, the ones people reported on lately first. A summit alone gives the car parks it is climbed from.</li>
+            <li><b>Door to door.</b> Plan this trip adds the drive to the car park, with Google or Apple Maps one tap away, then the line itself, named and credited.</li>
+            <li><b>Where nobody wrote it.</b> The Rimaye line follows the paths, or crosses the terrain at a gentle angle and keeps off slopes over 30, 35 or 40°. It says it is a guess.</li>
+            <li><b>Take it with you.</b> Distance, ascent and time (DIN 33466 on foot, Munter on skis), the steepest passages, GPX in and out, an A4 map to print at 1:25,000 or 1:50,000 with its grid and profile, and a link that carries the line itself.</li>
+          </ol>
+        </header>
+        <figure class="shot tall">
+          <picture>
+            <source type="image/avif" srcset="media/plan.avif">
+            <img src="media/plan.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="Plan in Rimaye: from La Flégère to Lac Blanc, the ways people wrote listed in the panel, each in its own colour on the 3D map with its car park.">
+          </picture>
+          <figcaption><b>Ways first</b> From La Flégère to Lac Blanc: the lines Camptocamp and Skitour hold, each in its colour, with the car park it starts from.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="safety" class="section" aria-labelledby="safety-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Safety</p>
+        <h2 id="safety-title">A reading aid, never a go.</h2>
+        <p class="lede">Rimaye puts today's avalanche bulletin, the steepness of the ground and the light side by side, and every verdict says what it was computed from. It cannot see today's snow: you still read the slope yourself.</p>
+      </header>
+      <div class="pair">
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="media/avalanche.avif">
+            <img src="media/avalanche.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="The Slope tool in Rimaye in winter: the ground around Chamonix coloured by its angle, and today's avalanche bulletin for the Mont-Blanc region on a card, its danger by altitude.">
+          </picture>
+          <figcaption><b>Slope and today's danger</b> The ground coloured by its angle and, in winter, the bulletin of the region in view, from every warning service in Europe: levels by altitude, the problems, who wrote it.</figcaption>
+        </figure>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="media/terrain.avif">
+            <img src="media/terrain.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="The terrain filter in Rimaye: the slopes that match a range of angles, aspects and altitudes coloured on the 3D relief.">
+          </picture>
+          <figcaption><b>The terrain filter</b> Colour the ground that matches a slope, the aspects and the altitudes the bulletin names, and see where your line crosses it.</figcaption>
+        </figure>
+      </div>
+      <figure class="shot wide">
+        <video controls loop muted playsinline preload="none" poster="media/sun.webp" width="1920" height="1080" aria-describedby="sun-caption">
+          <source src="media/sun.mp4" type="video/mp4">
+        </video>
+        <figcaption id="sun-caption"><b>The sun at any hour</b> A July morning on the Mont Blanc massif, from first light: each face lit from where the sun really is and each ridge casting its shadow across the glaciers, so you know which slope softens first and which stays cold.</figcaption>
+      </figure>
+      <ul class="facts three">
+        <li><h3>Steep ground against the bulletin</h3><p>Every itinerary and every planned line says how much of it crosses slopes of 30° and more, on which aspects and altitudes, and whether they are the ones today's bulletin names.</p></li>
+        <li><h3>Snow a satellite saw</h3><p>Winter lays real Copernicus Sentinel-2 snow on the photos, cloud told apart from snow, from the clearest pass of the last months or the latest one.</p></li>
+        <li><h3>What to bring, who to call</h3><p>The weather at the top for three days, daylight against the time it takes, a message to tell someone your plan, and safety basics for beginners.</p></li>
+      </ul>
+    </section>
+
+    <section id="fly" class="section" aria-labelledby="fly-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Fly</p>
+        <h2 id="fly-title">The wind, read against the relief.</h2>
+        <p class="lede">For the days the way down is a wing. The forecast wind lies on the 3D mountain, turned along the valleys and sped up over the crests, with the live stations, the official take-offs and a card that checks a launch hour by hour.</p>
+      </header>
+      <figure class="shot wide">
+        <video controls loop muted playsinline preload="none" poster="media/wind.webp" width="1920" height="1080" aria-describedby="wind-caption">
+          <source src="media/wind.mp4" type="video/mp4">
+        </video>
+        <figcaption id="wind-caption"><b>The wind map</b> The forecast's strength as colour and its flow as streaks that drift over the relief, at ground level or at 2,000, 3,000 and 4,000 m (here at 4,000 m).</figcaption>
+      </figure>
+      <div class="split reverse">
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="media/launch.avif">
+            <img src="media/launch.webp" width="2400" height="1500" loading="lazy" decoding="async" alt="A take-off's launch card in Rimaye: the wind directions it takes, and the forecast checked line by line for the hour shown.">
+          </picture>
+          <figcaption><b>A launch card</b> Which wind a slope needs, read from its own facing and angle, against the forecast and the nearest station.</figcaption>
+        </figure>
+        <ul class="facts stack">
+          <li><h3>Six weather models</h3><p>AROME, ICON-D2, ICON-CH, IFS, UKMO and GFS through Open-Meteo, or the finest one for the place, from yesterday to three days ahead.</p></li>
+          <li><h3>Stations and take-offs</h3><p>Live wind stations from winds.mobi, and FFVL's official take-offs and landings, ringed by how the hour suits them.</p></li>
+          <li><h3>Hike and fly</h3><p>The walks up to a take-off, the landing and the glide it takes, from the routes people walked before a flight.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="iphone" class="section iphone" aria-labelledby="iphone-title">
+      <div class="split">
+        <header class="head">
+          <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>The iPhone app</p>
+          <h2 id="iphone-title">In your pocket, out of signal.</h2>
+          <p class="lede">The same map on the iPhone, with what a phone does best up there. The app is in beta on TestFlight.</p>
+          <ul class="facts stack">
+            <li><h3>Record</h3><p>A GPS recording with a line to follow, what is left of it, and a buzz when you leave it, even with the phone locked. Each outing is kept with its figures and profile, ready to export as GPX.</p></li>
+            <li><h3>Offline areas</h3><p>Keep an area in one tap: the 3D map, the national photos and every itinerary of it, for the valleys with no network.</p></li>
+            <li><h3>Peaks</h3><p>Hold the phone up and the summits, passes and huts in view are named over the camera, hidden behind the ridges that hide them.</p></li>
+          </ul>
+        </header>
+        <div class="phones">
+          <figure class="phone">
+            <picture><source type="image/avif" srcset="media/ios-record.avif"><img src="media/ios-record.webp" width="690" height="1500" loading="lazy" decoding="async" alt="Recording on the iPhone: the trace on a 3D satellite map, 1.71 km left of the line, with time, distance, ascent and a live elevation profile."></picture>
+            <figcaption>Record</figcaption>
+          </figure>
+          <figure class="phone">
+            <picture><source type="image/avif" srcset="media/ios-offline.avif"><img src="media/ios-offline.webp" width="690" height="1500" loading="lazy" decoding="async" alt="The iPhone app offline: a relief map with slope colours, the line to follow and a warning that it is 1.74 km away, ready to start a ski tour."></picture>
+            <figcaption>Offline</figcaption>
+          </figure>
+          <figure class="phone">
+            <picture><source type="image/avif" srcset="media/ios-activity.avif"><img src="media/ios-activity.webp" width="690" height="1500" loading="lazy" decoding="async" alt="A recorded ski tour on the iPhone, Bel Oiseau by its normal route: the line on the satellite map, then distance, ascent, descent, times, climb rate and the elevation profile."></picture>
+            <figcaption>Activities</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="different" class="section" aria-labelledby="different-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>What's different</p>
+        <h2 id="different-title">Made the way mountain people share.</h2>
+      </header>
+      <ul class="tenets">
+        <li><h3>Free</h3><p>No subscription, no ads, nothing kept behind a paywall. Every map, layer and tool on this page is in the free map.</p></li>
+        <li><h3>No account</h3><p>Open it and go. What you save stays on your device, and a shared link carries the line itself.</p></li>
+        <li><h3>Every activity</h3><p>From a family hike to a north face, a ski tour or a flight: one map, with the tools each activity needs.</p></li>
+        <li><h3>Community routes</h3><p>Camptocamp and Skitour side by side, the same line told by both shown once, every page linked back to the people who wrote it.</p></li>
+        <li><h3>Open data, credited</h3><p>National maps and photos, laser scans, satellite snow, forecasts: every source is named on the map and below.</p></li>
+        <li><h3>Honest about what it knows</h3><p>A verdict says what it was computed from; what a page does not say is said as not known. A line it draws is called a guess.</p></li>
+      </ul>
+    </section>
+
+    <section id="data" class="section" aria-labelledby="data-title">
+      <header class="head">
+        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Data and credits</p>
+        <h2 id="data-title">Built on what others share.</h2>
+        <p class="lede">Rimaye's data is not its own. Each source keeps its licence, and the map credits it wherever it shows.</p>
+      </header>
+      <div class="table-wrap">
+        <table class="credits">
+          <thead><tr><th scope="col">What</th><th scope="col">From</th><th scope="col">Terms</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Itineraries, summits, huts, crags</th><td><a href="https://www.camptocamp.org">Camptocamp</a></td><td>CC BY-SA 3.0, linked back</td></tr>
+            <tr><th scope="row">Outings and trip reports</th><td><a href="https://www.camptocamp.org">Camptocamp</a></td><td>CC BY-NC-ND 3.0, shown as written, author credited</td></tr>
+            <tr><th scope="row">Ski touring topos, outings, refuges</th><td><a href="https://skitour.fr">Skitour</a></td><td>CC BY-SA 4.0 and CC BY-NC-ND 4.0</td></tr>
+            <tr><th scope="row">Crags Camptocamp lacks</th><td><a href="https://climbingaway.fr">ClimbingAway</a></td><td>Credited and linked beside every figure</td></tr>
+            <tr><th scope="row">Terrain and relief</th><td><a href="https://mapterhorn.com/attribution">Mapterhorn</a>: national LiDAR, Copernicus elsewhere</td><td>Open data, each country credited</td></tr>
+            <tr><th scope="row">Aerial photos and maps, France</th><td><a href="https://geoservices.ign.fr">IGN</a></td><td>Licence Ouverte Etalab 2.0</td></tr>
+            <tr><th scope="row">Aerial photos and maps, Switzerland</th><td><a href="https://www.swisstopo.admin.ch">swisstopo</a></td><td>Open data</td></tr>
+            <tr><th scope="row">Aerial photos, Austria</th><td><a href="https://basemap.at">basemap.at</a></td><td>CC BY 4.0</td></tr>
+            <tr><th scope="row">Satellite elsewhere</th><td>Esri World Imagery</td><td>Esri, Maxar, Earthstar Geographics</td></tr>
+            <tr><th scope="row">Winter snow</th><td>Copernicus Sentinel-2, through Esri</td><td>Copernicus data, credited</td></tr>
+            <tr><th scope="row">Avalanche danger and bulletins</th><td>Each warning service, gathered by <a href="https://avalanche.report">avalanche.report</a>; regions from EAWS</td><td>Each service's terms; regions CC0</td></tr>
+            <tr><th scope="row">Forecasts and model wind</th><td><a href="https://open-meteo.com">Open-Meteo</a></td><td>CC BY 4.0</td></tr>
+            <tr><th scope="row">Live wind stations</th><td><a href="https://winds.mobi">winds.mobi</a></td><td>Free, no monetisation</td></tr>
+            <tr><th scope="row">Flying sites</th><td><a href="https://federation.ffvl.fr">FFVL</a> on data.gouv.fr</td><td>Licence Ouverte 2.0</td></tr>
+            <tr><th scope="row">The Topo map, trails, pistes, places and roads</th><td>OpenStreetMap, through Waymarked Trails, OpenSnowMap, OpenFreeMap, Nominatim, BRouter and FOSSGIS's OSRM</td><td>ODbL</td></tr>
+            <tr><th scope="row">Photos where Camptocamp has none</th><td><a href="https://commons.wikimedia.org">Wikimedia Commons</a></td><td>Each photo's own licence and author</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The national maps on the cards above are credited on each card. Thank you to everyone who writes up a route, reports an outing, keeps a station running or publishes a map.</p>
+    </section>
+
+    <section id="beta" class="section beta" aria-labelledby="beta-title">
+      <div class="split">
+        <header class="head">
+          <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>The beta</p>
+          <h2 id="beta-title">It is a beta. Tell us what is wrong.</h2>
+          <p class="lede">Something wrong, missing, or just great? The Feedback button sits on the map at all times: a message, and your email if you want an answer. Each message is read, and becomes a card on the public roadmap or joins one.</p>
+          <div class="actions">
+            <a class="button" href="/">Open the map</a>
+            <a class="button quiet" href="/?roadmap">Roadmap and what's new</a>
+          </div>
+          <p class="note">Want the iPhone app? Ask for it through Feedback.</p>
+        </header>
+        <div class="roadmap" role="group" aria-label="Roadmap, 3 December 2026">
+          <section>
+            <h3>In progress</h3>
+            <ul>
+              <li>Public launch</li>
+              <li>Satellite imagery outside France under an open licence</li>
+            </ul>
+          </section>
+          <section>
+            <h3>Planned</h3>
+            <ul>
+              <li>French interface</li>
+              <li>Offline maps in the browser</li>
+              <li>Sharper terrain from national LiDAR</li>
+              <li>Small summits and ski-tour pistes from OpenStreetMap</li>
+              <li>Live Activity on the Lock Screen</li>
+            </ul>
+          </section>
+          <section>
+            <h3>Suggested</h3>
+            <ul>
+              <li>Accounts and sync between devices</li>
+              <li>Webcams on the map</li>
+              <li>Android app</li>
+              <li>Apple Watch and Apple Health</li>
+              <li>Miles and feet</li>
+            </ul>
+          </section>
+          <p class="footnote">The roadmap as of 3 December 2026. The live one is in the map, under Beta.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <p class="sign"><span>Rimaye</span>All the mountains in one place.</p>
+      <a class="button" href="/">Open the map</a>
+    </div>
+    <div class="foot-links">
+      <a href="/">The map</a>
+      <a href="/?roadmap">Roadmap</a>
+      <a href="/?whats-new">What's new</a>
+      <a href="#data">Data and credits</a>
+    </div>
+    <p class="small">A rimaye is the crack where a glacier pulls away from the mountain: the first thing to cross on the way up. Rimaye helps you read the mountain; it does not tell you it is safe.</p>
+  </footer>
+</body>
+</html>

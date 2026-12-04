@@ -650,6 +650,7 @@ body.flying .sidebar { transform: translateX(-24px); }
   .lane { scroll-snap-align: start; }
 }
 button.link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); }
+a.link { color: var(--accent); text-decoration: none; }
 .feedback { width: min(460px, calc(100vw - 16px)); padding: 0 20px 16px; border: 0; border-radius: var(--radius); color: var(--ink); }
 .feedback::backdrop { background: rgba(6, 8, 12, 0.62); }
 .feedback header { display: flex; align-items: center; justify-content: space-between; margin: 0 -6px 0 0; padding: 14px 0 0; }
@@ -1093,8 +1094,8 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   .legend-more summary, .lines-fold summary, .other-ways summary, .beyond summary, .welcome-how summary, .safety-guide summary { padding-block: 14px; }
   .search { height: 44px; }
   /* Buttons inside a line of text keep the line; only the area that takes a tap grows. */
-  .acts-button, button.link { position: relative; }
-  .acts-button::before, button.link::before { content: ""; position: absolute; inset: -12px -4px; }
+  .acts-button, .link { position: relative; }
+  .acts-button::before, .link::before { content: ""; position: absolute; inset: -12px -4px; }
   /* Beta keeps its small outline, drawn inside a button a finger can hit. */
   .beta { min-height: 44px; padding: 0 9px; border-color: transparent; }
   .beta::before { inset: 13px 2px; border: 1px solid var(--accent); border-radius: 999px; }
