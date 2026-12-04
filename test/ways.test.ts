@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byStart, drivesFirst, endName, latestReports, noGpx, startNotes, wayNotes } from '../web/src/ways.ts';
+import {
+  byStart,
+  drivesFirst,
+  endName,
+  latestReports,
+  noGpx,
+  startNotes,
+  waitingEnd,
+  wayNotes,
+} from '../web/src/ways.ts';
 import type { DocCard, DocDetail, Place, RecentOuting, Way } from '../web/src/types.ts';
 
 const doc = (source: string, up: number | null = 1300): DocCard => ({
@@ -115,6 +124,15 @@ test('an end tapped on the map takes the name of the place it is on, or says it 
   assert.equal(endName([6, 45.004], summit), 'near Grand Colon');
   assert.equal(endName([6, 45.02], summit), '45.0200, 6.0000');
   assert.equal(endName([6.12345, 45.98765], null), '45.9877, 6.1235');
+});
+
+test('a tap on the map gives the end asked for next, then the one still empty, then nothing', () => {
+  const here = { at: [6, 45], name: null };
+  assert.equal(waitingEnd({ from: null, to: null }, 'from'), 'from');
+  assert.equal(waitingEnd({ from: null, to: null }, 'to'), 'to');
+  assert.equal(waitingEnd({ from: here, to: null }, 'from'), 'to', 'the start is given: the tap is the goal');
+  assert.equal(waitingEnd({ from: null, to: here }, 'to'), 'from');
+  assert.equal(waitingEnd({ from: here, to: here }, 'from'), null);
 });
 
 test('the reports of a way both sites tell come together, the newest first, each with its site', () => {

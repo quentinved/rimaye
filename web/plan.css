@@ -224,7 +224,6 @@ body.flying .plan-banner { opacity: 0; }
 /* Each way found has its colour, the same on its card and on the map; Versant's own line is the orange dashes. */
 .way .way-swatch { width: 4px; }
 .way.guess .way-swatch { background: repeating-linear-gradient(to bottom, #ff6a3d 0 6px, transparent 6px 10px); }
-.way.lit { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .way .way-no-gpx { color: var(--ink-3); white-space: normal; line-height: 1.4; }
 .plan-ways button[style] { box-shadow: inset 4px 0 0 var(--way); padding-left: 14px; }
 

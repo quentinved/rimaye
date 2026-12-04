@@ -64,7 +64,7 @@ import type {
 } from 'maplibre-gl';
 import type { LngLat } from './geo.ts';
 import type { Profile, ProfileStats } from './profile.ts';
-import type { Planner } from './planner.ts';
+import type { Planner, PlanPoint } from './planner.ts';
 import type { Places } from './places.ts';
 import type {
   DocCard,
@@ -161,8 +161,9 @@ export interface CatalogOptions {
   places: Places;
   filters: () => CatalogFilters;
   navigate: Navigate;
-  /** True while a click on the map belongs to the planner or to Fly. */
-  inPlanMode: () => boolean;
+  /** What a click on the map does in place of opening the itinerary under it, as a tip ends ("Click to start
+   *  here"); null when the click opens it. */
+  taken: () => string | null;
   /** True when a photo dot is under this point of the screen. */
   photoAt: (pt: Point) => boolean;
   /** Shows these photos full screen, at the one given. */
@@ -183,16 +184,18 @@ export interface Catalog {
   stopFlight(): void;
   /** Keeps these itineraries bright on the map while the others step back; null brings every line back. */
   spotlight(docs: readonly DocLink[] | null): void;
+  /** The itinerary marker under this point of the screen: where it stands and its name. A line is no place. */
+  markAt(pt: Point): PlanPoint | null;
 }
 
 const ref = (d: DocLink): string => `${d.source}/${d.kind}/${d.id}`;
 const link = ({ source, kind, id, title }: MapDocProperties): DocLink => ({ source, kind, id, title });
-const cragTip = (p: MapCragProperties): string =>
+const cragTip = (p: MapCragProperties, hint: string): string =>
   `<i class="tip-bar" style="background:${activityColor(p.activity)}"></i>
   <small class="tip-kind" style="color:${activityColor(p.activity)}">${p.n ? `Crag · ${p.n} routes` : 'Crag'}${sourceBadge(p.source, true)}</small>
   <b>${escapeHtml(p.title)}</b>
   ${p.grades ? `<span class="facts"><span>${escapeHtml(p.grades)}</span></span>` : ''}
-  <small class="tip-hint">Click for its page: grades, routes, topos</small>`;
+  <small class="tip-hint">${escapeHtml(hint)}</small>`;
 
 // A map feature's properties, in the shape the cards take.
 const fromMap = (p: MapDocProperties): CardDoc => ({
@@ -270,7 +273,7 @@ const plainSummary = (s: string | null | undefined): string =>
 
 export function createCatalog(
   map: MapLibreMap,
-  { profile, planner, places, filters, navigate, inPlanMode, photoAt, showPhotos, wish, flyingSites }: CatalogOptions,
+  { profile, planner, places, filters, navigate, taken, photoAt, showPhotos, wish, flyingSites }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
   let tip: Popup | null = null;
@@ -373,7 +376,8 @@ export function createCatalog(
     if (id !== null) map.setFeatureState({ source: 'catalog', id }, { hover: true });
   };
   // A box around the pointer also makes thin lines easy to catch. Lines win over dots, routes over outings.
-  const HIT = ['catalog-routes', 'catalog-outings', 'catalog-points', 'catalog-crags'];
+  // From afar, a dot standing alone is one itinerary too.
+  const HIT = ['catalog-routes', 'catalog-outings', 'catalog-points', 'catalog-crags', 'overview-points'];
   const featuresAt = (pt: Point): (DocFeature | CragFeature)[] => {
     const found = map.queryRenderedFeatures(tapBox(pt, 9), {
       layers: HIT.filter((id) => map.getLayer(id)),
@@ -450,10 +454,26 @@ export function createCatalog(
         .querySelector(`[data-doc="${CSS.escape(ref(selected))}"]`)
         ?.setAttribute('aria-current', 'true');
   }
+  // A line under the pointer lights its card in the list, as a card lights its line. The list scrolls to it only
+  // once the pointer rests: a sweep across the map must not drag the panel along.
+  let litCard: HTMLElement | null = null;
+  let litLate: ReturnType<typeof setTimeout> | undefined;
+  function lightCard(doc: string | null): void {
+    const el = doc
+      ? document.querySelector<HTMLElement>(`.view:not([hidden]) .card[data-doc="${CSS.escape(doc)}"]`)
+      : null;
+    if (el === litCard) return;
+    clearTimeout(litLate);
+    litCard?.classList.remove('lit');
+    litCard = el;
+    el?.classList.add('lit');
+    if (el) litLate = setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300);
+  }
   const clearHover = (): void => {
     if (hoverId === null && !tip?.isOpen()) return;
-    if (!inPlanMode()) map.getCanvas().style.cursor = '';
+    if (!taken()) map.getCanvas().style.cursor = ''; // a tab that takes the click keeps its own cursor
     setHover(null);
+    lightCard(null);
     tip?.remove();
   };
   let hoverAt = 0;
@@ -467,20 +487,25 @@ export function createCatalog(
     else hover(e);
   });
   function hover(e: MapMouseEvent): void {
-    if (inPlanMode()) return;
     hoverAt = performance.now();
     if (picker?.isOpen()) return clearHover();
     const hits = featuresAt(e.point);
     const f = hits[0];
     if (!f) return clearHover();
-    map.getCanvas().style.cursor = 'pointer';
+    const takes = taken();
+    if (!takes) map.getCanvas().style.cursor = 'pointer';
     setHover(f.id ?? null);
     const p = f.properties;
-    if (p.kind === 'crag') return showTip(e.lngLat, cragTip(p));
+    if (p.kind === 'crag') {
+      lightCard(null);
+      return showTip(e.lngLat, cragTip(p, takes ?? 'Click for its page: grades, routes, topos'));
+    }
     const cond = CONDITIONS[p.condition ?? ''];
     const crag = (p.n ?? 0) > 1;
+    lightCard(crag ? null : ref(p));
     const hint =
-      hits.length > 1
+      takes ??
+      (hits.length > 1
         ? `${hits.length} itineraries here · click to choose`
         : crag
           ? 'Click for the list of its routes, easiest first'
@@ -488,7 +513,7 @@ export function createCatalog(
             ? 'Open now · click the map beside it to unselect'
             : p.line
               ? 'Click to open · line, profile, fly-over'
-              : 'Click to open';
+              : 'Click to open');
     const kind = crag
       ? `${p.activity === 'rock_climbing' ? 'Crag' : 'Climbing spot'} · ${p.n} routes`
       : p.kind === 'outing'
@@ -500,7 +525,7 @@ export function createCatalog(
       <b>${escapeHtml(p.title)}</b>
       <span class="facts">${crag ? (p.grades ? `<span>${escapeHtml(p.grades)}</span>` : '') : facts(fromMap(p))}${cond ? `<span><i class="dot" style="background:${cond.color}"></i>Reported: ${cond.label}</span>` : ''}</span>
       ${crag || p.line ? '' : `<span class="tip-none">${noLineText(p)}</span>`}
-      <small class="tip-hint">${hint}</small>`;
+      <small class="tip-hint">${escapeHtml(hint)}</small>`;
     showTip(e.lngLat, html);
   }
   let tipHtml = '';
@@ -531,7 +556,7 @@ export function createCatalog(
     return paths && pictogram(paths);
   });
   map.on('click', (e: MapMouseEvent) => {
-    if (inPlanMode() || e.defaultPrevented || photoAt(e.point)) return; // a photo dot under the pointer opens the photo
+    if (taken() || e.defaultPrevented || photoAt(e.point)) return; // a photo dot under the pointer opens the photo
     if (performance.now() - flightEndedAt < 600) return; // this click only stopped the fly-over
     const found = featuresAt(e.point);
     const place = found.find(isCrag)?.properties;
@@ -559,14 +584,9 @@ export function createCatalog(
     )
       $('#detail-back').click();
   });
-  map.on('click', 'overview-points', (e: MapLayerMouseEvent) => {
-    if (inPlanMode()) return;
-    const [hit] = e.features as DocFeature[];
-    if (hit) open(link(hit.properties));
-  });
   map.on('click', 'overview-clusters', (e: MapLayerMouseEvent) => {
     const [f] = e.features as ClusterFeature[];
-    if (!f || inPlanMode()) return;
+    if (!f || taken() || e.defaultPrevented) return;
     geojsonSource(map, 'catalog-overview')
       .getClusterExpansionZoom(f.properties.cluster_id)
       .then(
@@ -1287,5 +1307,10 @@ export function createCatalog(
     close,
     stopFlight: () => stopFlight?.(),
     spotlight,
+    markAt(pt: Point): PlanPoint | null {
+      const mark = featuresAt(pt).find((f) => f.geometry.type === 'Point');
+      const [lon, lat] = mark?.geometry.type === 'Point' ? mark.geometry.coordinates : [];
+      return mark && lon !== undefined && lat !== undefined ? { at: [lon, lat], name: mark.properties.title } : null;
+    },
   };
 }
