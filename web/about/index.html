@@ -6,6 +6,9 @@
   <title>Rimaye · a free 3D map of every mountain, every route</title>
   <meta name="description" content="Rimaye is a free 3D mountain map for hiking, ski touring, climbing, paragliding and more: the routes and recent outings of Camptocamp and Skitour, each country's own map, slope angles, the sun at any hour, satellite snow, the avalanche bulletin and the wind. No account.">
   <link rel="canonical" href="https://versant.quentinvedrenne.com/about/">
+  <link rel="alternate" hreflang="en" href="https://versant.quentinvedrenne.com/about/">
+  <link rel="alternate" hreflang="fr" href="https://versant.quentinvedrenne.com/about/fr/">
+  <link rel="alternate" hreflang="x-default" href="https://versant.quentinvedrenne.com/about/">
   <meta name="theme-color" content="#0b0d12">
   <link rel="icon" href="../favicon.ico?v=letter" sizes="32x32">
   <link rel="icon" href="../favicon.svg?v=letter" type="image/svg+xml">
@@ -43,6 +46,7 @@
       <a href="#iphone">iPhone</a>
       <a href="#beta">Beta</a>
     </nav>
+    <a class="lang" href="fr/" hreflang="fr" lang="fr" title="Cette page en français">FR</a>
     <a class="button small" href="/">Open the map</a>
   </header>
 
@@ -50,10 +54,6 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-media">
         <img class="hero-still" src="media/hero.webp" width="1920" height="1080" alt="The Mont Blanc massif in 3D on Rimaye's map in summer: glaciers, ridges and the routes up them drawn in colour.">
-        <video class="hero-film" autoplay muted loop playsinline poster="media/hero.webp" aria-hidden="true" tabindex="-1">
-          <source src="media/hero-960.mp4" type="video/mp4" media="(max-width: 760px)">
-          <source src="media/hero.mp4" type="video/mp4">
-        </video>
       </div>
       <div class="hero-text">
         <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Free 3D mountain map · in beta</p>
@@ -65,9 +65,9 @@
         </div>
       </div>
       <div class="hero-foot">
-        <p class="readout"><b>Mont Blanc massif</b> Summer imagery on the 3D relief, the routes in colour by difficulty</p>
-        <input type="checkbox" id="film-toggle" class="sr-only">
-        <label for="film-toggle" class="chip"><span class="say-pause">Pause the film</span><span class="say-play">Play the film</span></label>
+        <p class="readout"><b>Mont Blanc massif, live</b> The map itself: summer photos on the 3D relief, the ridges’ shadows at 8:30 on a July morning</p>
+        <input type="checkbox" id="turn-toggle" class="sr-only">
+        <label for="turn-toggle" class="chip"><span class="say-pause">Pause</span><span class="say-play">Play</span></label>
       </div>
     </section>
 
@@ -91,12 +91,15 @@
         <h2 id="three-d-title">See the face before you stand under it.</h2>
         <p class="lede">Rimaye draws the relief from the sharpest open laser scans each country publishes, and lays on it the national aerial photos where they exist. Tilt it, turn it, then fly over the line you are going to take.</p>
       </header>
+      <div class="scrub">
       <figure class="shot wide">
         <video controls loop muted playsinline preload="none" poster="media/flyover.webp" width="1920" height="1080" aria-describedby="flyover-caption">
+          <source src="media/flyover-960.mp4" type="video/mp4" media="(max-width: 760px)">
           <source src="media/flyover.mp4" type="video/mp4">
         </video>
-        <figcaption id="flyover-caption"><b>Fly over</b> The Lac Blanc hike from La Flégère, flown by the map itself (here at three times its speed). The camera follows the line, and the sun lights each place from where it stands at the hour you would pass: leave at eight, and the morning's shadows lie across the slope. Record video saves the flight as a film. Any itinerary, any GPS track, any line you plan.</figcaption>
+        <figcaption id="flyover-caption"><b>Fly over</b> The Lac Blanc hike from La Flégère, flown by the map itself. The camera follows the line, and the sun lights each place from where it stands at the hour you would pass: leave at eight, and the morning's shadows lie across the slope. Record video saves the flight as a film. Any itinerary, any GPS track, any line you plan.</figcaption>
       </figure>
+      </div>
       <ul class="facts four">
         <li><h3>Relief from laser scans</h3><p>Terrain from Mapterhorn: the best open LiDAR of each country, in France, Switzerland, Austria and Italy among them, and Copernicus 30 m everywhere else.</p></li>
         <li><h3>Photos down to 10 cm</h3><p>Aerial photos from IGN in France, swisstopo in Switzerland and basemap.at in Austria, matched in colour where they meet. Steep walls get plain rock, shaped by the relief.</p></li>
@@ -306,12 +309,16 @@
           <figcaption><b>The terrain filter</b> Colour the ground that matches a slope, the aspects and the altitudes the bulletin names, and see where your line crosses it.</figcaption>
         </figure>
       </div>
+      <div class="scrub" data-from="06:30" data-to="11:00">
       <figure class="shot wide">
         <video controls loop muted playsinline preload="none" poster="media/sun.webp" width="1920" height="1080" aria-describedby="sun-caption">
+          <source src="media/sun-960.mp4" type="video/mp4" media="(max-width: 760px)">
           <source src="media/sun.mp4" type="video/mp4">
         </video>
+        <output class="clock" aria-hidden="true">06:30</output>
         <figcaption id="sun-caption"><b>The sun at any hour</b> A July morning on the Mont Blanc massif, from first light: each face lit from where the sun really is and each ridge casting its shadow across the glaciers, so you know which slope softens first and which stays cold.</figcaption>
       </figure>
+      </div>
       <ul class="facts three">
         <li><h3>Steep ground against the bulletin</h3><p>Every itinerary and every planned line says how much of it crosses slopes of 30° and more, on which aspects and altitudes, and whether they are the ones today's bulletin names.</p></li>
         <li><h3>Snow a satellite saw</h3><p>Winter lays real Copernicus Sentinel-2 snow on the photos, cloud told apart from snow, from the clearest pass of the last months or the latest one.</p></li>
@@ -433,7 +440,7 @@
             <a class="button" href="/">Open the map</a>
             <a class="button quiet" href="/?roadmap">Roadmap and what's new</a>
           </div>
-          <p class="note">Want the iPhone app? Ask for it through Feedback.</p>
+          <p class="note">The iPhone app is in beta on TestFlight: <a href="#iphone">what it does</a>.</p>
         </header>
         <div class="roadmap" role="group" aria-label="Roadmap, 3 December 2026">
           <section>
@@ -471,7 +478,7 @@
 
   <footer class="foot">
     <div class="foot-top">
-      <p class="sign"><span>Rimaye</span>All the mountains in one place.</p>
+      <p class="sign"><span>Rimaye</span>All the mountains in one place.<small>Made in Chamonix.</small></p>
       <a class="button" href="/">Open the map</a>
     </div>
     <div class="foot-links">
@@ -479,8 +486,10 @@
       <a href="/?roadmap">Roadmap</a>
       <a href="/?whats-new">What's new</a>
       <a href="#data">Data and credits</a>
+      <a href="fr/" hreflang="fr" lang="fr">Français</a>
     </div>
     <p class="small">A rimaye is the crack where a glacier pulls away from the mountain: the first thing to cross on the way up. Rimaye helps you read the mountain; it does not tell you it is safe.</p>
   </footer>
+  <script type="module" src="/src/about-page.ts"></script>
 </body>
 </html>

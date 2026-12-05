@@ -1606,7 +1606,13 @@ export function pictogram(paths: readonly string[]): ImageData | null {
   return g.getImageData(0, 0, S, S);
 }
 
-export function createMap(container: string | HTMLElement, view: MapView): MapLibreMap {
+/** The map with every source and layer. `showcase`: a picture that moves by itself (the /about/ page's hero), which
+ *  takes no touch, keeps no address and has no controls but its credits. */
+export function createMap(
+  container: string | HTMLElement,
+  view: MapView,
+  { showcase = false }: { showcase?: boolean } = {},
+): MapLibreMap {
   const map = new maplibregl.Map({
     container,
     style: style(),
@@ -1615,25 +1621,29 @@ export function createMap(container: string | HTMLElement, view: MapView): MapLi
     bearing: view.bearing,
     pitch: 66,
     maxPitch: 85,
-    hash: true,
+    hash: !showcase,
+    interactive: !showcase,
     attributionControl: { compact: true },
     fadeDuration: 0,
     maxZoom: 17.6, // past this the photos have no more detail to give: zooming further only shows blur
-    // Retina screens draw 4× the pixels for little visible gain on a 3D map: 1.5× keeps it sharp and fluid.
-    pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+    // Retina screens draw 4× the pixels for little visible gain on a 3D map: 1.5× keeps it sharp and fluid; a phone
+    // turning the showcase for minutes keeps its battery with less.
+    pixelRatio: Math.min(window.devicePixelRatio || 1, showcase && window.innerWidth < 760 ? 1.25 : 1.5),
     // Inside the iPhone app, the tiles it keeps for offline areas are asked through it.
     transformRequest: (url) => ({ url: viaApp(url) }),
   });
-  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  map.addControl(
-    new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
-    'top-right',
-  );
-  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
   // A tile with no data answers 404 (IGN over Italy, say) and the layer below shows: expected, not an error.
   map.on('error', (e) => {
     if ((e.error as { status?: number }).status !== 404) console.error(e.error);
   });
+  if (!showcase) {
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(
+      new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
+      'top-right',
+    );
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  }
   map.setMissingStyleImageResolver((id) => {
     for (const make of imageMakers) {
       const image = make(id);

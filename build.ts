@@ -16,6 +16,9 @@ const out = 'deploy/dist/web';
 const WORKER_REF = "'./terrain-worker.ts'";
 const APP_REF = 'src="src/app.ts"';
 const ADMIN_REF = 'src="../src/admin-page.ts"';
+const ABOUT_REF = 'src="/src/about-page.ts"';
+// The showcase page and its translations.
+const ABOUT_PAGES = ['about/index.html', 'about/fr/index.html'];
 const HASHED = /-[A-Z0-9]{8}\.(js|css)(\.map)?$/;
 // MapLibre comes from npm, the same package that gives its types. Its folder carries the version, so a new
 // MapLibre is never served from a browser's year-long cache of the old one.
@@ -48,28 +51,25 @@ async function run(): Promise<string[]> {
     recursive: true,
     filter: (f) => !f.startsWith(`${src}${sep}src`) && !/\.tmp\b/.test(basename(f)),
   });
-  for (const f of ['dist/maplibre-gl.mjs', 'dist/maplibre-gl-worker.mjs', 'LICENSE.txt']) {
+  for (const f of ['dist/maplibre-gl.mjs', 'dist/maplibre-gl-worker.mjs', 'dist/maplibre-gl.css', 'LICENSE.txt']) {
     cpSync(`node_modules/maplibre-gl/${f}`, `${out}/${maplibre}${basename(f)}`);
   }
 
   const worker = await emit({ entryPoints: [`${src}/src/terrain-worker.ts`], entryNames: '[name]-[hash]' });
-  const app = await emit({
-    entryPoints: [`${src}/src/app.ts`],
-    entryNames: '[name]-[hash]',
-    // esbuild leaves `new URL('./terrain-worker.ts', import.meta.url)` alone: point it at the built worker.
-    plugins: [
-      {
-        name: 'hashed-worker',
-        setup(b) {
-          b.onLoad({ filter: /[\\/]terrain\.ts$/ }, ({ path }) => {
-            const code = readFileSync(path, 'utf8');
-            assert(code.includes(WORKER_REF), `${path} no longer starts its worker with ${WORKER_REF}`);
-            return { contents: code.replace(WORKER_REF, `'./${worker}'`), loader: 'ts' };
-          });
-        },
+  // esbuild leaves `new URL('./terrain-worker.ts', import.meta.url)` alone: point it at the built worker.
+  const plugins: BuildOptions['plugins'] = [
+    {
+      name: 'hashed-worker',
+      setup(b) {
+        b.onLoad({ filter: /[\\/]terrain\.ts$/ }, ({ path }) => {
+          const code = readFileSync(path, 'utf8');
+          assert(code.includes(WORKER_REF), `${path} no longer starts its worker with ${WORKER_REF}`);
+          return { contents: code.replace(WORKER_REF, `'./${worker}'`), loader: 'ts' };
+        });
       },
-    ],
-  });
+    },
+  ];
+  const app = await emit({ entryPoints: [`${src}/src/app.ts`], entryNames: '[name]-[hash]', plugins });
 
   // Every local stylesheet the page links, in the page's order, becomes one file where the first one was.
   let html = readFileSync(`${src}/index.html`, 'utf8');
@@ -98,8 +98,24 @@ async function run(): Promise<string[]> {
   assert(adminHtml.includes(ADMIN_REF), `web/admin/index.html no longer contains: ${ADMIN_REF}`);
   writeFileSync(`${out}/admin/index.html`, adminHtml.replace(ADMIN_REF, `src="../assets/${admin}"`));
 
+  // The showcase page: a small script for its motion, which loads MapLibre and the live hero only when the hero can run.
+  const hero = await emit({ entryPoints: [`${src}/src/about-hero.ts`], entryNames: '[name]-[hash]', plugins });
+  const about = await emit({
+    entryPoints: [`${src}/src/about-page.ts`],
+    entryNames: '[name]-[hash]',
+    define: { HERO_SCRIPT: JSON.stringify(`/assets/${hero}`), MAPLIBRE_DIR: JSON.stringify(`/${maplibre}`) },
+    // Loaded when the page runs, not bundled.
+    external: ['/assets/*'],
+  });
+  const aboutPages = ABOUT_PAGES.filter((page) => existsSync(`${src}/${page}`));
+  for (const page of aboutPages) {
+    const html = readFileSync(`${src}/${page}`, 'utf8');
+    assert(html.includes(ABOUT_REF), `web/${page} no longer contains: ${ABOUT_REF}`);
+    writeFileSync(`${out}/${page}`, html.replace(ABOUT_REF, `src="/assets/${about}"`));
+  }
+
   // Self-check: the pages only point at files that exist, and the app starts the worker that was built.
-  for (const page of ['index.html', 'admin/index.html']) {
+  for (const page of ['index.html', 'admin/index.html', ...aboutPages]) {
     for (const [, ref] of readFileSync(`${out}/${page}`, 'utf8').matchAll(
       /(?:src|href)="(?!https?:|data:|\/|#)([^"]+)"/g,
     )) {
@@ -113,12 +129,12 @@ async function run(): Promise<string[]> {
   );
 
   // Earlier builds' files go once they are an hour old: by then no open page or parallel build needs them.
-  const current = [app, worker, css, admin].flatMap((f) => [f, `${f}.map`]);
+  const current = [app, worker, css, admin, hero, about].flatMap((f) => [f, `${f}.map`]);
   for (const f of readdirSync(`${out}/assets`)) {
     const path = `${out}/assets/${f}`;
     if (HASHED.test(f) && !current.includes(f) && Date.now() - statSync(path).mtimeMs > 3600e3) rmSync(path);
   }
-  return [app, worker, css, admin];
+  return [app, worker, css, admin, about, hero];
 }
 
 const report = (files: readonly string[]): string =>

@@ -21,6 +21,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -107,7 +108,7 @@ pub async fn serve(
         .route("/api/covers", get(covers))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
         .fallback_service(ServeDir::new(web))
-        .layer(CompressionLayer::new())
+        .layer(CompressionLayer::new().compress_when(compressible()))
         .layer(axum::middleware::from_fn(cache_assets))
         // Revalidate every time (cheap 304s): a new deploy must never run next to stale cached modules.
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -1208,10 +1209,29 @@ async fn file_feedback(
     Ok(Json(json!({ "filed": true })))
 }
 
+/// What the server gzips: what tower-http would, but no film. A browser seeks in a film by asking for byte ranges,
+/// which a compressed answer cannot give: the films the showcase page plays with the scroll would stay on their
+/// first frame.
+fn compressible() -> impl Predicate {
+    DefaultPredicate::new().and(NotForContentType::const_new("video/"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use rstest::rstest;
+
+    #[test]
+    fn films_are_sent_as_they_are_so_a_browser_can_seek_in_them() {
+        let response = |content_type: &str| {
+            Response::builder()
+                .header(header::CONTENT_TYPE, content_type)
+                .body(axum::body::Body::from(vec![b'x'; 4096]))
+                .unwrap()
+        };
+        assert!(!compressible().should_compress(&response("video/mp4")));
+        assert!(compressible().should_compress(&response("text/html")));
+    }
 
     fn query(q: &str) -> Filters {
         axum::extract::Query::<Filters>::try_from_uri(&format!("/api/map?{q}").parse().unwrap()).unwrap().0

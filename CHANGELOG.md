@@ -61,6 +61,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   around here", with a circle on the map, a region or where you are, and get five places to go, each saying why
   it fits, what its trip reports say of that month and when it was last done. For paragliding, the take-offs
   around with tomorrow's wind.
+- **A page that shows what Rimaye does**, at /about/ and in French at /about/fr/: it opens on the live 3D map
+  of the Mont Blanc massif, and its films of the fly-over and of the sun crossing the massif play as you scroll.
 
 ### Changed
 
