@@ -38,6 +38,8 @@ export interface DockOptions {
   /** True in a tab that draws no itineraries (Ideas, Fly): there a tap on the map is the tab's, and a marker that
    *  cannot answer it is not drawn. */
   noLines: () => boolean;
+  /** A tool was switched on: what it shows needs the map in sight. */
+  toolOn: () => void;
   fly: Tool;
   huts: Tool;
   avalanche: Tool;
@@ -75,7 +77,7 @@ const LINE_LAYERS = [
 
 export function createDock(
   map: MapLibreMap,
-  { prefs, save, chip, planning, noLines, fly, huts, avalanche }: DockOptions,
+  { prefs, save, chip, planning, noLines, toolOn, fly, huts, avalanche }: DockOptions,
 ): Dock {
   let winter: WinterImagery | null = null;
   let sun: Sun | null = null;
@@ -83,7 +85,13 @@ export function createDock(
   const terrain = createTerrainFilter(map, { onToggle: () => syncDock() });
   const climbing = (): boolean => climbingOnly(chip().acts);
 
-  // The dock: the tools people reach for, on the map itself.
+  // The dock: the tools people reach for, on the map itself. On a small screen a row of bare icons says nothing:
+  // the tools fold into one button (style.css); open, they are a grid of named tools that folds again once one
+  // is picked.
+  const dock = $('.tool-dock');
+  const fold = document.createElement('button');
+  fold.type = 'button';
+  fold.className = 'dock-fold';
   let slopeOn = false; // the shading alone, without the winter avalanche danger
   let trailsOn = false;
   function syncDock(): void {
@@ -96,15 +104,18 @@ export function createDock(
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
     // One activity ticked: only what it uses. A tool still on stays until it is turned off, the tab open stays.
     const uses = chip().uses;
-    for (const b of $$('.dock [data-tool], [data-tab="fly"]')) {
+    for (const b of $$('.tool-dock [data-tool], [data-tab="fly"]')) {
       const on = b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'page';
       b.hidden = !!uses && !uses.includes(b.dataset.tool ?? b.dataset.tab ?? '') && !on;
     }
+    // A phone folds the tools into one button: it says how many are on. Lines keeps its own button there.
+    fold.dataset.on = String($$('[data-tool][aria-pressed="true"]:not([data-tool="lines"])', dock).length);
   }
-  $('.dock').addEventListener('click', (e) => {
+  $('.tool-dock').addEventListener('click', (e) => {
     const b = closest(e, '[data-tool]');
     const tool = b?.dataset.tool;
     if (!b || !tool) return;
+    if (tool !== 'lines' && b.getAttribute('aria-pressed') !== 'true') toolOn();
     if (tool === 'sun') return sun?.toggle();
     if (tool === 'wind') return fly.toggle();
     // Slope: with the day's avalanche danger in winter; the shading alone in summer, or when it was on already.
@@ -116,15 +127,7 @@ export function createDock(
     if (tool === 'lines') toggleLinesMenu();
   });
 
-  // On a small screen a row of bare icons says nothing: the tools fold into one button, the ones on beside it
-  // (style.css); open, they are a grid of named tools that folds again once one is picked.
-  const dock = $('.dock');
-  const fold = document.createElement('button');
-  fold.type = 'button';
-  fold.className = 'dock-fold';
-  let folding = true;
   function setFold(open: boolean): void {
-    if (!folding) return;
     dock.classList.toggle('folded', !open);
     fold.setAttribute('aria-expanded', String(open));
     fold.innerHTML = open ? `${ICON.close}<b>Close</b>` : `${ICON.filter}<b>Tools</b>`;
@@ -139,16 +142,8 @@ export function createDock(
     if (closest(e, '[data-tool]') && !dock.classList.contains('folded')) setTimeout(() => setFold(false), 350);
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!dock.classList.contains('folded') && !closest(e, '.dock')) setFold(false);
+    if (!dock.classList.contains('folded') && !closest(e, '.tool-dock')) setFold(false);
   });
-  // The iPhone app's MapPhone.js adds its own fold while it carries a copy of this one: the fold is then the app's.
-  // shortcut: delete with that block of MapPhone.js.
-  new MutationObserver((_, watch) => {
-    if ($$('.dock-fold', dock).length < 2) return;
-    folding = false;
-    fold.remove();
-    watch.disconnect();
-  }).observe(dock, { childList: true });
 
   const toggleLinesMenu = popover($('#lines-menu'), $('[data-tool="lines"]'));
   document.addEventListener('pointerdown', (e) => {
@@ -308,7 +303,7 @@ export function createDock(
     },
     setSlope,
     close() {
-      if (!dock.classList.contains('folded') && folding) setFold(false);
+      if (!dock.classList.contains('folded')) setFold(false);
       else if (!$('#layers').hidden) toggleLayers(false);
       else if (!$('#lines-menu').hidden) toggleLinesMenu(false);
       else return false;

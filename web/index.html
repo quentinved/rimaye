@@ -40,12 +40,11 @@
   </script>
   <script type="module" src="src/app.ts"></script>
 </head>
-<!-- sheet-collapsed: a phone opens on the map, its panel folded to the tabs (panel.ts). -->
+<!-- sheet-collapsed: a phone opens on the map, its sheet folded down to its first line (panel.ts). -->
 <body data-view="explore" data-season="summer" class="sheet-collapsed">
   <div id="map" aria-label="3D map"></div>
 
   <aside id="sidebar" class="sidebar glass" aria-label="Itineraries">
-    <button id="grabber" class="grabber" type="button" aria-label="Open the panel" aria-expanded="false"></button>
     <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" title="Drag to widen the panel, double-click for its usual width" tabindex="0"></div>
 
     <header class="brand">
@@ -78,6 +77,9 @@
         <button type="button" data-season="winter" aria-pressed="false"><span data-icon="snow"></span>Winter</button>
       </div>
     </div>
+    <!-- On a phone, the part of the panel a finger moves: the search and the tabs stay where they are (style.css). -->
+    <div class="sheet">
+    <button id="sheet-grab" class="grabber" type="button" aria-label="Open the panel" aria-expanded="false"></button>
     <div id="filters" class="filters" hidden>
       <fieldset class="filter-group"><legend>Terrain</legend>
         <div class="slider"><span>Ascent <output id="f-ascent-value">Any</output></span><div class="range" id="f-ascent"><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum ascent"><input type="range" min="0" max="3000" step="100" value="3000" aria-label="Maximum ascent"></div></div>
@@ -123,7 +125,7 @@
         <h3 class="section-title">Itineraries in view <button type="button" class="acts-button" id="explore-acts" data-lines aria-controls="lines-menu" title="Choose the activities: the same switches as Lines on the map">All activities</button></h3>
         <div id="explore-routes" class="list"></div>
         <p id="catalog-stats" class="footnote"></p>
-        <p class="footnote">Rimaye is in beta. Something wrong, missing, or just great? <button type="button" class="link" data-feedback>Send feedback</button> · <button type="button" class="link" data-board>Roadmap</button> · <button type="button" class="link" data-board="new">What’s new</button> · <a class="link" href="/about/" target="_blank" rel="noopener">About Rimaye</a></p>
+        <p class="footnote">Rimaye is in beta. Something wrong, missing, or just great? <button type="button" class="link" data-feedback>Send feedback</button> · <button type="button" class="link" data-welcome>How it works</button> · <button type="button" class="link" data-board>Roadmap</button> · <button type="button" class="link" data-board="new">What’s new</button> · <a class="link" href="/about/" target="_blank" rel="noopener">About Rimaye</a></p>
       </section>
 
       <section class="view" data-view="search" hidden>
@@ -295,11 +297,12 @@
         </div>
       </section>
     </div>
+    </div>
 
   </aside>
 
   <div class="map-tools">
-    <div class="dock glass" role="toolbar" aria-label="Map tools">
+    <div class="tool-dock glass" role="toolbar" aria-label="Map tools">
       <button type="button" data-tool="sun" aria-pressed="false" title="Light the mountain for any hour"><span data-icon="sun"></span><b>Sun</b></button>
       <button type="button" data-tool="avalanche" aria-pressed="false" title="Slope angle, in degrees and percent; in Winter, with today's avalanche danger and bulletin by region"><span data-icon="slope"></span><b>Slope</b></button>
       <button type="button" data-tool="terrain" aria-pressed="false" title="Highlight terrain by slope, aspect and altitude"><span data-icon="terrain"></span><b>Terrain</b></button>

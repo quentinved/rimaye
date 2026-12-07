@@ -1,6 +1,6 @@
-// The side panel: dragged wider, or over the whole window to read a topo. On a phone it is a bottom sheet that
-// follows a finger between three heights, as an iOS sheet does: folded to its tabs, half open, and almost the
-// whole screen.
+// The side panel: dragged wider, or over the whole window to read a topo. On a phone its lists are a bottom sheet
+// that follows a finger between three heights, as an iOS sheet does: folded to its first line, half open, and up
+// to the search; the search and the sections stay where they are, around the map (style.css).
 import { $, $$, ICON, SHEET, readStored, sheetHeights, writeStored } from './ui.ts';
 
 /** A height the phone's sheet rests at. */
@@ -39,13 +39,16 @@ export function settle(stops: readonly number[], h: number, speed: number): numb
 
 export function createPanel({ reading, onMove }: PanelOptions): Panel {
   const body = document.body;
-  const side = $('#sidebar');
-  const grab = $('#grabber');
+  const sheetEl = $('.sheet');
+  const grab = $('#sheet-grab');
+  const tabs = $('.tabbar');
   const phone = matchMedia(SHEET);
   const is = (name: string): boolean => body.classList.contains(name);
-  // The iPhone app's MapPhone.js drives this same sheet with its own copy of the code below, while it has one.
-  // shortcut: known by the style it adds; delete with that block of MapPhone.js.
-  const app = (): boolean => $$('head > style').some((s) => s.textContent?.includes('sheet-dragging'));
+  // The iPhone app has its own tab bar under the page: the sections ride on the sheet, under its handle.
+  if (navigator.userAgent.includes('VersantApp/')) {
+    body.classList.add('in-app');
+    grab.after(tabs);
+  }
 
   const stopNow = (): Stop => (is('sheet-collapsed') ? 'peek' : is('sheet-full') ? 'full' : 'half');
   function sheet(stop: Stop): void {
@@ -53,7 +56,14 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     body.classList.toggle('sheet-full', stop === 'full');
     grab.setAttribute('aria-expanded', String(stop !== 'peek'));
     grab.setAttribute('aria-label', stop === 'peek' ? 'Open the panel' : 'Fold the panel');
+    rest();
   }
+  /** Folded, the sheet still shows its first line: in sight, out of reach of a finger and of a screen reader. */
+  function rest(): void {
+    for (const el of [$('.views'), $('#filters')]) el.inert = phone.matches && is('sheet-collapsed');
+  }
+  rest();
+  phone.addEventListener('change', rest);
   /** Moves the sheet for a finger, and tells the map how far. */
   function moved(stop: Stop, ms: number): void {
     const from = sheetHeights().now;
@@ -63,7 +73,7 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
   // A tap on the handle unfolds the sheet, or folds it from any height.
   grab.addEventListener('click', () => moved(stopNow() === 'peek' ? 'half' : 'peek', 450));
 
-  // A drag is led by the pointer on the handle row and the tabs, by the touch on the rest of the panel: never both.
+  // A drag is led by the pointer on the handle (and the sections, in the app), by the touch on the lists: never both.
   // Times are the events' own: a page busy drawing the map hands them over in bursts.
   interface Drag {
     y: number;
@@ -80,9 +90,16 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     return Math.max(peek, Math.min(full, h));
   };
   function begin(y: number, t: number, by: Drag['by']): void {
-    if (!phone.matches || is('side-full') || app()) return;
+    if (!phone.matches || is('side-full')) return;
     // What is on screen now, halfway through a slide too.
-    drag = { y, by, h: window.innerHeight - side.getBoundingClientRect().top, moves: [[t, y]], last: y, moved: false };
+    drag = {
+      y,
+      by,
+      h: window.innerHeight - sheetEl.getBoundingClientRect().top,
+      moves: [[t, y]],
+      last: y,
+      moved: false,
+    };
   }
   function follow(y: number, t: number): void {
     if (!drag) return;
@@ -91,7 +108,7 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     drag.moved = dragged = true;
     body.classList.add('sheet-dragging');
     drag.moves.push([t, y]);
-    side.style.transform = `translateY(${side.offsetHeight - clamp(drag.h + drag.y - y)}px)`;
+    sheetEl.style.transform = `translateY(${sheetEl.offsetHeight - clamp(drag.h + drag.y - y)}px)`;
   }
   function release(y: number, t: number): void {
     const was = drag;
@@ -108,11 +125,11 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     const ms = Math.round(
       Math.max(240, Math.min(550, (4500 * Math.abs((stops[to] ?? h) - h)) / Math.max(Math.abs(speed), 1))),
     );
-    side.style.transitionDuration = `${ms}ms`;
-    side.style.removeProperty('transform');
+    sheetEl.style.transitionDuration = `${ms}ms`;
+    sheetEl.style.removeProperty('transform');
     body.classList.remove('sheet-dragging');
     moved(STOPS[to] ?? 'half', ms);
-    setTimeout(() => side.style.removeProperty('transition-duration'), ms);
+    setTimeout(() => sheetEl.style.removeProperty('transition-duration'), ms);
     setTimeout(() => (dragged = false), 80);
   }
   // The click that ends a drag is not a tap on the handle or on a tab.
@@ -126,8 +143,10 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     },
     true,
   );
-  for (const zone of [grab, $('.brand'), $('.tabbar')])
-    zone.addEventListener('pointerdown', (e) => begin(e.clientY, e.timeStamp, 'pointer'));
+  for (const zone of [grab, tabs])
+    zone.addEventListener('pointerdown', (e) => {
+      if (sheetEl.contains(zone)) begin(e.clientY, e.timeStamp, 'pointer');
+    });
   addEventListener('pointermove', (e) => {
     if (drag?.by === 'pointer') follow(e.clientY, e.timeStamp);
   });
@@ -139,20 +158,17 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     if (drag?.by === 'pointer') release(drag.last, e.timeStamp);
   });
 
-  // The rest of the panel hands a vertical drag to the sheet: the search and the rows above the list always; a list
-  // pushed up while the sheet is not at its tallest, or pulled down from its first line. Decided on the first move,
-  // while the page can still keep it from scrolling. A sideways swipe stays with a row of photos, a finger drawing
-  // on a canvas with the drawing.
+  // A list hands a vertical drag to the sheet when it is pushed up while the sheet is not at its tallest, or pulled
+  // down from its first line. Decided on the first move, while the page can still keep it from scrolling. A
+  // sideways swipe stays with a row of photos, a finger drawing on a canvas with the drawing.
   let pull: { x: number; y: number; t: number; sheet: boolean | null } | null = null;
-  side.addEventListener(
+  sheetEl.addEventListener(
     'touchstart',
     (e) => {
       const touch = e.touches[0];
       const own =
         e.target instanceof Element &&
-        e.target.closest(
-          '.grabber, .brand, .tabbar, canvas, textarea, select, input[type="range"], [draggable="true"]',
-        );
+        e.target.closest('.grabber, .tabbar, canvas, textarea, select, input[type="range"], [draggable="true"]');
       pull =
         touch && e.touches.length === 1 && !own
           ? { x: touch.clientX, y: touch.clientY, t: e.timeStamp, sheet: null }
@@ -160,7 +176,7 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     },
     { passive: true },
   );
-  side.addEventListener(
+  sheetEl.addEventListener(
     'touchmove',
     (e) => {
       const touch = e.touches[0];
@@ -185,8 +201,8 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     if (pull?.sheet && drag?.by === 'touch') release(e.changedTouches[0]?.clientY ?? drag.last, e.timeStamp);
     pull = null;
   };
-  side.addEventListener('touchend', done);
-  side.addEventListener('touchcancel', done);
+  sheetEl.addEventListener('touchend', done);
+  sheetEl.addEventListener('touchcancel', done);
   const sideEdge = $('#side-edge');
   function setSide(width: number | null): void {
     // Wider, the map would have no room left for its tool column and the cards they open beside it.

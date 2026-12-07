@@ -66,6 +66,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **A phone gets a layout of its own**: the search floats on the map, the sections are a bar along the foot of
+  the screen, and the lists are a sheet you pull up over the map, folded to one line while you look at the map.
+  The map's buttons stand in one column on the right (Tools counts the tools that are on), the Lines and base
+  map menus open from the foot of the screen, and a tool switched on folds the sheet to make room for its card.
 - **Draw is now Topo**, so it no longer reads like drawing a line on the map (that is Plan). Under a topo's photo,
   a **Climbers** field puts the names under the title, a click on the band goes to its title, and a **Photo
   credit** switch takes the credit off the picture; when the photo's licence asks for it, the editor says so.

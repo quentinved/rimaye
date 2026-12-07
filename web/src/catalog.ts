@@ -821,7 +821,7 @@ export function createCatalog(
   // ---- Detail ----
 
   /** The height of the map the phone's bottom sheet covers; none on a wide screen. */
-  const sheetCover = (): number => (onPhone() ? window.innerHeight - $('#sidebar').getBoundingClientRect().top : 0);
+  const sheetCover = (): number => (onPhone() ? window.innerHeight - $('.sheet').getBoundingClientRect().top : 0);
 
   /** Flies the camera to the whole line, relief included, in the part of the map no panel covers, turned to
    *  `bearing` (null: to the ground under the line, see viewBearing). The end of a fly-over uses it too. */

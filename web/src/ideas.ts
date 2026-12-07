@@ -963,7 +963,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     const padding = fitPadding();
     // The phone's sheet stands higher than half the screen while Ideas is open: fit above where it really is.
     if (onPhone()) {
-      const cover = window.innerHeight - $('#sidebar').getBoundingClientRect().top;
+      const cover = window.innerHeight - $('.sheet').getBoundingClientRect().top;
       padding.bottom = Math.min(Math.max(padding.bottom, cover + 20), window.innerHeight - padding.top - 120);
     }
     map.fitBounds(corners(a), { padding, maxZoom: 13, duration: 1200, essential: true });

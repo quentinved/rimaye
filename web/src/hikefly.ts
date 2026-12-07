@@ -285,8 +285,7 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
     const c = map.getCanvas();
     const box = fitPadding();
     // A phone's sheet may stand higher than half the screen.
-    if (onPhone())
-      box.bottom = Math.max(box.bottom, window.innerHeight - $('#sidebar').getBoundingClientRect().top + 10);
+    if (onPhone()) box.bottom = Math.max(box.bottom, window.innerHeight - $('.sheet').getBoundingClientRect().top + 10);
     const padding = { top: 0, left: 0, right: 0, bottom: onPhone() ? box.bottom : 0 };
     const [bearing, pitch] = [map.getBearing(), 55];
     const view = { bearing, pitch, fov: map.getVerticalFieldOfView(), width: c.clientWidth, height: c.clientHeight };

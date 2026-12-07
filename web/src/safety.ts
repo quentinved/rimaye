@@ -1119,7 +1119,7 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
       return;
     }
     if (b.dataset.safety !== 'guide') {
-      const tool = document.querySelector<HTMLElement>(`.dock [data-tool="${b.dataset.safety}"]`);
+      const tool = document.querySelector<HTMLElement>(`.tool-dock [data-tool="${b.dataset.safety}"]`);
       if (!tool) window.open(EUROPE_BULLETINS, '_blank', 'noopener');
       else if (tool.getAttribute('aria-pressed') !== 'true') tool.click();
       return;

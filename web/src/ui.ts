@@ -48,8 +48,8 @@ export const SHEET = '(max-width: 760px) and (min-height: 501px), (max-width: 76
 /** True while the sidebar is a bottom sheet. */
 export const onPhone = (): boolean => matchMedia(SHEET).matches;
 
-/** The bottom sheet's heights in pixels: folded to its tabs, half open, at its tallest, and the one it is at or
- *  going to. style.css sets them as typed lengths, so the browser hands them over worked out. */
+/** How much of the screen the bottom sheet takes from its foot, in pixels: folded, half open, at its tallest, and
+ *  where it is or is going to. style.css sets them as typed lengths, so the browser hands them over worked out. */
 export function sheetHeights(): { peek: number; half: number; full: number; now: number } {
   const css = getComputedStyle(document.body);
   const px = (name: string, otherwise: number): number => {
@@ -84,8 +84,9 @@ export interface FitPadding {
 }
 export function fitPadding(): FitPadding {
   if (onPhone()) {
-    // Under the tools at the top, over the sheet and the profile above it, clear of the controls on the right.
-    const top = Math.round($('.maplibregl-ctrl-top-right').getBoundingClientRect().top) + 16;
+    // Under the search and Explore's filters, over the sheet and the profile above it, clear of the buttons on
+    // the right.
+    const top = Math.round($('.overlays').getBoundingClientRect().top) + 16;
     const cover = sheetHeights().now + (document.body.classList.contains('has-profile') ? 148 : 0) + 16;
     return { top, bottom: Math.round(Math.min(cover, window.innerHeight - top - 120)), left: 30, right: 64 };
   }

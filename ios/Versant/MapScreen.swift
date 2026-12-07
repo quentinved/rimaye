@@ -82,7 +82,7 @@ final class WebMapModel {
     /// A finger dragging the panel's handle by `dy` points (up is positive), for screenshots of the panel's heights.
     func dragSheet(by dy: Double) {
         run("""
-        const grab = document.querySelector('#grabber');
+        const grab = document.querySelector('#sheet-grab');
         const box = grab.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + 12;
         const send = (type, at) => grab.dispatchEvent(new PointerEvent(type, {
             bubbles: true, clientX: x, clientY: at, pointerId: 9, pointerType: 'touch',

@@ -73,6 +73,10 @@ svg { width: 100%; height: 100%; display: block; }
   transition: opacity 0.4s, transform 0.4s;
 }
 .grabber { display: none; }
+.sheet { display: contents; } /* a box of its own on a phone only (below) */
+/* The iPhone app keeps the sections in the sheet (panel.ts): at the side, they stay under the logo. */
+body.in-app .brand { order: -2; }
+body.in-app .tabbar { order: -1; }
 .side-edge { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; width: 12px; cursor: ew-resize; touch-action: none; }
 .side-edge::after {
   content: ""; position: absolute; top: 50%; right: 2px; width: 4px; height: 40px; margin-top: -20px; border-radius: 2px;
@@ -472,7 +476,7 @@ body.flying .sidebar { transform: translateX(-24px); }
   }
   body.has-profile .overlays { bottom: 148px; }
   body .overlays > * { position: static; inset: auto; transform: none; flex: none; max-width: 100%; margin: 0; pointer-events: auto; }
-  .overlays > .tray { flex: 0 1 auto; min-height: 0; max-height: none; width: 100%; padding: 0; justify-items: start; pointer-events: none; overscroll-behavior: contain; }
+  .overlays > .tray { flex: 0 1 auto; min-height: 0; max-height: none; width: 100%; padding: 0; grid-template-columns: minmax(0, 1fr); justify-items: start; pointer-events: none; overscroll-behavior: contain; }
   .overlays > :empty { padding-block: 0; border: 0; }
   .overlays > .toast { margin-top: auto; }
   .overlays .legend-card { max-width: 100%; }
@@ -480,78 +484,128 @@ body.flying .sidebar { transform: translateX(-24px); }
   .winter-chip .seg { display: none; }
   .overlays .plan-banner { white-space: normal; border-radius: 16px; }
 }
-/* Held upright, a phone's panel is a sheet over the bottom of the map. A finger moves it between three heights
-   (panel.ts): folded to the logo and the tabs, half the screen, and all of it but a strip of map. It is always at
-   its tallest and slid down: moving a transform is the GPU's work alone, where a height would lay the panel out
-   again on every frame of a drag. The iPhone app's MapPhone.js uses the same classes and --sheet-h. */
+/* Held upright, a phone gets a layout of its own, not the laptop's panel squeezed: the search floats on the map
+   with Explore's filters under it, the sections are a bar across the foot of the screen, and between them a sheet
+   holds only what is being read. A finger moves the sheet between three heights (panel.ts): folded to its first
+   line, half the screen, and up to the search. It is always at its tallest and slid down: moving a transform is
+   the GPU's work alone, where a height would lay the list out again on every frame of a drag. */
 @media (max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait) {
   :root { --side: 0px; }
   body {
     --ease: cubic-bezier(0.2, 0.9, 0.25, 1); /* close to an iOS sheet's: quick off the mark, no bounce */
-    --sheet-peek: calc(104px + env(safe-area-inset-bottom));
-    --sheet-half: 50dvh;
-    --sheet-full: calc(100dvh - 60px - env(safe-area-inset-top));
+    --tabs: calc(52px + env(safe-area-inset-bottom)); /* the bar of sections */
+    --top: calc(64px + env(safe-area-inset-top)); /* where the map starts, under the search */
+    --sheet-peek: calc(var(--tabs) + 62px);
+    --sheet-half: min(50dvh, 100dvh - 322px - env(safe-area-inset-top)); /* clear of the map's buttons */
+    --sheet-full: calc(100dvh - var(--top));
     --sheet-h: var(--sheet-half);
   }
+  /* Explore's filters stay in reach above its list. */
+  body[data-view="explore"] { --top: calc(112px + env(safe-area-inset-top)); }
+  /* In the iPhone app the app's own tab bar is under the page: the sections ride on the sheet (panel.ts). */
+  body.in-app { --tabs: 0px; --sheet-peek: 76px; }
   body.sheet-full, body:has(#filters:not([hidden])) { --sheet-h: var(--sheet-full); }
-  body.sheet-collapsed { --sheet-h: var(--sheet-peek); }
-  /* The handle row holds the logo and its buttons; the tabs come under it, so a folded sheet keeps both. */
+  body.sheet-collapsed:not(:has(#filters:not([hidden]))) { --sheet-h: var(--sheet-peek); }
+
+  /* The panel is no box here, only the frame its pieces sit in: the map shows and answers between them. */
   .sidebar {
-    top: auto; left: 0; right: 0; bottom: 0; width: auto; height: var(--sheet-full);
-    display: grid; grid-template-columns: auto auto 1fr auto auto; column-gap: 2px;
-    grid-template-rows: 52px auto auto auto minmax(0, max-content) minmax(0, 1fr);
-    padding-bottom: env(safe-area-inset-bottom);
-    border-radius: var(--radius) var(--radius) 0 0; border-right: 0; border-top: 0.5px solid var(--hairline); box-shadow: var(--shadow);
-    transform: translateY(calc(var(--sheet-full) - var(--sheet-h)));
-    transition: transform 0.45s var(--ease), opacity 0.4s; will-change: transform;
+    inset: 0; width: auto; display: block; background: none; border: 0; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; transition: opacity 0.4s;
   }
-  body.sheet-dragging .sidebar { transition: none; }
-  body.flying .sidebar { transform: translateY(calc(var(--sheet-full) - var(--sheet-h) + 24px)); }
-  .grabber { grid-area: 1 / 1 / 2 / -1; display: block; position: relative; border: 0; background: transparent; padding: 0; touch-action: none; }
-  .grabber::before { content: ""; position: absolute; top: 6px; left: calc(50% - 19px); width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
+  .sidebar > * { pointer-events: auto; }
+  body.flying .sidebar { transform: none; }
+  body.flying .sidebar > * { pointer-events: none; }
+  .side-edge { display: none; }
+
+  /* The search, on the map: the logo where a magnifier would be, the safety brief at its end. Help is a link at the
+     foot of Explore. */
+  .search {
+    position: absolute; z-index: 2; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; height: 48px; margin: 0;
+    padding: 0 54px 0 50px; border-radius: 24px; background: var(--surface); border: 0.5px solid rgba(255, 255, 255, 0.09);
+    -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--shadow-s);
+  }
+  .search-icon { display: none; }
+  .search input { font-size: 16px; text-overflow: ellipsis; } /* smaller, and iOS zooms the page in on it */
   .sidebar .brand { display: contents; }
-  .brand > * { grid-row: 1; align-self: end; z-index: 1; touch-action: none; }
-  .logo { grid-column: 1; margin-left: 14px; }
-  .brand .beta { grid-column: 2; justify-self: start; margin: 0 0 0 4px; }
-  .brand [data-welcome] { grid-column: 4; }
-  .brand .safety-open { grid-column: 5; margin-right: 6px; }
-  .tabbar { grid-area: 2 / 1 / 3 / -1; margin: 0; padding: 0 4px 4px; grid-auto-columns: minmax(0, 1fr); touch-action: none; }
-  .tabbar button { padding: 5px 0 3px; font-size: 11.5px; }
+  .brand :is(.beta, [data-welcome]) { display: none; }
+  .brand > * { position: absolute; z-index: 3; top: calc(10px + env(safe-area-inset-top)); height: 44px; }
+  .logo { left: 19px; pointer-events: none; }
+  .logo span { display: none; }
+  .brand .icon-btn { width: 44px; padding: 11px; }
+  .brand .safety-open { right: 12px; }
+
+  /* Explore's filters and the season, under the search; the map's buttons keep the right edge. */
+  .chips-row { position: absolute; z-index: 2; top: calc(64px + env(safe-area-inset-top)); left: 8px; right: 60px; padding: 0; border: 0; gap: 6px; }
+  body:not([data-view="explore"]) .chips-row { display: none; }
+  .chips-row > * { flex: none; background: var(--surface); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: var(--shadow-s); }
+  .chips-row .filters-button { height: 40px; min-height: 0; }
+  .chips-row .filters-button[aria-expanded="false"]:has(.badge:not([hidden])) { background: color-mix(in srgb, var(--accent) 34%, #101218); color: #fff; }
+  .chips-row .season { margin-left: 0; padding: 3px; border-radius: 20px; }
+  .chips-row .season button { min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; }
+  /* The narrowest phones: the two seasons by name alone, or Winter slides under the map's buttons. */
+  @media (max-width: 350px) { .chips-row .season [data-icon] { display: none; } }
+
+  /* The sections, a bar across the foot of the screen as on any phone. */
+  .tabbar {
+    position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: var(--tabs); margin: 0;
+    padding: 0 4px env(safe-area-inset-bottom); grid-auto-columns: minmax(0, 1fr);
+    background: #0e1015; border: 0; border-top: 0.5px solid var(--hairline);
+  }
+  .tabbar button { align-content: center; gap: 2px; padding: 0; font-size: 10.5px; }
+  .tabbar button span { width: 23px; height: 23px; }
   .tabbar button[aria-current="page"], .tabbar button[aria-current="page"] span { color: var(--accent); }
   .tabbar button[aria-current="page"]::after { display: none; }
-  .search { grid-area: 3 / 1 / 4 / -1; margin: 8px 12px 2px; }
-  .chips-row { grid-area: 4 / 1 / 5 / -1; padding: 8px 12px; }
-  .filters { grid-area: 5 / 1 / 6 / -1; }
-  .views { grid-area: 6 / 1 / 7 / -1; padding-inline: 12px; }
+  body.in-app .tabbar { position: static; order: 0; height: auto; padding: 0 4px 2px; background: none; border-top: 0; border-bottom: 0.5px solid var(--hairline); touch-action: none; }
+  body.in-app .tabbar button { font-size: 11.5px; }
+
+  /* The sheet: its handle, then the filters or the lists. It reaches under the bar of sections, which covers its foot. */
+  .sheet {
+    position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: var(--sheet-full);
+    display: grid; grid-template-rows: 24px minmax(0, 1fr); padding-bottom: var(--tabs);
+    background: #0e1015; border-radius: 20px 20px 0 0; border-top: 0.5px solid var(--hairline); box-shadow: var(--shadow);
+    transform: translateY(calc(var(--sheet-full) - var(--sheet-h)));
+    transition: transform 0.45s var(--ease); will-change: transform;
+  }
+  body.in-app .sheet { grid-template-rows: 24px auto minmax(0, 1fr); }
+  body.sheet-dragging .sheet { transition: none; }
+  .grabber { display: block; position: relative; z-index: 2; border: 0; background: transparent; padding: 0; touch-action: none; }
+  .grabber::before { content: ""; position: absolute; top: 8px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
+  /* Folded, all of the sheet in sight is its handle: a tap anywhere on it opens the sheet. */
+  body.sheet-collapsed .grabber::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--sheet-peek) - var(--tabs)); }
+  .views { padding: 0 14px; }
   /* The list's last lines stay in reach while part of the sheet is below the screen. */
   body:not(.side-full) .views { padding-bottom: calc(24px + var(--sheet-full) - var(--sheet-h)); }
-  .side-edge { display: none; }
-  /* Folded, what slid out of sight is out of reach too, once it is out of sight. */
-  body.sheet-collapsed:not(.sheet-dragging) .sidebar > :not(.grabber, .brand, .tabbar) { visibility: hidden; transition: visibility 0s 0.45s; }
-  body.side-full .sidebar { top: 0; height: auto; transform: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
-  body.side-full .grabber { display: none; }
+  /* A view's first title is what a folded sheet shows: close under the handle. */
+  .view > .section-title:first-of-type { margin-top: 6px; }
+  /* The key to the colours is read once: after the lists, not before them. */
+  .view[data-view="explore"] { display: flex; flex-direction: column; }
+  .view[data-view="explore"] > .lines-fold { order: 1; }
+  .view[data-view="explore"] > .footnote { order: 2; }
+  /* A page reads at the sheet's tallest: no button for the whole screen, which a keyboard's F still gives. */
+  .full-btn { display: none; }
+  body.side-full .sheet { z-index: 4; top: 0; height: auto; transform: none; border: 0; border-radius: 0; grid-template-rows: minmax(0, 1fr); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  body.side-full :is(.grabber, .tabbar) { display: none; }
 
   /* Over the map, above the sheet and following it: the profile, the scale and the credits. */
   .profile { left: 8px; right: 62px; bottom: calc(var(--sheet-h) + 8px); height: 132px; grid-template-columns: minmax(0, 1fr); }
-  .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h); }
+  /* The scale and the credits go beside the feedback button: the right edge is the map's buttons'. */
+  .maplibregl-ctrl-bottom-right { right: auto; left: 128px; bottom: calc(var(--sheet-h) + 8px); display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl { float: none; margin: 0; }
+  .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) .maplibregl-ctrl-scale { display: none; }
   :is(.profile, .maplibregl-ctrl-bottom-right, .overlays) { transition: bottom 0.45s var(--ease), opacity 0.2s; }
   body.sheet-dragging :is(.profile, .maplibregl-ctrl-bottom-right, .overlays) { transition: none; }
-  /* With the panel up or a profile open, the scale would land under the control column. */
-  body:not(.sheet-collapsed) .maplibregl-ctrl-scale, body.has-profile .maplibregl-ctrl-scale { display: none; }
-  /* At its tallest the sheet leaves a strip of map: no room for tools, only the feedback button. */
-  body.sheet-full :is(.profile, .maplibregl-ctrl-bottom-right, .map-tools, .maplibregl-ctrl-top-right),
-  body:has(#filters:not([hidden])):not(.sheet-collapsed) :is(.profile, .maplibregl-ctrl-bottom-right, .map-tools, .maplibregl-ctrl-top-right) {
+  /* At its tallest the sheet leaves no map: nothing for the map's buttons and cards to act on. */
+  body.sheet-full :is(.profile, .maplibregl-ctrl-bottom-right, .tool-dock, .maplibregl-ctrl-top-right),
+  body:has(#filters:not([hidden])) :is(.profile, .maplibregl-ctrl-bottom-right, .tool-dock, .maplibregl-ctrl-top-right) {
     opacity: 0; pointer-events: none;
   }
 
-  .overlays { bottom: calc(var(--sheet-h) + 8px); }
+  .overlays { top: var(--top); bottom: calc(var(--sheet-h) + 8px); }
   body.has-profile .overlays { bottom: calc(var(--sheet-h) + 148px); }
-  body.sheet-full .overlays, body:has(#filters:not([hidden])):not(.sheet-collapsed) .overlays { top: calc(8px + env(safe-area-inset-top)); justify-content: flex-end; }
-  body.sheet-full .overlays > :not(.feedback-fab, .toast),
-  body:has(#filters:not([hidden])):not(.sheet-collapsed) .overlays > :not(.feedback-fab, .toast) { display: none; }
+  body.sheet-full .overlays > :not(.toast), body:has(#filters:not([hidden])) .overlays > :not(.toast) { display: none; }
   /* With the sheet at its tallest or a page over the whole screen, what the toast says goes over the sheet. */
   body:is(.sheet-full, .side-full) .overlays > .toast, body:has(#filters:not([hidden])) .overlays > .toast {
-    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+    position: fixed; left: 50%; bottom: calc(var(--tabs) + 16px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
   }
   body.side-full .overlays { z-index: 7; }
   body.side-full .overlays > :not(.toast) { visibility: hidden; }
@@ -559,18 +613,18 @@ body.flying .sidebar { transform: translateX(-24px); }
 /* A page has a small screen's panel to itself: its name first, above its photos, so half a sheet or a phone turned
    sideways says what opened. */
 @media (max-width: 760px), (max-height: 500px) {
-  body:is([data-view="detail"], [data-view="place"], [data-view="hikefly"]) :is(.search, .chips-row) { display: none; }
   .page-main { display: flex; flex-direction: column; }
   .page-main > .detail-head { order: -1; }
   .page-main > :not(.detail-head) { margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .profile, .maplibregl-ctrl-bottom-right, .overlays { transition: none; }
+  .sidebar, .sheet, .profile, .maplibregl-ctrl-bottom-right, .overlays { transition: none; }
 }
 /* A phone turned sideways is too short for a sheet: the panel stays at the side, narrower, clear of the notch. */
 @media (max-height: 500px) and (orientation: landscape) {
   :root { --side: var(--side-set, min(340px, 46vw)); }
   .sidebar { padding-left: env(safe-area-inset-left); }
+  body:is([data-view="detail"], [data-view="place"], [data-view="hikefly"]) :is(.search, .chips-row) { display: none; }
   .brand { padding-block: 6px 2px; }
   .search { margin-top: 8px; }
   .chips-row { padding-block: 6px; }
@@ -692,18 +746,18 @@ a.link { color: var(--accent); text-decoration: none; }
 .hint b { color: var(--ink); font-weight: 600; }
 
 /* ---------- The dock: tools on the map ---------- */
-.dock { display: flex; gap: 2px; padding: 4px; border-radius: 15px; }
-.dock button {
+.tool-dock { display: flex; gap: 2px; padding: 4px; border-radius: 15px; }
+.tool-dock button {
   display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--ink-2);
   border-radius: 11px; padding: 7px 11px 7px 9px; font-size: 13px; transition: background 0.15s, color 0.15s;
 }
-.dock button span { width: 18px; height: 18px; }
-.dock button b { font-weight: 550; }
-.dock button:hover { background: var(--fill); color: var(--ink); }
-.dock button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
-.dock button[aria-pressed="true"] span { color: var(--accent); }
+.tool-dock button span { width: 18px; height: 18px; }
+.tool-dock button b { font-weight: 550; }
+.tool-dock button:hover { background: var(--fill); color: var(--ink); }
+.tool-dock button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
+.tool-dock button[aria-pressed="true"] span { color: var(--accent); }
 .map-tools > #layers-ctrl { display: none; } /* until app.ts moves it next to the zoom buttons */
-.dock .dock-fold { display: none; } /* a small screen's (below) */
+.tool-dock .dock-fold { display: none; } /* a small screen's (below) */
 #layers-button { display: grid; place-items: center; color: var(--ink); }
 #layers-button span { width: 18px; height: 18px; }
 #layers-button[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
@@ -715,10 +769,10 @@ a.link { color: var(--accent); text-decoration: none; }
 .tray > * { pointer-events: auto; }
 body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none; }
 @media (min-width: 761px) and (min-height: 501px) {
-  .dock { flex-direction: column; gap: 2px; width: var(--dock-w); padding: 5px; border-radius: var(--radius); }
-  .dock button { flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px 7px; border-radius: 11px; font-size: 11.5px; }
-  .dock button span { width: 20px; height: 20px; }
-  .dock button b { font-weight: 600; }
+  .tool-dock { flex-direction: column; gap: 2px; width: var(--dock-w); padding: 5px; border-radius: var(--radius); }
+  .tool-dock button { flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px 7px; border-radius: 11px; font-size: 11.5px; }
+  .tool-dock button span { width: 20px; height: 20px; }
+  .tool-dock button b { font-weight: 600; }
   .tray { top: var(--gap); right: calc(var(--gap) + var(--dock-w) - 2px); max-height: calc(100dvh - 210px); }
   .tray > * { max-width: calc(100vw - var(--side) - var(--dock-w) - 64px); }
   .popover { top: 0; right: calc(var(--dock-w) + 10px); }
@@ -728,8 +782,8 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 }
 /* A short laptop screen: the tools keep their icons and their names as tooltips, so both columns fit. */
 @media (min-width: 761px) and (min-height: 501px) and (max-height: 760px) {
-  .dock button { padding: 9px 2px; }
-  .dock button b { display: none; }
+  .tool-dock button { padding: 9px 2px; }
+  .tool-dock button b { display: none; }
 }
 #lines-menu .dot { margin-right: 8px; }
 .legend-card { border-radius: 14px; padding: 0 12px; max-width: 330px; }
@@ -831,19 +885,55 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 @media (max-width: 760px), (max-height: 500px) {
   .map-tools { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
   .maplibregl-ctrl-top-right { top: calc(50px + env(safe-area-inset-top)); bottom: auto; right: env(safe-area-inset-right); }
-  .dock { margin-left: auto; width: fit-content; max-width: calc(100vw - var(--side) - 16px); }
-  .dock .dock-fold { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 12px 0 10px; color: var(--ink); font-weight: 600; }
-  .dock .dock-fold svg { width: 18px; height: 18px; }
-  .dock.folded button[data-tool]:not([aria-pressed="true"]) { display: none; }
-  .dock.folded button[data-tool] { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
-  .dock.folded button[data-tool] b { display: none; }
-  .dock:not(.folded) { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; padding: 8px; width: calc(100vw - var(--side) - 16px); }
-  .dock:not(.folded) button { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 9px 2px 7px; font-size: 11px; min-height: 54px; }
-  .dock:not(.folded) button b { display: block; font-weight: 600; }
-  .dock:not(.folded) :is(button span, .dock-fold svg) { width: 22px; height: 22px; }
+  .tool-dock { margin-left: auto; width: fit-content; max-width: calc(100vw - var(--side) - 16px); }
+  .tool-dock .dock-fold { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 12px 0 10px; color: var(--ink); font-weight: 600; }
+  .tool-dock .dock-fold svg { width: 18px; height: 18px; }
+  .tool-dock.folded button[data-tool]:not([aria-pressed="true"]) { display: none; }
+  .tool-dock.folded button[data-tool] { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .tool-dock.folded button[data-tool] b { display: none; }
+  .tool-dock:not(.folded) { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; padding: 8px; width: calc(100vw - var(--side) - 16px); }
+  .tool-dock:not(.folded) button { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 9px 2px 7px; font-size: 11px; min-height: 54px; }
+  .tool-dock:not(.folded) button b { display: block; font-weight: 600; }
+  .tool-dock:not(.folded) :is(button span, .dock-fold svg) { width: 22px; height: 22px; }
   .tray { top: calc(58px + env(safe-area-inset-top)); right: 48px; max-height: calc(100dvh - 70px); }
   .tray > * { max-width: calc(100vw - var(--side) - 100px); }
   .popover { width: min(300px, calc(100vw - var(--side) - 70px)); }
+}
+/* Held upright, a phone has the map's buttons in one column down its right edge, under the search: Tools with
+   the number of tools on, Lines, then the base map, the compass and the locate button. The Layers and Lines menus
+   open as sheets from the foot of the screen, where a thumb reaches their rows. */
+@media (max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait) {
+  .map-tools { top: calc(64px + env(safe-area-inset-top)); }
+  .maplibregl-ctrl-top-right { top: calc(158px + env(safe-area-inset-top)); }
+  .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 6px 8px 0 0; }
+  .map-tools .tool-dock.folded {
+    flex-direction: column; gap: 6px; width: auto; padding: 0; background: none; border: 0; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .map-tools .tool-dock.folded > button {
+    position: relative; flex-direction: column; gap: 1px; width: 44px; height: 44px; min-height: 0; padding: 0;
+    border: 0.5px solid rgba(255, 255, 255, 0.09); border-radius: 12px; background: var(--surface); color: var(--ink);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: var(--shadow-s); font-size: 10px;
+  }
+  .map-tools .tool-dock.folded > button b { display: block; font-weight: 600; line-height: 1.15; }
+  .map-tools .tool-dock.folded > button[data-tool]:not([data-tool="lines"]) { display: none; }
+  .dock-fold[data-on]:not([data-on="0"])::after {
+    content: attr(data-on); position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 11px/18px var(--text);
+  }
+  .tool-dock:not(.folded) .dock-fold::after { display: none; }
+  /* The wind's card: the play button beside the hour, its settings under them on the card's whole width. */
+  .overlays .wind-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 10px; }
+  .overlays .wind-main { display: contents; }
+  .overlays .wind-main > :not(.wind-line) { grid-column: 1 / -1; min-width: 0; }
+  .overlays #wind-now { grid-area: 1 / 3; }
+  .overlays .wind-group { min-width: 0; max-width: 100%; }
+  .overlays .wind-foot .seg { overflow-x: auto; scrollbar-width: none; }
+  .popover {
+    position: fixed; z-index: 5; inset: auto 0 0; width: auto; max-height: min(74dvh, 600px);
+    padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.4);
+  }
 }
 /* On a touch screen people pinch to zoom: the compass and the locate button stay. */
 @media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
@@ -1087,7 +1177,7 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   .chips.aspects button { min-width: 44px; }
   .chips.rose { --r: 62px; --b: 44px; }
   .hut-walk button { min-width: 44px; }
-  .dock button { min-width: 44px; min-height: 44px; justify-content: center; }
+  .tool-dock button { min-width: 44px; min-height: 44px; justify-content: center; }
   .tabbar button { min-height: 48px; }
   .maplibregl-ctrl-group button { width: 44px; height: 44px; }
   .feedback-fab { height: 44px; }

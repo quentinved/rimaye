@@ -295,8 +295,8 @@ body.flying .plan-banner { opacity: 0; }
 .av-note.past { color: var(--warn); }
 .av-note a { color: var(--accent); text-decoration: none; }
 /* Eight tools in the dock: tighter until the window is wide enough for them. */
-@media (max-width: 1100px) and (min-width: 761px) and (min-height: 501px) { .dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
-@media (max-width: 1020px) and (min-width: 761px) and (min-height: 501px) { .dock button:not([aria-pressed="true"]) b { display: none; } }
+@media (max-width: 1100px) and (min-width: 761px) and (min-height: 501px) { .tool-dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
+@media (max-width: 1020px) and (min-width: 761px) and (min-height: 501px) { .tool-dock button:not([aria-pressed="true"]) b { display: none; } }
 @media (max-width: 760px) {
   .av-body { gap: 4px; }
   .avalanche-card .av-title { display: none; }

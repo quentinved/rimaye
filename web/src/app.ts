@@ -254,6 +254,8 @@ const dock = createDock(map, {
   chip,
   planning: () => view === 'plan',
   noLines: () => view === 'ideas' || view === 'fly',
+  // On a phone the sheet folds: the tool's card and what it draws take the map's room.
+  toolOn: () => panel.sheet('peek'),
   fly,
   huts,
   avalanche,
@@ -578,6 +580,8 @@ function reading(): boolean {
 }
 // The results need the room, and the keyboard takes half of it.
 searchBox.addEventListener('focus', () => panel.sheet('full'));
+// On a phone the Filters button is on the map: a folded sheet comes up with them.
+$('#filters-button').addEventListener('click', () => panel.expand());
 // Before a letter is typed: the places opened lately.
 searchBox.addEventListener('focus', () => {
   if (view === 'explore' && !searchBox.value.trim() && places.showRecent()) navigate('search');
