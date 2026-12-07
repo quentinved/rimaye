@@ -119,6 +119,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **The map opens on a phone's connection.** A first view took 26 MB, close to a minute on an ordinary 4G link;
+  it now takes about half of both. Each piece of terrain was downloaded with the eight around it, to read a
+  border a few pixels wide; the winter's satellite passes were compared on pictures four times too large, and
+  loaded ahead of the map itself.
+- **A sharper map.** A phone drew half its screen's pixels each way, a laptop three quarters; both now draw the
+  screen's own, up to five million.
+- **The locate button says why** when the browser blocks your position (often a link opened inside a messaging
+  app) or finds none. Before, it stayed grey or pulsed without a word.
 - **The search finds the take-offs and landings Fly shows.** It only knew Camptocamp's, mostly summits to fly
   from; FFVL's official sites now come up too, by name, town, or "décollage" and "atterrissage", and open their
   launch card. A search begun in Fly also keeps the wind and its sites on the map.

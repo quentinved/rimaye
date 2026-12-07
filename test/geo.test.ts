@@ -321,6 +321,34 @@ test('a tile padded with its neighbours reads a 36° plane at 36° up to its edg
   assert.equal(lone[pad * side], lone[pad * side + pad]); // west of the tile: its first column again
 });
 
+test('a rim read from the zoom above keeps a plane a plane, and loads four tiles where neighbours take eight', async () => {
+  const rise = Math.tan((36 * Math.PI) / 180);
+  const asked: string[] = [];
+  // The same plane at both zooms: a pixel of the zoom above is two pixels wide, read at its centre.
+  const load = (z: number, x: number, y: number): Promise<Float32Array> => {
+    asked.push(`${z}/${x}/${y}`);
+    const [step, half] = z === 14 ? [1, 0.5] : [2, 1];
+    return Promise.resolve(
+      Float32Array.from(
+        { length: DEM_SIZE * DEM_SIZE },
+        (_, i) => ((x * DEM_SIZE + (i % DEM_SIZE)) * step + half) * rise,
+      ),
+    );
+  };
+  const r = 4;
+  const pad = r + 1;
+  const side = DEM_SIZE + 2 * pad;
+  const slopes = slopeGrid(boxBlur(await paddedTile(load, 14, 100, 100, pad, 'parents'), side, r), side, 1, pad);
+  for (const x of [0, 1, 5, 256, DEM_SIZE - 1])
+    assert.ok(Math.abs(slopes[100 * DEM_SIZE + x]! - 36) < 0.01, `x = ${x}`);
+  assert.deepEqual(asked.sort(), ['13/49/49', '13/49/50', '13/50/49', '13/50/50', '14/100/100']);
+
+  asked.length = 0;
+  const alone = await paddedTile(load, 14, 100, 100, pad, 'none');
+  assert.deepEqual(asked, ['14/100/100']);
+  assert.equal(alone[pad * side], alone[pad * side + pad]);
+});
+
 test('cruxes: the steep stretches, steepest first, close ones joined', () => {
   const slopes = [10, 12, 33, 36, 20, 34, 15, 15, 15, 15, 15, 41, 10];
   const samples: ProfileSample[] = slopes.map((slope, i) => ({

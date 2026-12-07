@@ -192,7 +192,9 @@ scope.onmessage = async ({ data }) => {
     const { z, x, y } = data;
     if (data.kind === 'mesh') {
       const pad = MESH_BLUR + 1;
-      const ground = await paddedTile(loadDem, z, x, y, pad);
+      // Its own edge for a rim: MapLibre hangs a skirt under each tile's edge, which hides the few metres two
+      // tiles differ by there, and the mesh also asks for parents and far tiles whose neighbours nothing else needs.
+      const ground = await paddedTile(loadDem, z, x, y, pad, 'none');
       if (!running.has(id)) return;
       const rgba = encodeTerrarium(boxBlur(ground, DEM_SIZE + 2 * pad, MESH_BLUR), DEM_SIZE, pad);
       const bitmap = await createImageBitmap(new ImageData(rgba, DEM_SIZE, DEM_SIZE));
@@ -240,8 +242,11 @@ scope.onmessage = async ({ data }) => {
     const pad = Math.max(2, r) + 1;
     const side = DEM_SIZE + 2 * pad;
     // A pass that does not load leaves the snowline to draw the tile.
+    // The snow and the walls are pictures, on by default: a rim half as fine is enough for them. The layers read
+    // for their numbers keep their exact neighbours.
+    const rim = data.kind === 'winter' || data.kind === 'wall' ? 'parents' : 'neighbours';
     const [ground, seen, photo] = await Promise.all([
-      paddedTile(loadDem, z, x, y, pad),
+      paddedTile(loadDem, z, x, y, pad, rim),
       data.kind === 'winter' ? seenAt(z, x, y, data.date).catch(() => null) : null,
       data.kind === 'wall' ? photoUnder(z, x, y) : null,
     ]);

@@ -44,19 +44,39 @@ export function createDemLoader(maxTiles = 32): DemLoader {
   return load;
 }
 
-/** Tile z/x/y with `pad` pixels of its neighbours all round, DEM_SIZE + 2 × pad a side: a blur or a slope read on
- *  its edge then sees the ground beyond it, not a flat rim. Past the poles, or where a neighbour does not load,
+/** Where a padded tile reads the ground beyond its edge. A tile weighs about 170 KB, and the eight around one are
+ *  rarely on screen with it: far tiles and their parents stand alone.
+ *  - `neighbours`: the eight tiles around it, exact: what a layer read for its numbers needs (slope, contours).
+ *  - `parents`: the four tiles of the zoom above that hold the rim, half as fine and shared by more tiles.
+ *  - `none`: the tile's own edge again. */
+export type Rim = 'neighbours' | 'parents' | 'none';
+
+/** Tile z/x/y with `pad` pixels of the ground around it, DEM_SIZE + 2 × pad a side: a blur or a slope read on its
+ *  edge then sees the ground beyond it, not a flat rim. Past the poles, or where the ground beyond does not load,
  *  the tile's own edge pixels repeat. */
-export async function paddedTile(load: DemLoader, z: number, x: number, y: number, pad: number): Promise<Grid> {
+export async function paddedTile(
+  load: DemLoader,
+  z: number,
+  x: number,
+  y: number,
+  pad: number,
+  rim: Rim = 'neighbours',
+): Promise<Grid> {
   const n = 2 ** z;
   const centre = load(z, x, y);
-  const around = await Promise.all(
-    [-1, 0, 1].flatMap((dy) =>
-      [-1, 0, 1].map((dx) =>
-        y + dy < 0 || y + dy >= n ? null : dx || dy ? load(z, (x + dx + n) % n, y + dy).catch(() => null) : centre,
+  const [around, coarse] = await Promise.all([
+    Promise.all(
+      [-1, 0, 1].flatMap((dy) =>
+        [-1, 0, 1].map((dx) => {
+          if (!dx && !dy) return centre;
+          return rim !== 'neighbours' || y + dy < 0 || y + dy >= n
+            ? null
+            : load(z, (x + dx + n) % n, y + dy).catch(() => null);
+        }),
       ),
     ),
-  );
+    rim === 'parents' && z > 0 ? parentRim(load, z, x, y) : null,
+  ]);
   const own = await centre;
   const side = DEM_SIZE + 2 * pad;
   const out = new Float32Array(side * side);
@@ -70,10 +90,44 @@ export async function paddedTile(load: DemLoader, z: number, x: number, y: numbe
       const tile = around[ty * 3 + tx];
       out[j * side + i] = tile
         ? tile[(gy - (ty - 1) * DEM_SIZE) * DEM_SIZE + gx - (tx - 1) * DEM_SIZE]!
-        : own[clamp(gy) * DEM_SIZE + clamp(gx)]!;
+        : (coarse?.(x * DEM_SIZE + gx, y * DEM_SIZE + gy) ?? own[clamp(gy) * DEM_SIZE + clamp(gx)]!);
     }
   }
   return out;
+}
+
+// The ground at a pixel of zoom z (counted from the map's north-west corner), read between the pixels of the zoom
+// above; null where that zoom did not load. Loads the two by two tiles there that hold the rim of tile z/x/y.
+async function parentRim(
+  load: DemLoader,
+  z: number,
+  x: number,
+  y: number,
+): Promise<(px: number, py: number) => number | null> {
+  const n = 2 ** (z - 1);
+  const tiles = new Map<string, Grid | null>();
+  await Promise.all(
+    [(y - 1) >> 1, (y + 1) >> 1].flatMap((ty) =>
+      [(x - 1) >> 1, (x + 1) >> 1].map(async (tx) => {
+        tiles.set(`${tx}/${ty}`, ty < 0 || ty >= n ? null : await load(z - 1, (tx + n) % n, ty).catch(() => null));
+      }),
+    ),
+  );
+  const at = (cx: number, cy: number): number | null => {
+    const tile = tiles.get(`${Math.floor(cx / DEM_SIZE)}/${Math.floor(cy / DEM_SIZE)}`);
+    return tile ? tile[(cy & (DEM_SIZE - 1)) * DEM_SIZE + (cx & (DEM_SIZE - 1))]! : null;
+  };
+  return (px, py) => {
+    const cx = (px + 0.5) / 2 - 0.5;
+    const cy = (py + 0.5) / 2 - 0.5;
+    const x0 = Math.floor(cx);
+    const y0 = Math.floor(cy);
+    const [a, b, c, d] = [at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)];
+    if (a === null || b === null || c === null || d === null) return null;
+    const fx = cx - x0;
+    const fy = cy - y0;
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  };
 }
 
 /** The ground under each cell of a lattice, read at the zoom whose pixels are no larger than its cells. */

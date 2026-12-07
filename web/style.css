@@ -342,6 +342,8 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .maplibregl-ctrl-top-right { top: 62px; }
 .maplibregl-ctrl-group { border-radius: 12px !important; overflow: hidden; box-shadow: var(--shadow) !important; background: var(--surface) !important; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .maplibregl-ctrl-group button { width: 36px; height: 36px; }
+/* A tap on the locate button the browser has blocked reaches the map, which says why (map.ts). */
+.maplibregl-ctrl-geolocate:disabled { pointer-events: none; }
 .popover {
   position: absolute; top: 54px; right: 50px; width: 310px; z-index: 2; border-radius: 16px; padding: 6px 14px 14px; /* 50px: left of the control column */
   max-height: calc(100dvh - 90px); overflow-y: auto;

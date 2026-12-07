@@ -502,9 +502,11 @@ function flyNear(center: [number, number]): void {
 
 /** Flies to where the browser says the visitor is; `unavailable` is the toast when it cannot say. */
 function nearMe(unavailable: string): void {
+  // A position ten minutes old will do and comes at once; with no limit, a phone that finds none says nothing.
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => flyNear([coords.longitude, coords.latitude]),
     () => toast(unavailable),
+    { timeout: 10000, maximumAge: 600000 },
   );
 }
 

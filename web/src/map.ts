@@ -6,6 +6,7 @@ import { DIFFICULTY } from './difficulty.ts';
 import { winterSource } from './winter.ts';
 import { clearBeyond, clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
 import { getBitmap } from './sites/http.ts';
+import { toast } from './ui.ts';
 import { viaApp } from './sites/phone.ts';
 import { AUSTRIA, BASEMAP_AT, ESRI, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
 import type {
@@ -1626,9 +1627,16 @@ export function createMap(
     attributionControl: { compact: true },
     fadeDuration: 0,
     maxZoom: 17.6, // past this the photos have no more detail to give: zooming further only shows blur
-    // Retina screens draw 4× the pixels for little visible gain on a 3D map: 1.5× keeps it sharp and fluid; a phone
-    // turning the showcase for minutes keeps its battery with less.
-    pixelRatio: Math.min(window.devicePixelRatio || 1, showcase && window.innerWidth < 760 ? 1.25 : 1.5),
+    // The screen's own density up to five million pixels, a 13-inch laptop's window, then down to 1.5×, which keeps
+    // a large Retina window fluid. At 1.5× everywhere, a phone drew half its pixels each way and the photo came out
+    // soft (December 2026: 64% more edge at 2× in a laptop's window, for the same median frame). A phone turning
+    // the showcase for minutes keeps its battery with less.
+    pixelRatio: Math.min(
+      window.devicePixelRatio || 1,
+      showcase && window.innerWidth < 760
+        ? 1.25
+        : Math.max(1.5, Math.sqrt(5.2e6 / (window.innerWidth * window.innerHeight))),
+    ),
     // Inside the iPhone app, the tiles it keeps for offline areas are asked through it.
     transformRequest: (url) => ({ url: viaApp(url) }),
   });
@@ -1638,10 +1646,23 @@ export function createMap(
   });
   if (!showcase) {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-    map.addControl(
-      new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
-      'top-right',
+    // Fifteen seconds for a first position: a phone indoors may never get one, and the button only pulsed.
+    const locate = new maplibregl.GeolocateControl({
+      positionOptions: { enableHighAccuracy: true, timeout: 15000 },
+      trackUserLocation: true,
+    });
+    map.addControl(locate, 'top-right');
+    // MapLibre greys the button out without a word when the browser refuses (often a link opened inside a
+    // messaging app): say so, on the refusal and on a tap on the dead button (style.css lets the tap through).
+    const blocked =
+      'Location is blocked for this site: allow it in your browser’s settings and reload, or open the link in Safari or Chrome.';
+    locate.on('error', (e) =>
+      toast(e.code === 1 ? blocked : 'Your position is not available right now: check that location is on.'),
     );
+    map.getContainer().addEventListener('click', (e) => {
+      const group = e.target instanceof Element ? e.target.closest('.maplibregl-ctrl-group') : null;
+      if (group?.querySelector('.maplibregl-ctrl-geolocate:disabled')) toast(blocked);
+    });
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
   }
   map.setMissingStyleImageResolver((id) => {

@@ -47,7 +47,9 @@ export interface WinterImagery {
   readonly date: string | null;
 }
 
-const SIDE = 128; // pixels a side of the picture a pass is read from, ~190 m each over the 24 km around the centre
+// Pixels a side of the picture a pass is read from, ~95 m each over the 12 km around the centre: the widest box the
+// site still answers at this size (sites/esri-sentinel.ts). Twice as wide, a winter's twenty passes weighed 2.5 MB.
+const SIDE = 128;
 const ESTIMATE = 1500; // snowline (m) when no pass is clear: a midwinter guess for the Alps
 const NO_SNOW = 9000; // above every summit
 
@@ -127,9 +129,9 @@ export function firstPass(passes: readonly Pass[], mode: WinterMode): Pass | nul
   return newest[0] ?? passes[0] ?? null;
 }
 
-// The box ("w,s,e,n" in Web Mercator) 24 km across around a point, and the lng/lat of each of its SIDE² pixels.
+// The box ("w,s,e,n" in Web Mercator) 12 km across around a point, and the lng/lat of each of its SIDE² pixels.
 function areaAround(lng: number, lat: number): { bbox: string; pixels: Coord[] } {
-  const half = 12000 / Math.cos(rad(lat));
+  const half = 6000 / Math.cos(rad(lat));
   const x = (mercX(lng) - 0.5) * EARTH_CIRCUMFERENCE;
   const y = (0.5 - mercY(lat)) * EARTH_CIRCUMFERENCE;
   const step = (2 * half) / SIDE;
@@ -241,6 +243,9 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
     state.pass = null;
     render();
     try {
+      // The map's own tiles first: on a phone's connection the terrain and the photos waited behind the passes.
+      if (!map.loaded()) await map.once('idle');
+      if (abort.signal.aborted) return;
       const { lng, lat } = map.getCenter();
       const passes = await rankPasses(lng, lat, candidateDates(state.mode), abort.signal);
       if (abort.signal.aborted) return; // a newer search began while the last picture was being read
