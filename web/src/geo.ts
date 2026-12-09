@@ -816,17 +816,48 @@ export function seenSnow(px: ArrayLike<number>): Grid {
   return out;
 }
 
+// The snow's edge. A pass sees 10 to 20 m at a time, the photo under the snow half a metre: painted as the pass
+// saw it, a snowfield ends in a white haze thirty metres wide over sharp trees. So the pass says how much of the
+// ground around a pixel is under snow, and the photo says which of it: the ground lighter than what surrounds it
+// (a clearing, a piste, scree) before the darker (tree crowns, their shade).
+const SNOW_GUIDE = 0.9; // how far the photo moves the edge: under 1, so all snow or all bare for the pass stays so
+const SNOW_EDGE = 0.1; // the share of the cover an edge takes to go from clear to white: a couple of metres
+
+/** How much lighter (up to 0.5) or darker (down to -0.5) each pixel of a photo (RGBA, `size` a side) is than the
+ *  ground within `r` pixels of it. */
+export function photoContrast(photo: ArrayLike<number>, size: number, r: number): Grid {
+  const light = new Float32Array(size * size);
+  for (let i = 0; i < light.length; i++)
+    light[i] = (0.299 * photo[i * 4]! + 0.587 * photo[i * 4 + 1]! + 0.114 * photo[i * 4 + 2]!) / 255;
+  const around = boxBlur(light, size, r);
+  // A crown against the meadow beside it is 0.15 to 0.3 darker: half of that already decides.
+  return light.map((l, i) => Math.min(0.5, Math.max(-0.5, (l - around[i]!) / 0.3)));
+}
+
 /** Snow to lay over the photo: what the pass saw (`seen`, NaN where it could not see), and where it could not,
- *  white above its snowline with a 150 m fade. Steep ground sheds it: thinner from 45°, a dusting on cliffs. */
-export function winterRGBA(dem: Grid, slopes: Grid, seen: Grid | null, snowline: number): Rgba {
-  const out = new Uint8ClampedArray(dem.length * 4);
+ *  white above its snowline with a 150 m fade. Steep ground sheds it, from 45°. Each pixel is then snow or not:
+ *  where the cover is partial, `contrast` (photoContrast) picks the pixels, and without it the edge runs through
+ *  the middle. The grids are `size` pixels wide. */
+export function winterRGBA(
+  dem: Grid,
+  slopes: Grid,
+  seen: Grid | null,
+  snowline: number,
+  size: number,
+  contrast: Grid | null = null,
+): Rgba {
+  const cover = new Float32Array(dem.length);
   for (let i = 0; i < dem.length; i++) {
     const saw = seen ? seen[i]! : NaN;
-    const cover = Number.isNaN(saw) ? clamp01((dem[i]! - snowline) / 150) : saw;
-    if (cover === 0) continue;
     const hold = Math.max(0.1, clamp01(1 - (slopes[i]! - 45) / 20));
-    out.set([246, 249, 253, Math.round(250 * cover * hold)], i * 4);
+    const share = (Number.isNaN(saw) ? clamp01((dem[i]! - snowline) / 150) : saw) * hold;
+    if (share > 0) cover[i] = clamp01((share + SNOW_GUIDE * (contrast?.[i] ?? 0) - 0.5) / SNOW_EDGE + 0.5);
   }
+  // An edge one pixel wide is a staircase once the map draws the tile larger (a Retina screen, a wall it is
+  // stretched down): spread over its neighbours.
+  const soft = boxBlur(cover, size, 1, dem.length / size);
+  const out = new Uint8ClampedArray(dem.length * 4);
+  for (let i = 0; i < dem.length; i++) if (soft[i]! > 0) out.set([246, 249, 253, Math.round(250 * soft[i]!)], i * 4);
   return out;
 }
 

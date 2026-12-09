@@ -123,6 +123,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Winter snow with a sharp edge.** The satellite sees snow 10 to 20 m at a time, so its snow ended in a white
+  haze over the trees and veiled the rock faces, on a photo that shows half a metre. The pass still says how much
+  of the ground is under snow; the photo under it now says which: the snow stops at the crowns and the rock, and
+  is drawn down to under a metre.
 - **The map opens on a phone's connection.** A first view took 26 MB, close to a minute on an ordinary 4G link;
   it now takes about half of both. Each piece of terrain was downloaded with the eight around it, to read a
   border a few pixels wide; the winter's satellite passes were compared on pictures four times too large, and
