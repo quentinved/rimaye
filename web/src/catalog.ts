@@ -30,6 +30,7 @@ import {
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
+import type { ProjectLine } from './project.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
   disciplineOf,
@@ -158,6 +159,8 @@ export interface CatalogFilters {
 export interface CatalogOptions {
   profile: Profile;
   planner: Planner;
+  /** The open itinerary is put in the project of the Saved tab. */
+  toProject: (line: ProjectLine) => void;
   places: Places;
   filters: () => CatalogFilters;
   navigate: Navigate;
@@ -273,7 +276,19 @@ const plainSummary = (s: string | null | undefined): string =>
 
 export function createCatalog(
   map: MapLibreMap,
-  { profile, planner, places, filters, navigate, taken, photoAt, showPhotos, wish, flyingSites }: CatalogOptions,
+  {
+    profile,
+    planner,
+    toProject,
+    places,
+    filters,
+    navigate,
+    taken,
+    photoAt,
+    showPhotos,
+    wish,
+    flyingSites,
+  }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
   let tip: Popup | null = null;
@@ -1106,7 +1121,7 @@ export function createCatalog(
           <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${outing ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
-          <div class="head-tools">${sourceBadge(doc.source, true)}${save}</div>
+          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="Add it to your project, in the Saved tab"${doc.line ? '' : ' disabled'}>+ Project</button>`}${save}</span></div>
         </header>
         <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
         <div class="actions six">
@@ -1236,6 +1251,15 @@ export function createCatalog(
       void driveThere(selected);
     } else if (action === 'gpx') {
       planner.exportGpx(parts, selected.title ?? '');
+    } else if (action === 'project') {
+      const activity = selected.activities?.[0];
+      toProject({
+        name: selected.title ?? '',
+        parts,
+        gain: selected.height_diff_up ?? null,
+        doc: { source: selected.source, kind: 'route', id: selected.id },
+        ...(activity && { activity }),
+      });
     } else if (action === 'print') {
       planner.print(parts, selected.title ?? '', selected.activities?.[0]);
     } else if (action === 'share') {

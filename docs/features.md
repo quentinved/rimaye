@@ -148,6 +148,19 @@
   length, altitude, aspect, a click flies to each. **Share link** puts the line in the link itself
   (`?plan=…`): it opens in any browser, no account.
   A drawn line is a suggestion from maps and terrain data, never a checked route.
+- **Project** (the head of the Saved tab, `web/src/project.ts`, a first version): several lines seen together,
+  for whoever plans more than a day: a week of summits, a link-up from valley to valley. A line joins the
+  project from its itinerary's page (**Project**, beside Save) or from the + beside one of the person's own saved
+  lines. Lines are numbered in the order they are done and move up or down; between two of them the person says
+  how they go on, by **bike** (BRouter's touring profile), **on foot** (BRouter's mountain hiking profile) or by
+  **car** (OSRM), and the way found is drawn dashed in its own colour with its distance, ascent and time. A way
+  leaves from where the line starts, where a climb comes back to, or from where it ends when the line is ticked
+  as a traverse. While the Saved tab is open the project is on the map, the catalogue's lines stepping out, each
+  line carrying its number where it gets farthest from its start; **Zoom to the whole project** frames all of
+  it from above. The total adds the ascent each page or the planner gives and the ways by bike and on foot, and
+  says how many lines gave none. One project, kept on this device. A link is found once and kept; it is looked
+  for again when the order or the way of going changes. Rules (`pruned`, `unlinked`, `totals`, `leaves`) tested
+  in `test/project.test.ts`. Not there yet: days and nights, a profile of the whole, GPX of the whole, sharing.
 - **Ideas** (its own tab, the sparkle beside Explore, `web/src/ideas.ts`; Plan's "Not sure where to go?" leads
   there): the tab opens on five places to go around the middle of the map, for the season's activity. Pick
   another (rock climbing, mountaineering, ski touring, hiking, paragliding...) and the ideas follow; the settings

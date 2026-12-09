@@ -642,6 +642,7 @@ function style(): StyleSpecification {
       route: { type: 'geojson', data: EMPTY },
       'route-ghost': { type: 'geojson', data: EMPTY },
       'route-ways': { type: 'geojson', data: EMPTY },
+      project: { type: 'geojson', data: EMPTY },
       'plan-found': {
         type: 'geojson',
         data: EMPTY,
@@ -1355,6 +1356,30 @@ function style(): StyleSpecification {
           'line-width': 4.5,
           'line-dasharray': [1.2, 1],
         },
+      },
+      // The project of the Saved tab (project.ts): its lines solid, the ways from one to the next dashed.
+      {
+        id: 'project-casing',
+        type: 'line',
+        source: 'project',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 7 },
+      },
+      {
+        id: 'project-line',
+        type: 'line',
+        source: 'project',
+        filter: ['!', ['get', 'link']],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
+      },
+      {
+        id: 'project-link',
+        type: 'line',
+        source: 'project',
+        filter: ['get', 'link'],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [1.2, 1] },
       },
 
       // Fly: the thermal spots, over the wind colour and under its streaks, shown from the wind bar's button.
