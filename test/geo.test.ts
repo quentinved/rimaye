@@ -6,6 +6,7 @@ import {
   clearWhitePixels,
   snowCover,
   seenSnow,
+  photoContrast,
   winterRGBA,
   tileBbox,
   facing,
@@ -624,14 +625,38 @@ test('a pass is painted solid where it saw snow, clear where it saw ground, and 
   assert.ok(painted.slice(2).every(Number.isNaN));
 });
 
-test('winter snow is what the pass saw, else white above its snowline, and thin on cliffs', () => {
-  const alpha = (px: Uint8ClampedArray): number[] => [3, 7, 11, 15, 19].map((i) => px[i] ?? -1);
-  const dem = new Float32Array([1400, 2000, 2000, 2000, 2000]);
-  const slopes = new Float32Array([10, 10, 45, 55, 70]);
-  assert.deepEqual(alpha(winterRGBA(dem, slopes, null, 1500)), [0, 250, 250, 125, 25]);
+test('winter snow is what the pass saw, else white above its snowline, and steep ground sheds it', () => {
+  // The snow at the centre of ground that is the same all round, 0 to 250, under a snowline at 1500 m.
+  const snowOn = (e: number, slope: number, saw: number | null): number => {
+    const all = (v: number): Float32Array => new Float32Array(9).fill(v);
+    return winterRGBA(all(e), all(slope), saw === null ? null : all(saw), 1500, 3)[4 * 4 + 3] ?? -1;
+  };
+  assert.deepEqual([snowOn(1400, 10, null), snowOn(2000, 10, null)], [0, 250]);
+  // Held to 45°, its edge at 55°, none on a cliff.
+  assert.deepEqual(
+    [45, 55, 70].map((slope) => snowOn(2000, slope, null)),
+    [250, 125, 0],
+  );
   // The pass saw snow below the line and bare ground above it: what it saw wins; cloud keeps the estimate.
-  const seen = new Float32Array([1, 0, NaN, NaN, NaN]);
-  assert.deepEqual(alpha(winterRGBA(dem, slopes, seen, 1500)), [250, 0, 250, 125, 25]);
+  assert.deepEqual([snowOn(1400, 10, 1), snowOn(2000, 10, 0), snowOn(2000, 10, NaN)], [250, 0, 250]);
+});
+
+test('where the pass saw part of the ground under snow, the photo says which part: the meadow, not the crowns', () => {
+  // Spruce and meadow in stripes three pixels wide, under a pass that saw the same everywhere.
+  const size = 12;
+  const photo = new Uint8ClampedArray(size * size * 4);
+  for (let i = 0; i < size * size; i++)
+    photo.set(Math.floor((i % size) / 3) % 2 ? [150, 160, 120, 255] : [40, 60, 40, 255], i * 4);
+  const contrast = photoContrast(photo, size, 3);
+  const flat = (v: number): Float32Array => new Float32Array(size * size).fill(v);
+  const snow = (saw: number): number[] => {
+    const px = winterRGBA(flat(2000), flat(10), flat(saw), 1500, size, contrast);
+    return [1, 4, 7, 10].map((x) => px[(5 * size + x) * 4 + 3] ?? -1); // the middle of each stripe
+  };
+  assert.deepEqual(snow(0.5), [0, 250, 0, 250]);
+  // All snow, or none, for the pass: the photo moves nothing.
+  assert.deepEqual(snow(1), [250, 250, 250, 250]);
+  assert.deepEqual(snow(0), [0, 0, 0, 0]);
 });
 
 test('a tile box is in Web Mercator metres, west to north', () => {
