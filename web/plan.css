@@ -53,6 +53,8 @@ body:is([data-view="plan"], [data-view="ideas"]) :is(.chips-row, #filters) { dis
 .plan-row .seg { flex: none; }
 .plan-row .seg button { padding: 5px 11px; }
 .plan-note { font-size: 12px; line-height: 1.45; color: var(--ink-3); margin: 8px 2px 14px; }
+.plan-away { color: var(--ink-2); }
+.plan-away .pill { display: block; margin-top: 8px; }
 
 .plan-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .plan-points li { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 11px; padding: 7px 4px 7px 10px; }
@@ -151,6 +153,8 @@ body.flying .plan-banner { opacity: 0; }
 }
 .ways-end > b { flex: 1; min-width: 0; font-family: var(--display); font-weight: 600; font-size: 14.5px; padding: 7px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ways-end > b::first-letter { text-transform: uppercase; }
+.ways-end .pill { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; color: var(--accent); background: var(--accent-soft); }
+.ways-end .pill [data-icon] { width: 14px; height: 14px; }
 .ways-end .plan-suggest { flex-basis: 100%; margin: 0 5px 4px 0; background: var(--fill-2); }
 #ways-body .hint b { color: var(--ink); font-weight: 600; }
 #ways-body .section-title small { margin-left: 8px; }
@@ -171,9 +175,6 @@ body.flying .plan-banner { opacity: 0; }
 .way-start header small { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .way-start .pill { flex: none; padding: 6px 12px; color: var(--accent); background: var(--accent-soft); }
 .way-start .way { margin-left: 34px; width: calc(100% - 34px); }
-.way-drive { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 0; font-size: 12.5px; color: var(--ink-2); }
-.way-start .way-drive { margin: -2px 2px 8px 36px; }
-.way-drive a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .plan-suggest [data-osm] b { color: var(--accent); }
 
 .way-sheet .view-bar { margin-top: -8px; }
@@ -227,17 +228,27 @@ body.flying .plan-banner { opacity: 0; }
 .way .way-no-gpx { color: var(--ink-3); white-space: normal; line-height: 1.4; }
 .plan-ways button[style] { box-shadow: inset 4px 0 0 var(--way); padding-left: 14px; }
 
-/* A way's sheet: the trip it makes, before the planner draws it. */
+/* A way's sheet: its day step by step, before the planner draws it. */
 .trip-preview { margin: 4px 0 16px; padding: 12px 12px 10px; border-radius: var(--radius-s, 12px); background: var(--accent-soft); }
-.trip-preview h3, .detail .trip-preview > h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.trip-preview h3, .detail .trip-preview > h3 { margin: 0 0 10px; font-size: 14px; font-weight: 650; text-transform: none; letter-spacing: 0; color: var(--ink); }
 .trip-legs { list-style: none; margin: 0 0 10px; padding: 0; }
-.trip-leg { position: relative; padding: 2px 0 10px 32px; }
-.trip-leg > span:last-child { display: grid; gap: 1px; }
-.trip-leg b { font-size: 13.5px; font-weight: 600; }
-.trip-leg small { color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+.trip-leg, .trip-stop { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 2px 0 12px 34px; }
+.trip-leg > span:not(.trip-line), .trip-stop > span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.trip-leg b, .trip-stop b { font-size: 13.5px; font-weight: 600; }
+.trip-leg small, .trip-stop small { color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+.trip-time { flex: none; font-style: normal; font-weight: 650; font-size: 13.5px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trip-line { position: absolute; left: 10px; top: 2px; bottom: 4px; width: 4px; border-radius: 2px; background: var(--leg, var(--ink-3)); }
 .trip-leg.guess .trip-line { background: repeating-linear-gradient(to bottom, #ff6a3d 0 6px, transparent 6px 10px); }
-.trip-leg.drive svg { position: absolute; left: 0; top: 0; width: 24px; height: 24px; color: #2f6fdf; }
+.trip-stop .plan-wp { position: absolute; left: 0; top: 0; }
+/* The drive: a car over a strip of road, as the road is drawn on the map. */
+.trip-leg.drive svg { position: absolute; left: 0; top: 0; width: 24px; height: 24px; color: var(--ink); }
+.trip-leg.drive::after {
+  content: ""; position: absolute; left: 8px; top: 30px; bottom: 6px; width: 8px; border-radius: 2px; box-shadow: 0 0 0 1.5px #fff;
+  background: repeating-linear-gradient(to bottom, #f4f1e8 0 4px, transparent 4px 8px) center / 1.5px 100% no-repeat, #3b414d;
+}
+.trip-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; font-size: 12.5px; }
+.trip-links a, .trip-links button { color: var(--accent); font-weight: 600; text-decoration: none; border: 0; background: none; padding: 0; font-size: inherit; cursor: pointer; }
+.trip-total { margin: 0 0 10px; padding: 9px 11px; border-radius: 10px; background: var(--card); color: var(--ink); font-size: 13px; line-height: 1.45; }
 .trip-preview .pill.primary { width: 100%; padding: 10px; font-size: 14px; }
 .trip-preview .plan-note { margin: 8px 2px 0; }
 

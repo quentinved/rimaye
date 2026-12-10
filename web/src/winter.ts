@@ -1,8 +1,8 @@
 // Winter: snow laid over the sharp summer photos where a real satellite pass saw it. Copernicus Sentinel-2 passes
 // every 2–5 days (sites/esri-sentinel.ts); its infrared tells snow from cloud and bare ground. We rank the passes
 // over the area in view, show the clearest, and let people step through the others. The tiles themselves are
-// drawn by the terrain worker (geo.ts winterRGBA), which also sheds snow from cliffs and fills cloud with the
-// pass's own snowline.
+// drawn by the terrain worker (geo.ts winterRGBA), which also sheds snow from cliffs, fills cloud with the
+// pass's own snowline, and ends the snow on the trees and rock of the photo under it.
 import type { Map as MapLibreMap, RasterSourceSpecification, RasterTileSource } from 'maplibre-gl';
 import { $, closest, escapeHtml, fmtM, readStored, toast, writeStored, ICON } from './ui.ts';
 import { passImage, passDays } from './sites/esri-sentinel.ts';
@@ -61,7 +61,8 @@ export const winterSource = (): RasterSourceSpecification => ({
   type: 'raster',
   tiles: [snowTiles(ESTIMATE, '')],
   tileSize: 512,
-  maxzoom: 14,
+  // The photo places the snow's edge (geo.ts winterRGBA): drawn down to its pixels, under a metre.
+  maxzoom: 16,
   attribution:
     'Snow: <a href="https://www.copernicus.eu">Copernicus</a> Sentinel-2 via <a href="https://livingatlas.arcgis.com">Esri</a>',
 });

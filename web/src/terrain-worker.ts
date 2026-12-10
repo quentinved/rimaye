@@ -11,6 +11,7 @@ import {
   aspectGrid,
   slopeRGBA,
   winterRGBA,
+  photoContrast,
   seenSnow,
   tileBbox,
   upsampleQuadrant,
@@ -87,6 +88,8 @@ function farRay(z: number, x: number, y: number, azimuth: number, altitude: numb
 // The infrared band that tells snow from cloud is 20 m: one zoom-12 picture of a pass (13 m pixels in the Alps)
 // serves every closer zoom, and further out than zoom 10 the snowline alone draws the snow.
 const SEEN_ZOOM = 12;
+// What the photo compares a pixel with to place the snow's edge: the ground one reading of the pass covers.
+const SNOW_PATCH_M = 15;
 const seenTiles = new Map<string, Promise<Grid | null>>();
 
 async function fetchSeen(z: number, x: number, y: number, date: string): Promise<Grid | null> {
@@ -126,7 +129,7 @@ async function seenAt(z: number, x: number, y: number, date: number): Promise<Gr
 // The photo under a terrain tile as the satellite base shows it: every photo of the stack over the tile, one zoom
 // deeper and 256 px a piece, as MapLibre draws them, each with its white "no picture" cleared. Null when Esri's,
 // at the bottom, does not load: the wall is then left to the photo itself.
-async function photoUnder(z: number, x: number, y: number): Promise<Uint8ClampedArray | null> {
+async function fetchPhoto(z: number, x: number, y: number): Promise<Uint8ClampedArray | null> {
   const ctx = new OffscreenCanvas(DEM_SIZE, DEM_SIZE).getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('no 2D canvas in the worker');
   const half = DEM_SIZE / 2;
@@ -157,6 +160,20 @@ async function photoUnder(z: number, x: number, y: number): Promise<Uint8Clamped
       tile.close();
     }
   return ctx.getImageData(0, 0, DEM_SIZE, DEM_SIZE).data;
+}
+
+// The walls and the snow of a tile read the same photo: fetched and put together once for both.
+const photos = new Map<string, Promise<Uint8ClampedArray | null>>();
+function photoUnder(z: number, x: number, y: number): Promise<Uint8ClampedArray | null> {
+  const key = `${z}/${x}/${y}`;
+  const cached = photos.get(key);
+  if (cached) return cached;
+  const p = fetchPhoto(z, x, y);
+  p.catch(() => photos.delete(key));
+  photos.set(key, p);
+  const oldest = photos.keys().next().value;
+  if (photos.size > 32 && oldest !== undefined) photos.delete(oldest);
+  return p;
 }
 
 // Whether a box holds part of tile z/x/y, as MapLibre's `bounds` decide which tiles a source asks for.
@@ -248,7 +265,8 @@ scope.onmessage = async ({ data }) => {
     const [ground, seen, photo] = await Promise.all([
       paddedTile(loadDem, z, x, y, pad, rim),
       data.kind === 'winter' ? seenAt(z, x, y, data.date).catch(() => null) : null,
-      data.kind === 'wall' ? photoUnder(z, x, y) : null,
+      // The snow's edge follows the photo from the zoom whose pixels are the pass's: further out it has nothing finer.
+      data.kind === 'wall' || (data.kind === 'winter' && z >= SEEN_ZOOM) ? photoUnder(z, x, y) : null,
     ]);
     if (!running.has(id)) return;
     if (data.kind === 'rock') {
@@ -260,7 +278,14 @@ scope.onmessage = async ({ data }) => {
     const dem = await loadDem(z, x, y); // in the cache since paddedTile
     const rgba =
       data.kind === 'winter'
-        ? winterRGBA(dem, slopes, seen, data.snowline)
+        ? winterRGBA(
+            dem,
+            slopes,
+            seen,
+            data.snowline,
+            DEM_SIZE,
+            photo && photoContrast(photo, DEM_SIZE, Math.max(2, Math.round(SNOW_PATCH_M / cell))),
+          )
         : data.kind === 'filter'
           ? filterRGBA(dem, slopes, aspectGrid(smooth, side, cell, pad), data.filter)
           : data.kind === 'wall'

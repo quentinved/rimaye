@@ -1,6 +1,7 @@
 // The aerial photos of the satellite base, bottom to top: Esri worldwide, then the free national photos, sharper,
 // each over its own country. MapLibre draws them (the style in map.ts); the terrain worker reads the same tiles back,
-// from the browser's cache, to comb the photo across the walls (geo.ts wallRGBA).
+// from the browser's cache, to comb the photo across the walls (geo.ts wallRGBA) and to end the winter snow on what
+// the photo shows (winterRGBA).
 // - Esri World Imagery: credit "Esri, Maxar, Earthstar Geographics".
 //   shortcut: Esri World Imagery is fine for a prototype; going public needs an imagery licence.
 // - swisstopo SWISSIMAGE, 10 cm, also its border area: open data since 2021, credit "© swisstopo".

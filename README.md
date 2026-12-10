@@ -46,7 +46,8 @@ The server serves the page and the API on one address, so the local page always 
 The database starts empty: `scripts/setup.sh --sync` imports Camptocamp (~1 h 30), or `scripts/setup.sh --dump
 versant.dump` loads a copy someone on the project made without people's messages:
 `pg_dump -Fc --exclude-table-data=feedback -d versant -f versant.dump`.
-http://127.0.0.1:8787/admin/ shows what the database holds
+http://127.0.0.1:8787/admin/ shows the owner what the database holds (`VERSANT_OWNER_TOKEN` in `server/.env`,
+32 characters or more, then sign in at `/?roadmap=owner`)
 and whether the sync keeps it fresh ([server/README.md](server/README.md#the-admin-page)).
 
 By hand, step by step:
@@ -109,5 +110,10 @@ Move what shipped to the Shipped lane.
 
 The code is MIT (`LICENSE`). The data is not ours: each source keeps its own licence, listed in
 [docs/data.md](docs/data.md). In this repository that means `ios/Versant/Resources/Peaks.json` (Camptocamp
-waypoints, CC BY-SA 3.0) and the Skitour samples in `server/fixtures/skitour/` (skitour.fr, CC BY-SA 4.0 and
-CC BY-NC-ND 4.0), kept as test fixtures.
+waypoints, CC BY-SA 3.0) and the Skitour topos and refuge in `server/fixtures/skitour/` (skitour.fr, CC BY-SA
+4.0, the refuge's phone number taken out), kept as test fixtures; the outing beside them is made up. The
+Camptocamp and Skitour logos in `web/img/` are theirs, and the maps and photos in the pictures under
+`web/about/media/` belong to the sources credited on the map.
+
+Versant is an independent project, not affiliated with Camptocamp, Skitour, ClimbingAway, Strava (FATMAP) or any
+other source it shows.

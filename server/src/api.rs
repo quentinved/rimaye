@@ -39,7 +39,7 @@ struct App {
     c2c: Arc<c2c::Client>,
     /// The last `/api/stats` answer (a scan of the whole table).
     stats: Kept,
-    /// The last `/api/admin` answer (one such scan, and a few small reads).
+    /// The last `/api/board/admin` answer (one such scan, and a few small reads).
     admin: Kept,
     started: chrono::DateTime<chrono::Utc>,
     /// What lets a request change the roadmap; None leaves it read only.
@@ -84,7 +84,7 @@ pub async fn serve(
         .route("/api/board/cards", post(add_card))
         .route("/api/board/cards/{id}", put(save_card).delete(delete_card))
         .route("/api/stats", get(stats))
-        .route("/api/admin", get(admin))
+        .route("/api/board/admin", get(admin))
         .route("/api/map", get(map))
         .route("/api/search", get(search))
         .route("/api/places", get(places))
@@ -441,7 +441,9 @@ async fn stats(State(app): State<App>) -> Result<Json<Value>, ApiError> {
 
 /// Everything the admin page shows: what each source brought, the latest documents, the sync's runs and the
 /// database. It only reads, and keeps the feedback to counts: the messages and emails stay in the inbox.
-async fn admin(State(app): State<App>) -> Result<Json<Value>, ApiError> {
+/// The owner's alone: it names the database's version, its tables and what the sync last failed on.
+async fn admin(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
     let mut kept = app.admin.lock().await;
     if let Some((_, v)) = kept.as_ref().filter(|(at, _)| at.elapsed() < ADMIN_KEPT) {
         return Ok(Json(v.clone()));

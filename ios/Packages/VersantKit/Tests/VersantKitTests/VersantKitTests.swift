@@ -446,3 +446,11 @@ private func pixel(_ picture: [UInt8], _ x: Int, _ y: Int, size: Int) -> (r: Int
     #expect(abs(east.offset(from: here, up: 90).ahead - 100) < 0.01 && abs(east.offset(from: here, up: 90).right) < 0.01)
     #expect(abs(north.offset(from: here, up: 90).right + 100) < 0.01)
 }
+
+@Test func aKeptFileStaysInItsFolder() {
+    let folder = URL(filePath: "/tmp/versant/Page")
+    #expect(folder.holding("assets/app.js")?.path(percentEncoded: false) == "/tmp/versant/Page/assets/app.js")
+    #expect(folder.holding("../recording.journal") == nil)
+    #expect(folder.holding("assets/../../lines.json") == nil)
+    #expect(folder.holding("..") == nil)
+}

@@ -36,6 +36,7 @@ import {
 } from './route.ts';
 import type { Drive, Followed, Route, Segment } from './route.ts';
 import { terrainAt } from './terrain.ts';
+import { tidyTrack } from './track.ts';
 import { flyAlong } from './flyover.ts';
 import { findPlaces } from './sites/versant.ts';
 import { driveBetween } from './sites/osrm.ts';
@@ -109,6 +110,8 @@ export interface PlannerOptions {
   onEdit: () => void;
   /** Another activity was picked. */
   onSport: () => void;
+  /** Where the line starts and ends, each time it is drawn again; null without two points. */
+  onEnds: (from: PlanPoint | null, to: PlanPoint | null) => void;
   /** A saved line is put in the project of the Saved tab. */
   toProject: (line: ProjectLine) => void;
 }
@@ -132,8 +135,9 @@ export interface Planner {
   follow(parts: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void;
   /** Forgets the line. */
   clear(): void;
-  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box. */
-  setDriveFrom(point: PlanPoint): void;
+  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box, unless
+   *  it is where the person is now (`keep` false). */
+  setDriveFrom(point: PlanPoint, keep?: boolean): void;
   /** Gives up the search in flight; true when there was one. */
   cancel(): boolean;
   /** An itinerary from a file or from the catalogue, to edit. */
@@ -166,7 +170,7 @@ const isDiscipline = (id: string | undefined): id is Discipline => id != null &&
 export function createPlanner(
   map: MapLibreMap,
   profile: Profile,
-  { defaultDiscipline, onOpenSaved, onEdit, onSport, toProject }: PlannerOptions,
+  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds, toProject }: PlannerOptions,
 ): Planner {
   let route: Route = { waypoints: [], names: [], segments: [] };
   let active = false;
@@ -631,6 +635,12 @@ export function createPlanner(
     renderMarkers();
     renderWays();
     banner();
+    const [a, b] = [route.waypoints[0], route.waypoints.at(-1)];
+    const two = a && b && a !== b;
+    onEnds(
+      two ? { at: a, name: route.names[0] ?? null } : null,
+      two ? { at: b, name: route.names.at(-1) ?? null } : null,
+    );
     void findDrive();
     $('#plan-result').hidden = !p.length;
     if (!p.length) {
@@ -1050,11 +1060,13 @@ export function createPlanner(
     renderPoints(profile.samples);
     if (point) toast(`The drive starts from ${point.name ?? 'where you are'} from now on.`);
   };
-  function setDriveFrom(point: PlanPoint): void {
-    const same = !here && prefs.driveFrom?.at.join() === point.at.join();
-    here = null;
-    prefs.driveFrom = point;
-    savePrefs();
+  function setDriveFrom(point: PlanPoint, keep = true): void {
+    const same = (here ?? prefs.driveFrom)?.at.join() === point.at.join();
+    here = keep ? null : point;
+    if (keep) {
+      prefs.driveFrom = point;
+      savePrefs();
+    }
     driveFrom(same ? null : point); // told only when the start changes
   }
   placeSearch(
@@ -1129,7 +1141,7 @@ export function createPlanner(
     input.value = '';
     if (!file) return;
     const gpx = parseGPX(await file.text());
-    load([gpx.coords], gpx.name);
+    load(tidyTrack([gpx.coords]), gpx.name);
   });
 
   // ---- Saved itineraries (this device) ----
