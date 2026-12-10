@@ -12,6 +12,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.
+- **Trips of several days in Ideas**: ask for 2 to 5 days of ski touring, hiking, mountaineering or snowshoeing
+  and Ideas answers with trips that sleep in huts: up to a hut, on to the next one or up the summit above it and
+  back, and down to the valley, each day on a route from Camptocamp or Skitour that passes by the hut. Each night
+  says whether the hut is kept in the month you chose, each day opens its route, and the trip is drawn on the map
+  a colour a day.
 - **A new Topo map**, our own: clean vector lines on paper in summer and on snow in winter, with contour lines
   traced from the laser terrain, sharp at every zoom and labelled, and the cliffs drawn as rock. It replaces
   OpenTopoMap's blurry tiles.

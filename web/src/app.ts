@@ -194,6 +194,7 @@ const ideas = createIdeas(map, {
     navigate('plan');
     ways.goTo(place);
   },
+  openPlace: (p) => void places.open(p),
   showFly: (center) => {
     navigate('fly');
     map.flyTo({ center, zoom: 13, pitch: 60, duration: 1600, essential: true });
