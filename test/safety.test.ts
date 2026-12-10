@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { brief, dangerCaution, level, terrainOf, weatherOf, family } from '../web/src/safety.ts';
-import type { Brief, Danger, Terrain } from '../web/src/safety.ts';
+import { attention, brief, dangerCaution, level, terrainOf, weatherOf, family } from '../web/src/safety.ts';
+import type { Brief, Caution, Danger, Terrain } from '../web/src/safety.ts';
 
 const winter = new Date('2026-01-15T12:00:00');
 const summer = new Date('2026-07-15T12:00:00');
@@ -319,4 +319,39 @@ test('recent outings: a route nobody reported on lately says so', () => {
       'Pas de sortie récente',
     ),
   ); // summer path
+});
+
+const graded = (rank: number | null, cautions: Caution[] = [], bulletin = false): Brief => ({
+  family: 'alpine',
+  level: { rank, label: 'Un peu d’expérience nécessaire', why: [], graded: true },
+  cautions,
+  kit: [],
+  bulletin,
+});
+
+test('attention: the route sets the step, from 1 to 3', () => {
+  assert.equal(attention(graded(0), graded(0), null).step, 1);
+  assert.equal(attention(graded(1), graded(1), null).step, 2);
+  assert.equal(attention(graded(2), graded(2), null).step, 3);
+  assert.deepEqual(attention(graded(null), graded(null), null).why, ['Itinéraire non coté']);
+});
+
+test('attention: a danger the route always has is in its step already, one only today brings raises it', () => {
+  const glacier: Caution = { title: 'Glacier', text: '', tone: 'danger' };
+  const storm: Caution = { title: 'Orages', text: '', tone: 'danger' };
+  const wind: Caution = { title: 'Vent', text: '', tone: 'watch' };
+  const base = graded(1, [glacier]);
+  assert.equal(attention(graded(1, [glacier]), base, null).step, 2);
+  assert.equal(attention(graded(1, [glacier, wind]), base, null).step, 2); // a watch today: no step more
+  const stormy = attention(graded(1, [glacier, storm]), base, null);
+  assert.equal(stormy.step, 3);
+  assert.deepEqual(stormy.why, ['Itinéraire : un peu d’expérience nécessaire', 'Orages']);
+  assert.equal(attention(graded(0, [storm]), graded(0), null).step, 3); // an easy walk on a stormy day
+  assert.equal(attention(graded(2, [storm]), graded(2), null).step, 4);
+});
+
+test('attention: an avalanche risk of 4 or more makes it 4 where the bulletin speaks to the route', () => {
+  const risk = (level: number): Danger => ({ id: 'FR-03', region: 'Mont-Blanc', level, bulletin: null });
+  assert.equal(attention(graded(0, [], true), graded(0, [], true), risk(4)).step, 4);
+  assert.equal(attention(graded(0), graded(0), risk(4)).step, 1); // a summer walk the bulletin does not speak to
 });

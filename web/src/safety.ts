@@ -845,6 +845,59 @@ export function dangerCaution(danger: Danger, terrain: Terrain | null): Caution 
   };
 }
 
+/** How careful to be, on a scale of 1 to 4, and what put it there. */
+export interface Attention {
+  step: 1 | 2 | 3 | 4;
+  label: string;
+  said: string;
+  /** What set the step: the route first, then what today adds. */
+  why: string[];
+}
+
+export const ATTENTION = [
+  { label: 'Faible', color: '#4ade80', said: 'Rien de particulier signalé : la prudence de toute sortie.' },
+  {
+    label: 'Modérée',
+    color: '#facc15',
+    said: 'Demande un peu d’expérience : lis les points à surveiller avant de partir.',
+  },
+  {
+    label: 'Élevée',
+    color: '#fb923c',
+    said: 'Terrain exigeant ou conditions du jour défavorables : pour des gens expérimentés et bien équipés.',
+  },
+  {
+    label: 'Très élevée',
+    color: '#ef4444',
+    said: 'Un itinéraire exigeant et des dangers aujourd’hui : un autre jour ou un autre itinéraire serait plus sage.',
+  },
+] as const;
+
+// The route sets the step (its grades, length, altitude: `level`), from 1 to 3; today's dangers (the cautions
+// only today's forecast or bulletin brings: storms, gusts, fresh snow, avalanche risk 3) raise it one step and
+// to 3 at least; an avalanche risk of 4 or 5 makes it 4. A danger the route always has (a glacier, avalanche
+// terrain) is already in its step. `base` is the brief without today's forecast and bulletin.
+export function attention(full: Brief, base: Brief, danger: Danger | null): Attention {
+  const route = full.level.rank === null ? 1 : full.level.rank + 1;
+  const always = new Set(base.cautions.map((c) => c.title));
+  const todays = full.cautions.filter((c) => c.tone === 'danger' && !always.has(c.title));
+  const avalanche = full.bulletin && danger ? danger.level : 0;
+  let step = route;
+  if (todays.length) step = Math.max(step + 1, 3);
+  if (avalanche >= 4) step = 4;
+  const at = Math.min(step, 4) as Attention['step'];
+  const kind = ATTENTION[at - 1] ?? ATTENTION[0];
+  return {
+    step: at,
+    label: kind.label,
+    said: kind.said,
+    why: [
+      full.level.rank === null ? 'Itinéraire non coté' : `Itinéraire : ${full.level.label.toLowerCase()}`,
+      ...todays.map((c) => c.title),
+    ],
+  };
+}
+
 // ---- Rendering ----
 
 const EUROPE_BULLETINS = 'https://www.avalanches.org/';
@@ -880,6 +933,21 @@ const cautionHtml = (c: Caution): string =>
   `<li data-tone="${c.tone}"><details data-keep="${escapeHtml(c.title)}"${c.tone === 'danger' ? ' open' : ''}><summary>${escapeHtml(c.title)}</summary><span>${escapeHtml(c.text)}</span></details></li>`;
 const SHOWN_CAUTIONS = 3;
 
+// How careful to be, first and in colour: the step in a disc, its word, four segments lit up to it, what it means,
+// what set it, and what it was computed from.
+function attentionHtml(a: Attention, today: boolean): string {
+  const color = ATTENTION[a.step - 1]?.color ?? '';
+  const bar = ATTENTION.map((k, i) => `<i${i < a.step ? ' class="on"' : ''} style="background:${k.color}"></i>`).join(
+    '',
+  );
+  return `<div class="attention" style="--a:${color}">
+    <div class="attention-head"><span class="attention-step">${a.step}</span><span class="attention-word"><small>Niveau d’attention</small><b>${a.label}</b></span><span class="attention-bar" role="img" aria-label="Niveau ${a.step} sur 4">${bar}</span></div>
+    <p class="attention-said">${a.said}</p>
+    <ul class="attention-why">${a.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
+    <small class="attention-from">${today ? 'D’après l’itinéraire, la météo et le bulletin du jour.' : 'D’après l’itinéraire seul, en attendant la météo du jour.'}</small>
+  </div>`;
+}
+
 function briefHtml(
   b: Brief,
   {
@@ -887,13 +955,23 @@ function briefHtml(
     weather = null,
     title = 'Sécurité sur cet itinéraire',
     tell = '',
-  }: { top?: number; weather?: Weather | null; title?: string; tell?: string } = {},
+    attn = null,
+    today = false,
+  }: {
+    top?: number;
+    weather?: Weather | null;
+    title?: string;
+    tell?: string;
+    attn?: Attention | null;
+    today?: boolean;
+  } = {},
 ): string {
   const must = b.kit.filter((k) => k.must).length;
   const first = b.cautions.slice(0, SHOWN_CAUTIONS);
   const more = b.cautions.slice(SHOWN_CAUTIONS);
+  const route = `<div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>`;
   return `<h3>${escapeHtml(title)}</h3>
-    <div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>
+    ${attn ? `${attentionHtml(attn, today)}<details class="safety-fold" data-keep="level"><summary><h4>Ce que demande l’itinéraire</h4></summary>${route}</details>` : route}
     ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${first.map(cautionHtml).join('')}</ul>` : ''}
     ${more.length ? `<details class="safety-fold" data-keep="more"><summary><h4>${more.length === 1 ? 'Un autre point' : `${more.length} autres points`} à surveiller</h4></summary><ul class="safety-cautions">${more.map(cautionHtml).join('')}</ul></details>` : ''}
     ${weatherHtml(weather, top)}
@@ -990,8 +1068,9 @@ export function showBrief(
   let danger: Danger | null = null;
   const render = (): Brief => {
     const b = brief(doc, { terrain, weather, danger });
+    const attn = attention(b, brief(doc, { terrain }), danger);
     el.hidden = false;
-    redraw(el, briefHtml(b, { top, weather, title, tell }));
+    redraw(el, briefHtml(b, { top, weather, title, tell, attn, today: Boolean(weather || danger) }));
     return b;
   };
   const fresh = (): boolean => shown.get(el) === seq && el.isConnected;
