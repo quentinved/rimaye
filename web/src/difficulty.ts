@@ -34,6 +34,32 @@ export function difficulty(activity: string | undefined, grade: string | null | 
   return activity === 'ice_climbing' ? step(n - 1) : n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : 4;
 }
 
+// One pitch of a climb on the same four steps, from its grade as a pitch table writes it: rock (6a+), mixed (M5),
+// ice (WI4, or a bare 4+ on an ice or mixed climb), aid (A1); a pair ("M2/M3") counts as its harder grade.
+export function pitchStep(activity: string | undefined, grade: string): Step {
+  const ice = activity === 'ice_climbing' || activity === 'snow_ice_mixed';
+  const one = (g: string): number => {
+    const m = /^(WI|M|A)?(\d)([abc])?/i.exec(g.trim());
+    if (!m) return 0;
+    const [, kind = '', digit = '', letter] = m;
+    const n = +digit;
+    const k = kind.toUpperCase();
+    if (k === 'M') return n <= 3 ? 1 : n <= 5 ? 2 : n === 6 ? 3 : 4;
+    if (k === 'A') return step(n + 1); // A0 a pull on a bolt, A3 and harder very hard
+    if (k === 'WI' || (ice && !letter)) return step(n - 1);
+    return n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : 4;
+  };
+  return Math.max(0, ...grade.split('/').map(one)) as Step;
+}
+
+// Each pitch of a topo (ui.ts renderText, style.css .pitches) in its step's colour: its number, its grade and the
+// line down to the next pitch, as its line on the map would be.
+export const paintPitches = (html: string, activity: string | undefined): string =>
+  html.replace(/<tr>(\s*<td>L\d+<\/td>\s*<td>)([^<]*)<\/td>/g, (row, head: string, grade: string) => {
+    const d = pitchStep(activity, grade.replace(/&nbsp;/g, ' '));
+    return d ? `<tr data-d="${d}" style="--g:${DIFFICULTY[d].color}">${head}${grade}</td>` : row;
+  });
+
 /** What a card says of an itinerary in figures. */
 export interface Figures {
   activities?: (string | undefined)[] | null;

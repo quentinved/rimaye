@@ -322,7 +322,13 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .text table.pitches { display: block; overflow: visible; margin: 10px 0 14px; }
 .pitches tbody { display: block; }
 .pitches tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 0 14px 38px; }
-.pitches tr:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--hairline); }
+.pitches tr:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--rail, var(--hairline)); }
+/* A pitch in its difficulty's colour (difficulty.ts paintPitches); the black step ringed in white to show on the dark. */
+.pitches tr[data-d] { --rail: var(--g); }
+.pitches tr[data-d="4"] { --rail: rgba(255, 255, 255, 0.45); }
+.pitches tr[data-d] td:first-child:not(:last-child) { background: color-mix(in srgb, var(--g) 22%, transparent); color: var(--ink); box-shadow: inset 0 0 0 2px var(--rail); }
+.pitches tr[data-d] td:nth-child(2):not(:last-child) { background: var(--g); color: #fff; }
+.pitches tr[data-d="4"] td:nth-child(2):not(:last-child) { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 .pitches td { padding: 0; }
 .pitches td:empty { display: none; }
 .pitches td:first-child:not(:last-child) {

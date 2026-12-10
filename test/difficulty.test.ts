@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { difficulty, gradeNames } from '../web/src/difficulty.ts';
+import { difficulty, gradeNames, paintPitches, pitchStep } from '../web/src/difficulty.ts';
 
 test('difficulty: one scale of four steps for every activity', () => {
   const cases: [activity: string | undefined, grade: string | null, want: number][] = [
@@ -43,4 +43,19 @@ test('gradeNames: every grade with what it measures, no two named alike', () => 
     ],
   );
   assert.deepEqual(gradeNames(null), []);
+});
+
+test('a pitch takes the step of its grade, read on the scale it is written in', () => {
+  const steps = (activity: string, grades: string[]): number[] => grades.map((g) => pitchStep(activity, g));
+  assert.deepEqual(steps('rock_climbing', ['4c', '5b', '6a+', '7a', 'A0', 'A2']), [1, 2, 3, 4, 1, 3]);
+  assert.deepEqual(steps('snow_ice_mixed', ['M2/M3', 'M4', 'M6', 'M8', 'WI3', '4+', '5c']), [1, 2, 3, 4, 2, 3, 2]);
+  assert.deepEqual(steps('rock_climbing', ['4', 'IV', '']), [1, 0, 0]);
+});
+
+test('a topo colours each graded pitch and leaves the others as they were', () => {
+  const html = '<tr>\n<td>L1</td>\n<td>M5</td>\n<td>40&nbsp;m</td></tr><tr><td>L2</td><td>?</td></tr>';
+  assert.equal(
+    paintPitches(html, 'snow_ice_mixed'),
+    '<tr data-d="2" style="--g:#2f6fec">\n<td>L1</td>\n<td>M5</td>\n<td>40&nbsp;m</td></tr><tr><td>L2</td><td>?</td></tr>',
+  );
 });
