@@ -44,4 +44,5 @@ A new site gets its row here, a file of its own in `web/src/sites/` (or the serv
 | Thermal spots on the map (where pilots found thermals) | thermal.kk7.ch tiles (all months, all hours), no key | CC BY-NC-SA 4.0: no ads, subscription or paid feature without an agreement; credit "thermal.kk7.ch" linked to the licence (on the map); `?src=<host>` on every tile, a Referer, tiles for the view only, no bulk prefetching |
 
 The sync is polite: one request at a time, at most 2.5 per second, backing off on errors, and the hourly
-job only fetches what changed (Camptocamp's change feed) plus missing lines for 30 minutes.
+job only fetches what changed (Camptocamp's change feed) plus missing lines for 30 minutes, then asks again for
+5 minutes about the documents heard of longest ago, to take off those deleted at the source.

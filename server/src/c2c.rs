@@ -43,7 +43,10 @@ pub struct Client {
 
 enum Fetched {
     Ok(Value),
-    Gone,
+    /// 404 or 410: Camptocamp has no such document any more.
+    Deleted,
+    /// 400 or 403: refused, perhaps only for a while (a block in front of the API answers 403 too).
+    Refused,
 }
 
 impl Client {
@@ -83,9 +86,8 @@ impl Client {
                 Ok(r) if r.status().is_success() => {
                     return Ok(Fetched::Ok(r.json().await.context("bad JSON")?));
                 }
-                Ok(r) if matches!(r.status().as_u16(), 400 | 403 | 404 | 410) => {
-                    return Ok(Fetched::Gone);
-                }
+                Ok(r) if matches!(r.status().as_u16(), 404 | 410) => return Ok(Fetched::Deleted),
+                Ok(r) if matches!(r.status().as_u16(), 400 | 403) => return Ok(Fetched::Refused),
                 Ok(r) => warn!(%url, status = %r.status(), attempt, "retrying"),
                 Err(e) => warn!(%url, error = %e, attempt, "retrying"),
             }
@@ -96,7 +98,7 @@ impl Client {
     async fn json(&self, path: &str) -> Result<Value> {
         match self.get(path).await? {
             Fetched::Ok(v) => Ok(v),
-            Fetched::Gone => bail!("{path}: refused or not found"),
+            Fetched::Deleted | Fetched::Refused => bail!("{path}: refused or not found"),
         }
     }
 
@@ -503,7 +505,7 @@ pub async fn sync_crags(pool: &PgPool, c: &Client, budget: Duration) -> Result<u
             // A page gone is stored empty: it is asked again in a month. Camptocamp down stops the run.
             let crag = match c.get(&format!("/waypoints/{id}")).await? {
                 Fetched::Ok(v) => parse_crag(&v),
-                Fetched::Gone => Crag::default(),
+                Fetched::Deleted | Fetched::Refused => Crag::default(),
             };
             store::set_crag(pool, "c2c", id, &crag).await?;
             read += 1;
@@ -529,7 +531,7 @@ pub async fn sync_seasons(pool: &PgPool, c: &Client, budget: Duration) -> Result
             // A page gone is stored without a season: it is asked again in a month.
             let (periods, room) = match c.get(&format!("/waypoints/{id}")).await? {
                 Fetched::Ok(v) => parse_season(&v),
-                Fetched::Gone => (Vec::new(), None),
+                Fetched::Deleted | Fetched::Refused => (Vec::new(), None),
             };
             store::set_season(pool, "c2c", id, &periods, room).await?;
             read += 1;
@@ -582,7 +584,7 @@ pub fn parse_season(v: &Value) -> (Vec<season::Period>, Option<bool>) {
 pub async fn takeoff(c: &Client, id: i64) -> Result<Option<(FlyingSite, Vec<i64>)>> {
     Ok(match c.get(&format!("/waypoints/{id}")).await? {
         Fetched::Ok(v) => parse_takeoff(&v),
-        Fetched::Gone => None,
+        Fetched::Deleted | Fetched::Refused => None,
     })
 }
 
@@ -618,12 +620,20 @@ pub async fn waypoints_are_stale(pool: &PgPool) -> Result<bool> {
     Ok(!fresh)
 }
 
-/// One document, fully (with its line), into the store. Returns false when it no longer exists.
+/// One document, fully (with its line), into the store. Returns false when it no longer exists or is refused.
 /// Err: Camptocamp or the database could not be reached, and the stored row is left as it was.
 async fn refresh(pool: &PgPool, c: &Client, kind: Kind, id: i64) -> Result<bool> {
-    let Fetched::Ok(v) = c.get(&format!("/{}/{id}", endpoint(kind))).await? else {
-        store::mark_line_gone(pool, "c2c", kind, id).await?;
-        return Ok(false);
+    let v = match c.get(&format!("/{}/{id}", endpoint(kind))).await? {
+        Fetched::Ok(v) => v,
+        // Deleted by its author or the moderators: it goes from here too.
+        Fetched::Deleted => {
+            store::delete(pool, "c2c", kind, id).await?;
+            return Ok(false);
+        }
+        Fetched::Refused => {
+            store::mark_line_gone(pool, "c2c", kind, id).await?;
+            return Ok(false);
+        }
     };
     // No location any more: it cannot be shown on a map.
     let Some(doc) = parse(kind, &v, true) else {
@@ -661,6 +671,36 @@ pub async fn sync_lines(pool: &PgPool, c: &Client, budget: Duration) -> Result<u
         }
     }
     Ok(done)
+}
+
+/// Asks Camptocamp again for the documents heard of longest ago, for at most `budget`, and takes off those it no
+/// longer has: an outing its author deletes there goes from here too, and an edit the feeds missed comes in.
+/// Five minutes an hour asks every document again within about a month. Returns (asked, gone).
+pub async fn recheck(pool: &PgPool, c: &Client, budget: Duration) -> Result<(usize, usize)> {
+    let started = Instant::now();
+    let (mut asked, mut gone) = (0, 0);
+    while started.elapsed() < budget {
+        let batch = store::c2c_heard_of_longest_ago(pool).await?;
+        if batch.is_empty() {
+            break;
+        }
+        for (kind, id) in batch {
+            if started.elapsed() >= budget {
+                break;
+            }
+            asked += 1;
+            gone += usize::from(!refresh(pool, c, kind, id).await?);
+            if too_many_gone(asked, gone) {
+                bail!("{gone} of the {asked} documents asked were gone: stopped, Camptocamp may be failing");
+            }
+        }
+    }
+    Ok((asked, gone))
+}
+
+/// Camptocamp saying "gone" to most of what it is asked is a fault on its side, not a wave of deletions.
+fn too_many_gone(asked: usize, gone: usize) -> bool {
+    asked >= 50 && gone * 2 > asked
 }
 
 /// New and edited documents since the last run. Routes come from the change feed; outings only from the
@@ -1228,5 +1268,53 @@ mod tests {
         assert_eq!(f.approach, Some([10, 30]));
         assert_eq!((f.kids.as_deref(), f.rain.as_deref()), (Some("safe"), Some("exposed")));
         assert_eq!(f.months, ["apr", "may"]);
+    }
+
+    #[rstest]
+    #[case::a_few_deletions_are_normal(100, 3, false)]
+    #[case::most_gone_is_a_fault(100, 51, true)]
+    #[case::too_few_answers_to_tell(10, 10, false)]
+    fn the_recheck_stops_when_most_documents_seem_gone(
+        #[case] asked: usize,
+        #[case] gone: usize,
+        #[case] stop: bool,
+    ) {
+        assert_eq!(too_many_gone(asked, gone), stop);
+    }
+
+    /// Two outings with ids Camptocamp never gives, removed at the end.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn a_deleted_outing_goes_and_a_refused_one_stays() {
+        let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://localhost/versant".into());
+        let pool = PgPool::connect(&url).await.unwrap();
+        for id in [-1_i64, -2] {
+            sqlx::query(
+                "INSERT INTO docs (source, kind, id, title, lon, lat, bbox, license, url, search)
+                 VALUES ('c2c', 'outing', $1, 'x', 0, 0, box(point(0, 0), point(0, 0)), 'x', 'x', 'x')
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let fake = axum::Router::new()
+            .route("/outings/-1", axum::routing::get(|| async { axum::http::StatusCode::NOT_FOUND }))
+            .route("/outings/-2", axum::routing::get(|| async { axum::http::StatusCode::FORBIDDEN }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let c = Client::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        tokio::spawn(async move { axum::serve(listener, fake).await });
+
+        let answers =
+            (refresh(&pool, &c, Kind::Outing, -1).await, refresh(&pool, &c, Kind::Outing, -2).await);
+        let left: Vec<(i64, bool)> =
+            sqlx::query_as("SELECT id, line_available FROM docs WHERE source = 'c2c' AND id IN (-1, -2)")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        sqlx::query("DELETE FROM docs WHERE source = 'c2c' AND id IN (-1, -2)").execute(&pool).await.unwrap();
+        assert_eq!((answers.0.unwrap(), answers.1.unwrap()), (false, false));
+        assert_eq!(left, [(-2, false)]);
     }
 }

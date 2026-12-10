@@ -69,6 +69,11 @@ versant sync cron             # what the hourly timer runs
   and that no route reaches is a walk of its own, without a line. The landing is the nearest of the take-off's
   FFVL flying area, else the nearest lower one within 8 km. The hourly job reads 5 minutes of outings and
   rebuilds once a week.
+- Documents deleted at the source go from here too. Each hour Camptocamp is asked again, for 5 minutes, about the
+  documents heard of longest ago (every one within about a month); a 404 or 410 takes the document off, a 400 or
+  403 does not, and the step stops if most answers say "gone". Once a month, on a day with 400 calls of its quota
+  left, every Skitour list is read again, and what no list holds any more is taken off, unless that is more than
+  one in twenty.
 - `sync cron`: what the hourly timer runs. Only one sync runs at a time (Postgres advisory lock).
 - Every job, when it ends, records its run in `sync_state` under `run.<job>`: when it started, each step of the
   hourly job with its seconds and error, and why it failed. The admin page reads it.

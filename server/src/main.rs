@@ -244,6 +244,7 @@ async fn run_job(
                 step("waypoints", run_waypoints(pool, c).await);
             }
             step("lines", run_lines(pool, c, lines_minutes).await);
+            step("recheck", run_recheck(pool, c).await);
             step("crags", run_crags(pool, c, CRON_CRAG_MINUTES).await);
             step("climbingaway", run_climbingaway(pool, CRON_CRAG_MINUTES).await);
             step("seasons", run_seasons(pool, c, CRON_SEASON_MINUTES).await);
@@ -270,6 +271,12 @@ async fn run_waypoints(pool: &PgPool, c: &c2c::Client) -> Result<()> {
 async fn run_lines(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
     let n = c2c::sync_lines(pool, c, Duration::from_secs(minutes * 60)).await?;
     info!(fetched = n, "lines done");
+    Ok(())
+}
+
+async fn run_recheck(pool: &PgPool, c: &c2c::Client) -> Result<()> {
+    let (asked, gone) = c2c::recheck(pool, c, Duration::from_mins(5)).await?;
+    info!(asked, gone, "documents asked again");
     Ok(())
 }
 
