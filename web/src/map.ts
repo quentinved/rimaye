@@ -120,14 +120,14 @@ const terrain = (): RasterDEMSourceSpecification => ({
   encoding: 'terrarium',
   tileSize: DEM_SIZE,
   maxzoom: DEM_MAXZOOM,
-  attribution: 'Terrain <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
+  attribution: 'Relief <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 });
 const esri = (maxzoom: number): RasterSourceSpecification =>
-  raster(ESRI.tiles, 'Imagery © Esri, Maxar, Earthstar Geographics', maxzoom);
+  raster(ESRI.tiles, 'Imagerie © Esri, Maxar, Earthstar Geographics', maxzoom);
 const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
   raster(
     `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,
-    'Trails © <a href="https://waymarkedtrails.org">Waymarked Trails</a>',
+    'Sentiers © <a href="https://waymarkedtrails.org">Waymarked Trails</a>',
     18,
   );
 const hidden = { visibility: 'none' } as const;
@@ -613,31 +613,31 @@ function style(): StyleSpecification {
       catalog: {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Itineraries © <a href="https://www.camptocamp.org">Camptocamp</a> contributors',
+        attribution: 'Itinéraires © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a>',
       },
       'catalog-overview': { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 42, clusterMaxZoom: 9 },
       photos: {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Photos © <a href="https://www.camptocamp.org">Camptocamp</a> contributors',
+        attribution: 'Photos © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a>',
       },
       huts: {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Huts © <a href="https://www.camptocamp.org">Camptocamp</a> and <a href="https://skitour.fr">Skitour</a> contributors',
+          'Refuges © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>',
       },
       selected: { type: 'geojson', data: EMPTY },
       drive: {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Driving <a href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>',
+          'Route <a href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a> · <a href="https://www.openstreetmap.org/fixthemap">Corriger la carte</a>',
       },
       approach: {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Approach <a href="https://climbingaway.fr">ClimbingAway</a>',
+        attribution: 'Approche <a href="https://climbingaway.fr">ClimbingAway</a>',
       },
       route: { type: 'geojson', data: EMPTY },
       'route-ghost': { type: 'geojson', data: EMPTY },
@@ -646,23 +646,23 @@ function style(): StyleSpecification {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Lines © <a href="https://www.camptocamp.org">Camptocamp</a> and <a href="https://skitour.fr">Skitour</a> contributors',
+          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>',
       },
       // Fly (fly.ts): live wind stations and the official flying sites.
       'wind-stations': {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Wind <a href="https://winds.mobi">winds.mobi</a>',
+        attribution: 'Vent <a href="https://winds.mobi">winds.mobi</a>',
       },
       'wind-field': {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Weather data by <a href="https://open-meteo.com">Open-Meteo.com</a>',
+        attribution: 'Données météo par <a href="https://open-meteo.com">Open-Meteo.com</a>',
       },
       'fly-sites': {
         type: 'geojson',
         data: EMPTY,
-        attribution: 'Flying sites © <a href="https://federation.ffvl.fr">FFVL</a>',
+        attribution: 'Sites de vol © <a href="https://federation.ffvl.fr">FFVL</a>',
       },
       // Where thermals were found, from millions of flight tracks: thermal.kk7.ch (Michael von Känel), CC BY-NC-SA
       // 4.0, free for an app with no ads, subscription or paid feature. Every request names the site asking (`src`)
@@ -674,7 +674,7 @@ function style(): StyleSpecification {
         tileSize: 256,
         maxzoom: 12,
         attribution:
-          'Thermals <a href="https://thermal.kk7.ch">thermal.kk7.ch</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA</a>)',
+          'Thermiques <a href="https://thermal.kk7.ch">thermal.kk7.ch</a> (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA</a>)',
       },
 
       // ---- Official maps and overlays: free national services, no key, terms checked December 2026 ----
@@ -769,13 +769,13 @@ function style(): StyleSpecification {
       'avalanche-paths-bavaria': wms(
         'https://www.lfu.bayern.de/gdi/wms/wasser/lawinenkataster?',
         'ueberwachte_lawinenstriche,nicht_ueberwachte_lawinenstriche',
-        'Avalanche paths <a href="https://www.lfu.bayern.de">Bayerisches Landesamt für Umwelt</a> (CC BY 4.0)',
+        'Couloirs d’avalanche <a href="https://www.lfu.bayern.de">Bayerisches Landesamt für Umwelt</a> (CC BY 4.0)',
         { bounds: [9.9, 47.25, 13.1, 47.8], minzoom: 11 },
       ),
       'avalanche-paths-catalonia': wms(
         'https://geoserveis.icgc.cat/geoserver/nivoallaus/wms?',
         'zonesallaus',
-        'Avalanche zones <a href="https://www.icgc.cat">ICGC</a> (CC BY 4.0)',
+        'Zones d’avalanche <a href="https://www.icgc.cat">ICGC</a> (CC BY 4.0)',
         { bounds: [0.15, 41.9, 3.35, 42.9], minzoom: 11 },
       ),
       // Protected areas: France's national parks, nature reserves, biotope orders and wildlife reserves (INPN, on
@@ -784,24 +784,24 @@ function style(): StyleSpecification {
       'protected-france': wms(
         'https://data.geopf.fr/wms-v/ows?',
         'Patrinat_PN_France,Patrinat_RNN_France,Patrinat_RNR_France,Patrinat_APB_France,Patrinat_RNCFS_France',
-        'Protected areas <a href="https://inpn.mnhn.fr">INPN</a>',
+        'Espaces protégés <a href="https://inpn.mnhn.fr">INPN</a>',
         { bounds: FRANCE, minzoom: 7 },
       ),
       'protected-switzerland': wms(
         'https://wms.geo.admin.ch/?',
         'ch.bafu.wrz-wildruhezonen_portal,ch.bafu.wrz-jagdbanngebiete_select,ch.bafu.schutzgebiete-schweizerischer_nationalpark',
-        'Wildlife zones © <a href="https://www.bafu.admin.ch">BAFU</a>',
+        'Zones de tranquillité de la faune © <a href="https://www.bafu.admin.ch">BAFU</a>',
         { bounds: SWITZERLAND, minzoom: 7 },
       ),
       // Where drones may not fly or only under conditions: DGAC's map on the Géoplateforme (Licence Ouverte) and
       // the FOCA's (free with credit). Both say they are for information, not the law itself.
       'drones-france': {
         ...ign('TRANSPORTS.DRONES.RESTRICTIONS', 'image/png', 15),
-        attribution: 'Drone zones © DGAC, IGN',
+        attribution: 'Zones de drones © DGAC, IGN',
       },
       'drones-switzerland': raster(
         swissTiles('ch.bazl.einschraenkungen-drohnen', 'png'),
-        'Drone zones © <a href="https://www.bazl.admin.ch">BAZL</a>',
+        'Zones de drones © <a href="https://www.bazl.admin.ch">BAZL</a>',
         18,
         { bounds: SWITZERLAND },
       ),
@@ -1113,7 +1113,12 @@ function style(): StyleSpecification {
                 'concat',
                 '\n',
                 // A crag's page may not count its routes (n is 0), yet still grade them.
-                ['case', ['>', ['get', 'n'], 0], ['concat', ['to-string', ['get', 'n']], ' routes'], ''],
+                [
+                  'case',
+                  ['>', ['get', 'n'], 0],
+                  ['concat', ['to-string', ['get', 'n']], ['case', ['>', ['get', 'n'], 1], ' voies', ' voie']],
+                  '',
+                ],
                 ['case', ['all', ['>', ['get', 'n'], 0], ['!=', ['get', 'grades'], '']], ' · ', ''],
                 ['get', 'grades'],
               ],
@@ -1625,6 +1630,18 @@ export function createMap(
     hash: !showcase,
     interactive: !showcase,
     attributionControl: { compact: true },
+    // MapLibre's own buttons and tooltips.
+    locale: {
+      'AttributionControl.ToggleAttribution': 'Afficher ou masquer les crédits',
+      'GeolocateControl.FindMyLocation': 'Me localiser',
+      'GeolocateControl.LocationNotAvailable': 'Position indisponible',
+      'NavigationControl.ResetBearing': 'Fais glisser pour tourner la carte, clique pour remettre le nord en haut',
+      'NavigationControl.ZoomIn': 'Zoomer',
+      'NavigationControl.ZoomOut': 'Dézoomer',
+      'Map.Title': 'Carte',
+      'Marker.Title': 'Repère sur la carte',
+      'Popup.Close': 'Fermer',
+    },
     fadeDuration: 0,
     maxZoom: 17.6, // past this the photos have no more detail to give: zooming further only shows blur
     // The screen's own density up to five million pixels, a 13-inch laptop's window, then down to 1.5×, which keeps
@@ -1655,9 +1672,13 @@ export function createMap(
     // MapLibre greys the button out without a word when the browser refuses (often a link opened inside a
     // messaging app): say so, on the refusal and on a tap on the dead button (style.css lets the tap through).
     const blocked =
-      'Location is blocked for this site: allow it in your browser’s settings and reload, or open the link in Safari or Chrome.';
+      'La localisation est bloquée pour ce site\u00a0: autorise-la dans les réglages de ton navigateur puis recharge la page, ou ouvre le lien dans Safari ou Chrome.';
     locate.on('error', (e) =>
-      toast(e.code === 1 ? blocked : 'Your position is not available right now: check that location is on.'),
+      toast(
+        e.code === 1
+          ? blocked
+          : 'Ta position n’est pas disponible pour l’instant\u00a0: vérifie que la localisation est activée.',
+      ),
     );
     map.getContainer().addEventListener('click', (e) => {
       const group = e.target instanceof Element ? e.target.closest('.maplibregl-ctrl-group') : null;

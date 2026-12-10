@@ -63,34 +63,34 @@ test('a flying site is found by its name, its town or what it is for, in French 
 });
 
 test('sectorLabel reads arcs clockwise, across north too', () => {
-  assert.equal(sectorLabel(N | W | NW), 'W–N');
+  assert.equal(sectorLabel(N | W | NW), 'O–N');
   assert.equal(sectorLabel(N | S), 'N, S');
-  assert.equal(sectorLabel(NE | W), 'NE, W');
-  assert.equal(sectorLabel(255), 'any direction');
+  assert.equal(sectorLabel(NE | W), 'NE, O');
+  assert.equal(sectorLabel(255), 'toutes directions');
   assert.equal(sectorLabel(0), '');
 });
 
 test('windVerdict: direction first, then strength', () => {
   const launch = [W | NW, E]; // takes W–NW, must avoid E
-  assert.deepEqual(windVerdict({ dir: 290, avg: 12, gust: 18 }, ...launch), { level: 'good', label: 'Good' });
-  assert.equal(windVerdict({ dir: 0, avg: 12, gust: 18 }, ...launch).label, 'Crosswind'); // N sits beside NW
-  assert.equal(windVerdict({ dir: 90, avg: 12, gust: 18 }, ...launch).label, 'Wrong direction');
+  assert.deepEqual(windVerdict({ dir: 290, avg: 12, gust: 18 }, ...launch), { level: 'good', label: 'Bon' });
+  assert.equal(windVerdict({ dir: 0, avg: 12, gust: 18 }, ...launch).label, 'Vent de travers'); // N sits beside NW
+  assert.equal(windVerdict({ dir: 90, avg: 12, gust: 18 }, ...launch).label, 'Mal orienté');
   assert.equal(windVerdict({ dir: 180, avg: 12, gust: 18 }, ...launch).level, 'bad'); // neither good nor beside
-  assert.equal(windVerdict({ dir: 290, avg: 18, gust: 22 }, ...launch).label, 'Strong');
+  assert.equal(windVerdict({ dir: 290, avg: 18, gust: 22 }, ...launch).label, 'Fort');
   assert.equal(windVerdict({ dir: 290, avg: 12, gust: 28 }, ...launch).level, 'ok'); // gusty
-  assert.equal(windVerdict({ dir: 290, avg: 28, gust: 30 }, ...launch).label, 'Too strong');
+  assert.equal(windVerdict({ dir: 290, avg: 28, gust: 30 }, ...launch).label, 'Trop fort');
   assert.equal(windVerdict({ dir: 290, avg: 10, gust: 40 }, ...launch).level, 'bad');
   assert.equal(windVerdict({ dir: 90, avg: 4, gust: 6 }, ...launch).level, 'ok'); // a breath from behind
-  assert.equal(windVerdict({ dir: 90, avg: 1, gust: 4 }, ...launch).label, 'Calm'); // no air moving: direction is noise
+  assert.equal(windVerdict({ dir: 90, avg: 1, gust: 4 }, ...launch).label, 'Calme'); // no air moving: direction is noise
   assert.equal(windVerdict({ dir: 90, avg: 2, gust: 16 }, ...launch).level, 'ok'); // calm on average, gusts from behind
   assert.equal(windVerdict({ dir: 290, avg: 3, gust: 5 }, ...launch).level, 'good');
   assert.equal(windVerdict(null, ...launch).level, 'unknown');
   // A sector FFVL lists as unfavourable is never a mere crosswind, even beside a good one.
-  assert.equal(windVerdict({ dir: 0, avg: 10, gust: NaN }, NW, N).label, 'Wrong direction');
+  assert.equal(windVerdict({ dir: 0, avg: 10, gust: NaN }, NW, N).label, 'Mal orienté');
 });
 
 test('windVerdict without a known orientation is never green, unless the air is calm', () => {
-  assert.deepEqual(windVerdict({ dir: 90, avg: 10, gust: 14 }), { level: 'ok', label: 'Side not known' });
+  assert.deepEqual(windVerdict({ dir: 90, avg: 10, gust: 14 }), { level: 'ok', label: 'Orientation inconnue' });
   assert.equal(windVerdict({ dir: 90, avg: 1, gust: 4 }).level, 'good');
   assert.equal(windVerdict({ dir: 90, avg: 20, gust: 24 }).level, 'ok');
   assert.equal(windVerdict({ dir: 90, avg: 30, gust: 45 }).level, 'bad');
@@ -125,8 +125,8 @@ test('daySummary: the wind in a line and the hours that fly', () => {
     [10, 12],
     [14, 14],
   ]);
-  assert.equal(s.label, 'Wind fits 10–13 h, 14–15 h'); // what it was judged on, not a go
-  assert.equal(daySummary(day.slice(0, 1), W | NW)?.label, 'Wrong direction');
+  assert.equal(s.label, 'Vent adapté 10–13 h, 14–15 h'); // what it was judged on, not a go
+  assert.equal(daySummary(day.slice(0, 1), W | NW)?.label, 'Mal orienté');
   assert.equal(daySummary([], W), null);
   assert.equal(daySummary([{ h: 9, dir: NaN, avg: 8, gust: 12 }], W)?.dir, null); // no direction read: none claimed
 });
@@ -156,25 +156,25 @@ const row = (r: LaunchVerdict, key: string): Check | undefined => r.checks.find(
 test('launchCheck: a good hour reads good on every line', () => {
   const r = check(spot, {});
   assert.equal(r.level, 'good');
-  assert.equal(r.label, 'Good');
+  assert.equal(r.label, 'Bon');
   assert.deepEqual(
     r.checks.map((c) => c.key),
     ['dir', 'speed', 'gust', 'aloft', 'slope', 'sun', 'cloud', 'rain', 'cold'],
   );
-  assert.match(row(r, 'dir')?.text ?? '', /From the NW: straight up the slope/);
-  assert.match(row(r, 'cold')?.text ?? '', /-2 °C at the launch, freezing level 2\s100 m/);
+  assert.match(row(r, 'dir')?.text ?? '', /Secteur NO\u00a0: dans l’axe de la pente/);
+  assert.match(row(r, 'cold')?.text ?? '', /-2 °C au décollage, isotherme 0 °C à 2\s100 m/);
 });
 
 test('launchCheck: the worst line names the hour', () => {
-  assert.equal(check(spot, { dir: 135 }).label, 'Wrong direction');
-  assert.equal(check(spot, { dir: 0 }).label, 'Crosswind');
-  assert.equal(check(spot, { avg: 28, gust: 30 }).label, 'Too strong');
-  assert.equal(check(spot, { avg: 10, gust: 27 }).label, 'Gusty');
-  assert.equal(check(spot, { rain: 1.2 }).label, 'Rain or snow');
-  assert.equal(check(spot, { cape: 900 }).label, 'Unstable air');
-  assert.equal(check(spot, { temp: -2, dew: -2.5, low: 80 }).label, 'In cloud');
-  assert.equal(check(spot, {}, { azimuth: 300, altitude: -12 }).label, 'Night');
-  assert.equal(check({ ...spot, slope: 50 }, {}).label, 'Too steep');
+  assert.equal(check(spot, { dir: 135 }).label, 'Mal orienté');
+  assert.equal(check(spot, { dir: 0 }).label, 'Vent de travers');
+  assert.equal(check(spot, { avg: 28, gust: 30 }).label, 'Trop fort');
+  assert.equal(check(spot, { avg: 10, gust: 27 }).label, 'Rafaleux');
+  assert.equal(check(spot, { rain: 1.2 }).label, 'Pluie ou neige');
+  assert.equal(check(spot, { cape: 900 }).label, 'Air instable');
+  assert.equal(check(spot, { temp: -2, dew: -2.5, low: 80 }).label, 'Dans le nuage');
+  assert.equal(check(spot, {}, { azimuth: 300, altitude: -12 }).label, 'Nuit');
+  assert.equal(check({ ...spot, slope: 50 }, {}).label, 'Trop raide');
   const steep = check({ ...spot, slope: 40 }, {}); // a remark on the place, not on the hour
   assert.equal(steep.level, 'good');
   assert.equal(row(steep, 'slope')?.level, 'ok');
@@ -184,16 +184,16 @@ test('launchCheck: the worst line names the hour', () => {
 test('launchCheck: wind up high from behind the slope is the lee side', () => {
   const lee = check(spot, { up: { dir: 135, avg: 30, alt: 3000 } }); // SE over a NW slope
   assert.equal(lee.level, 'bad');
-  assert.equal(lee.label, 'Lee side');
+  assert.equal(lee.label, 'Sous le vent');
   assert.equal(row(check(spot, { up: { dir: 135, avg: 18, alt: 3000 } }), 'aloft')?.level, 'ok');
   assert.equal(row(check(spot, { up: { dir: 135, avg: 8, alt: 3000 } }), 'aloft')?.level, 'good'); // too weak to spill over
-  assert.equal(row(check(spot, { up: { dir: 300, avg: 50, alt: 3000 } }), 'aloft')?.label, 'Too strong aloft');
+  assert.equal(row(check(spot, { up: { dir: 300, avg: 50, alt: 3000 } }), 'aloft')?.label, 'Trop fort en altitude');
 });
 
 test('launchCheck: a forecast without wind aloft says the lee side went unchecked', () => {
   const r = check(spot, { up: { dir: NaN, avg: NaN, alt: 3000 } });
   assert.equal(row(r, 'aloft')?.level, 'info');
-  assert.match(row(r, 'aloft')?.text ?? '', /lee side is not checked/);
+  assert.match(row(r, 'aloft')?.text ?? '', /sous le vent n’est pas vérifié/);
   assert.equal(r.level, 'good');
 });
 
@@ -202,8 +202,8 @@ test('launchCheck: an official site is judged on its sectors, not on its slope',
   const r = check(site, { dir: 270 });
   assert.equal(r.level, 'good');
   assert.equal(row(r, 'slope'), undefined);
-  assert.match(row(r, 'dir')?.text ?? '', /in this site’s sector/);
-  assert.equal(check(site, { dir: 90 }).label, 'Wrong direction');
+  assert.match(row(r, 'dir')?.text ?? '', /bien orienté pour ce site/);
+  assert.equal(check(site, { dir: 90 }).label, 'Mal orienté');
 });
 
 test('launchCheck: no wind is fine on a steep launch, marginal on a gentle one', () => {
@@ -255,8 +255,8 @@ test('launchable: a good slope with the wind coming up it, at a friendly strengt
 });
 
 test('launchCheck: without an instability figure a dry hour is only called dry', () => {
-  assert.equal(row(check(spot, {}), 'rain')?.text, 'Dry and stable');
-  assert.equal(row(check(spot, { cape: NaN }), 'rain')?.text, 'Dry');
+  assert.equal(row(check(spot, {}), 'rain')?.text, 'Sec et stable');
+  assert.equal(row(check(spot, { cape: NaN }), 'rain')?.text, 'Sec');
 });
 
 test('a slope tapped on the map takes the wind from the side it faces; flat ground has no side', () => {
