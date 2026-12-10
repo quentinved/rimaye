@@ -33,7 +33,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   beds, the winter room and what it holds; and what to bring. Where the hut's pages do not say, the page says
   so and asks you to call. The seasons are read from every hut's Camptocamp page, again each month.
 - **The Huts card skips huts closed today**, and says when no hut around has its warden in. **Surprise me**
-  flies to a hut picked at random around the middle of the map, a different one each time.
+  flies to a hut picked at random around the middle of the map, a different one each time. The cross beside
+  the hut it picked lets go of it: off the card, off the map and out of the panel.
 - **A summit's page in plain words**: what it is and how high, how many ways up for which activities, the
   easiest way up and where to park, then the ways up and the latest trip reports, with long lists folded. In
   full screen the weather, the car parks and the key numbers stay beside the text.
@@ -66,6 +67,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
+  Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
+  add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
+  and Surprise me fly only to the kinds of night kept. Both cards say less and take less of the map, and on a
+  narrow screen the Huts card's buttons no longer run into each other.
 - **A phone gets a layout of its own**: the search floats on the map, the sections are a bar along the foot of
   the screen, and the lists are a sheet you pull up over the map, folded to one line while you look at the map.
   The map's buttons stand in one column on the right (Tools counts the tools that are on), the Lines and base

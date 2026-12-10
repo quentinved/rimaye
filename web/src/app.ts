@@ -6,6 +6,7 @@ import {
   activityColor,
   closest,
   escapeHtml,
+  onPhone,
   readStored,
   setUrlParams,
   toast,
@@ -155,6 +156,7 @@ const panel = createPanel({
     if (pad.bottom) map.easeTo({ padding: { ...pad, bottom: Math.max(0, pad.bottom + to - from) }, duration: ms });
     else map.panBy([0, (to - from) / 2], { duration: ms });
   },
+  onLower: () => filters.close(),
 });
 const profile = createProfile(map);
 // Before Fly: a walk under the finger opens the walk, and Fly keeps its take-offs and stations.
@@ -197,6 +199,7 @@ const ideas = createIdeas(map, {
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
   open: (p, options) => void places.open(p, options),
+  close: () => view === 'place' && $('#place-back').click(),
   busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
   onToggle: () => dock.sync(),
 });
@@ -269,6 +272,8 @@ const climbing = (): boolean => climbingOnly(chip().acts);
 
 function navigate(next: View, { keepSelection = false }: { keepSelection?: boolean } = {}): void {
   if (next === view) return;
+  // On a phone the open filters are the whole sheet, and their button is Explore's alone.
+  if (next !== 'explore' && onPhone()) filters.close();
   if (view === 'detail' && !keepSelection) catalog.close();
   // A place stays pinned while one of its itineraries is open: Back returns to it.
   if (next !== 'place' && next !== 'detail') {

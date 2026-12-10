@@ -337,12 +337,14 @@
       <label class="row-toggle" title="France: national parks, nature reserves, biotope orders, wildlife reserves. Switzerland: wildlife quiet zones, game reserves, the national park"><span>Protected areas and wildlife zones</span><input type="checkbox" class="switch" data-overlay="protected"></label>
       <label class="row-toggle" title="France and Switzerland, for information: check the official map before you fly"><span>Drone restrictions</span><input type="checkbox" class="switch" data-overlay="drones"></label>
       <p class="footnote">Slope, terrain, trails, huts and more are the buttons along the edge of the map.</p>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Close"><span data-icon="close"></span></button>
     </div>
     <div id="lines-menu" class="popover glass" hidden>
       <h4>Itineraries</h4>
       <div id="sports" role="group" aria-label="Activities on the map"></div>
       <h4>Paths</h4>
       <label class="row-toggle"><span id="trails-label">Trails</span><input type="checkbox" class="switch" id="trails"></label>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Close"><span data-icon="close"></span></button>
     </div>
   </div>
 
@@ -378,16 +380,18 @@
       </details>
       <details id="huts-card" class="legend-card glass" open hidden>
         <summary><span data-icon="hut"></span>Huts</summary>
-        <p class="legend-lead">Open one for its details.</p>
+        <div class="chips picks" id="huts-legend" role="group" aria-label="Places to sleep to keep on the map"></div>
         <div class="hut-walk">
           <button type="button" data-hut="near" title="Fly to the nearest hut to the middle of the map that is open today"><span data-icon="locate"></span>Nearest</button>
           <button type="button" data-hut="surprise" title="Fly to a hut open today around the middle of the map, a different one each time"><span data-icon="shuffle"></span>Surprise me</button>
-          <button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
-          <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button>
+          <span class="hut-steps"><button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
+            <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button></span>
         </div>
-        <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
+        <div class="hut-pick" hidden>
+          <button type="button" class="hut-now" data-hut="open" aria-live="polite"></button>
+          <button type="button" class="hut-clear" data-hut="clear" aria-label="Unselect this hut" title="Unselect this hut"><span data-icon="close"></span></button>
+        </div>
         <p class="hut-note" hidden></p>
-        <div class="legend" id="huts-legend"></div>
       </details>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
