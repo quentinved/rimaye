@@ -54,7 +54,7 @@ export function placeSearch(
     // Coordinates in any usual form are the place itself.
     const at = parseCoordinates(q);
     if (at) {
-      found = [{ name: formatCoords(at.lat, at.lon, 'deg') ?? q, lon: at.lon, lat: at.lat, about: 'Coordinates' }];
+      found = [{ name: formatCoords(at.lat, at.lon, 'deg') ?? q, lon: at.lon, lat: at.lat, about: 'Coordonnées' }];
       foundFor = q;
       list.hidden = false;
       list.innerHTML = rows();
@@ -77,8 +77,8 @@ export function placeSearch(
       }));
       foundFor = q;
       list.hidden = false;
-      list.innerHTML = `${found.length ? rows() : '<p class="empty">No summit, hut or village by that name.</p>'}
-        <button type="button" data-osm><b>Towns and addresses</b><small>Look for “${escapeHtml(q)}” on OpenStreetMap</small></button>`;
+      list.innerHTML = `${found.length ? rows() : '<p class="empty">Aucun sommet, refuge ou village de ce nom.</p>'}
+        <button type="button" data-osm><b>Villes et adresses</b><small>Chercher «\u00a0${escapeHtml(q)}\u00a0» sur OpenStreetMap</small></button>`;
     }, 180);
   });
   async function towns(q: string): Promise<void> {
@@ -86,14 +86,14 @@ export function placeSearch(
     asking?.abort();
     foundFor = '';
     list.hidden = false;
-    list.innerHTML = '<p class="empty">Looking on OpenStreetMap…</p>';
+    list.innerHTML = '<p class="empty">Recherche sur OpenStreetMap…</p>';
     const places = await searchPlace(q).catch(() => null);
     if (input.value.trim() !== q) return; // typed on meanwhile: the index answers that
     found = (places ?? []).map(fromOsm);
     foundFor = q;
     list.innerHTML = found.length
       ? rows()
-      : `<p class="empty">${places ? 'OpenStreetMap knows no town or address by that name.' : 'OpenStreetMap could not be reached.'} Click the map instead.</p>`;
+      : `<p class="empty">${places ? 'OpenStreetMap ne connaît aucune ville ni adresse de ce nom.' : 'OpenStreetMap n’a pas répondu.'} Clique plutôt sur la carte.</p>`;
   }
   function take(place: Found | undefined): void {
     if (!place) return;
