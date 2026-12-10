@@ -387,7 +387,10 @@
           <span class="hut-steps"><button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
             <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button></span>
         </div>
-        <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
+        <div class="hut-pick" hidden>
+          <button type="button" class="hut-now" data-hut="open" aria-live="polite"></button>
+          <button type="button" class="hut-clear" data-hut="clear" aria-label="Unselect this hut" title="Unselect this hut"><span data-icon="close"></span></button>
+        </div>
         <p class="hut-note" hidden></p>
       </details>
     </div>

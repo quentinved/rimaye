@@ -33,7 +33,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   beds, the winter room and what it holds; and what to bring. Where the hut's pages do not say, the page says
   so and asks you to call. The seasons are read from every hut's Camptocamp page, again each month.
 - **The Huts card skips huts closed today**, and says when no hut around has its warden in. **Surprise me**
-  flies to a hut picked at random around the middle of the map, a different one each time.
+  flies to a hut picked at random around the middle of the map, a different one each time. The cross beside
+  the hut it picked lets go of it: off the card, off the map and out of the panel.
 - **A summit's page in plain words**: what it is and how high, how many ways up for which activities, the
   easiest way up and where to park, then the ways up and the latest trip reports, with long lists folded. In
   full screen the weather, the car parks and the key numbers stay beside the text.
