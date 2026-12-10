@@ -34,6 +34,7 @@ DATABASE_URL=postgres:///versant?host=/run/postgresql&user=versant
 VERSANT_ADDR=127.0.0.1:8787
 RUST_LOG=info
 # SKITOUR_KEY=        a skitour.fr API key, for the Skitour sync
+# ANTHROPIC_API_KEY=  a platform.claude.com key: the confidence reading, the sentence search and the assistant
 # The roadmap's owner sign-in (/?roadmap=owner); make one with: openssl rand -hex 32
 # VERSANT_OWNER_TOKEN=
 ENV

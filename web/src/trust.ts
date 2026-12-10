@@ -97,23 +97,18 @@ export function showTrust(el: HTMLElement | null, doc: TrustDoc): void {
   el.hidden = true;
   el.innerHTML = '';
   const fresh = (): boolean => shown.get(el) === seq && el.isConnected;
-  // A reading is kept per warning region: the one the brief finds, where the bulletin speaks to the itinerary.
-  const { lon, lat } = doc;
-  const region =
-    brief(doc).bulletin && typeof lon === 'number' && typeof lat === 'number'
-      ? dangerAt(lon, lat).then(
-          (d) => d?.id,
-          () => undefined,
-        )
-      : Promise.resolve(undefined);
+  // The warning region whose bulletin the model reads, as the brief finds it. Asked only with a reading: by
+  // then the map shows the itinerary, which the lookup needs.
+  const region = async (): Promise<string | undefined> => {
+    const { lon, lat } = doc;
+    if (!brief(doc).bulletin || typeof lon !== 'number' || typeof lat !== 'number') return undefined;
+    return (await dangerAt(lon, lat).catch(() => null))?.id;
+  };
   const read = async (ask: boolean): Promise<void> => {
     const path = `/api/doc/${doc.source}/${doc.kind}/${doc.id}/trust`;
+    const asked = ask ? { region: await region(), ask } : {};
     // The model takes 10 to 40 s to read an itinerary.
-    const r = await api<Reading | null>(
-      path,
-      { region: await region, ask: ask || undefined },
-      AbortSignal.timeout(65000),
-    );
+    const r = await api<Reading | null>(path, asked, AbortSignal.timeout(65000));
     if (!fresh()) return;
     el.hidden = false;
     el.innerHTML = r ? readingHtml(r) : ASK;

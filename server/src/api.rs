@@ -859,7 +859,8 @@ async fn wish(State(app): State<App>, Query(q): Query<WishQuery>) -> Result<Json
 
 #[derive(Deserialize)]
 struct TrustQuery {
-    /// The avalanche warning region the itinerary is in, as the map names it ("FR-01"), when it has one.
+    /// The avalanche warning region the itinerary is in, as the map names it ("FR-01"), when it has one: the
+    /// reading asked for then reads its bulletins.
     region: Option<String>,
     /// Have the model read the itinerary when no reading is kept. Without it only a kept reading is given.
     #[serde(default)]
@@ -884,7 +885,7 @@ async fn trust(
         return Err(bad("region: a warning region, like FR-01"));
     }
     let today = avalanche::today();
-    let key = trust::key(&source, kind.as_str(), id, region.as_deref(), today);
+    let key = trust::key(&source, kind.as_str(), id, today);
     if let Some(kept) = store::model_answer(&app.pool, &key).await? {
         return Ok(Json(kept));
     }

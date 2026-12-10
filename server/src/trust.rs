@@ -74,9 +74,10 @@ pub fn days_read(today: NaiveDate) -> [NaiveDate; 3] {
     [today, today + Days::new(1), today + Days::new(2)]
 }
 
-/// What a reading is kept under: one per itinerary, warning region and day.
-pub fn key(source: &str, kind: &str, id: i64, region: Option<&str>, today: NaiveDate) -> String {
-    format!("trust:{source}:{kind}:{id}:{}:{today}", region.unwrap_or("-"))
+/// What a reading is kept under: one per itinerary and day. An itinerary lies in one warning region, so the
+/// region the page names when it asks need not be part of it.
+pub fn key(source: &str, kind: &str, id: i64, today: NaiveDate) -> String {
+    format!("trust:{source}:{kind}:{id}:{today}")
 }
 
 /// What the model is told. `doc` is the itinerary as the store gives it, `outings` its latest as
@@ -190,9 +191,9 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_is_kept_per_itinerary_region_and_day() {
-        assert_eq!(key("c2c", "route", 12, Some("FR-01"), day(10)), "trust:c2c:route:12:FR-01:2026-12-10");
-        assert_eq!(key("skitour", "route", 7, None, day(10)), "trust:skitour:route:7:-:2026-12-10");
+    fn a_reading_is_kept_per_itinerary_and_day() {
+        assert_eq!(key("c2c", "route", 12, day(10)), "trust:c2c:route:12:2026-12-10");
+        assert_ne!(key("c2c", "route", 12, day(10)), key("c2c", "outing", 12, day(10)));
     }
 
     #[test]

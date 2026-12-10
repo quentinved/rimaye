@@ -29,12 +29,13 @@ Feature: What the language model writes is asked for once, checked and kept
       """
     And the model was asked 0 times
 
-  Scenario: A kept confidence reading is given without asking the model, and only for its region
+  Scenario: A kept confidence reading is given without asking the model; none kept, none is made unasked
     Given Skitour's topo "Tête Pelouse, Face S depuis la Giettaz" starting at 6.5246, 45.8794
-    And a confidence reading of "Tête Pelouse, Face S depuis la Giettaz" in region "FR-01" is kept
+    And Skitour's topo "Tête Pelouse, 3 combes et un confins" starting at 6.4836, 45.9231
+    And a confidence reading of "Tête Pelouse, Face S depuis la Giettaz" is kept
     When I open the confidence reading of "Tête Pelouse, Face S depuis la Giettaz" in region "FR-01"
     Then the reading is the one kept
-    When I open the confidence reading of "Tête Pelouse, Face S depuis la Giettaz" in region "FR-02"
+    When I open the confidence reading of "Tête Pelouse, 3 combes et un confins" in region "FR-01"
     Then the answer is:
       """
       null

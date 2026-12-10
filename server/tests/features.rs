@@ -407,18 +407,16 @@ async fn model_proposes(_: &mut Versant, lon: f64, lat: f64, title: String) {
     harness().model.answers.lock().unwrap().extend([search, proposal]);
 }
 
-#[given(expr = "a confidence reading of {string} in region {string} is kept")]
-async fn reading_kept(_: &mut Versant, title: String, region: String) {
+#[given(expr = "a confidence reading of {string} is kept")]
+async fn reading_kept(_: &mut Versant, title: String) {
     let (source, kind, id) = ref_of(&title).await;
     sqlx::query(
         "INSERT INTO model_answers (key, answer, good_until)
-         VALUES (format('trust:%s:%s:%s:%s:%s', $1::text, $2::text, $3::bigint, $4::text,
-                        (now() AT TIME ZONE 'Europe/Zurich')::date), '{\"summary\": \"kept\"}', now() + interval '1 hour')",
+         VALUES (format('trust:%s:%s:%s:%s', $1::text, $2::text, $3::bigint, (now() AT TIME ZONE 'Europe/Zurich')::date), '{\"summary\": \"kept\"}', now() + interval '1 hour')",
     )
     .bind(source)
     .bind(kind)
     .bind(id)
-    .bind(region)
     .execute(&harness().pool)
     .await
     .expect("keep the reading");
