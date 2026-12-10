@@ -813,8 +813,15 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 #huts-card[aria-busy="true"] [data-hut="near"] [data-icon] { animation: hut-seek 0.9s linear infinite; }
 @keyframes hut-seek { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #huts-card[aria-busy="true"] [data-hut="near"] [data-icon] { animation: none; } }
+.hut-pick { display: flex; gap: 6px; margin: 0 0 8px; }
+.hut-clear {
+  flex: none; align-self: center; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0;
+  border-radius: 999px; background: var(--fill); color: var(--ink-2); cursor: pointer;
+}
+.hut-clear:hover { background: var(--accent-soft); color: var(--accent); }
+.hut-clear [data-icon], .hut-clear svg { width: 15px; height: 15px; display: block; }
 .hut-now {
-  display: grid; width: 100%; margin: 0 0 8px; padding: 7px 10px 7px 13px; border: 0; border-radius: 10px; text-align: left;
+  display: grid; flex: 1; min-width: 0; margin: 0; padding: 7px 10px 7px 13px; border: 0; border-radius: 10px; text-align: left;
   background: var(--card); box-shadow: inset 3px 0 0 var(--night, var(--accent)); color: var(--ink); cursor: pointer;
 }
 .hut-now b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1176,7 +1183,8 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   .chips button, .filters-button, .pill, .back, .full-btn, .park-show, .hut-walk button { min-height: 44px; }
   .chips.aspects button { min-width: 44px; }
   .chips.rose { --r: 62px; --b: 44px; }
-  .hut-walk button { min-width: 44px; }
+  .hut-walk button, .hut-clear { min-width: 44px; }
+  .hut-clear { height: 44px; }
   .tool-dock button { min-width: 44px; min-height: 44px; justify-content: center; }
   .tabbar button { min-height: 48px; }
   .maplibregl-ctrl-group button { width: 44px; height: 44px; }

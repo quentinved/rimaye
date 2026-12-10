@@ -32,6 +32,8 @@ interface StayCollection {
 export interface HutsOptions {
   /** Opens the place's page in the panel; `fly: false` when the camera is already on its way there. */
   open: (p: Place, options?: { fly?: boolean }) => void;
+  /** Closes the place page the walk opened. */
+  close: () => void;
   /** True while a click on the map belongs to the planner or to Fly. */
   busy: () => boolean;
   onToggle: () => void;
@@ -61,7 +63,7 @@ const TODAY: Record<Open, string> = {
   unknown: 'Opening not known, call first',
 };
 
-export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptions): Huts {
+export function createHuts(map: MapLibreMap, { open, close, busy, onToggle }: HutsOptions): Huts {
   let on = false;
   let abort: AbortController | null = null;
   // Kept as the server sent them: the map hands back a feature's lists flattened to text.
@@ -157,8 +159,8 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     // The panel follows the walk, whatever tab it was on: the hut's page, as a click on it would open.
     open(hut, { fly: false });
     const night = nightOf(hut.kind, hut.warden);
+    $('#huts-card .hut-pick').hidden = false;
     const now = $<HTMLButtonElement>('#huts-card [data-hut="open"]');
-    now.hidden = false;
     now.style.setProperty('--night', night ? NIGHTS[night].color : '');
     now.innerHTML = `<b>${escapeHtml(hut.name)}</b><small>${escapeHtml(
       [hut.elevation && fmtM(hut.elevation), `${fmtKm(metres)} ${i ? 'from the last' : 'away'}`]
@@ -170,6 +172,16 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     said.textContent = note;
     $<HTMLButtonElement>('#huts-card [data-hut="back"]').disabled = i === 0;
     $<HTMLButtonElement>('#huts-card [data-hut="next"]').disabled = false;
+  }
+
+  // Unselect: the card, the map and the panel let go of the hut; Nearest or Next starts a new walk.
+  function clear(): void {
+    [walk, step] = [[], -1];
+    tip?.remove();
+    $('#huts-card .hut-pick').hidden = true;
+    $('#huts-card .hut-note').hidden = true;
+    $<HTMLButtonElement>('#huts-card [data-hut="back"]').disabled = true;
+    close();
   }
 
   // Nearest: the hut nearest the middle of the map, however far. Next: the nearest one not seen yet from the
@@ -223,7 +235,8 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     if (to === 'open') {
       const hut = here();
       if (hut) open(hut);
-    } else if (to === 'near' || to === 'next' || to === 'back' || to === 'surprise') void go(to);
+    } else if (to === 'clear') clear();
+    else if (to === 'near' || to === 'next' || to === 'back' || to === 'surprise') void go(to);
   });
 
   // Before the itineraries' own click (app.ts creates this first): a hut on a line opens the hut.
