@@ -17,6 +17,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   back, and down to the valley, each day on a route from Camptocamp or Skitour that passes by the hut. Each night
   says whether the hut is kept in the month you chose, each day opens its route, and the trip is drawn on the map
   a colour a day.
+- **A confidence reading on an itinerary's page**: a score out of 100 for today and the next two days, written by
+  an AI from the avalanche bulletin, the forecast at the top and the latest outings, with the reasons for and
+  against, what it could not know, and what it read. A reading aid, never a go; one reading serves everyone for
+  six hours.
+- **The search reads a whole sentence** its own patterns miss ("un truc tranquille au soleil pas loin de Cham"),
+  with an AI, and the result says so.
+- **An assistant in Plan**: describe the outing you want, it looks in Rimaye's itineraries and proposes a few, as
+  cards to open.
 - **A new Topo map**, our own: clean vector lines on paper in summer and on snow in winter, with contour lines
   traced from the laser terrain, sharp at every zoom and labelled, and the cliffs drawn as rock. It replaces
   OpenTopoMap's blurry tiles.

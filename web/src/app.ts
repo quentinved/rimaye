@@ -23,7 +23,7 @@ import { createPlanner } from './planner.ts';
 import { createWays } from './ways.ts';
 import { createIdeas } from './ideas.ts';
 import { createPlaces } from './places.ts';
-import { createCatalog } from './catalog.ts';
+import { card, createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
 import { createProject } from './project.ts';
 import { api } from './sites/versant.ts';
@@ -34,6 +34,7 @@ import { createHuts } from './huts.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
+import { createAssistant } from './assistant.ts';
 import { createReview } from './review.ts';
 import { createBoard } from './board.ts';
 import { createWelcome } from './welcome.ts';
@@ -219,6 +220,7 @@ const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
 createFeedback();
+createAssistant(map, { card });
 // Before the Beta and review sheets, which take ?roadmap and ?review off the address: a link to them is not a
 // first visit's guide.
 createWelcome(SPORTS.map((c) => ({ id: c.id, label: c.label, color: activityColor(c.acts[0]) })));
@@ -505,14 +507,37 @@ function fromWish(w: Wish): { season: Season; chip: Chip; filters: DocFilters; s
 }
 
 let wished: Wish | null = null;
+// What the model on our server read in the sentences the patterns miss (/api/wish): null for a name.
+const sentences = new Map<string, Wish | null>();
+let sentenceTimer: ReturnType<typeof setTimeout> | undefined;
+let sentencesOff = false;
+/** The model's reading of `q` when it is known. When it is not, asks for it once the typing pauses, and shows
+ *  the results again if `q` is still what is typed. */
+function sentence(q: string): Wish | null {
+  clearTimeout(sentenceTimer);
+  if (sentencesOff || sentences.has(q) || q.split(/\s+/).length < 3) return sentences.get(q) ?? null;
+  sentenceTimer = setTimeout(() => {
+    api<Wish | null>('/api/wish', { q }, AbortSignal.timeout(8000)).then(
+      (w) => {
+        sentences.set(q, w);
+        if (w && searchBox.value.trim() === q) void catalog.search(q);
+      },
+      // A server without the model: nothing more is asked of it until the page is opened again.
+      () => (sentencesOff = true),
+    );
+  }, 700);
+  return null;
+}
+
 // The first search result when the box holds a wish: what will be kept, and where.
 function wishRow(q: string): string {
-  wished = readWish(q);
+  const typed = readWish(q);
+  wished = typed ?? sentence(q);
   if (!wished) return '';
   const { chip: c, filters, scale: s } = fromWish(wished);
   const where = wished.near ? `vers ${wished.near}` : wished.nearMe ? 'autour de toi' : 'en vue';
   const unscaled = wished.level && !s ? ' · la difficulté n’est pas filtrée pour cette activité' : '';
-  return `<button type="button" class="place-hit" data-wish>${ICON.filter}<span><b>${escapeHtml(describe(c, filters, s) || 'Tous les itinéraires')}</b><small>Afficher les itinéraires ${escapeHtml(where)}${unscaled}</small></span></button>`;
+  return `<button type="button" class="place-hit" data-wish>${ICON.filter}<span><b>${escapeHtml(describe(c, filters, s) || 'Tous les itinéraires')}</b><small>Afficher les itinéraires ${escapeHtml(where)}${unscaled}${typed ? '' : ' · lu par une IA'}</small></span></button>`;
 }
 
 // Close enough to see the itineraries of a valley or two (Explore lists from zoom 9).
@@ -615,6 +640,7 @@ renderLines();
 catalog.refreshExplore();
 api<CatalogStats>('/api/stats')
   .then((s) => {
+    if (s.model) for (const door of $$('[data-assistant]')) door.hidden = false;
     $('#catalog-stats').textContent =
       `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de Camptocamp${s.sources?.skitour ? ' et Skitour' : ''}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
   })

@@ -53,6 +53,7 @@ import { driveBetween } from './sites/osrm.ts';
 import { api } from './sites/versant.ts';
 import { flyAlong } from './flyover.ts';
 import { showBrief, terrainOf } from './safety.ts';
+import { showTrust } from './trust.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
 import { CRAG_ICON, foldCrags, withoutCragRoutes } from './crags.ts';
 import type {
@@ -1215,10 +1216,14 @@ export function createCatalog(
       </div>
       <aside class="page-side">
         ${parkingBlock(doc)}
+        <section id="detail-trust" class="safety trust" hidden></section>
         <section id="detail-safety" class="safety"></section>
       </aside>`;
     focusHeading($('#detail'));
-    if (!loading) showBrief($('#detail-safety'), doc);
+    if (!loading) {
+      showTrust($('#detail-trust'), doc);
+      showBrief($('#detail-safety'), doc);
+    }
   }
 
   async function open(d: DocLink, { fly = true }: { fly?: boolean } = {}): Promise<void> {

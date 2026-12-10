@@ -241,6 +241,7 @@ test('today’s bulletin: its problems are set against the steep parts of the li
     gain: 1250,
   };
   const danger = (level: number, aspects: string[], lowerBound: string): Danger => ({
+    id: 'CH-1113',
     region: 'Emosson',
     level,
     bulletin: { avalancheProblems: [{ problemType: 'wind_slab', aspects, elevation: { lowerBound } }] },
@@ -265,9 +266,9 @@ test('today’s bulletin: its problems are set against the steep parts of the li
     known.includes('Risque d’avalanche aujourd’hui\u00a0: 3 Marqué') && !known.includes('Lis le bulletin d’avalanche'),
   );
   assert.ok(
-    titles(brief(doc, { terrain: steep, danger: { region: 'x', level: 0, bulletin: null }, date: winter })).includes(
-      'Lis le bulletin d’avalanche',
-    ),
+    titles(
+      brief(doc, { terrain: steep, danger: { id: 'x', region: 'x', level: 0, bulletin: null }, date: winter }),
+    ).includes('Lis le bulletin d’avalanche'),
   );
 });
 
@@ -288,6 +289,7 @@ test('a steep aspect too small to name still meets the bulletin that warns of it
   assert.deepEqual(t.aspects, ['NE']);
   assert.deepEqual(t.touched, ['NE', 'N']);
   const slab: Danger = {
+    id: 'FR-03',
     region: 'Mont-Blanc',
     level: 2,
     bulletin: {
