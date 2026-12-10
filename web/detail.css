@@ -16,13 +16,51 @@
 .difficulty .steps i:last-child { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 .stat-grid .difficulty .grades { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font: 400 12px/1.5 inherit; color: var(--ink-2); }
 .difficulty .grades b { color: var(--ink); font-weight: 650; }
-/* Several grades: the headline in sight, each with what it measures a tap away (catalog.ts gradesRow). */
-.difficulty .grades details { flex: 1; }
-.difficulty .grades summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
-.difficulty .grades summary::-webkit-details-marker { display: none; }
-.difficulty .grades summary small { color: var(--accent); font-size: 12px; }
-.difficulty .grades details[open] summary small { display: none; }
-.difficulty .grades details > span { display: inline-block; margin: 4px 12px 0 0; }
+
+/* What an itinerary asks, at a glance (catalog.ts statTiles): the difficulty and its headline grade on one line,
+   every grade a tap away, then the numbers as short figures with a mark each. */
+.key-facts { display: grid; gap: 8px; margin: 10px 0 12px; }
+.key-facts:empty { display: none; }
+.key-facts .difficulty {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 12px;
+  background: var(--card); box-shadow: inset 3px 0 0 var(--d), inset 0 0 0 1px var(--hairline);
+}
+.key-facts .level { display: inline-flex; align-items: center; gap: 7px; font: 650 16px/1.2 var(--display); }
+.key-facts .grade-main { font: 700 16px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.key-facts .steps { margin-left: auto; }
+.all-grades { flex-basis: 100%; font-size: 12.5px; }
+.all-grades summary { width: max-content; color: var(--accent); cursor: pointer; list-style: none; }
+.all-grades summary::-webkit-details-marker { display: none; }
+.all-grades[open] summary { color: var(--ink-3); }
+.all-grades dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 8px 0 2px; }
+.all-grades dt { color: var(--ink-3); }
+.all-grades dd { margin: 0; font-weight: 650; color: var(--ink); }
+.figures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.figures li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px;
+  padding: 7px 10px; border-radius: 10px; background: var(--fill-2);
+}
+.figures li > span { grid-row: span 2; font-size: 17px; line-height: 1; }
+.figures b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.figures small { font-size: 11.5px; color: var(--ink-3); }
+
+/* What one opens a page to read (catalog.ts storyBlock, a route's way up): open, in a size to read. */
+.detail .story { margin: 20px 0 8px; }
+.story .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 2px 0 10px; font-size: 15px; }
+.story .verdict small { flex-basis: 100%; min-width: 0; white-space: normal; color: var(--ink-3); font-size: 12px; }
+.story .figures { margin-bottom: 12px; }
+.story .text { margin: 4px 2px 8px; }
+.story .text p, .story .text li { font-size: 15px; line-height: 1.6; }
+.story .text h4 { margin: 16px 0 4px; font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+.story .text h4:first-child { margin-top: 0; }
+.detail .route-of { margin-top: 24px; padding-top: 16px; border-top: 0.5px solid var(--hairline); }
+.route-of .card { margin-bottom: 4px; }
+
+/* Whose line and text it is, and the map to print: at the foot, small. */
+.small-print { margin-top: 22px; display: grid; gap: 8px; }
+.small-print p { margin: 0; }
+.small-print .credit { margin-top: 0; }
+.small-print .link { font-size: 12.5px; }
 
 /* A place's page (places.ts): a summit told in plain words, a place to sleep's first answer, the lists that fold. */
 .place-lead { font-size: 14px; line-height: 1.55; margin: 4px 2px 14px; }
@@ -93,6 +131,20 @@
 .no-gpx { font-size: 12px; color: var(--ink-3); background: var(--fill-2); border-radius: 999px; padding: 1px 8px; }
 .tip-none, .peek .peek-none { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 .note.no-gpx-note { margin: 0 0 12px; }
+
+/* The page follows the panel's width, which the reader drags: one column when narrow, the side beside the text
+   once there is room for both. */
+.view:has(> .detail) { container: page / inline-size; }
+@container page (min-width: 640px) {
+  .detail:has(> .page-side) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 34%); gap: 0 24px; align-items: start; }
+  .detail .page-main .hero { margin: 8px 0 0; border-radius: 12px; }
+  .detail .page-main .thumbs { margin-inline: 0; padding: 0; }
+  .page-side .park { flex-wrap: wrap; }
+}
+@container page (min-width: 900px) {
+  .detail .page-main .text, .detail .page-main .note { max-width: 70ch; }
+  .detail .page-main .hero { aspect-ratio: auto; height: min(44dvh, 420px); }
+}
 
 /* Full screen on a wide screen: a page that uses the window, the text kept to a line one can follow, the side
    sticky beside it and scrolling on its own. */

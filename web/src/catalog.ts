@@ -75,7 +75,6 @@ import type { Places } from './places.ts';
 import type {
   DocCard,
   DocDetail,
-  DocLive,
   MapCragCollection,
   MapCragProperties,
   MapDocCollection,
@@ -989,33 +988,69 @@ export function createCatalog(
     return html ? fold(key, title, `<div class="text">${html}</div>`, open) : '';
   };
 
-  function conditionsBlock(doc: OpenDoc, live: DocLive | null | undefined): string {
-    if (doc.kind !== 'outing') return '';
+  // What the author of an outing wrote, first and open: it is why one opens an outing. Camptocamp keeps the main
+  // account as often under route_description ("how the route was") as under description; a Skitour outing is one
+  // text, given as its summary.
+  function storyBlock(doc: ShownDoc, loading: boolean): string {
+    const live = doc.live;
     const cond = CONDITIONS[doc.condition ?? ''];
-    const rows = [
-      cond && ['Conditions', `<i class="dot" style="background:${cond.color}"></i>${cond.label}`],
-      live?.snow_quality && ['Qualité de la neige', escapeHtml(SNOW[live.snow_quality]?.[0] ?? live.snow_quality)],
-      live?.snow_quantity && ['Enneigement', escapeHtml(SNOW[live.snow_quantity]?.[1] ?? live.snow_quantity)],
-      live?.elevation_up_snow && ['Chaussage', fmtM(live.elevation_up_snow)],
-      live?.elevation_down_snow && ['Déchaussage', fmtM(live.elevation_down_snow)],
-      live?.avalanche_signs?.length && [
-        'Signes d’avalanche',
-        escapeHtml(
-          live.avalanche_signs
-            .filter((s) => s !== 'no')
-            .map((s) => SIGNS[s] ?? s)
-            .join(', ') || 'aucun observé',
-        ),
+    const who = doc.author ? escapeHtml(doc.author) : 'l’auteur';
+    const parts: [string, string | null | undefined][] =
+      doc.source === 'skitour'
+        ? [['', doc.summary]]
+        : [
+            ['', live?.summary],
+            ['Sur l’itinéraire', live?.route_description],
+            ['Récit', live?.description],
+            ['Conditions', live?.conditions],
+            ['Avalanches', live?.avalanches],
+            ['Météo', live?.weather],
+            ['Horaires', live?.timing],
+            ['Accès', live?.access],
+          ];
+    const texts = parts.flatMap(([h, md]) => {
+      const html = renderText(md);
+      return html ? [[h, html] as const] : [];
+    });
+    const body = texts.map(([h, html]) => `${h && texts.length > 1 ? `<h4>${h}</h4>` : ''}${html}`).join('');
+    // The mark is the author's own (Camptocamp's condition_rating): whose it is and of which day, said beside it.
+    const verdict = cond
+      ? `<p class="verdict"><i class="dot" style="background:${cond.color}"></i><b>Conditions ${cond.label.toLowerCase()}</b><small>d’après ${who}${doc.date ? `, le ${fmtDate(doc.date, { year: 'always' })}` : ''} · son avis ce jour-là, pas une prévision</small></p>`
+      : '';
+    const signs = live?.avalanche_signs?.filter((s) => s !== 'no');
+    const snow = figures([
+      ['❄️', 'neige', live?.snow_quality && escapeHtml(SNOW[live.snow_quality]?.[0] ?? live.snow_quality)],
+      ['🌨️', 'enneigement', live?.snow_quantity && escapeHtml(SNOW[live.snow_quantity]?.[1] ?? live.snow_quantity)],
+      ['🎿', 'chaussage', live?.elevation_up_snow && fmtM(live.elevation_up_snow)],
+      ['🥾', 'déchaussage', live?.elevation_down_snow && fmtM(live.elevation_down_snow)],
+      [
+        '⚠️',
+        'signes d’avalanche',
+        live?.avalanche_signs?.length && escapeHtml(signs?.map((s) => SIGNS[s] ?? s).join(', ') || 'aucun'),
       ],
-    ].filter((row): row is string[] => Boolean(row));
-    // The mark is the author's own (Camptocamp's condition_rating), so say whose it is and of which day.
-    const scale = Object.values(CONDITIONS).map((c) => c?.label.toLowerCase());
-    const how = cond
-      ? `<p class="note">Comment on le sait\u00a0: ${doc.author ? escapeHtml(doc.author) : 'l’auteur de cette sortie'} a jugé les conditions <b>${cond.label.toLowerCase()}</b> dans son compte rendu Camptocamp${doc.date ? ` du ${fmtDate(doc.date, { year: 'always' })}` : ''}, sur l’échelle ${scale.join(', ')}. L’avis d’une personne, un jour donné\u00a0: pas une prévision.</p>`
-      : '';
-    return rows.length
-      ? `<section><h3>Ce qu’ils ont trouvé</h3><dl class="kv">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${how}</section>`
-      : '';
+    ]);
+    const empty = loading
+      ? '<div class="skeleton"></div><div class="skeleton short"></div>'
+      : '<p class="empty">Pas de récit écrit pour cette sortie : ses conditions et ses chiffres seulement.</p>';
+    return `<section class="story"><h3>💬 ${doc.author ? `${who} raconte` : 'Le récit'}</h3>${verdict}${snow}${body ? `<div class="text">${body}</div>` : empty}</section>`;
+  }
+
+  // Under an outing, the route it was on: what the route is and asks, its own page a tap away.
+  async function showRouteOf(doc: DocDetail): Promise<void> {
+    const box = document.querySelector<HTMLElement>('#detail-route');
+    if (!box || !doc.route_id) return;
+    try {
+      const route = await api<DocDetail>(`/api/doc/${doc.source}/route/${doc.route_id}`);
+      if (selected !== doc) return;
+      const lead = renderText(route.live?.summary ?? route.summary);
+      box.innerHTML = `<h3>🧗 La course</h3>${card(route)}${lead ? `<div class="text lead">${lead}</div>` : ''}
+        ${textFold('route-of', 'L’itinéraire, pas à pas', route.live?.description, false)}
+        ${textFold('route-of-gear', 'Le matériel', route.live?.gear, false)}
+        ${textFold('route-of-remarks', 'Bon à savoir', route.live?.remarks, false)}`;
+      box.hidden = false;
+    } catch {
+      // The outing reads without it: its route stays one tap away on Camptocamp.
+    }
   }
 
   function credit(doc: ShownDoc): string {
@@ -1051,52 +1086,52 @@ export function createCatalog(
     return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>`;
   }
 
-  // The numbers of an itinerary as labelled tiles, its difficulty first: the word, where it sits on the four
-  // steps, and every grade with what it measures. `stats` (profile.ts) come once the terrain under the line is read.
+  // What an itinerary asks, at a glance: its difficulty and headline grade on one line (every grade a tap away,
+  // as six in a row read as jargon), then its numbers as short figures, each with a mark to find it by. `stats`
+  // (profile.ts) come once the terrain under the line is read.
   function statTiles(doc: OpenDoc, stats?: ProfileStats): string {
     const d = difficulty(doc.activities?.[0], doc.grade);
     const grades = gradeNames(doc.ratings);
-    if (!grades.length && doc.grade) grades.push(['Cotation', doc.grade]);
+    const headline = doc.grade || grades[0]?.[1];
     const up = doc.height_diff_up ?? stats?.gain;
     const top = doc.elevation_max ?? stats?.max;
     const km = stats?.distance ?? doc.live?.route_length;
-    const [park] = doc.parking ?? [];
     // Camptocamp's days out ("1", "2"... "10+"): how long, for a route without a line to time.
     const days = doc.live?.durations ?? [];
     const last = days.at(-1);
     const out = days.length > 1 ? `${days[0]} à ${last} jours` : last === '1' ? '1 jour' : last && `${last} jours`;
-    const tiles = [
-      ['Horaire', stats && `≈ ${formatDuration(stats.hours)}`],
-      ['Durée', !stats && out && escapeHtml(out)],
-      ['Dénivelé', up && fmtM(up)],
-      ['Altitude max', top && fmtM(top)],
-      ['Distance', km && fmtKm(km)],
-      ['Orientation', doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' '))],
-      ['Pente max', stats && `${Math.round(stats.steepest)}°`],
-    ].filter(([, v]) => v);
     const steps = DIFFICULTY.slice(1)
       .map((s, i) => `<i${i < d ? ' class="on"' : ''} style="background:${s.color}"></i>`)
       .join('');
+    const all =
+      grades.length > 1
+        ? `<details class="all-grades" data-keep="grades"><summary>Toutes les cotations</summary><dl>${grades.map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl></details>`
+        : '';
+    const level = doc.activities
+      ? `<div class="difficulty" style="--d:${DIFFICULTY[d].color}"><span class="level"><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}</span>${headline ? `<b class="grade-main">${escapeHtml(headline)}</b>` : ''}<span class="steps" aria-hidden="true">${steps}</span>${all}</div>`
+      : '';
     return (
-      (doc.activities
-        ? `<div class="difficulty"><dt>Difficulté</dt>
-      <dd><span><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}</span><span class="steps" aria-hidden="true">${steps}</span></dd>
-      ${gradesRow(doc.grade, grades)}</div>`
-        : '') +
-      tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') +
-      (park
-        ? `<div class="wide"><dt>Départ</dt><dd>${escapeHtml(park.name)}${park.elevation ? ` · ${fmtM(park.elevation)}` : ''}</dd></div>`
-        : '')
+      level +
+      figures([
+        ['⏱️', 'horaire', stats && `≈ ${formatDuration(stats.hours)}`],
+        ['🗓️', 'durée', !stats && out && escapeHtml(out)],
+        ['↗️', 'dénivelé', up && fmtM(up)],
+        ['🏔️', 'point haut', top && fmtM(top)],
+        ['📏', 'distance', km && fmtKm(km)],
+        ['🧭', 'orientation', doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' '))],
+        ['📐', 'pente max', stats && `${Math.round(stats.steepest)}°`],
+      ])
     );
   }
 
-  // The headline grade in sight; with several grades, each with what it measures behind a tap, as six in a row read
-  // as jargon.
-  function gradesRow(headline: string | null | undefined, grades: [string, string][]): string {
-    const list = grades.map(([k, v]) => `<span>${k} <b>${escapeHtml(v)}</b></span>`).join('');
-    if (grades.length < 2) return grades.length ? `<dd class="grades">${list}</dd>` : '';
-    return `<dd class="grades"><details data-keep="grades"><summary><span>Cotation <b>${escapeHtml(headline || (grades[0]?.[1] ?? ''))}</b></span><small>Toutes les cotations</small></summary>${list}</details></dd>`;
-  }
+  /** Short figures, each a mark, a value and what it is; the ones without a value are left out. */
+  const figures = (rows: [mark: string, name: string, value: string | number | false | null | undefined][]): string => {
+    const items = rows
+      .filter(([, , v]) => v)
+      .map(([m, k, v]) => `<li><span aria-hidden="true">${m}</span><b>${v}</b><small>${k}</small></li>`)
+      .join('');
+    return items ? `<ul class="figures">${items}</ul>` : '';
+  };
 
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
   // else where the line starts (usually the car park, but a hut on a route that begins at one).
@@ -1165,6 +1200,9 @@ export function createCatalog(
 
   // The main facts, the text, then the trip reports; beside them, or below them in the panel, where to park and
   // the safety brief.
+  // An itinerary's or an outing's page. What one comes to read is first and open: an outing's account, a route's
+  // way up. The short facts to keep in sight (parking, safety, whose line and text it is) go in the side column,
+  // beside the text in a wide panel and under it in a narrow one.
   function renderDetail(doc: ShownDoc, loading: boolean): void {
     const live = doc.live;
     const act = doc.activities?.[0];
@@ -1181,12 +1219,12 @@ export function createCatalog(
         }),
       )
       .join('');
-    // A Skitour outing is one text, given as its summary: it is the report.
-    const lead = outing && doc.source === 'skitour' ? '' : renderText(live?.summary ?? doc.summary);
-    const by = outing && doc.author ? `Sortie racontée par ${doc.author}` : '';
+    const lead = renderText(live?.summary ?? doc.summary);
+    const by = outing && doc.author ? `Sortie de ${doc.author}` : '';
     const save = doc.title
       ? saveButton({ source: doc.source, kind: doc.kind, id: doc.id, title: doc.title, ...(act && { activity: act }) })
       : '';
+    const way = renderText(live?.description);
     gallery = live?.images ?? [];
     $('#detail').innerHTML = `
       <div class="page-main">
@@ -1197,7 +1235,7 @@ export function createCatalog(
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
           <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${save}</span></div>
         </header>
-        <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
+        <div id="detail-stats" class="key-facts">${statTiles(doc)}</div>
         <div class="actions six">
           <button type="button" class="action" data-action="drive" ${loading ? 'disabled' : ''}>${ICON.car}<span>Route</span></button>
           <button type="button" class="action" data-action="fly" ${doc.line ? '' : 'disabled'}>${ICON.fly}<span>Survol</span></button>
@@ -1206,32 +1244,28 @@ export function createCatalog(
           <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
-        ${doc.line ? '<p class="print-row"><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
-        ${lineNote(doc, loading)}
         <div id="detail-drive"></div>
-        ${conditionsBlock(doc, live)}
-        ${loading ? '<div class="skeleton"></div><div class="skeleton short"></div>' : ''}
-        ${lead ? `<div class="text lead">${lead}</div>` : ''}
         ${
           outing
-            ? `${textFold('found', 'Les conditions, avec leurs mots', live?.conditions)}
-        ${textFold('report', 'Leur compte rendu', doc.source === 'skitour' ? doc.summary : live?.description)}
-        ${textFold('avalanches', 'Les avalanches qu’ils ont vues', live?.avalanches)}
-        ${textFold('weather', 'La météo ce jour-là', live?.weather, false)}
-        ${textFold('timing', 'Le temps qu’il a fallu', live?.timing, false)}
-        ${textFold('access', 'Accès', live?.access, false)}`
-            : `${textFold('route', 'L’itinéraire, pas à pas', live?.description)}
-        ${textFold('remarks', 'Bon à savoir', live?.remarks, false)}
-        ${textFold('gear', 'Le matériel pour cet itinéraire', live?.gear, false)}`
+            ? `${storyBlock(doc, loading)}
+        <section id="detail-route" class="route-of" hidden></section>`
+            : `${lead ? `<div class="text lead">${lead}</div>` : ''}
+        ${way ? `<section class="story"><h3>🧭 L’itinéraire</h3><div class="text">${way}</div></section>` : loading ? '<div class="skeleton"></div><div class="skeleton short"></div>' : ''}
+        ${textFold('gear', '🎒 Le matériel', live?.gear, false)}
+        ${textFold('remarks', '💡 Bon à savoir', live?.remarks, false)}
+        ${fold('reports', `💬 Dernières sorties <small>${doc.recent_outings?.length ?? 0}</small>`, recent && `<div class="list">${recent}</div>`)}`
         }
-        ${fold('reports', `Dernières sorties sur cet itinéraire <small>${doc.recent_outings?.length ?? 0}</small>`, recent && `<div class="list">${recent}</div>`)}
         ${fold('around', 'D’autres lignes tout près, tracées sur la carte', doc.around?.length ? `<div class="list">${doc.around.map(card).join('')}</div>` : '')}
-        ${credit(doc)}
       </div>
       <aside class="page-side">
         ${parkingBlock(doc)}
         <section id="detail-trust" class="safety trust" hidden></section>
         <section id="detail-safety" class="safety"></section>
+        <footer class="small-print">
+          ${doc.line ? '<p><button type="button" class="link" data-action="print">🖨️ Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
+          ${lineNote(doc, loading)}
+          ${credit(doc)}
+        </footer>
       </aside>`;
     focusHeading($('#detail'));
     if (!loading) {
@@ -1257,6 +1291,7 @@ export function createCatalog(
       if (selected !== mine) return;
       selected = mine = doc;
       renderDetail(doc, false);
+      void showRouteOf(doc);
       showSelected(doc, fly);
       // Said over the map too, where people look for the line.
       if (!doc.line) toast(noLineText(doc));
