@@ -380,16 +380,15 @@
       </details>
       <details id="huts-card" class="legend-card glass" open hidden>
         <summary><span data-icon="hut"></span>Huts</summary>
-        <p class="legend-lead">Open one for its details.</p>
+        <div class="chips picks" id="huts-legend" role="group" aria-label="Places to sleep to keep on the map"></div>
         <div class="hut-walk">
           <button type="button" data-hut="near" title="Fly to the nearest hut to the middle of the map that is open today"><span data-icon="locate"></span>Nearest</button>
           <button type="button" data-hut="surprise" title="Fly to a hut open today around the middle of the map, a different one each time"><span data-icon="shuffle"></span>Surprise me</button>
-          <button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
-          <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button>
+          <span class="hut-steps"><button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
+            <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button></span>
         </div>
         <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
         <p class="hut-note" hidden></p>
-        <div class="legend" id="huts-legend"></div>
       </details>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
