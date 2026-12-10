@@ -94,3 +94,23 @@ test('with the start still to place, a tap on a line drawn to the goal places th
   await expect(page.locator('.ways-end[data-end="from"] b')).toBeVisible();
   await expect(page.locator('[data-trip]')).toHaveCount(0);
 });
+
+test('from where the person is, a mountain a drive away gives its car parks and the road to each', async ({
+  context,
+  page,
+}) => {
+  // Annecy, some 60 km from where seed.sql's line up Le Buet starts.
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ longitude: 6.129, latitude: 45.899 });
+  await page.goto('/');
+  await page.locator('[data-tab="plan"]').click();
+  await page.locator('[data-sport="skitour"]').click();
+  await page.getByRole('button', { name: 'Where I am' }).click();
+  await expect(page.locator('.ways-end[data-end="from"] b')).toHaveText('where you are');
+  await page.locator('#ways-to').fill('le buet');
+  await page.locator('#ways-to ~ .plan-suggest button').first().click();
+  const list = page.locator('#ways-body');
+  await expect(list).toContainText('From where you are to Le Buet');
+  await expect(list.locator('.way-drive a').first()).toHaveAttribute('href', /origin=45\.89900,6\.12900/);
+  await expect(list.locator('.way', { hasText: 'Le Buet par le vallon de Bérard' })).toBeVisible();
+});

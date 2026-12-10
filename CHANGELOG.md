@@ -63,6 +63,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   around with tomorrow's wind.
 - **A page that shows what Rimaye does**, at /about/ and in French at /about/fr/: it opens on the live 3D map
   of the Mont Blanc massif, and its films of the fly-over and of the sun crossing the massif play as you scroll.
+- **Plan from where you are**: "Where I am" starts the day at your position. Say the mountain and Plan lists
+  its car parks, the Camptocamp and Skitour lines up it from each with their trip reports, and the drive to
+  each car park from where you stand. Your position is never kept as your home.
 
 ### Changed
 

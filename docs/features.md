@@ -105,7 +105,10 @@
     other lines leaving the same start;
   - **a mountain alone**: every line up it, by the car park it starts from, with what each car park offers
     (how many lines, how much they climb, how many trip reports) and a "P" on the map to take as the start;
-  - **a car park alone**: where its lines go.
+  - **a car park alone**: where its lines go;
+  - **where you are and a mountain** ("Where I am" in the start row, the browser's position): when no line
+    starts near you, the mountain's car parks with their lines and the drive to each from your position. The
+    position is used for this trip only, never kept as the drive's home.
 
   A line begins at the start when one of its ends is within 700 m of it, and reaches the goal when it is
   named after the place there and comes within 400 m (a ski line often stops under the summit), or passes

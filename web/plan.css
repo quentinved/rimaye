@@ -151,6 +151,8 @@ body.flying .plan-banner { opacity: 0; }
 }
 .ways-end > b { flex: 1; min-width: 0; font-family: var(--display); font-weight: 600; font-size: 14.5px; padding: 7px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ways-end > b::first-letter { text-transform: uppercase; }
+.ways-end .pill { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; color: var(--accent); background: var(--accent-soft); }
+.ways-end .pill [data-icon] { width: 14px; height: 14px; }
 .ways-end .plan-suggest { flex-basis: 100%; margin: 0 5px 4px 0; background: var(--fill-2); }
 #ways-body .hint b { color: var(--ink); font-weight: 600; }
 #ways-body .section-title small { margin-left: 8px; }

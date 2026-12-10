@@ -26,6 +26,7 @@ import {
   renderText,
   sourceBadge,
   tapBox,
+  toast,
 } from './ui.ts';
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker, Point } from 'maplibre-gl';
 import type { Planner, PlanPoint } from './planner.ts';
@@ -190,6 +191,8 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   const ends: Record<EndName, PlanPoint | null> = { from: null, to: null };
   /** The end a tap on the map gives. */
   let next: EndName = 'from';
+  /** The start the browser's position gave: where the person is now, so never kept as a home. */
+  let here: PlanPoint | null = null;
   let found: Ways | null = null;
   let failed = '';
   let asking: AbortController | undefined;
@@ -207,6 +210,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   /** The map's own lines are stepping back for the ways found. */
   let lit = false;
   const body = $('#ways-body');
+  const hereButton = $<HTMLButtonElement>('.ways-end [data-here]');
   const tap = (): string => (matchMedia('(hover: none)').matches ? 'Tap' : 'Click');
 
   // ---- What was found ----
@@ -312,7 +316,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const { from, to } = ends;
     const sport = DISCIPLINES[planner.discipline()].label.toLowerCase();
     if (!from && !to)
-      return `<p class="hint">Type a place or ${tap().toLowerCase()} the map. <b>Both ends</b>: the lines that join them. <b>A mountain alone</b>: the car parks it is climbed from. <b>A car park alone</b>: where its lines go. <b>Your home and a mountain</b>: the drive to its car parks, then their lines.</p>`;
+      return `<p class="hint">Type a place or ${tap().toLowerCase()} the map. <b>Both ends</b>: the lines that join them. <b>A mountain alone</b>: the car parks it is climbed from. <b>A car park alone</b>: where its lines go. <b>Your home, or where you are, and a mountain</b>: the drive to its car parks, then their lines.</p>`;
     // Without the catalogue (the static preview, a phone offline) Versant can still draw its own line.
     if (failed)
       return `<p class="empty">The lines of Camptocamp and Skitour could not be read: ${escapeHtml(failed)}.</p>${from && to ? GUESS : ''}`;
@@ -516,6 +520,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       $('[data-clear]', row).hidden = !end;
       row.classList.toggle('next', !end && next === which);
     }
+    hereButton.hidden = !!ends.from;
   }
 
   function render(): void {
@@ -657,7 +662,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     if (!start.at) return;
     // From a drive away, the car park becomes the start and the car still leaves from where it was.
     const home = driveFrom();
-    if (home) planner.setDriveFrom(home);
+    if (home) planner.setDriveFrom(home, home !== here);
     setEnd('from', { at: start.at, name: start.parking?.name ?? null });
   }
 
@@ -714,6 +719,21 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     });
     $('[data-clear]', row).addEventListener('click', () => setEnd(which, null));
   }
+  hereButton.addEventListener('click', () => {
+    hereButton.disabled = true;
+    // As the planner's drive asks it: a position ten minutes old will do and comes at once.
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        hereButton.disabled = false;
+        setEnd('from', (here = { at: [coords.longitude, coords.latitude], name: 'where you are' }));
+      },
+      () => {
+        hereButton.disabled = false;
+        toast('Your position is not available: type where you start instead.');
+      },
+      { timeout: 10000, maximumAge: 600000 },
+    );
+  });
 
   body.addEventListener('click', (e) => {
     const way = closest(e, '[data-way]')?.dataset.way;
@@ -749,7 +769,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       way.from_gap != null && ends.from ? ends.from : park && { at: [park.lon, park.lat], name: park.name };
     const to = way.to_gap != null && ends.to ? ends.to : null;
     const home = driveFrom();
-    if (home) planner.setDriveFrom(home);
+    if (home) planner.setDriveFrom(home, home !== here);
     editing = following = true;
     guessing = false;
     render();
