@@ -14,6 +14,7 @@ import {
 } from './ui.ts';
 import type { IconName } from './ui.ts';
 import { aspectLabel, formatSlope } from './geo.ts';
+import { press } from './controls.ts';
 import type { Discipline } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 import { createMap } from './map.ts';
@@ -90,6 +91,18 @@ const CHIPS: Record<Season, [Chip, ...Chip[]]> = {
     { id: 'alpine', label: 'Alpinisme', acts: ['snow_ice_mixed'], uses: ALPINE },
     { id: 'ice', label: 'Cascade de glace', acts: ['ice_climbing'], uses: [...LOOK, 'avalanche'] },
   ],
+};
+
+// Each discipline's mark in the Lines card.
+const CHIP_ICON: Record<string, IconName> = {
+  hiking: 'hike',
+  mtb: 'mtb',
+  alpine: 'alpine',
+  rock: 'rock',
+  ferrata: 'ferrata',
+  ski: 'ski',
+  snowshoe: 'snowshoe',
+  ice: 'ice',
 };
 
 const PREFS = 'versant.prefs';
@@ -404,20 +417,22 @@ document.addEventListener('keydown', (e) => {
 
 // ---- Season and activities ----
 
-// The Lines menu: one switch per activity of the season. Drawn again only when the season changes.
+// The disciplines of the season, in the Lines card on the map and in the Lines menu (the card is hidden on a
+// phone): their mark over their name, lit while the map draws them. Drawn again only when the season changes.
 function renderLines(): void {
-  $('#sports').innerHTML = CHIPS[prefs.season]
+  const html = CHIPS[prefs.season]
     .slice(1)
     .map(
       (c) =>
-        `<label class="row-toggle"><span><i class="dot" style="background:${activityColor(c.acts[0])}"></i>${escapeHtml(c.label)}</span><input type="checkbox" class="switch" data-chip="${c.id}"></label>`,
+        `<button type="button" data-chip="${c.id}" style="--c:${activityColor(c.acts[0])}" title="Afficher ou masquer les lignes de ${escapeHtml(c.label.toLowerCase())}">${ICON[CHIP_ICON[c.id] ?? 'route']}<span>${escapeHtml(c.label)}</span></button>`,
     )
     .join('');
+  for (const el of $$('.sports')) el.innerHTML = html;
   syncLines();
 }
 function syncLines(): void {
-  $$<HTMLInputElement>('#sports input').forEach(
-    (i) => (i.checked = !prefs.sports || prefs.sports.includes(i.dataset.chip ?? '')),
+  $$('.sports [data-chip]').forEach((b) =>
+    b.setAttribute('aria-pressed', String(!prefs.sports || prefs.sports.includes(b.dataset.chip ?? ''))),
   );
   const c = chip();
   $('#explore-acts').textContent = c.id === 'all' ? 'Toutes les activités' : c.label;
@@ -431,9 +446,13 @@ function setSports(ids: string[] | null): void {
   dock.drawLines();
   refresh();
 }
-$('#sports').addEventListener('change', () => {
-  const on = $$<HTMLInputElement>('#sports input:checked').map((i) => i.dataset.chip ?? '');
-  setSports(on.length === CHIPS[prefs.season].length - 1 ? null : on);
+// As the difficulty chips beside them: the first press keeps that discipline alone, the next add to it, and
+// all of them pressed is everything again.
+document.addEventListener('click', (e) => {
+  const id = closest(e, '.sports [data-chip]')?.dataset.chip;
+  if (!id) return;
+  const on = press(new Set(prefs.sports ?? []), id, CHIPS[prefs.season].length - 1);
+  setSports(on.size ? [...on] : null);
 });
 // The welcome's first question; paragliding is the Fly tab.
 document.addEventListener('click', (e) => {

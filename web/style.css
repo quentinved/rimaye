@@ -814,7 +814,16 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .chips.picks .dot { flex: none; width: 10px; height: 10px; margin-right: 7px; }
 .chips.picks button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
 .chips.picks button[aria-pressed="false"] .dot { opacity: 0.3; }
-.legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
+/* The disciplines: their mark in their colour over a short name; unlit, a grey outline as the chips. */
+.sports { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.sports button {
+  display: grid; justify-items: center; gap: 3px; min-width: 64px; padding: 7px 8px 6px; border: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--ink); font-size: 11.5px; font-weight: 600;
+}
+.sports svg { width: 22px; height: 22px; color: var(--c); }
+.sports button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
+.sports button[aria-pressed="false"] svg { color: var(--ink-3); opacity: 0.6; }
+.legend-card:not([open]):has(.picks [aria-pressed="false"], .sports [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
 .lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtré"; color: var(--accent); }
 /* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */
 .hut-walk, .hut-steps { display: flex; gap: 6px; }

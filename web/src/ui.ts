@@ -330,6 +330,23 @@ export const ICON = {
     '<path d="M3 9h10.5a2.75 2.75 0 1 0-2.6-3.6M3 13h15a2.75 2.75 0 1 1-2.6 3.6M3 17h6.5a2.25 2.25 0 1 1-2.1 3"/>',
   ),
   search: path('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
+  // The disciplines, as the Lines card names them.
+  hike: path(
+    '<circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l3 2.5 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3 1M11 9.5 7.5 12M18.5 11v10"/>',
+  ),
+  mtb: path(
+    '<circle cx="6" cy="16.5" r="3.5"/><circle cx="18" cy="16.5" r="3.5"/><path d="m6 16.5 4-7h6l2 7M10 9.5l3 7H6M15 6h2.5L16 9.5"/>',
+  ),
+  alpine: path('<path d="m2.5 20.5 6.5-11 3 4.5 3.5-6.5 6 13h-19Z"/><path d="M15.5 7.5V3l3.5 1.25-3.5 1.25"/>'),
+  rock: path(
+    '<rect x="6.5" y="3" width="10" height="18" rx="5" transform="rotate(12 11.5 12)"/><path d="m10.5 7.5-1.5 7"/>',
+  ),
+  ferrata: path(
+    '<path d="M7 3v18M17 3v18M7 7.5h10M7 12h10M7 16.5h10"/><path d="M3 5.5c3 1 5 1 8 0s5-1 10 .5" stroke-dasharray="0.1 2.6"/>',
+  ),
+  ski: path('<path d="M5.5 3.5 19 20.5M18.5 3.5 5 20.5"/><path d="M4 5l1.5-1.5L7 4.5M20 5l-1.5-1.5L17 4.5M9 14.5h6"/>'),
+  snowshoe: path('<ellipse cx="12" cy="12" rx="5.5" ry="9"/><path d="M8.5 8.5h7M7 12.5h10M8.5 16.5h7M12 3v18"/>'),
+  ice: path('<path d="M3 4h18"/><path d="m5.5 4 1.5 9 1.5-9M10.5 4l1.5 14 1.5-14M15.5 4l1.5 7 1.5-7"/>'),
   clock: path('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   ascent: path('<path d="M4 18h5l4-6 3 2 4-8"/><path d="M16.5 6H20v3.5"/>'),
   ruler: path('<path d="M3.5 15.5 15.5 3.5l5 5-12 12-5-5Z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>'),
