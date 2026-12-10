@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   byStart,
+  driveAway,
   drivesFirst,
   endName,
   latestReports,
@@ -171,4 +172,25 @@ test('a home kilometres from every car park starts the day with a drive, a car p
   assert.equal(drivesFirst([5.905, 45.171], { joins: [], to_goal: up }), false, 'some 500 m from Pré Long');
   assert.equal(drivesFirst(annecy, { joins: [way()], to_goal: up }), false, 'a line leaves from there');
   assert.equal(drivesFirst(annecy, { joins: [], to_goal: [] }), false, 'no car park to drive to');
+});
+
+test('a guess from a home is told how many lines start a drive away, and from how many car parks', () => {
+  const pre = place(7, 'Pré Long');
+  const up = [
+    way({ parking: pre }),
+    way({ parking: pre }),
+    way({ starts_at: [5.95, 45.18] }),
+    way({ starts_at: null }),
+  ];
+  const annecy: [number, number] = [6.129, 45.899];
+  assert.equal(
+    driveAway(annecy, { joins: [], to_goal: up }, 'ski tour'),
+    'No ski tour line starts near your start: 3 go there from 2 car parks, a drive away.',
+    'the line nothing places is not counted',
+  );
+  assert.equal(
+    driveAway(annecy, { joins: [], to_goal: [way({ parking: pre })] }, 'hike'),
+    'No hike line starts near your start: one goes there from 1 car park, a drive away.',
+  );
+  assert.equal(driveAway([5.905, 45.171], { joins: [], to_goal: up }, 'ski tour'), null, 'the guess starts by a line');
 });

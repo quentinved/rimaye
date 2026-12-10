@@ -174,6 +174,7 @@ const planner = createPlanner(map, profile, {
   onOpenSaved: () => navigate('plan'),
   onEdit: () => ways.edit(),
   onSport: () => ways.refresh(),
+  onEnds: (from, to) => ways.drawn(from, to),
 });
 const ways = createWays(map, {
   planner,
