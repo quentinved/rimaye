@@ -22,14 +22,20 @@ export function popover(el: HTMLElement, button: HTMLElement): (open?: boolean, 
   };
 }
 
-// Toggles (aspects unless told otherwise, as [value, label html]); none pressed is any. Returns a setter.
+// Toggles (aspects unless told otherwise, as [value, label html, tooltip]); none pressed is any. Returns a setter.
 export function toggleChips(
   el: HTMLElement,
   onChange: (pressed: string[]) => void,
-  items: readonly (readonly [value: string, label: string])[] = ASPECTS.map((a): [string, string] => [a, a]),
+  items: readonly (readonly [value: string, label: string, title?: string])[] = ASPECTS.map((a): [string, string] => [
+    a,
+    a,
+  ]),
 ): (pressed: readonly string[]) => void {
   el.innerHTML = items
-    .map(([v, label]) => `<button type="button" data-asp="${v}" aria-pressed="false">${label}</button>`)
+    .map(
+      ([v, label, title]) =>
+        `<button type="button" data-asp="${v}" aria-pressed="false"${title ? ` title="${title}"` : ''}>${label}</button>`,
+    )
     .join('');
   el.addEventListener('click', (e) => {
     const b = closest(e, '[data-asp]');

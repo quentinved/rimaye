@@ -5,6 +5,7 @@ import type { Map as MapLibreMap, Point, Popup } from 'maplibre-gl';
 import { $, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, tapBox, toast } from './ui.ts';
 import { api } from './sites/versant.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
+import { toggleChips } from './controls.ts';
 import { HUT, NIGHTS, dayOf, nightOf, openOn, pickHut } from './nights.ts';
 import type { Keeping, Night, Open } from './nights.ts';
 import { haversine } from './geo.ts';
@@ -80,9 +81,21 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
   });
 
   drawImages((id) => (id === 'night-hut' ? pictogram(HOUSE) : id === 'night-camp' ? pictogram(TENT) : null));
-  $('#huts-legend').innerHTML = Object.values(NIGHTS)
-    .map((n) => `<span><i style="background:${n.color}"></i>${escapeHtml(n.word)}</span>`)
-    .join('');
+  // A night pressed in the legend keeps only its places, on the map and where the card's buttons fly to; none
+  // pressed is all of them.
+  let only: string[] = [];
+  toggleChips(
+    $('#huts-legend'),
+    (pressed) => {
+      only = pressed;
+      for (const id of LAYERS) map.setFilter(id, only.length ? ['in', ['get', 'night'], ['literal', only]] : null);
+    },
+    Object.entries(NIGHTS).map(([night, n]): [string, string, string] => [
+      night,
+      `<i class="dot" style="background:${n.color}"></i>${escapeHtml(n.short)}`,
+      escapeHtml(n.word),
+    ]),
+  );
 
   async function refresh(): Promise<void> {
     abort?.abort();
@@ -195,22 +208,26 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       .finally(() => card.removeAttribute('aria-busy'));
     const seen = new Set(walk.slice(to === 'surprise' ? -NOT_AGAIN : 0).map((s) => key(s.hut)));
     const { hut, noWarden, closed } = pickHut(near, dayOf(new Date()), {
-      skip: (p) => seen.has(key(p)),
+      skip: (p) => seen.has(key(p)) || (only.length > 0 && !only.includes(nightOf(p.kind, p.warden) ?? '')),
       random: to === 'surprise' ? Math.random : undefined,
     });
     if (!hut)
       return toast(
         closed
           ? 'Every hut around here is closed today, and none keeps a room open: look further out.'
-          : near.length
-            ? 'Every hut around here has been seen.'
-            : 'No hut found.',
+          : only.length
+            ? 'None of the kinds picked is left around here: press one again to bring the others back.'
+            : near.length
+              ? 'Every hut around here has been seen.'
+              : 'No hut found.',
       );
-    const note = noWarden
-      ? 'No hut around here has its warden in today: these are winter rooms and huts nobody keeps.'
-      : closed
-        ? `${closed} hut${closed > 1 ? 's' : ''} closed today left out.`
-        : '';
+    // Asked for bivouacs alone, nobody expects a warden.
+    const note =
+      noWarden && (!only.length || only.includes('guarded'))
+        ? 'No hut around here has its warden in today: these are winter rooms and huts nobody keeps.'
+        : closed
+          ? `${closed} hut${closed > 1 ? 's' : ''} closed today left out.`
+          : '';
     walk = [
       ...walk.slice(0, step + 1),
       { hut, metres: haversine(from ? [from.lon, from.lat] : [lng, lat], [hut.lon, hut.lat]), note },

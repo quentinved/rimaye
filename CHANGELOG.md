@@ -66,6 +66,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The colours on the map's cards are filters**: press Easy, Moderate or Hard on Line colours, or a kind of
+  night on the Huts card, and the map keeps only those; press it again to bring the others back. Explore's lists
+  follow the difficulty picked, and Nearest and Surprise me fly only to the kinds of night picked. Both cards say
+  less and take less of the map.
 - **A phone gets a layout of its own**: the search floats on the map, the sections are a bar along the foot of
   the screen, and the lists are a sheet you pull up over the map, folded to one line while you look at the map.
   The map's buttons stand in one column on the right (Tools counts the tools that are on), the Lines and base

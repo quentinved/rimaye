@@ -19,3 +19,10 @@ test('legend: one row per grading scale of the activities shown', () => {
   assert.ok(!html.includes('<b>Hiking</b>'));
   assert.ok(legend().includes('Not graded'));
 });
+
+test('legend: a chip per step, pressed only for the steps the map keeps', () => {
+  const html = legend([], new Set([2]));
+  assert.equal(html.match(/data-diff=/g)?.length, 5);
+  assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+  assert.match(html, /data-diff="2" aria-pressed="true"[^>]*>.*?Moderate/);
+});
