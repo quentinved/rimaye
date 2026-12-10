@@ -97,7 +97,7 @@ async fn fetch(date: NaiveDate, name: &str) -> Result<Option<Arc<Value>>, ApiErr
     got.get_or_init(|| download(&url))
         .await
         .clone()
-        .map_err(|()| ApiError(StatusCode::BAD_GATEWAY, "the avalanche bulletins did not answer".into()))
+        .map_err(|()| ApiError(StatusCode::BAD_GATEWAY, "les bulletins d’avalanche n’ont pas répondu".into()))
 }
 
 async fn download(url: &str) -> Got {

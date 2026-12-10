@@ -170,7 +170,7 @@ impl IntoResponse for ApiError {
 impl From<sqlx::Error> for ApiError {
     fn from(e: sqlx::Error) -> Self {
         error!(error = %e, "database");
-        ApiError(StatusCode::INTERNAL_SERVER_ERROR, "database error".into())
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, "erreur de base de données".into())
     }
 }
 
@@ -212,7 +212,7 @@ pub fn bad(msg: &str) -> ApiError {
 }
 
 fn not_found() -> ApiError {
-    ApiError(StatusCode::NOT_FOUND, "not found".into())
+    ApiError(StatusCode::NOT_FOUND, "introuvable".into())
 }
 
 /// What was typed in a search box, trimmed and cut to `max` characters.
@@ -1007,13 +1007,13 @@ impl FeedbackForm {
     fn checked(&self, agent: Option<&str>) -> Result<store::Feedback, ApiError> {
         let message = self.message.trim();
         if message.is_empty() || message.chars().count() > 4000 {
-            return Err(bad("write a message of up to 4,000 characters"));
+            return Err(bad("écris un message de 4\u{202f}000 caractères au plus"));
         }
         let email = self.email.trim();
         let plausible = email.len() <= 254
             && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'));
         if !email.is_empty() && !plausible {
-            return Err(bad("this email address does not look right"));
+            return Err(bad("cette adresse email n’a pas l’air juste"));
         }
         let given = |s: String| (!s.is_empty()).then_some(s);
         Ok(store::Feedback {
@@ -1035,7 +1035,7 @@ async fn feedback(
     if !store::add_feedback(&app.pool, &form.checked(agent)?).await? {
         return Err(ApiError(
             StatusCode::TOO_MANY_REQUESTS,
-            "too many messages this hour, try again later".into(),
+            "trop de messages cette heure-ci, réessaie plus tard".into(),
         ));
     }
     Ok(Json(json!({ "sent": true })))
