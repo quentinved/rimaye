@@ -364,4 +364,6 @@ export interface CatalogStats {
   /** Documents per source; null while the catalogue is empty. */
   sources: Record<string, number> | null;
   synced_at: string | null;
+  /** Whether the server has a language model: the assistant and the confidence reading need one. */
+  model?: boolean;
 }

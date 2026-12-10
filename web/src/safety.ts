@@ -29,6 +29,8 @@ export interface SafetyDoc {
 }
 /** Today's avalanche danger where the itinerary is: its warning region, the day's highest level (1 to 5; 0 no snow, -1 not rated) and the bulletin. */
 export interface Danger {
+  /** The region as the bulletins name it ("FR-01"). */
+  id: string;
   region: string;
   level: number;
   bulletin: Bulletin | null;
@@ -948,7 +950,7 @@ export async function dangerAt(lon: number, lat: number): Promise<Danger | null>
   if (!id) return null;
   regionNames ??= fetchRegionNames().catch(() => ({}));
   const [bulletin, names] = await Promise.all([bulletinFor(date, id), regionNames]);
-  return { region: names[id] ?? id, level: ratings[id] ?? -1, bulletin };
+  return { id, region: names[id] ?? id, level: ratings[id] ?? -1, bulletin };
 }
 
 // Fills `el` with the brief, at once, then again when the forecast for the top and today's bulletin come in.
