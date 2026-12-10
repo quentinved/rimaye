@@ -133,7 +133,11 @@
 
   Where nobody wrote the line, **The Versant line** draws one, and says what it is: a computer's guess from
   the paths on the map and the angle of the slopes. It opens the line editor, which also takes a line from a
-  file, a shared link, the catalogue or the saved ones. There each leg is drawn
+  file, a shared link, the catalogue or the saved ones. A guess is asked of the catalogue again each time its
+  start or end moves, or the activity changes: once every line to its end starts more than 2 km from its
+  start (the start dragged to a home, say), the editor says how many there are and from how many car parks,
+  with a button to those car parks and the drive. The guess stays: walking from the door is a day too. There
+  each leg is drawn
   as that activity moves: along **Trails** (BRouter on OpenStreetMap; where a point is off the paths the gap
   is crossed over the terrain, dashed), across the **Terrain** (a least-cost line over the elevation model:
   a ski track at a gentle angle that zigzags when it steepens, kept off slopes over 30, 35 or 40° as you
