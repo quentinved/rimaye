@@ -117,7 +117,7 @@ async function run(): Promise<string[]> {
   // Self-check: the pages only point at files that exist, and the app starts the worker that was built.
   for (const page of ['index.html', 'admin/index.html', ...aboutPages]) {
     for (const [, ref] of readFileSync(`${out}/${page}`, 'utf8').matchAll(
-      /(?:src|href)="(?!https?:|data:|\/|#)([^"]+)"/g,
+      /(?:src|href)="(?!https?:|mailto:|data:|\/|#)([^"]+)"/g,
     )) {
       const file = ref?.split('?')[0];
       assert(existsSync(`${out}/${dirname(page)}/${file}`), `${page} points to a missing file: ${ref}`);
