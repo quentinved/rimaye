@@ -17,7 +17,7 @@
 .stat-grid .difficulty .grades { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font: 400 12px/1.5 inherit; color: var(--ink-2); }
 .difficulty .grades b { color: var(--ink); font-weight: 650; }
 
-/* What an itinerary asks, at a glance (catalog.ts statTiles): one sheet of named rows, a small mark before each
+/* What an itinerary asks, at a glance (catalog.ts statTiles): one sheet of named rows, a thin grey icon before each
    name, the value at the right; two columns once the panel has room. */
 .key-facts { margin: 12px 0; }
 .key-facts:empty { display: none; }
@@ -28,7 +28,8 @@
 .key-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding: 9px 0; border-top: 0.5px solid var(--hairline); }
 .key-rows > div:first-child { border-top: 0; }
 .key-rows dt { font-size: 13px; color: var(--ink-2); }
-.key-rows dt span { display: inline-block; width: 1.5em; font-size: 12px; }
+.key-rows dt { display: inline-flex; align-items: center; gap: 7px; }
+.key-rows dt svg { width: 15px; height: 15px; flex: none; color: var(--ink-3); stroke-width: 1.6; }
 .key-rows dd { margin: 0; font-size: 14px; font-weight: 650; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
 .key-rows .level dd { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 10px; }
 .key-rows .level dd > span { display: inline-flex; align-items: center; gap: 6px; }

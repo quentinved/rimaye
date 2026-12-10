@@ -1105,17 +1105,21 @@ export function createCatalog(
       ? `<div class="level"><dt>Difficulté</dt><dd><span><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}${headline ? ` · ${escapeHtml(headline)}` : ''}</span>${all}</dd></div>`
       : '';
     return sheet(level, [
-      ['⏱️', 'Horaire', stats && `≈ ${formatDuration(stats.hours)}`],
-      ['🗓️', 'Durée', !stats && out && escapeHtml(out)],
-      ['↗️', 'Dénivelé', up && fmtM(up)],
-      ['🏔️', 'Point haut', top && fmtM(top)],
-      ['📏', 'Distance', km && fmtKm(km)],
-      ['🧭', 'Orientation', doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' '))],
-      ['📐', 'Pente max', stats && `${Math.round(stats.steepest)}°`],
+      [ICON.clock, 'Horaire', stats && `≈ ${formatDuration(stats.hours)}`],
+      [ICON.calendar, 'Durée', !stats && out && escapeHtml(out)],
+      [ICON.ascent, 'Dénivelé', up && fmtM(up)],
+      [ICON.peak, 'Point haut', top && fmtM(top)],
+      [ICON.ruler, 'Distance', km && fmtKm(km)],
+      [
+        ICON.compass,
+        'Orientation',
+        doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' ')),
+      ],
+      [ICON.slope, 'Pente max', stats && `${Math.round(stats.steepest)}°`],
     ]);
   }
 
-  /** Named rows, each a small mark, what it is and its value; the ones without a value are left out. `first` is a
+  /** Named rows, each a small line icon, what it is and its value; the ones without a value are left out. `first` is a
    *  row already written, put on top. */
   const sheet = (
     first: string,
@@ -1125,7 +1129,7 @@ export function createCatalog(
       first +
       rows
         .filter(([, , v]) => v)
-        .map(([m, k, v]) => `<div><dt><span aria-hidden="true">${m}</span>${k}</dt><dd>${v}</dd></div>`)
+        .map(([m, k, v]) => `<div><dt>${m}${k}</dt><dd>${v}</dd></div>`)
         .join('');
     return items ? `<dl class="key-rows">${items}</dl>` : '';
   };
