@@ -386,15 +386,15 @@ const MAX_DAYS = 5;
 // A trip's days, one colour each, on the map and in its card.
 const DAY_COLORS = ['#3d7bff', '#f08c00', '#2f9e44', '#ae3ec9', '#e03131'];
 const dayColor = (i: number): string => DAY_COLORS[i % DAY_COLORS.length] ?? '#3d7bff';
-// What a night in a hut is in the month asked, after "In March: ".
+// What a night in a hut is in the month asked, after "En mars : ".
 const NIGHT_WORDS: Record<Open, string> = {
-  kept: 'warden in',
-  room: 'warden away, a room stays open',
-  open: 'open, warden not known',
-  free: 'open, no warden',
-  key: 'locked, the key is in the valley',
-  closed: 'closed',
-  unknown: 'opening not known, call first',
+  kept: 'gardé',
+  room: 'non gardé, un local reste ouvert',
+  open: 'ouvert, gardiennage non précisé',
+  free: 'ouvert, sans gardien',
+  key: 'fermé à clé, la clé est dans la vallée',
+  closed: 'fermé',
+  unknown: 'ouverture non précisée, appelle avant',
 };
 
 /** How far along its track a range input's thumb is, for the track's filled part. */
@@ -983,33 +983,31 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
 
   const tripName = (t: Trip): string => {
     const huts = t.nights.map((n) => n.stay.name).filter((name, i, all) => name !== all[i - 1]);
-    return huts.length === 1 && t.nights.length > 1
-      ? `${t.nights.length} nights at ${huts[0] ?? ''}`
-      : huts.join(' → ');
+    return huts.length === 1 && t.nights.length > 1 ? `${huts[0] ?? ''}, ${t.nights.length} nuits` : huts.join(' → ');
   };
 
   function tripCard(t: Trip, n: number, q: Ask): string {
-    const when = q.month ? `In ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'Today';
+    const when = q.month ? `En ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'Aujourd’hui';
     const rows = t.days.map((d, i) => {
       const what =
         d.leg === 'up'
-          ? `Up to ${d.to?.name ?? ''}`
+          ? `Montée vers ${d.to?.name ?? ''}`
           : d.leg === 'over'
-            ? `On to ${d.to?.name ?? ''}`
+            ? `Traversée vers ${d.to?.name ?? ''}`
             : d.leg === 'around'
-              ? `Out and back from ${d.from?.name ?? ''}`
-              : 'Down to the valley';
+              ? `Aller-retour depuis ${d.from?.name ?? ''}`
+              : 'Descente dans la vallée';
       const night = t.nights[i];
       const said = [
         night?.stay.elevation ? fmtM(night.stay.elevation) : '',
-        night ? `${when}: ${NIGHT_WORDS[night.open]}` : '',
+        night ? `${when}\u00a0: ${NIGHT_WORDS[night.open]}` : '',
       ];
       return `<li class="trip-day" style="--day:${dayColor(i)}"><button type="button" data-trip-day="${i}">
-          <small>Day ${i + 1} · ${escapeHtml(what)}</small><b>${escapeHtml(d.route.title)}</b>
+          <small>Jour ${i + 1} · ${escapeHtml(what)}</small><b>${escapeHtml(d.route.title)}</b>
           <span class="facts">${facts(d.route)}</span></button></li>${
             night
               ? `<li class="trip-night"><button type="button" data-trip-night="${i}" data-open="${night.open}">
-              <small>Night ${i + 1}</small><b>${escapeHtml(night.stay.name)}</b>
+              <small>Nuit ${i + 1}</small><b>${escapeHtml(night.stay.name)}</b>
               <span>${escapeHtml(said.filter(Boolean).join(' · '))}</span></button></li>`
               : ''
           }`;
@@ -1018,17 +1016,17 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       <button type="button" class="ideas-open" data-trip-show><i class="ideas-n">${n}</i><b>${escapeHtml(tripName(t))}</b>${ICON.chevronR}</button>
       <ol class="trip-days">${rows.join('')}</ol>
       <div class="ideas-actions">
-        <button type="button" data-trip-show>${ICON.route}Show on the map</button>
-        <button type="button" data-another>${ICON.shuffle}Another</button>
+        <button type="button" data-trip-show>${ICON.route}Voir sur la carte</button>
+        <button type="button" data-another>${ICON.shuffle}Un autre</button>
       </div>
     </article>`;
   }
 
   function howPicked(q: Ask): string {
     if ((q.days ?? 1) > 1) {
-      const month = q.month ? `in ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'today';
-      const text = `From the Camptocamp and Skitour routes ${q.area.name ? `in ${q.area.name}` : 'in your circle'} graded up to ${q.cap} whose line passes within 250 m of a hut, a shelter or a bivouac: the first day goes up to one, the next ones on to another or out and back from it, the last one down to the valley. Trips that go from hut to hut come first, then those whose routes have the most trip reports and the best-written pages. A hut closed ${month} with no room open is left out; whether it has room for you, only the hut can say. Nothing here knows the snow, the weather or the avalanche risk of those days.`;
-      return `<details class="ideas-how"><summary>How these are picked</summary><p>${escapeHtml(text)}</p></details>`;
+      const month = q.month ? `en ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'aujourd’hui';
+      const text = `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap} dont la ligne passe à moins de 250 m d’un refuge, d’un abri ou d’un bivouac\u00a0: le premier jour monte à l’un d’eux, les suivants mènent à un autre ou font un aller-retour depuis celui-ci, le dernier redescend dans la vallée. Les parcours de refuge en refuge viennent d’abord, puis ceux dont les itinéraires ont le plus de sorties racontées et les pages les mieux écrites. Un refuge fermé ${month} sans local ouvert est laissé de côté\u202f; s’il a de la place pour toi, seul le refuge peut le dire. Rien ici ne connaît la neige, la météo ni le risque d’avalanche de ces jours-là.`;
+      return `<details class="ideas-how"><summary>Comment ils sont choisis</summary><p>${escapeHtml(text)}</p></details>`;
     }
     const text = q.activity.fly
       ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans l’onglet Vol\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
@@ -1048,9 +1046,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       if (picksEl.querySelector('.ideas-pick')) return picksEl.setAttribute('aria-busy', 'true');
       picksEl.innerHTML = '<div class="skeleton ideas-ghost"></div>'.repeat(3);
     } else if (failed) {
-      picksEl.innerHTML = `<p class="empty">Impossible de charger les idées : ${escapeHtml(failed)}.</p>`;
+      picksEl.innerHTML = `<p class="empty">Impossible de charger les idées\u00a0: ${escapeHtml(failed)}.</p>`;
     } else if (!shown.length && (q.days ?? 1) > 1) {
-      picksEl.innerHTML = `<p class="empty">Aucun parcours de ${q.days ?? 2} jours avec nuits en refuge trouvé ici : peu d’itinéraires de Camptocamp ou de Skitour passent par un refuge dans ce cercle. Essaie un cercle plus grand, moins de jours ou une cotation plus dure.</p>`;
+      picksEl.innerHTML = `<p class="empty">Aucun parcours de ${q.days ?? 2} jours avec nuits en refuge trouvé ici\u00a0: peu d’itinéraires de Camptocamp ou de Skitour passent par un refuge dans ce cercle. Essaie un cercle plus grand, moins de jours ou une cotation plus dure.</p>`;
     } else if (!shown.length) {
       picksEl.innerHTML = q.activity.fly
         ? '<p class="empty">Aucun décollage officiel ici dans la liste de la FFVL, qui ne couvre que la France. Essaie un cercle plus grand, ou une autre région.</p>'

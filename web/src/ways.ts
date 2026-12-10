@@ -149,7 +149,7 @@ export function driveAway(from: LngLat, found: Pick<Ways, 'joins' | 'to_goal'>, 
   if (!drivesFirst(from, found)) return null;
   const starts = byStart(found.to_goal).filter((start) => start.at);
   const lines = starts.reduce((n, start) => n + start.ways.length, 0);
-  return `No ${sport} line starts near your start: ${lines === 1 ? 'one goes' : `${lines} go`} there from ${plural(starts.length, 'car park')}, a drive away.`;
+  return `Aucune ligne de ${sport} ne part près de ton départ\u00a0: ${lines === 1 ? 'une y mène' : `${lines} y mènent`} depuis ${plural(starts.length, 'parking')}, à rejoindre en voiture.`;
 }
 
 /** A start in one line: how many lines leave it, how much they climb, how many people wrote about them. */
@@ -342,7 +342,7 @@ export function createWays(
     away = null;
     const answer = mine && (await findWays({ from: mine.from.at, to: mine.to.at, act: sport.known }).catch(() => null));
     if (key !== checked) return;
-    away = mine && answer ? driveAway(mine.from.at, answer, sport.label.toLowerCase()) : null;
+    away = mine && answer ? driveAway(mine.from.at, answer, sport.label.toLowerCase().replace('vtt', 'VTT')) : null;
     renderHead();
   }
 
@@ -920,11 +920,11 @@ export function createWays(
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         hereButton.disabled = false;
-        setEnd('from', (here = { at: [coords.longitude, coords.latitude], name: 'where you are' }));
+        setEnd('from', (here = { at: [coords.longitude, coords.latitude], name: 'ta position' }));
       },
       () => {
         hereButton.disabled = false;
-        toast('Your position is not available: type where you start instead.');
+        toast('Ta position n’est pas disponible\u00a0: écris plutôt d’où tu pars.');
       },
       { timeout: 10000, maximumAge: 600000 },
     );

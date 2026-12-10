@@ -157,9 +157,9 @@ const TRAVERSE_M = 300;
 
 // `none`: what is said when the routing site gives no way, which is not a word on the ground itself.
 const LINKS: Record<LinkMode, { label: string; color: string; none: string }> = {
-  bike: { label: 'Bike', color: '#1f9d55', none: 'BRouter gave no way by bike' },
-  foot: { label: 'On foot', color: '#f0772a', none: 'BRouter gave no way along paths' },
-  drive: { label: 'Drive', color: '#2f6fdf', none: 'OSRM gave no road' },
+  bike: { label: 'Vélo', color: '#1f9d55', none: 'BRouter n’a trouvé aucun chemin à vélo' },
+  foot: { label: 'À pied', color: '#f0772a', none: 'BRouter n’a trouvé aucun chemin par les sentiers' },
+  drive: { label: 'Voiture', color: '#2f6fdf', none: 'OSRM n’a trouvé aucune route' },
 };
 const isMode = (v: string | undefined): v is LinkMode => v !== undefined && v in LINKS;
 
@@ -220,7 +220,7 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
 
   function save(next: Stored): boolean {
     if (!writeStored(STORE, { ...next, stages: pruned(next.stages) })) {
-      toast('Could not save: browser storage is full or blocked.');
+      toast('Impossible d’enregistrer\u00a0: le stockage du navigateur est plein ou bloqué.');
       return false;
     }
     render();
@@ -255,7 +255,8 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
       });
       writeStored(STORE, { ...now, stages: pruned(settled) });
       found ||= !!link;
-      if (!link && from.next) toast(`${LINKS[from.next].none} from “${from.name}” to “${to.name}”.`);
+      if (!link && from.next)
+        toast(`${LINKS[from.next].none} de «\u00a0${from.name}\u00a0» à «\u00a0${to.name}\u00a0».`);
     }
     render();
     // A way just found often runs far outside what was in view: the whole project is framed again.
@@ -297,12 +298,12 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
     const together = apart < TRAVERSE_M && !s.link;
     const said =
       finding === s.id
-        ? 'Looking for the way…'
+        ? 'Recherche du trajet…'
         : s.link
           ? linkFacts(s.link)
           : together
-            ? 'The next line starts from the same place.'
-            : `${fmtKm(apart)} in a straight line to the next start. How do you get there?`;
+            ? 'La ligne suivante part du même endroit.'
+            : `${fmtKm(apart)} à vol d’oiseau jusqu’au départ suivant. Comment y vas-tu\u202f?`;
     const choices = together
       ? ''
       : Object.entries(LINKS)
@@ -313,10 +314,10 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
           .join('');
     const traverse =
       e && haversine(e.start, e.far) > TRAVERSE_M
-        ? `<label><input type="checkbox" data-through="${escapeHtml(s.id)}"${s.through ? ' checked' : ''}> A traverse: go on from where this line ends</label>`
+        ? `<label><input type="checkbox" data-through="${escapeHtml(s.id)}"${s.through ? ' checked' : ''}> Une traversée\u00a0: repartir de là où cette ligne finit</label>`
         : '';
     return `<li class="project-link"${s.next ? ` style="border-color:${LINKS[s.next].color}"` : ''}>
-      ${choices && `<div class="seg small" role="group" aria-label="How you go from ${escapeHtml(s.name)} to ${escapeHtml(next.name)}">${choices}</div>`}
+      ${choices && `<div class="seg small" role="group" aria-label="Comment tu vas de ${escapeHtml(s.name)} à ${escapeHtml(next.name)}">${choices}</div>`}
       <small>${escapeHtml(said)}</small>${traverse}
     </li>`;
   }
@@ -331,14 +332,14 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
         `${LINKS[mode as LinkMode].label.toLowerCase()} ${fmtKm(l.distance)}, ${formatDuration(l.duration / 3600)}`,
     );
     $('#project-totals').textContent = [
-      `${stages.length} line${stages.length > 1 ? 's' : ''}`,
-      `↑ ${fmtM(sum.gain)}${sum.silent ? ` (${sum.silent} not counted: no ascent on the page)` : ''}`,
+      `${stages.length} ligne${stages.length > 1 ? 's' : ''}`,
+      `↑ ${fmtM(sum.gain)}${sum.silent ? ` (${sum.silent} non comptée${sum.silent > 1 ? 's' : ''}\u00a0: pas de dénivelé sur la fiche)` : ''}`,
       ...between,
     ].join(' · ');
     $('#project-stages').innerHTML = stages
       .map((s, i) => {
         const { label, color } = look(s.activity);
-        const what = [label, s.gain === null ? '' : `↑ ${fmtM(s.gain)}`, s.doc ? '' : 'Your line']
+        const what = [label, s.gain === null ? '' : `↑ ${fmtM(s.gain)}`, s.doc ? '' : 'Ta ligne']
           .filter(Boolean)
           .join(' · ');
         const id = escapeHtml(s.id);
@@ -350,9 +351,9 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
             <span class="card-body"><b>${i + 1} · ${name}</b><small>${escapeHtml(what)}</small></span>
             ${s.doc ? sourceBadge(s.doc.source) : ''}
           </button>
-          <button type="button" class="icon-btn" data-do="up" data-stage="${id}" aria-label="Move ${name} earlier"${i ? '' : ' disabled'}>▲</button>
-          <button type="button" class="icon-btn" data-do="down" data-stage="${id}" aria-label="Move ${name} later"${next ? '' : ' disabled'}>▼</button>
-          <button type="button" class="icon-btn" data-do="remove" data-stage="${id}" aria-label="Take ${name} out of the project">${ICON.trash}</button>
+          <button type="button" class="icon-btn" data-do="up" data-stage="${id}" aria-label="Avancer ${name}"${i ? '' : ' disabled'}>▲</button>
+          <button type="button" class="icon-btn" data-do="down" data-stage="${id}" aria-label="Reculer ${name}"${next ? '' : ' disabled'}>▼</button>
+          <button type="button" class="icon-btn" data-do="remove" data-stage="${id}" aria-label="Retirer ${name} du projet">${ICON.trash}</button>
         </li>${next ? linkRow(s, next) : ''}`;
       })
       .join('');
@@ -399,7 +400,7 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
       el.className = 'project-pin';
       el.textContent = String(i + 1);
       el.style.background = look(s.activity).color;
-      el.title = `${i + 1} · ${s.name}. Click to see it closer`;
+      el.title = `${i + 1} · ${s.name}. Clique pour la voir de plus près`;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         fit([s.line]);
@@ -446,9 +447,9 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
     add({ name, activity, parts, gain, doc }) {
       const now = read();
       if (doc && now.stages.some((s) => s.doc?.source === doc.source && s.doc.id === doc.id))
-        return toast(`“${name}” is already in your project.`);
+        return toast(`«\u00a0${name}\u00a0» est déjà dans ton projet.`);
       const line = linkText(parts, LINE_MAX);
-      if (!line || !ends(line)) return toast('This itinerary has no line to put in a project.');
+      if (!line || !ends(line)) return toast('Cet itinéraire n’a pas de ligne à mettre dans un projet.');
       const stage: Stage = {
         id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
         name,
@@ -458,7 +459,9 @@ export function createProject(map: MapLibreMap, { open, onShown }: ProjectOption
         ...(doc && { doc: { source: doc.source, kind: doc.kind, id: doc.id } }),
       };
       if (save({ ...now, stages: [...now.stages, stage] }))
-        toast(`Added: “${name}” is line ${now.stages.length + 1} of your project, in the Saved tab.`);
+        toast(
+          `Ajouté\u00a0: «\u00a0${name}\u00a0» est la ligne ${now.stages.length + 1} de ton projet, dans l’onglet Enregistrés.`,
+        );
     },
     setActive(on) {
       if (on === active) return;

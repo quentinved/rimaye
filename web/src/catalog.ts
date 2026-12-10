@@ -1181,7 +1181,7 @@ export function createCatalog(
           <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${outing ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
-          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="Add it to your project, in the Saved tab"${doc.line ? '' : ' disabled'}>+ Project</button>`}${save}</span></div>
+          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${save}</span></div>
         </header>
         <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
         <div class="actions six">

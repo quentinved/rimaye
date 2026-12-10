@@ -225,13 +225,17 @@ test('a guess from a home is told how many lines start a drive away, and from ho
   ];
   const annecy: [number, number] = [6.129, 45.899];
   assert.equal(
-    driveAway(annecy, { joins: [], to_goal: up }, 'ski tour'),
-    'No ski tour line starts near your start: 3 go there from 2 car parks, a drive away.',
+    driveAway(annecy, { joins: [], to_goal: up }, 'ski de rando'),
+    'Aucune ligne de ski de rando ne part près de ton départ\u00a0: 3 y mènent depuis 2 parkings, à rejoindre en voiture.',
     'the line nothing places is not counted',
   );
   assert.equal(
-    driveAway(annecy, { joins: [], to_goal: [way({ parking: pre })] }, 'hike'),
-    'No hike line starts near your start: one goes there from 1 car park, a drive away.',
+    driveAway(annecy, { joins: [], to_goal: [way({ parking: pre })] }, 'randonnée'),
+    'Aucune ligne de randonnée ne part près de ton départ\u00a0: une y mène depuis 1 parking, à rejoindre en voiture.',
   );
-  assert.equal(driveAway([5.905, 45.171], { joins: [], to_goal: up }, 'ski tour'), null, 'the guess starts by a line');
+  assert.equal(
+    driveAway([5.905, 45.171], { joins: [], to_goal: up }, 'ski de rando'),
+    null,
+    'the guess starts by a line',
+  );
 });
