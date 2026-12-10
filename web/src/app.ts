@@ -434,6 +434,7 @@ function syncLines(): void {
   $$('.sports [data-chip]').forEach((b) =>
     b.setAttribute('aria-pressed', String(!prefs.sports || prefs.sports.includes(b.dataset.chip ?? ''))),
   );
+  $$('[data-sports-all]').forEach((b) => (b.hidden = !prefs.sports));
   const c = chip();
   $('#explore-acts').textContent = c.id === 'all' ? 'Toutes les activités' : c.label;
   filters.render();
@@ -449,6 +450,7 @@ function setSports(ids: string[] | null): void {
 // As the difficulty chips beside them: the first press keeps that discipline alone, the next add to it, and
 // all of them pressed is everything again.
 document.addEventListener('click', (e) => {
+  if (closest(e, '[data-sports-all]')) return setSports(null);
   const id = closest(e, '.sports [data-chip]')?.dataset.chip;
   if (!id) return;
   const on = press(new Set(prefs.sports ?? []), id, CHIPS[prefs.season].length - 1);

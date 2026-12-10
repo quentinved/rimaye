@@ -499,6 +499,10 @@ function sanitizeHtml(html: string): string {
             : clean(n);
           continue;
         }
+        if (tag === 'table') {
+          out += `<table${isPitches(n) ? ' class="pitches"' : ''}>${clean(n)}</table>`;
+          continue;
+        }
         // A pitch table spans a row across its columns ("traverse the ledges..."): without colspan the text
         // lands in the first column and widens it. Written back as a number, never as the source's text.
         const span = tag === 'td' || tag === 'th' ? Number(n.getAttribute('colspan')) : 0;
@@ -508,6 +512,14 @@ function sanitizeHtml(html: string): string {
     return out;
   };
   return clean(doc.body);
+}
+
+// A climb's pitches: every row opens on its number ("L3"), or is one cell across them all ("traverse the
+// ledges..."). Drawn as a topo (style.css .pitches), not as a grid of columns.
+function isPitches(table: Element): boolean {
+  const rows = [...table.querySelectorAll('tr')];
+  const numbered = rows.filter((r) => /^L\d+$/.test(r.cells[0]?.textContent.trim() ?? ''));
+  return numbered.length >= 2 && rows.every((r) => numbered.includes(r) || r.cells.length === 1);
 }
 
 export const renderText = (src: string | null | undefined): string =>
@@ -527,24 +539,40 @@ export function renderMarkdown(src: string | null | undefined): string {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  const out: (string | string[])[] = [];
+  const out: (string | string[] | { pitches: string[] })[] = [];
   let list: string[] | null = null;
+  let pitches: { pitches: string[] } | null = null; // the L# lines in a row, as one topo
   for (const raw of s.split(/\n/)) {
     const line = raw.trimEnd();
     const item = /^\s*[-*]\s+(.*)/.exec(line)?.[1];
     const pitch = /^\s*L#\s*\|?\s*(.*)/.exec(line)?.[1]; // a pitch of a climb: "L# | 5c | 30 m"
     const head = /^#{1,6}\s*(.*)/.exec(line)?.[1];
-    const entry = item ?? pitch?.replace(/\s*\|\s*/g, ' · ');
-    if (entry !== undefined) {
+    if (pitch !== undefined) {
+      if (!pitches) out.push((pitches = { pitches: [] }));
+      const cells = pitch.split(/\s*\|\s*/).map((c) => `<td>${c}</td>`);
+      pitches.pitches.push(`<tr><td>L${pitches.pitches.length + 1}</td>${cells.join('')}</tr>`);
+      list = null;
+      continue;
+    }
+    pitches = null;
+    if (item !== undefined) {
       if (!list) out.push((list = []));
-      list.push(entry);
+      list.push(item);
       continue;
     }
     list = null;
     if (head !== undefined) out.push(`<h4>${head}</h4>`);
     else if (line.trim()) out.push(`<p>${line}</p>`);
   }
-  return out.map((b) => (Array.isArray(b) ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>` : b)).join('');
+  return out
+    .map((b) =>
+      typeof b === 'string'
+        ? b
+        : Array.isArray(b)
+          ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>`
+          : `<table class="pitches"><tbody>${b.pitches.join('')}</tbody></table>`,
+    )
+    .join('');
 }
 
 // Where an itinerary comes from, as the source's own icon (their licences ask for visible credit).
