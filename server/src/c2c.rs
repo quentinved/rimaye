@@ -23,6 +23,9 @@ const MIN_INTERVAL: Duration = Duration::from_millis(400);
 /// The least time between two calls made for visitors: a page view makes a few, and a crowd of them must
 /// not flood Camptocamp.
 const LIVE_INTERVAL: Duration = Duration::from_millis(150);
+/// How long a visitor's call waits for its turn. Past that the page shows what is stored: a queue anyone can
+/// fill must not hold every page for as long as it lasts.
+const LIVE_WAIT: Duration = Duration::from_secs(3);
 /// How many of a route's latest outings are looked at for a track it can borrow: two pages, while a person waits.
 const TRACKS_LOOKED_AT: usize = 200;
 /// Activities whose lines we fetch first.
@@ -102,12 +105,14 @@ impl Client {
 
     /// One quick try, for a person waiting on the page (no retries, short timeout).
     async fn get_now(&self, path: &str) -> Option<Value> {
-        let _turn = self.live.acquire().await.ok()?;
-        {
+        let turn = async {
+            let turn = self.live.acquire().await.ok()?;
             let mut next = self.live_next.lock().await;
             tokio::time::sleep_until(*next).await;
             *next = Instant::now() + LIVE_INTERVAL;
-        }
+            Some(turn)
+        };
+        let _turn = tokio::time::timeout(LIVE_WAIT, turn).await.ok()??;
         let r =
             self.http.get(format!("{}{path}", self.api)).timeout(Duration::from_secs(8)).send().await.ok()?;
         r.error_for_status().ok()?.json().await.ok()
@@ -983,6 +988,13 @@ pub fn recent_outings(page: &Value) -> Value {
 mod tests {
     use super::*;
     use rstest::{fixture, rstest};
+
+    #[tokio::test(start_paused = true)]
+    async fn a_visitors_call_gives_up_when_the_queue_is_full() {
+        let c = Client::new("http://127.0.0.1:9").unwrap();
+        let _held = c.live.acquire_many(4).await.unwrap();
+        assert!(c.get_now("/routes/1").await.is_none());
+    }
 
     /// A page of `/feed`: an outing, a waypoint's photos, a route, then an outing of the day before.
     #[fixture]

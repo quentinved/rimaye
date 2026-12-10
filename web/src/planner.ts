@@ -108,6 +108,8 @@ export interface PlannerOptions {
   onEdit: () => void;
   /** Another activity was picked. */
   onSport: () => void;
+  /** Where the line starts and ends, each time it is drawn again; null without two points. */
+  onEnds: (from: PlanPoint | null, to: PlanPoint | null) => void;
 }
 
 /** A point of a plan by where it is and what it is called, when it has a name. */
@@ -164,7 +166,7 @@ const isDiscipline = (id: string | undefined): id is Discipline => id != null &&
 export function createPlanner(
   map: MapLibreMap,
   profile: Profile,
-  { defaultDiscipline, onOpenSaved, onEdit, onSport }: PlannerOptions,
+  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds }: PlannerOptions,
 ): Planner {
   let route: Route = { waypoints: [], names: [], segments: [] };
   let active = false;
@@ -629,6 +631,12 @@ export function createPlanner(
     renderMarkers();
     renderWays();
     banner();
+    const [a, b] = [route.waypoints[0], route.waypoints.at(-1)];
+    const two = a && b && a !== b;
+    onEnds(
+      two ? { at: a, name: route.names[0] ?? null } : null,
+      two ? { at: b, name: route.names.at(-1) ?? null } : null,
+    );
     void findDrive();
     $('#plan-result').hidden = !p.length;
     if (!p.length) {

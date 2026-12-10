@@ -53,6 +53,8 @@ body:is([data-view="plan"], [data-view="ideas"]) :is(.chips-row, #filters) { dis
 .plan-row .seg { flex: none; }
 .plan-row .seg button { padding: 5px 11px; }
 .plan-note { font-size: 12px; line-height: 1.45; color: var(--ink-3); margin: 8px 2px 14px; }
+.plan-away { color: var(--ink-2); }
+.plan-away .pill { display: block; margin-top: 8px; }
 
 .plan-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .plan-points li { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 11px; padding: 7px 4px 7px 10px; }

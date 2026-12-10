@@ -176,6 +176,7 @@ const planner = createPlanner(map, profile, {
   onOpenSaved: () => navigate('plan'),
   onEdit: () => ways.edit(),
   onSport: () => ways.refresh(),
+  onEnds: (from, to) => ways.drawn(from, to),
 });
 const ways = createWays(map, {
   planner,
@@ -199,6 +200,7 @@ const ideas = createIdeas(map, {
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
   open: (p, options) => void places.open(p, options),
+  close: () => view === 'place' && $('#place-back').click(),
   busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
   onToggle: () => dock.sync(),
 });

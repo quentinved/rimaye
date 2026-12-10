@@ -64,6 +64,8 @@ export interface WaysPlan {
   trip(from: PlanPoint | null, to: PlanPoint | null): void;
   /** The planner took a line to edit. */
   edit(): void;
+  /** Where the line in the editor starts and ends now; null without two points. */
+  drawn(from: PlanPoint | null, to: PlanPoint | null): void;
   /** Another activity: the ways are asked for again. */
   refresh(): void;
   /** One step back, from a way to the list; false when there is no step to take. */
@@ -138,6 +140,15 @@ export function byStart(ways: readonly Way[]): Start[] {
 export function drivesFirst(from: LngLat, found: Pick<Ways, 'joins' | 'to_goal'>): boolean {
   const starts = byStart(found.to_goal).flatMap((start) => (start.at ? [start.at] : []));
   return !found.joins.length && starts.length > 0 && starts.every((at) => haversine(from, at) > DRIVE_M);
+}
+
+/** What a line Rimaye drew is told when every line to its end starts a drive from its start: how many there
+ *  are, from how many car parks. Null while the guess is the answer. */
+export function driveAway(from: LngLat, found: Pick<Ways, 'joins' | 'to_goal'>, sport: string): string | null {
+  if (!drivesFirst(from, found)) return null;
+  const starts = byStart(found.to_goal).filter((start) => start.at);
+  const lines = starts.reduce((n, start) => n + start.ways.length, 0);
+  return `No ${sport} line starts near your start: ${lines === 1 ? 'one goes' : `${lines} go`} there from ${plural(starts.length, 'car park')}, a drive away.`;
 }
 
 /** A start in one line: how many lines leave it, how much they climb, how many people wrote about them. */
@@ -246,6 +257,10 @@ export function createWays(
   let editing = false;
   let guessing = false;
   let following = false;
+  /** The ends of the line in the editor and, while it is a guess, what `driveAway` says of them. */
+  let drawn: { from: PlanPoint; to: PlanPoint } | null = null;
+  let away: string | null = null;
+  let checked = '';
   let pins: Marker[] = [];
   /** Roads asked of OSRM, by their two ends: its terms want no repeated requests. */
   const roads = new Map<string, OsrmRoute | 'none'>();
@@ -313,6 +328,29 @@ export function createWays(
     asking = undefined;
     render();
     frame();
+  }
+
+  // A guess dragged to a home, or kept for another sport, is asked of the catalogue again: it was only
+  // offered because a line started nearby. A loop back to its start has no place to drive to.
+  async function check(): Promise<void> {
+    const mine = guessing && drawn && haversine(drawn.from.at, drawn.to.at) > NEAR_M ? drawn : null;
+    const sport = DISCIPLINES[planner.discipline()];
+    const key = mine ? [mine.from.at, mine.to.at, sport.known].join() : '';
+    if (key === checked) return;
+    checked = key;
+    away = null;
+    const answer = mine && (await findWays({ from: mine.from.at, to: mine.to.at, act: sport.known }).catch(() => null));
+    if (key !== checked) return;
+    away = mine && answer ? driveAway(mine.from.at, answer, sport.label.toLowerCase()) : null;
+    renderHead();
+  }
+
+  function trip(from: PlanPoint | null, to: PlanPoint | null): void {
+    if (editing) $('#plan-editor-back').click();
+    ends.from = from;
+    ends.to = to;
+    next = from ? 'to' : 'from';
+    void ask();
   }
 
   function setEnd(which: EndName, point: PlanPoint | null): void {
@@ -631,14 +669,19 @@ export function createWays(
     hereButton.hidden = !!ends.from;
   }
 
-  function render(): void {
-    $('#ways').hidden = editing;
-    $('#plan-editor').hidden = !editing;
+  function renderHead(): void {
     $('#plan-editor-head').innerHTML = guessing
-      ? `<h3 class="section-title">The Rimaye line</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>`
+      ? `<h3 class="section-title">The Rimaye line</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>
+        ${away ? `<p class="plan-note plan-away">${escapeHtml(away)}<button type="button" class="pill primary" data-parks>See the car parks and their lines</button></p>` : ''}`
       : following
         ? `<h3 class="section-title">Your trip</h3><p class="plan-note">The documented line keeps the colour of its card. The orange parts are Rimaye's guess, drawn from the paths on the map and the angle of the slopes. ${tap()} the line where you want to leave it, then let Versant draw on from there.</p>`
         : '<h3 class="section-title">Your line</h3>';
+  }
+
+  function render(): void {
+    $('#ways').hidden = editing;
+    $('#plan-editor').hidden = !editing;
+    renderHead();
     renderEnds();
     body.innerHTML = opened ? sheetHtml(opened) : listHtml();
     draw();
@@ -1015,6 +1058,10 @@ export function createWays(
     if (opened) void showLine(opened);
   });
 
+  $('#plan-editor-head').addEventListener('click', (e) => {
+    if (closest(e, '[data-parks]') && drawn) trip(drawn.from, drawn.to);
+  });
+
   render();
 
   return {
@@ -1034,13 +1081,7 @@ export function createWays(
       if (editing) $('#plan-editor-back').click();
       setEnd('to', { at: [place.lon, place.lat], name: place.name });
     },
-    trip(from, to): void {
-      if (editing) $('#plan-editor-back').click();
-      ends.from = from;
-      ends.to = to;
-      next = from ? 'to' : 'from';
-      void ask();
-    },
+    trip,
     edit(): void {
       editing = true;
       guessing = following = false;
@@ -1049,7 +1090,12 @@ export function createWays(
       planner.setActive(active);
     },
     refresh(): void {
-      if (!editing) void ask();
+      if (editing) void check();
+      else void ask();
+    },
+    drawn(from, to): void {
+      drawn = from && to ? { from, to } : null;
+      void check();
     },
     back,
   };
