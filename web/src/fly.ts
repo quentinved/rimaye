@@ -6,7 +6,7 @@
 // shortcut: winds.mobi, data.gouv.fr and Open-Meteo are called straight from the browser, free for a
 // non-commercial app with no ads; cache them behind the Versant server before real traffic or any monetisation.
 import { $, closest, escapeHtml, fmtM, fmtKm, renderText, tapBox, toast, ICON } from './ui.ts';
-import { ASPECTS, haversine, formatSlope, mercX, mercY, sunPosition } from './geo.ts';
+import { ASPECTS, aspectLabel, haversine, formatSlope, mercX, mercY, sunPosition } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 import type { TerrainPoint } from './terrain.ts';
 import { drawImages, setVisible, viewBbox } from './map.ts';
@@ -72,10 +72,10 @@ interface FieldLevel {
   alt?: number;
 }
 const FIELD_LEVELS: readonly [FieldLevel, ...FieldLevel[]] = [
-  { label: 'Ground', what: 'at ground level' },
-  { label: '2 000 m', what: 'at 2 000 m', hpa: 800, alt: 2000 },
-  { label: '3 000 m', what: 'at 3 000 m', hpa: 700, alt: 3000 },
-  { label: '4 000 m', what: 'at 4 000 m', hpa: 600, alt: 4000 },
+  { label: 'Sol', what: 'au sol' },
+  { label: '2 000 m', what: 'à 2 000 m', hpa: 800, alt: 2000 },
+  { label: '3 000 m', what: 'à 3 000 m', hpa: 700, alt: 3000 },
+  { label: '4 000 m', what: 'à 4 000 m', hpa: 600, alt: 4000 },
 ];
 const DAY = [8, 19] as const; // the hours worth reading for a flight
 const AFTERNOON = [12, 17] as const; // when the models are compared: the hours that make or spoil a flight
@@ -96,10 +96,10 @@ const COLOR: Record<Level | 'info', string> = {
 const CLASS_COLOR = ['#8a97ad', '#22c55e', '#ff8a1f', '#ef4444'] as const;
 const SCALE_TOP = 70; // km/h at the right end of the colour scale
 const STATUS: Record<string, string> = {
-  actif_autorisation_systematique_requise: 'Authorisation required before every flight.',
-  interdit: 'Flying is prohibited here.',
-  interdit_sauf_autorisation: 'Prohibited unless you hold an authorisation.',
-  non_praticable_temporaire: 'Temporarily out of use.',
+  actif_autorisation_systematique_requise: 'Autorisation nécessaire avant chaque vol.',
+  interdit: 'Le vol est interdit ici.',
+  interdit_sauf_autorisation: 'Interdit sauf autorisation.',
+  non_praticable_temporaire: 'Temporairement impraticable.',
 };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -193,10 +193,10 @@ export interface Fly {
 }
 
 const KIND: Record<Place['kind'], string> = {
-  takeoff: 'Take-off',
-  landing: 'Landing',
-  school: 'Training slope',
-  spot: 'Launch here',
+  takeoff: 'Décollage',
+  landing: 'Atterrissage',
+  school: 'Pente-école',
+  spot: 'Décoller ici',
 };
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : NaN);
@@ -213,17 +213,17 @@ const point = (
 function ago(t: number): string {
   const min = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
   return min < 60
-    ? `${min} min ago`
+    ? `il y a ${min} min`
     : min < 48 * 60
-      ? `${Math.round(min / 60)} h ago`
-      : `${Math.round(min / 1440)} days ago`;
+      ? `il y a ${Math.round(min / 60)} h`
+      : `il y a ${Math.round(min / 1440)} jours`;
 }
 const windText = (w: Wind | null | undefined): string =>
   w && Number.isFinite(w.avg)
-    ? `${Number.isFinite(w.dir) ? `${compass(w.dir)} ` : ''}${kmh(w.avg)} km/h${Number.isFinite(w.gust) ? `, gusts ${kmh(w.gust)}` : ''}`
-    : 'no reading';
+    ? `${Number.isFinite(w.dir) ? `${aspectLabel(compass(w.dir))} ` : ''}${kmh(w.avg)} km/h${Number.isFinite(w.gust) ? `, rafales ${kmh(w.gust)}` : ''}`
+    : 'pas de mesure';
 const dayWind = (s: DaySummary): string =>
-  `${s.dir ? `${s.dir} ` : ''}${kmh(s.min)}–${kmh(s.max)} km/h, gusts to ${kmh(s.gust)}`;
+  `${s.dir ? `${aspectLabel(s.dir)} ` : ''}${kmh(s.min)}–${kmh(s.max)} km/h, rafales jusqu’à ${kmh(s.gust)}`;
 const chip = (v: Verdict): string =>
   `<span class="verdict" style="--v:${COLOR[v.level]}">${escapeHtml(v.label)}</span>`;
 const titleCase = (s: string): string => s.toLowerCase().replace(/(^|[\s\-'’(/])\p{L}/gu, (m) => m.toUpperCase());
@@ -233,8 +233,10 @@ const timesOf = (h: Series): string[] => h.time?.filter((t): t is string => type
 function dayName(key: string, today: string, short = false): string {
   const days = Math.round((Date.parse(key.slice(0, 10)) - Date.parse(today.slice(0, 10))) / 86400000);
   return (
-    ['Yesterday', 'Today', 'Tomorrow'][days + 1] ??
-    new Date(`${key.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { weekday: short ? 'short' : 'long' })
+    ['Hier', 'Aujourd’hui', 'Demain'][days + 1] ??
+    new Date(`${key.slice(0, 10)}T12:00:00`)
+      .toLocaleDateString('fr-FR', { weekday: short ? 'short' : 'long' })
+      .replace(/^./, (c) => c.toUpperCase())
   );
 }
 
@@ -308,7 +310,7 @@ function rose(
     ? [0, 2, 4, 6]
         .map(
           (i) =>
-            `<text x="${at(i * 45, 52)[0].toFixed(1)}" y="${(at(i * 45, 52)[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--ink-3)">${ASPECTS[i]}</text>`,
+            `<text x="${at(i * 45, 52)[0].toFixed(1)}" y="${(at(i * 45, 52)[1] + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--ink-3)">${aspectLabel(ASPECTS[i]!)}</text>`,
         )
         .join('')
     : '';
@@ -430,7 +432,7 @@ function chart(all: readonly Reading[], { ok = 0, nok = 0 }: { ok?: number; nok?
   const rows = all.filter((r) => Number.isFinite(r.avg));
   const [first] = rows;
   const last = rows.at(-1);
-  if (!first || !last || rows.length < 2) return '<p class="empty">No readings for this period.</p>';
+  if (!first || !last || rows.length < 2) return '<p class="empty">Aucune mesure sur cette période.</p>';
   const W = 340,
     H = 140,
     L = 24,
@@ -460,7 +462,7 @@ function chart(all: readonly Reading[], { ok = 0, nok = 0 }: { ok?: number; nok?
   for (; d.getTime() / 1000 <= t0 + span; d.setHours(d.getHours() + 1)) {
     if (d.getHours() % stepH) continue;
     const at = x(d.getTime() / 1000).toFixed(1);
-    const label = d.getHours() === 0 ? d.toLocaleDateString(undefined, { weekday: 'short' }) : `${d.getHours()}h`;
+    const label = d.getHours() === 0 ? d.toLocaleDateString('fr-FR', { weekday: 'short' }) : `${d.getHours()}h`;
     ticks.push(
       `<path d="M${at} ${T}V${H - B}" style="stroke:var(--hairline)" stroke-opacity="${d.getHours() === 0 ? 1 : 0.5}"/><text x="${at}" y="${H - 4}" text-anchor="middle">${label}</text>`,
     );
@@ -475,26 +477,26 @@ function chart(all: readonly Reading[], { ok = 0, nok = 0 }: { ok?: number; nok?
       `<path transform="translate(${x(r.t).toFixed(1)} ${H - B + 13}) rotate(${r.dir + 180})" d="M0 6V-6M-3.5 -2 0 -6 3.5 -2" fill="none" style="stroke:${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
     );
   }
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Wind speed and gusts over time">
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vitesse du vent et rafales au fil du temps">
     ${grid.join('')}${ticks.join('')}
     <path d="${line('gust')}" fill="none" style="stroke:var(--ink-3)" stroke-width="1.2" stroke-linejoin="round"/>
     <path d="${line('avg')}" fill="none" stroke="#ff6a3d" stroke-width="2" stroke-linejoin="round"/>
     ${arrows.join('')}
-  </svg><p class="chart-key"><span><i style="background:#ff6a3d"></i>average</span><span><i style="background:var(--ink-3)"></i>gusts, km/h</span><span>arrows: where the wind blows</span></p>`;
+  </svg><p class="chart-key"><span><i style="background:#ff6a3d"></i>moyenne</span><span><i style="background:var(--ink-3)"></i>rafales, km/h</span><span>flèches\u00a0: le sens du vent</span></p>`;
 }
 
 // What a word a beginner may not know means, shown when it is tapped.
 const TIPS = {
   orientation:
-    'The directions a take-off faces. The wind should come from there, up the slope, into your face as you run.',
-  thermals: 'Air warmed by the sun on the ground rises in bubbles and columns. Pilots circle in them to climb.',
-  ceiling: 'The highest the thermals go, or the cloud base when it is lower: about as high as you can climb.',
-  'cloud base': 'Where rising air has cooled enough to make a cumulus cloud. Stay well below it.',
-  'wind stations':
-    'Weather stations that measure the wind every few minutes, often at a take-off. Pilots call them balises.',
+    'Les directions auxquelles un décollage fait face. Le vent doit venir de là, en remontant la pente, de face quand tu cours.',
+  thermiques: 'L’air chauffé par le soleil au sol monte en bulles et en colonnes. Les pilotes y tournent pour monter.',
+  plafond:
+    'Le plus haut où montent les thermiques, ou la base des nuages si elle est plus basse\u00a0: à peu près la hauteur que tu peux atteindre.',
+  'base des nuages': 'Là où l’air qui monte s’est assez refroidi pour former un cumulus. Reste bien en dessous.',
+  balises: 'Des stations météo qui mesurent le vent toutes les quelques minutes, souvent sur un décollage.',
 } as const;
 const term = (word: keyof typeof TIPS): string =>
-  `<button type="button" class="term" data-tip="${escapeHtml(TIPS[word])}" aria-label="${escapeHtml(`What “${word}” means`)}">${escapeHtml(word)}</button>`;
+  `<button type="button" class="term" data-tip="${escapeHtml(TIPS[word])}" aria-label="${escapeHtml(`Ce que veut dire «\u00a0${word}\u00a0»`)}">${escapeHtml(word)}</button>`;
 
 // A colour's ink: dark on a light wind colour, white on a dark one.
 const inkOn = ([r, g, b]: readonly number[]): string =>
@@ -610,18 +612,18 @@ function airGrid(
   });
   const labels = [
     ...rows.map((row, k) => label(mid(k), fmtM(Math.round(row.alt / 50) * 50))),
-    label(mid(rows.length), 'Take-off'),
-    label(below(0) + 7, 'Gusts'),
-    label(below(1) + 7, 'Lift m/s'),
-    label(below(2) + 7, 'Cloud'),
-    label(below(3) + 7, 'Rain mm'),
+    label(mid(rows.length), 'Déco'),
+    label(below(0) + 7, 'Rafales'),
+    label(below(1) + 7, 'Vz m/s'),
+    label(below(2) + 7, 'Nuages'),
+    label(below(3) + 7, 'Pluie mm'),
   ];
   const sel = cols.findIndex(({ r }) => r.time === selected);
   const pick = cols.map(
     ({ r }, i) =>
-      `<rect class="air-col" data-time="${escapeHtml(r.time)}" x="${x(i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}"><title>${r.h} h: ${escapeHtml(windText(r))} at the take-off</title></rect>`,
+      `<rect class="air-col" data-time="${escapeHtml(r.time)}" x="${x(i).toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${H}"><title>${r.h} h\u00a0: ${escapeHtml(windText(r))} au décollage</title></rect>`,
   );
-  return `<svg class="air-grid" viewBox="0 0 ${W} ${H}" role="img" aria-label="The wind at each height and hour, with the thermals and the cloud base">
+  return `<svg class="air-grid" viewBox="0 0 ${W} ${H}" role="img" aria-label="Le vent à chaque altitude et à chaque heure, avec les thermiques et la base des nuages">
     ${out.join('')}${lines.join('')}${clouds.join('')}${labels.join('')}
     ${sel >= 0 ? `<rect class="air-sel" x="${(x(sel) + 0.5).toFixed(1)}" y="0.5" width="${(cw - 1).toFixed(1)}" height="${H - 1}" rx="4"/>` : ''}
     ${pick.join('')}
@@ -685,13 +687,13 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   });
   // The take-offs and stations in view: wherever the page puts #fly-home, its parts are drawn here.
   $('#fly-home').innerHTML = `
-    <p class="hint"><b>Tap any slope on the map</b> to see whether you could take off there, and when. The bar on the map moves the forecast wind through the hours, from yesterday to three days ahead.</p>
-    <p id="fly-hint" class="hint" hidden>Zoom in on a valley or a massif to see its take-offs and wind stations.</p>
-    <h3 class="section-title">Where to fly <small id="fly-when">today</small></h3>
+    <p class="hint"><b>Touche une pente sur la carte</b> pour voir si tu pourrais y décoller, et quand. La barre sur la carte fait défiler le vent prévu heure par heure, d’hier à dans trois jours.</p>
+    <p id="fly-hint" class="hint" hidden>Zoome sur une vallée ou un massif pour voir ses décollages et ses balises.</p>
+    <h3 class="section-title">Où voler <small id="fly-when">aujourd’hui</small></h3>
     <div id="fly-sites" class="list"></div>
-    <h3 class="section-title">Wind stations <small>live</small></h3>
+    <h3 class="section-title">Balises <small>en direct</small></h3>
     <div id="fly-stations" class="list"></div>
-    <p class="footnote">Official sites from FFVL open data (France). Live wind from FFVL, OpenWindMap, Holfuy, MeteoSwiss and other networks through winds.mobi. Weather data by Open-Meteo.com; on the map its ground wind is steered by the relief, an estimate. An indication, never a go: you decide at the launch.</p>`;
+    <p class="footnote">Sites officiels\u00a0: données ouvertes de la FFVL (France). Vent en direct de la FFVL, d’OpenWindMap, de Holfuy, de MétéoSuisse et d’autres réseaux, via winds.mobi. Données météo par Open-Meteo.com\u202f; sur la carte, son vent au sol est guidé par le relief, une estimation. Une indication, jamais un feu vert\u00a0: c’est toi qui décides au décollage.</p>`;
   const sheet = $('#fly-sheet');
   const article = $('article', sheet);
   const bar = $('#wind-bar');
@@ -715,7 +717,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   const timeLabel = (): string =>
     state.time ? `${dayName(wall(state.time), wall(nowKey()))} · ${wall(state.time).slice(11, 16)}` : '';
   // The flying hours of the chosen day, which the list of take-offs reads.
-  const dayLabel = (): string => `${state.time ? dayName(wall(state.time), wall(nowKey())) : 'Today'}, in daylight`;
+  const dayLabel = (): string => `${state.time ? dayName(wall(state.time), wall(nowKey())) : 'Aujourd’hui'}, de jour`;
 
   function adoptTimes(times: string[], offset: number, zone: string): void {
     if (state.times?.[0] === times[0]) return;
@@ -764,26 +766,26 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   }
 
   bar.innerHTML = `
-    <button type="button" class="icon-btn" id="wind-play" aria-label="Play the forecast hour by hour" title="Play the forecast hour by hour">${ICON.play}</button>
+    <button type="button" class="icon-btn" id="wind-play" aria-label="Faire défiler la prévision heure par heure" title="Faire défiler la prévision heure par heure">${ICON.play}</button>
     <div class="wind-main">
-      <div class="wind-line"><b id="wind-time">Loading the wind…</b><span id="wind-what"></span></div>
-      <div class="wind-track"><div id="wind-days" class="wind-days"></div><input id="wind-slider" type="range" min="0" max="95" step="1" value="0" aria-label="Hour"></div>
+      <div class="wind-line"><b id="wind-time">Chargement du vent…</b><span id="wind-what"></span></div>
+      <div class="wind-track"><div id="wind-days" class="wind-days"></div><input id="wind-slider" type="range" min="0" max="95" step="1" value="0" aria-label="Heure"></div>
       <div class="wind-foot">
-        <div class="wind-group"><span id="wind-level-name">Wind at</span><div class="seg small" id="wind-level" role="group" aria-labelledby="wind-level-name">${FIELD_LEVELS.map((l, i) => `<button type="button" data-level="${i}" aria-pressed="${!i}">${l.label}</button>`).join('')}</div></div>
-        <div class="wind-group"><span id="wind-paint-name">Colour</span><div class="seg small" id="wind-paint" role="group" aria-labelledby="wind-paint-name"><button type="button" data-paint="wind" aria-pressed="true">Average</button><button type="button" data-paint="gust" aria-pressed="false">Gusts</button></div></div>
-        <label class="wind-group"><span>Model</span><select id="wind-model" class="wind-model" title="The weather model that draws the wind">${MODELS.map((m) => `<option value="${m.id}">${escapeHtml(m.name)} · ${escapeHtml(m.by)}</option>`).join('')}</select></label>
-        <div class="seg small"><button type="button" id="wind-motion" aria-pressed="${windmap.moving}" title="Streaks that drift with the wind">Animate</button><button type="button" id="wind-thermals" aria-pressed="false" title="Where pilots found thermals, from their flight tracks (thermal.kk7.ch)">Thermal spots</button></div>
+        <div class="wind-group"><span id="wind-level-name">Altitude</span><div class="seg small" id="wind-level" role="group" aria-labelledby="wind-level-name">${FIELD_LEVELS.map((l, i) => `<button type="button" data-level="${i}" aria-pressed="${!i}">${l.label}</button>`).join('')}</div></div>
+        <div class="wind-group"><span id="wind-paint-name">Couleur</span><div class="seg small" id="wind-paint" role="group" aria-labelledby="wind-paint-name"><button type="button" data-paint="wind" aria-pressed="true">Moyen</button><button type="button" data-paint="gust" aria-pressed="false">Rafales</button></div></div>
+        <label class="wind-group"><span>Modèle</span><select id="wind-model" class="wind-model" title="Le modèle météo qui dessine le vent">${MODELS.map((m) => `<option value="${m.id}">${escapeHtml(m.name)} · ${escapeHtml(m.by)}</option>`).join('')}</select></label>
+        <div class="seg small"><button type="button" id="wind-motion" aria-pressed="${windmap.moving}" title="Des traînées qui dérivent avec le vent">Animer</button><button type="button" id="wind-thermals" aria-pressed="false" title="Là où des pilotes ont trouvé des thermiques, d’après leurs traces de vol (thermal.kk7.ch)">Thermiques</button></div>
       </div>
       <div class="wind-key">
-        <span class="wind-scale" role="img" aria-label="Colour of the wind, from calm to ${SCALE_TOP} km/h and more"><em>Wind, km/h</em><span><i style="background:linear-gradient(90deg, ${SPEED_COLORS.map(([v, [r, g, b]]) => `rgb(${r} ${g} ${b}) ${(v / SCALE_TOP) * 100}%`).join(', ')})"></i>${[0, 15, 25, 35, 50, 70].map((v) => `<small style="left:${(v / SCALE_TOP) * 100}%">${v}</small>`).join('')}</span></span>
+        <span class="wind-scale" role="img" aria-label="Couleur du vent, du calme à ${SCALE_TOP} km/h et plus"><em>Vent, km/h</em><span><i style="background:linear-gradient(90deg, ${SPEED_COLORS.map(([v, [r, g, b]]) => `rgb(${r} ${g} ${b}) ${(v / SCALE_TOP) * 100}%`).join(', ')})"></i>${[0, 15, 25, 35, 50, 70].map((v) => `<small style="left:${(v / SCALE_TOP) * 100}%">${v}</small>`).join('')}</span></span>
         <ul class="wind-legend">
-          <li><i class="k-station"></i>A live station: its wind now</li>
-          <li><i class="k-site"></i>A take-off the hour suits</li>
-          <li><i class="k-ring"></i>A slope to launch from</li>
+          <li><i class="k-station"></i>Une balise en direct\u00a0: son vent maintenant</li>
+          <li><i class="k-site"></i>Un décollage auquel l’heure convient</li>
+          <li><i class="k-ring"></i>Une pente d’où décoller</li>
         </ul>
       </div>
     </div>
-    <button type="button" class="pill" id="wind-now">Now</button>`;
+    <button type="button" class="pill" id="wind-now">Maintenant</button>`;
   const slider = $<HTMLInputElement>('#wind-slider');
   slider.addEventListener('input', () => {
     play(false);
@@ -842,15 +844,15 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     if (!state.time) return;
     slider.value = String(timeIndex());
     $('#wind-time').textContent = timeLabel();
-    const kind = isNow() ? 'Now' : state.time < nowKey() ? 'What blew (model)' : 'Forecast';
+    const kind = isNow() ? 'Maintenant' : state.time < nowKey() ? 'Ce qui a soufflé (modèle)' : 'Prévision';
     const view = windmap.inView();
     const range =
       view && (kmh(view.low) === kmh(view.high) ? `${kmh(view.low)}` : `${kmh(view.low)}–${kmh(view.high)}`);
     const said = view
-      ? ` · ${view.dir ? `from the ${view.dir}` : 'calm'}, ${range} km/h${Number.isFinite(view.gust) ? `, gusts ${kmh(view.gust)}` : ''}`
+      ? ` · ${view.dir ? `secteur ${aspectLabel(view.dir)}` : 'calme'}, ${range} km/h${Number.isFinite(view.gust) ? `, rafales ${kmh(view.gust)}` : ''}`
       : '';
     $('#wind-what').textContent = state.grid?.blank
-      ? `${state.model.name} gives no wind ${state.level.what}: pick another model`
+      ? `${state.model.name} ne donne pas de vent ${state.level.what}\u00a0: choisis un autre modèle`
       : `${kind} ${state.level.what}${said}`;
     $('#fly-when').textContent = dayLabel();
     // Stations measure the present: fade them when the map shows another hour.
@@ -921,7 +923,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       later();
     } catch (err) {
       console.warn('wind field', err);
-      if (!state.grid) $('#wind-time').textContent = 'Forecast wind unavailable';
+      if (!state.grid) $('#wind-time').textContent = 'Vent prévu indisponible';
     }
   }
 
@@ -1039,7 +1041,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       })
       .catch((err: unknown) => {
         sitesLoading = null;
-        toast(`Flying sites are unavailable (${reason(err)})`);
+        toast(`Sites de vol indisponibles (${reason(err)})`);
       });
     return sitesLoading;
   }
@@ -1084,17 +1086,19 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     const near = isNow() ? nearestStation(p, state.stations.filter(fresh)) : null;
     const station = near && near.score <= STATION_REACH ? near : null;
     const forecast = modelWind(p);
-    if (!station && !forecast) return { verdict: { level: 'unknown', label: 'No wind data' }, wind: null, from: '' };
+    if (!station && !forecast)
+      return { verdict: { level: 'unknown', label: 'Pas de données de vent' }, wind: null, from: '' };
     const verdict = launchVerdict(station?.station ?? null, forecast, p.ok, p.nok);
     if (station && verdict.by === 'measured')
       return { verdict, wind: station.station, from: `${station.station.name}, ${fmtKm(station.km * 1000)}` };
     return {
       verdict,
       wind: forecast,
-      from: station ? `forecast · measured ${windText(station.station)} at ${station.station.name}` : 'forecast',
+      from: station ? `prévision · mesuré ${windText(station.station)} à ${station.station.name}` : 'prévision',
     };
   }
-  const needs = (p: Place): string => (p.ok ? `needs wind from ${sectorLabel(p.ok)}` : 'no wind direction given');
+  const needs = (p: Place): string =>
+    p.ok ? `vent demandé\u00a0: ${sectorLabel(p.ok)}` : 'orientation non renseignée';
 
   // A ring around each take-off in the field: green when the chosen hour suits it.
   function paintSites(): void {
@@ -1141,7 +1145,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
           a.d - b.d,
       )
       .slice(0, 40);
-    const legend = `<p class="list-key">Official take-offs in view, the longest flying window first. ${escapeHtml(dayLabel())}, the bar says how the forecast ground wind suits each one: <i class="key good">green</i> it fits for the hours shown, <i class="key ok">orange</i> marginal at best, <i class="key bad">red</i> wrong or too strong all day. Wind only: open a take-off for cloud, rain and thermals. The rose is its ${term('orientation')}: the wind should come from the green side, and the arrow is where it blows from most of the day.</p>`;
+    const legend = `<p class="list-key">Les décollages officiels en vue, le plus long créneau de vol d’abord. ${escapeHtml(dayLabel())}, la barre dit comment le vent au sol prévu convient à chacun\u00a0: <i class="key good">vert</i> il convient aux heures indiquées, <i class="key ok">orange</i> limite au mieux, <i class="key bad">rouge</i> mal orienté ou trop fort toute la journée. Le vent seulement\u00a0: ouvre un décollage pour les nuages, la pluie et les thermiques. La rose donne son ${term('orientation')}\u00a0: le vent doit venir du côté vert, et la flèche montre d’où il souffle la plus grande partie de la journée.</p>`;
     $('#fly-sites').innerHTML = !state.sites
       ? '<div class="card ghost"></div>'.repeat(3)
       : sites.length
@@ -1152,19 +1156,19 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
             <span class="card-bar" style="background:${p.closed ? COLOR.unknown : COLOR[day?.level ?? 'unknown']}"></span>
             <span class="card-body"><b>${escapeHtml(p.name)}</b>
               <small>${fmtM(p.alt)} · ${needs(p)}</small>
-              <span class="facts">${p.closed ? '<span>Closed</span>' : day ? `${chip(day)}<span>${dayWind(day)}</span>` : chip({ level: 'unknown', label: 'No forecast yet' })}</span>
+              <span class="facts">${p.closed ? '<span>Fermé</span>' : day ? `${chip(day)}<span>${dayWind(day)}</span>` : chip({ level: 'unknown', label: 'Pas encore de prévision' })}</span>
             </span>${rose(p.ok, p.nok, { wind: day?.dir ? ASPECTS.indexOf(day.dir) * 45 : undefined })}
           </button>`,
             )
             .join('')
-        : '<p class="empty">No official take-off in view. Tap any slope on the map for its launch card.</p>';
+        : '<p class="empty">Aucun décollage officiel en vue. Touche une pente sur la carte pour sa fiche de déco.</p>';
     const stations = state.stations
       .filter(inView)
       .sort((a, b) => km(a, centre) - km(b, centre))
       .slice(0, 30);
     $('#fly-stations').innerHTML = stations.length
-      ? `<p class="list-key">Live ${term('wind stations')} in view, nearest first: the wind they measured in the last minutes, in km/h, coloured as on the map.</p>${stations.map(stationCard).join('')}`
-      : '<p class="empty">No wind station in view.</p>';
+      ? `<p class="list-key">Les ${term('balises')} en direct en vue, les plus proches d’abord\u00a0: le vent qu’elles ont mesuré ces dernières minutes, en km/h, avec les couleurs de la carte.</p>${stations.map(stationCard).join('')}`
+      : '<p class="empty">Aucune balise en vue.</p>';
   }
 
   function stationCard(s: Station): string {
@@ -1172,7 +1176,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     return `<button type="button" class="card" data-fly-station="${escapeHtml(s.id)}">
       <span class="card-bar" style="background:${live ? `rgb(${speedColor(s.avg).join(' ')})` : COLOR.unknown}"></span>
       <span class="card-body"><b>${escapeHtml(s.name)}</b>
-        <small>${fmtM(s.alt)} · ${s.t ? ago(s.t) : 'no reading'}</small>
+        <small>${fmtM(s.alt)} · ${s.t ? ago(s.t) : 'pas de mesure'}</small>
         <span class="facts"><span>${windText(s)}</span>${Number.isFinite(s.temp) ? `<span>${Math.round(s.temp)} °C</span>` : ''}</span>
       </span>
     </button>`;
@@ -1182,12 +1186,12 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   async function spotAt(lngLat: LngLat): Promise<Place | null> {
     const [t] = await terrainAt([[lngLat.lng, lngLat.lat]], 11); // ~25 m cells: the slope of the launch, not of a boulder
     if (!t || !Number.isFinite(t.e)) {
-      toast('No terrain data here.');
+      toast('Pas de données de relief ici.');
       return null;
     }
     return {
       kind: 'spot',
-      name: 'Launch here',
+      name: 'Décoller ici',
       lon: lngLat.lng,
       lat: lngLat.lat,
       alt: Math.round(t.e),
@@ -1277,40 +1281,40 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     };
     fill('#fly-models', modelsBlock(d));
     if (d.meteoError)
-      return void (el.innerHTML = `<p class="empty">The forecast is unavailable (${escapeHtml(d.meteoError)}).</p>`);
+      return void (el.innerHTML = `<p class="empty">Prévision indisponible (${escapeHtml(d.meteoError)}).</p>`);
     const hour = state.time ? d.hours?.get(state.time) : undefined;
     if (!hour || !state.time)
       return void (el.innerHTML = '<div class="skeleton"></div><div class="skeleton short"></div>');
     const r = rate(p, hour);
     const live =
       isNow() && d.best
-        ? `<p class="live"><b>Measured now</b> at ${escapeHtml(d.best.station.name)}: ${windText(d.best.station)} ${chip(windVerdict(d.best.station, p.ok, p.nok))}</p>`
+        ? `<p class="live"><b>Mesuré maintenant</b> à ${escapeHtml(d.best.station.name)}\u00a0: ${windText(d.best.station)} ${chip(windVerdict(d.best.station, p.ok, p.nok))}</p>`
         : '';
     const facts =
       p.kind === 'spot'
         ? p.facing !== null && p.slope !== null
-          ? `The slope faces ${compass(p.facing)}, ${formatSlope(p.slope)}`
-          : 'Almost flat ground: no launch side'
+          ? `La pente est orientée ${aspectLabel(compass(p.facing))}, ${formatSlope(p.slope)}`
+          : 'Terrain presque plat\u00a0: pas de côté pour décoller'
         : p.nok
-          ? `Avoid ${sectorLabel(p.nok)}`
+          ? `À éviter\u00a0: ${sectorLabel(p.nok)}`
           : p.ok
             ? ''
-            : 'FFVL gives no favourable wind here';
+            : 'La FFVL ne donne pas de vent favorable ici';
     el.innerHTML = `
       <div class="verdict-banner" style="--v:${COLOR[r.level]}">
-        <button type="button" class="icon-btn" data-step="-1" aria-label="Previous hour">${ICON.chevronL}</button>
-        <div><b>${escapeHtml(r.label)}</b><span>${escapeHtml(timeLabel())} · ${state.time < nowKey() ? 'what the model saw' : 'forecast'}</span></div>
-        <button type="button" class="icon-btn" data-step="1" aria-label="Next hour">${ICON.chevronR}</button>
+        <button type="button" class="icon-btn" data-step="-1" aria-label="Heure précédente">${ICON.chevronL}</button>
+        <div><b>${escapeHtml(r.label)}</b><span>${escapeHtml(timeLabel())} · ${state.time < nowKey() ? 'ce que le modèle a vu' : 'prévision'}</span></div>
+        <button type="button" class="icon-btn" data-step="1" aria-label="Heure suivante">${ICON.chevronR}</button>
       </div>
       <div class="need">${rose(p.ok, p.nok, { size: 124, labels: true, wind: hour.dir })}
-        <div><small>${p.ok ? 'Needs wind from' : 'Launch direction'}</small><b class="need-dir">${p.ok ? sectorLabel(p.ok) : 'not known'}</b>
-          ${facts ? `<p>${facts}</p>` : ''}<p class="blows">Blows ${windText(hour)}</p></div>
+        <div><small>${p.ok ? 'Vent demandé' : 'Orientation du décollage'}</small><b class="need-dir">${p.ok ? sectorLabel(p.ok) : 'inconnue'}</b>
+          ${facts ? `<p>${facts}</p>` : ''}<p class="blows">Vent\u00a0: ${windText(hour)}</p></div>
       </div>
       ${live}`;
     fill('#fly-air', airBlock(p, d));
     fill(
       '#fly-checks',
-      `<h3>${escapeHtml(`${timeLabel()}, point by point`)}</h3><ul class="checks">${r.checks.map(checkRow).join('')}</ul>`,
+      `<h3>${escapeHtml(`${timeLabel()}, point par point`)}</h3><ul class="checks">${r.checks.map(checkRow).join('')}</ul>`,
     );
   }
 
@@ -1329,12 +1333,12 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     const reading = airLine(airDay(columns), {
       flyable: s?.flyable ?? [],
       ground: p.alt,
-      usual: s?.label ?? 'no forecast',
+      usual: s?.label ?? 'pas de prévision',
     });
     const heights = new Set(columns.flatMap((a) => above(a.col).map((l) => l.hpa))).size;
     const from = heights
-      ? `Read from ${state.model.name} (${state.model.by}): the wind and temperature at ${heights} heights above the take-off, the dew point, cloud, rain and sunshine. An estimate, never a go.`
-      : `Read from ${state.model.name} (${state.model.by}), which gives the wind at the ground only, so there are no thermals or cloud base here: AROME or ICON-D2 give the air above.`;
+      ? `Lu dans ${state.model.name} (${state.model.by})\u00a0: le vent et la température à ${heights} altitude${heights > 1 ? 's' : ''} au-dessus du décollage, le point de rosée, les nuages, la pluie et l’ensoleillement. Une estimation, jamais un feu vert.`
+      : `Lu dans ${state.model.name} (${state.model.by}), qui ne donne le vent qu’au sol\u00a0: pas de thermiques ni de base des nuages ici. AROME ou ICON-D2 donnent l’air au-dessus.`;
     const local = (t: number): string => wall(hourKey(t * 1000, state.offset));
     const rows = (d.best && day <= today ? (d.history ?? []) : [])
       .filter((r) => local(r.t).slice(0, 10) === day)
@@ -1343,11 +1347,11 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     const m = daySummary(rows, p.ok, p.nok);
     const measured =
       m && d.best
-        ? `<p class="day-sum"><b>Measured</b> at ${escapeHtml(d.best.station.name)}: ${dayWind(m)} ${chip(m)}</p>`
+        ? `<p class="day-sum"><b>Mesuré</b> à ${escapeHtml(d.best.station.name)}\u00a0: ${dayWind(m)} ${chip(m)}</p>`
         : '';
     return `
-      <div class="air-head"><h3>The day in the air</h3>
-        <div class="seg small" role="group" aria-label="Day">${days
+      <div class="air-head"><h3>La journée en l’air</h3>
+        <div class="seg small" role="group" aria-label="Jour">${days
           .map(
             (k) =>
               `<button type="button" data-air-day="${escapeHtml(k)}" aria-pressed="${k === day}">${escapeHtml(dayName(k, today, true))}</button>`,
@@ -1355,14 +1359,15 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
           .join('')}</div></div>
       <p class="air-reading" style="--v:${COLOR[reading.level]}">${escapeHtml(reading.text)}</p>
       ${measured}
-      ${hours.length ? airGrid(p.alt, hours, air, (r) => rate(p, r).level, state.time, nowKey()) : '<p class="empty">No forecast for this day.</p>'}
-      <p class="hours-key">Each square is the wind at that height and hour: the arrow is where it blows, the number its speed in km/h, coloured as on the map. The strip on top is how the hour suits this take-off. The yellow line is the ${term('ceiling')} of the ${term('thermals')}, a white pill the ${term('cloud base')} where cumulus forms. Tap an hour to read it above.</p>
+      ${hours.length ? airGrid(p.alt, hours, air, (r) => rate(p, r).level, state.time, nowKey()) : '<p class="empty">Pas de prévision pour ce jour.</p>'}
+      <p class="hours-key">Chaque case est le vent à cette altitude et à cette heure\u00a0: la flèche donne son sens, le nombre sa vitesse en km/h, avec les couleurs de la carte. La bande du haut dit comment l’heure convient à ce décollage. La ligne jaune est le ${term('plafond')} des ${term('thermiques')}, une pastille blanche la ${term('base des nuages')} où se forment les cumulus. Touche une heure pour la lire au-dessus.</p>
       <p class="air-from">${escapeHtml(from)}</p>`;
   }
 
   // The same afternoon by four models, and where they part.
   function modelsBlock(d: CardData): string {
-    if (d.modelsError) return `<p class="empty">The other models are unavailable (${escapeHtml(d.modelsError)}).</p>`;
+    if (d.modelsError)
+      return `<p class="empty">Les autres modèles sont indisponibles (${escapeHtml(d.modelsError)}).</p>`;
     if (!d.models || !state.time) return '<div class="skeleton"></div>';
     const day = wall(state.time).slice(0, 10);
     const rows = d.models
@@ -1376,20 +1381,20 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
         }),
       }))
       .filter((r): r is { model: Model; says: ModelSays } => r.says !== null);
-    if (!rows.length) return '<p class="empty">No model gives this afternoon’s wind here.</p>';
-    const when = `${dayName(day, wall(nowKey()).slice(0, 10))}, ${AFTERNOON[0]} to ${AFTERNOON[1] + 1} h, at the take-off.`;
-    return `<h3>What the models say</h3>
+    if (!rows.length) return '<p class="empty">Aucun modèle ne donne le vent de cet après-midi ici.</p>';
+    const when = `${dayName(day, wall(nowKey()).slice(0, 10))}, de ${AFTERNOON[0]} à ${AFTERNOON[1] + 1} h, au décollage.`;
+    return `<h3>Ce que disent les modèles</h3>
       <p class="air-reading">${escapeHtml(when)} ${agreement(rows.map((r) => r.says))
         .map(escapeHtml)
         .join(' ')}</p>
-      <table class="models"><thead><tr><th>Model</th><th>Wind</th><th>Gusts</th><th>Rain</th></tr></thead><tbody>${rows
+      <table class="models"><thead><tr><th>Modèle</th><th>Vent</th><th>Rafales</th><th>Pluie</th></tr></thead><tbody>${rows
         .map(
           ({ model, says: m }) => `<tr${model.id === state.model.id ? ' class="sel"' : ''}>
-          <td><button type="button" class="link" data-fly-model="${escapeHtml(model.id)}" title="Read the whole card with this model">${escapeHtml(model.name)}</button> <small>${escapeHtml(model.by)}</small></td>
-          <td>${m.dir === null ? '' : `${compass(m.dir)} `}${kmh(m.low)}–${kmh(m.high)}</td><td>${kmh(m.gust)}</td><td>${m.rain >= 0.1 ? `${m.rain.toFixed(1)} mm` : '–'}</td></tr>`,
+          <td><button type="button" class="link" data-fly-model="${escapeHtml(model.id)}" title="Lire toute la fiche avec ce modèle">${escapeHtml(model.name)}</button> <small>${escapeHtml(model.by)}</small></td>
+          <td>${m.dir === null ? '' : `${aspectLabel(compass(m.dir))} `}${kmh(m.low)}–${kmh(m.high)}</td><td>${kmh(m.gust)}</td><td>${m.rain >= 0.1 ? `${m.rain.toFixed(1)} mm` : '–'}</td></tr>`,
         )
         .join('')}</tbody></table>
-      <p class="hours-key">km/h at the take-off. Tap a model to read the whole card with it. Where they disagree the forecast is uncertain: look again later, and at the live stations.</p>`;
+      <p class="hours-key">km/h au décollage. Touche un modèle pour lire toute la fiche avec lui. Là où ils divergent, la prévision est incertaine\u00a0: regarde à nouveau plus tard, et regarde les balises en direct.</p>`;
   }
 
   function nowBlock(p: Place, d: CardData): string {
@@ -1400,13 +1405,13 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       .sort((a, b) => Number(best === b.s.id) - Number(best === a.s.id) || a.km - b.km)
       .slice(0, 4);
     if (!near.length)
-      return '<p class="empty">No live wind station within 20 km: go by the forecast, and by what you feel at the launch.</p>';
+      return '<p class="empty">Aucune balise en direct à moins de 20 km\u00a0: fie-toi à la prévision, et à ce que tu sens au décollage.</p>';
     return near
       .map(
         ({ s, km: dist }) => `<button type="button" class="card" data-fly-station="${escapeHtml(s.id)}">
       <span class="card-bar" style="background:${COLOR[windVerdict(s, p.ok, p.nok).level]}"></span>
       <span class="card-body"><b>${escapeHtml(s.name)}</b>
-        <small>${fmtKm(dist * 1000)} away · ${fmtM(s.alt)}${p.alt && s.alt ? ` (${s.alt > p.alt ? '+' : '−'}${fmtM(Math.abs(s.alt - p.alt))})` : ''} · ${ago(s.t)}</small>
+        <small>à ${fmtKm(dist * 1000)} · ${fmtM(s.alt)}${p.alt && s.alt ? ` (${s.alt > p.alt ? '+' : '−'}${fmtM(Math.abs(s.alt - p.alt))})` : ''} · ${ago(s.t)}</small>
         <span class="facts">${chip(windVerdict(s, p.ok, p.nok))}<span>${windText(s)}</span></span>
       </span>
     </button>`,
@@ -1424,29 +1429,29 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     const compared = COMPARED.map((m) => `${m.name} (${m.by})`).join(', ');
     article.innerHTML = `
       <header class="detail-head">
-        <p class="eyebrow" style="color:#d946ef">${p.kind === 'spot' ? 'Launch card · read from the terrain' : `${KIND[p.kind]} · official FFVL site`}</p>
+        <p class="eyebrow" style="color:#d946ef">${p.kind === 'spot' ? 'Fiche de déco · lue sur le relief' : `${KIND[p.kind]} · site officiel FFVL`}</p>
         <h2>${escapeHtml(p.name)}</h2>
         <p class="sub">${[p.city && escapeHtml(p.city), fmtM(p.alt), raw?.possible_usages_text && escapeHtml(raw.possible_usages_text.replace(/;/g, ', '))].filter(Boolean).join(' · ')}</p>
       </header>
-      <p class="card-lead">${p.kind === 'spot' ? 'Could you take off from this slope, and when? The forecast wind for the hour you pick, against the side the slope faces.' : 'Could you take off here, and when? The forecast wind for the hour you pick, against the wind this take-off needs.'}</p>
+      <p class="card-lead">${p.kind === 'spot' ? 'Pourrais-tu décoller de cette pente, et quand\u202f? Le vent prévu à l’heure que tu choisis, face à l’orientation de la pente.' : 'Pourrais-tu décoller ici, et quand\u202f? Le vent prévu à l’heure que tu choisis, face au vent que demande ce décollage.'}</p>
       ${status ? `<p class="note warn">${status}</p>` : ''}
       ${raw?.alert_msg ? `<p class="note warn">${escapeHtml(raw.alert_msg)}</p>` : ''}
       <div id="fly-hour"></div>
       <section id="fly-air"></section>
       <section id="fly-checks"></section>
       <section id="fly-models"></section>
-      <section><h3>Live ${term('wind stations')} nearby</h3><div class="list">${nowBlock(p, d)}</div></section>
-      ${d.history && d.best ? `<section><h3>Measured at ${escapeHtml(d.best.station.name)} · last 48 h</h3>${chart(d.history, p)}</section>` : ''}
-      ${text('Ideal conditions', raw?.ideal_conditions_description)}
-      ${text('Warnings', raw?.warnings)}
-      ${text('The site', raw?.description)}
-      ${text('Rules', [raw?.restrictions, raw?.flying_rules_description].filter(Boolean).join('\n\n'))}
-      ${text('Access', raw?.access_description)}
-      ${text('Hike and fly', raw?.hike_and_fly_description)}
-      ${p.kind === 'spot' ? '' : `<div class="button-row"><a class="pill" href="https://federation.ffvl.fr/terrain/${p.id}" target="_blank" rel="noopener">FFVL sheet</a></div>`}
-      <p class="credit">${p.kind === 'spot' ? 'The launch side and slope are read from the terrain model, not checked on the ground: obstacles, snow, the landing and airspace are yours to judge.' : 'Site © <a href="https://federation.ffvl.fr" target="_blank" rel="noopener">FFVL</a>, Licence Ouverte 2.0.'}
-        Weather data by <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0), model ${escapeHtml(state.model.name)} (${escapeHtml(state.model.by)}) with a mesh of ${state.model.mesh}: it does not see a gully or a local breeze. Compared with ${escapeHtml(compared)}; Météo-France’s data under Licence Ouverte. Thermals, their ceiling and the cloud base are Rimaye’s estimates from the model’s temperatures. Live wind via <a href="https://winds.mobi" target="_blank" rel="noopener">winds.mobi</a>.
-        Green is wind on the launch’s axis under ${LIMITS.brisk} km/h with gusts under ${LIMITS.gusty}; red is from behind, above ${LIMITS.maxAvg} km/h, gusts of ${LIMITS.maxGust}, the lee side, rain or night. An indication, never a go.</p>`;
+      <section><h3>Les ${term('balises')} en direct à proximité</h3><div class="list">${nowBlock(p, d)}</div></section>
+      ${d.history && d.best ? `<section><h3>Mesuré à ${escapeHtml(d.best.station.name)} · dernières 48 h</h3>${chart(d.history, p)}</section>` : ''}
+      ${text('Conditions idéales', raw?.ideal_conditions_description)}
+      ${text('Mises en garde', raw?.warnings)}
+      ${text('Le site', raw?.description)}
+      ${text('Règles', [raw?.restrictions, raw?.flying_rules_description].filter(Boolean).join('\n\n'))}
+      ${text('Accès', raw?.access_description)}
+      ${text('Marche et vol', raw?.hike_and_fly_description)}
+      ${p.kind === 'spot' ? '' : `<div class="button-row"><a class="pill" href="https://federation.ffvl.fr/terrain/${p.id}" target="_blank" rel="noopener">Fiche FFVL</a></div>`}
+      <p class="credit">${p.kind === 'spot' ? 'L’orientation et la pente du décollage sont lues sur le modèle de terrain, pas vérifiées sur place\u00a0: les obstacles, la neige, l’atterrissage et l’espace aérien, c’est à toi d’en juger.' : 'Site © <a href="https://federation.ffvl.fr" target="_blank" rel="noopener">FFVL</a>, Licence Ouverte 2.0.'}
+        Données météo par <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0), modèle ${escapeHtml(state.model.name)} (${escapeHtml(state.model.by)}), maille de ${state.model.mesh}\u00a0: il ne voit ni un couloir ni une brise locale. Comparé avec ${escapeHtml(compared)}\u202f; données de Météo-France sous Licence Ouverte. Les thermiques, leur plafond et la base des nuages sont des estimations de Rimaye à partir des températures du modèle. Vent en direct via <a href="https://winds.mobi" target="_blank" rel="noopener">winds.mobi</a>.
+        Vert\u00a0: un vent dans l’axe du décollage sous ${LIMITS.brisk} km/h, rafales sous ${LIMITS.gusty}\u202f; rouge\u00a0: vent arrière, plus de ${LIMITS.maxAvg} km/h, rafales de ${LIMITS.maxGust}, côté sous le vent, pluie ou nuit. Une indication, jamais un feu vert.</p>`;
     paintHour();
   }
 
@@ -1539,7 +1544,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     try {
       s ??= toStation(await stationById(id));
     } catch (err) {
-      return toast(`Station unavailable (${reason(err)})`);
+      return toast(`Balise indisponible (${reason(err)})`);
     }
     if (ask !== asks) return;
     const station = s;
@@ -1554,23 +1559,23 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       .slice(0, 6);
     article.innerHTML = `
       <header class="detail-head">
-        <p class="eyebrow">Wind station · ${escapeHtml(station.provider)}</p>
+        <p class="eyebrow">Balise · ${escapeHtml(station.provider)}</p>
         <h2>${escapeHtml(station.name)}</h2>
-        <p class="sub">${fmtM(station.alt)} · ${station.t ? `updated ${ago(station.t)}` : 'no reading'}</p>
+        <p class="sub">${fmtM(station.alt)} · ${station.t ? `mise à jour ${ago(station.t)}` : 'pas de mesure'}</p>
       </header>
-      ${live ? '' : '<p class="note warn">This station has not reported for over two hours.</p>'}
+      ${live ? '' : '<p class="note warn">Cette balise n’a rien transmis depuis plus de deux heures.</p>'}
       <dl class="stat-grid">
-        <div><dt>Wind from</dt><dd>${Number.isFinite(station.dir) ? `${compass(station.dir)} · ${Math.round(station.dir)}°` : '–'}</dd></div>
-        <div><dt>Average</dt><dd>${Number.isFinite(station.avg) ? `${kmh(station.avg)} km/h` : '–'}</dd></div>
-        <div><dt>Gusts</dt><dd>${Number.isFinite(station.gust) ? `${kmh(station.gust)} km/h` : '–'}</dd></div>
-        ${Number.isFinite(station.temp) ? `<div><dt>Temperature</dt><dd>${station.temp.toFixed(1)} °C</dd></div>` : ''}
+        <div><dt>Direction</dt><dd>${Number.isFinite(station.dir) ? `${aspectLabel(compass(station.dir))} · ${Math.round(station.dir)}°` : '–'}</dd></div>
+        <div><dt>Moyen</dt><dd>${Number.isFinite(station.avg) ? `${kmh(station.avg)} km/h` : '–'}</dd></div>
+        <div><dt>Rafales</dt><dd>${Number.isFinite(station.gust) ? `${kmh(station.gust)} km/h` : '–'}</dd></div>
+        ${Number.isFinite(station.temp) ? `<div><dt>Température</dt><dd>${station.temp.toFixed(1)} °C</dd></div>` : ''}
       </dl>
-      <section><h3>History</h3>
-        <div class="seg small" role="group" aria-label="Period">${(
+      <section><h3>Historique</h3>
+        <div class="seg small" role="group" aria-label="Période">${(
           [
             [24, '24 h'],
             [48, '48 h'],
-            [168, '7 days'],
+            [168, '7 jours'],
           ] as const
         )
           .map(([h, label], i) => `<button type="button" data-history="${h}" aria-pressed="${!i}">${label}</button>`)
@@ -1579,19 +1584,19 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       </section>
       ${
         around.length
-          ? `<section><h3>Take-offs it speaks for</h3><div class="list">${around
+          ? `<section><h3>Les décollages qu’elle renseigne</h3><div class="list">${around
               .map(
                 ({ p, d }) => `<button type="button" class="card" data-fly-site="${p.id}">
           <span class="card-bar" style="background:${COLOR[windVerdict(reading, p.ok, p.nok).level]}"></span>
-          <span class="card-body"><b>${escapeHtml(p.name)}</b><small>${fmtKm(d * 1000)} away · ${fmtM(p.alt)} · ${needs(p)}</small>
+          <span class="card-body"><b>${escapeHtml(p.name)}</b><small>à ${fmtKm(d * 1000)} · ${fmtM(p.alt)} · ${needs(p)}</small>
             <span class="facts">${chip(windVerdict(reading, p.ok, p.nok))}</span></span>${rose(p.ok, p.nok, { wind: reading?.dir })}
         </button>`,
               )
               .join('')}</div></section>`
           : ''
       }
-      <div class="button-row"><a class="pill" href="https://winds.mobi/stations/${encodeURIComponent(station.id)}" target="_blank" rel="noopener">Open on winds.mobi</a></div>
-      <p class="credit">Reading from ${escapeHtml(station.provider || 'the station’s network')}, via <a href="https://winds.mobi" target="_blank" rel="noopener">winds.mobi</a>.</p>`;
+      <div class="button-row"><a class="pill" href="https://winds.mobi/stations/${encodeURIComponent(station.id)}" target="_blank" rel="noopener">Ouvrir sur winds.mobi</a></div>
+      <p class="credit">Mesure\u00a0: ${escapeHtml(station.provider || 'réseau de la balise')}, via <a href="https://winds.mobi" target="_blank" rel="noopener">winds.mobi</a>.</p>`;
     let period = 0; // the one last asked for: a slower answer for another period is not shown
     const history = async (hours: number): Promise<void> => {
       const el = sheet.querySelector<HTMLElement>('#fly-history');
@@ -1601,7 +1606,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
         const rows = (await stationHistory(station.id, hours)).map(toReading).reverse();
         if (el && wanted()) el.innerHTML = chart(rows);
       } catch (err) {
-        if (el && wanted()) el.innerHTML = `<p class="empty">History unavailable (${escapeHtml(reason(err))}).</p>`;
+        if (el && wanted()) el.innerHTML = `<p class="empty">Historique indisponible (${escapeHtml(reason(err))}).</p>`;
       }
     };
     article.querySelectorAll<HTMLElement>('[data-history]').forEach((b) =>
@@ -1692,9 +1697,9 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       .setHTML(
         `<i class="tip-bar" style="background:rgb(${r} ${g} ${b})"></i>
         <small class="tip-kind">${escapeHtml(timeLabel())} · ${escapeHtml(state.level.label)} · ${escapeHtml(state.model.name)}</small>
-        <b><span class="wind-dir" style="transform:rotate(${Math.round(wind.dir + 180)}deg)">↑</span> ${compass(wind.dir)} ${kmh(wind.avg)} km/h</b>
-        ${ground && Number.isFinite(wind.gust) ? `<span class="facts"><span>Gusts ${kmh(wind.gust)} km/h</span></span>` : ''}
-        <small class="tip-hint">${ground ? 'Model wind turned by the relief: an estimate' : 'Model wind, free air'}</small>`,
+        <b><span class="wind-dir" style="transform:rotate(${Math.round(wind.dir + 180)}deg)">↑</span> ${aspectLabel(compass(wind.dir))} ${kmh(wind.avg)} km/h</b>
+        ${ground && Number.isFinite(wind.gust) ? `<span class="facts"><span>Rafales ${kmh(wind.gust)} km/h</span></span>` : ''}
+        <small class="tip-hint">${ground ? 'Vent du modèle guidé par le relief\u00a0: une estimation' : 'Vent du modèle, en air libre'}</small>`,
       )
       .addTo(map);
   }
@@ -1826,10 +1831,10 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
         .sort((a, b) => km(a, centre) - km(b, centre))
         .slice(0, 6);
       return named.length
-        ? `<h3>Flying sites <small>FFVL</small></h3>${named
+        ? `<h3>Sites de vol <small>FFVL</small></h3>${named
             .map(
               (p) => `<button type="button" class="place-hit" data-fly-site="${p.id}">${ICON.wind}
-              <span><b>${escapeHtml(p.name)}</b><small>${escapeHtml([KIND[p.kind], p.city, p.closed && 'closed'].filter(Boolean).join(' · '))}</small></span>
+              <span><b>${escapeHtml(p.name)}</b><small>${escapeHtml([KIND[p.kind], p.city, p.closed && 'fermé'].filter(Boolean).join(' · '))}</small></span>
               ${p.alt ? `<em>${fmtM(p.alt)}</em>` : ''}</button>`,
             )
             .join('')}`

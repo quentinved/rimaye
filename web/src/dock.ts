@@ -130,7 +130,7 @@ export function createDock(
   function setFold(open: boolean): void {
     dock.classList.toggle('folded', !open);
     fold.setAttribute('aria-expanded', String(open));
-    fold.innerHTML = open ? `${ICON.close}<b>Close</b>` : `${ICON.filter}<b>Tools</b>`;
+    fold.innerHTML = open ? `${ICON.close}<b>Fermer</b>` : `${ICON.filter}<b>Outils</b>`;
     // Folded, the button leads the row; open, it closes the grid from its last cell.
     if (open) dock.append(fold);
     else dock.prepend(fold);
@@ -261,14 +261,14 @@ export function createDock(
       (c) =>
         `<span><i style="background:rgb(${c.rgb})"></i>${formatSlopeRange(c.min, c.max === 90 ? null : c.max)}</span>`,
     ).join('') +
-    '<small>Measured from laser scans in the Alps (a coarser 30 m grid elsewhere), in the colours of IGN’s slope map.</small>';
+    '<small>Mesurée sur les relevés laser dans les Alpes (une grille de 30 m, plus grossière, ailleurs), dans les couleurs de la carte des pentes de l’IGN.</small>';
 
   $('#rock').addEventListener('change', applyShade);
   for (const box of $$<HTMLInputElement>('[data-overlay]'))
     box.addEventListener('change', () => setVisible(map, OVERLAYS[box.dataset.overlay ?? ''] ?? [], box.checked));
   $('#relief').addEventListener('input', (e) => {
     const v = Number(valueOf(e));
-    $('#relief-value').textContent = v === 0 ? 'Flat' : v === 1 ? 'True heights' : `${v.toFixed(2)}×`;
+    $('#relief-value').textContent = v === 0 ? 'À plat' : v === 1 ? 'Hauteurs réelles' : `${v.toFixed(2)}×`;
   });
   // On release only: MapLibre builds the terrain again on each call, and through 0 it fetches every tile again.
   $('#relief').addEventListener('change', (e) => {
@@ -319,7 +319,7 @@ export function createDock(
         setSlope(true);
       }
       setBase(prefs.base ?? (season === 'winter' ? 'winter' : 'satellite'), { remember: false });
-      $('#trails-label').textContent = season === 'winter' ? 'Pistes and lifts' : 'Trails';
+      $('#trails-label').textContent = season === 'winter' ? 'Pistes et remontées' : 'Sentiers';
       applyTrails();
       applyLines();
       if (!sun?.on) map.setSky(SKY[season]);

@@ -71,28 +71,28 @@ const way = (over: Partial<Way> = {}): Way => ({
 test('a way says what put it where it is: who tells it and how many wrote about it', () => {
   const both = way({ docs: [doc('skitour'), doc('c2c')], reports: 261, last_report: '2020-05-30' });
   const [sites, reports] = wayNotes(both);
-  assert.equal(sites, 'On Skitour and Camptocamp');
-  assert.match(reports ?? '', /^261 trip reports, the last on .*2020$/);
-  assert.deepEqual(wayNotes(way()), ['No trip report on record']);
-  assert.deepEqual(wayNotes(way({ reports: 1 })), ['1 trip report']);
+  assert.equal(sites, 'Sur Skitour et Camptocamp');
+  assert.match(reports ?? '', /^261 sorties, la dernière le .*2020$/);
+  assert.deepEqual(wayNotes(way()), ['Aucune sortie racontée']);
+  assert.deepEqual(wayNotes(way({ reports: 1 })), ['1 sortie']);
 });
 
 test('a way says what is unsure about it: a borrowed track, no track, a gap to what was asked', () => {
   const track = { kind: 'outing' as const, id: 2, title: 'Sortie', author: 'A', date: null, license: '', url: '' };
-  assert.ok(wayNotes(way({ line_from: track })).includes('Drawn from one GPS track'));
+  assert.ok(wayNotes(way({ line_from: track })).includes('Tracée d’après une seule trace GPS'));
   assert.equal(
     noGpx(way({ line: null, docs: [doc('c2c'), doc('skitour')] })),
-    'No GPX for this one: nobody has drawn its line on Camptocamp or Skitour yet.',
+    'Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur Camptocamp ou Skitour.',
   );
   assert.equal(noGpx(way()), null);
   const off = wayNotes(way({ from_gap: 668, to_gap: 199, passing: true }));
   assert.deepEqual(off.slice(1), [
-    'Starts 668 m from your start',
-    'Comes within 199 m of where you are going',
-    'Passes there on its way to another top',
+    'Commence à 668 m de ton départ',
+    'Passe à 199 m de ton arrivée',
+    'Passe par là en route vers un autre sommet',
   ]);
   // Close enough is not worth a line.
-  assert.deepEqual(wayNotes(way({ from_gap: 40, to_gap: 150 })), ['No trip report on record']);
+  assert.deepEqual(wayNotes(way({ from_gap: 40, to_gap: 150 })), ['Aucune sortie racontée']);
 });
 
 test('the ways up a mountain are told by car park, the one people report from most first', () => {
@@ -118,14 +118,14 @@ test('the ways up a mountain are told by car park, the one people report from mo
     ],
   );
   // fr-FR groups thousands with a narrow no-break space.
-  assert.equal(startNotes(starts[0]!).replace(/\s/g, ' '), '2 lines · ↑ 1 260–1 300 m · 250 trip reports');
-  assert.equal(startNotes(starts[1]!).replace(/\s/g, ' '), '1 line · ↑ 1 300 m · 10 trip reports');
+  assert.equal(startNotes(starts[0]!).replace(/\s/g, ' '), '2 lignes · ↑ 1 260–1 300 m · 250 sorties');
+  assert.equal(startNotes(starts[1]!).replace(/\s/g, ' '), '1 ligne · ↑ 1 300 m · 10 sorties');
 });
 
 test('an end tapped on the map takes the name of the place it is on, or says it is near it', () => {
   const summit = place(3, 'Grand Colon', 6, 45);
   assert.equal(endName([6, 45.001], summit), 'Grand Colon');
-  assert.equal(endName([6, 45.004], summit), 'near Grand Colon');
+  assert.equal(endName([6, 45.004], summit), 'Grand Colon (tout près)');
   assert.equal(endName([6, 45.02], summit), '45.0200, 6.0000');
   assert.equal(endName([6.12345, 45.98765], null), '45.9877, 6.1235');
 });

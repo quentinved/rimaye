@@ -20,7 +20,7 @@ test('a way up a mountain that nobody drew says so plainly on its card', async (
   await page.locator('#ways-to').fill('tete pel');
   await page.locator('#ways-to ~ .plan-suggest button').first().click();
   const card = page.locator('#ways-body .way', { hasText: 'Tête Pelouse : Face S en AR' });
-  await expect(card).toContainText('No GPX for this one: nobody has drawn its line on Camptocamp yet.');
+  await expect(card).toContainText('Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur Camptocamp.');
 });
 
 test('a way with a line becomes a trip that follows it, credited to its site', async ({ page }) => {
@@ -37,10 +37,10 @@ test('a way with a line becomes a trip that follows it, credited to its site', a
   await card.click();
   await page.locator('[data-trip]').click();
   const trip = page.locator('#plan-points');
-  await expect(trip).toContainText('Follow Le Buet par le vallon de Bérard');
+  await expect(trip).toContainText('Suis Le Buet par le vallon de Bérard');
   await expect(trip.locator('.plan-leg .src')).toContainText('Skitour');
-  await expect(trip.getByRole('button', { name: 'Let Rimaye draw it' })).toBeVisible();
-  await expect(trip.getByRole('button', { name: 'Add the drive there' })).toBeVisible();
+  await expect(trip.getByRole('button', { name: 'Laisser Rimaye la tracer' })).toBeVisible();
+  await expect(trip.getByRole('button', { name: 'Ajouter la route pour y aller' })).toBeVisible();
 });
 
 test('with the start still to place, a tap on a line drawn to the goal places the start', async ({

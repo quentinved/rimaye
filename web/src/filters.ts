@@ -1,7 +1,7 @@
 // The Filters sheet over the Explore lists: ascent, top altitude, aspect, source, line to follow, max difficulty,
 // which lists, and how far back. Kept in prefs, sent to /api under the names they have here.
 import { $, $$, closest, dualRange, escapeHtml, sourceBadge } from './ui.ts';
-import { ASPECTS, formatRange } from './geo.ts';
+import { ASPECTS, aspectLabel, formatRange } from './geo.ts';
 import type { Chip } from './activities.ts';
 import { checked, input, popover, toggleChips, valueOf } from './controls.ts';
 
@@ -167,24 +167,24 @@ export const NO_FILTERS: DocFilters = {
 
 /** Crag styles, in Camptocamp's words, and ours. */
 export const STYLES: [value: string, label: string][] = [
-  ['single', 'Single pitch'],
-  ['multi', 'Multi-pitch'],
-  ['bloc', 'Bouldering'],
-  ['psicobloc', 'Deep water solo'],
+  ['single', 'Couenne'],
+  ['multi', 'Grande voie'],
+  ['bloc', 'Bloc'],
+  ['psicobloc', 'Psicobloc'],
 ];
 export const MONTHS: [value: string, label: string][] = [
-  ['jan', 'January'],
-  ['feb', 'February'],
-  ['mar', 'March'],
-  ['apr', 'April'],
-  ['may', 'May'],
-  ['jun', 'June'],
-  ['jul', 'July'],
-  ['aug', 'August'],
-  ['sep', 'September'],
-  ['oct', 'October'],
-  ['nov', 'November'],
-  ['dec', 'December'],
+  ['jan', 'janvier'],
+  ['feb', 'février'],
+  ['mar', 'mars'],
+  ['apr', 'avril'],
+  ['may', 'mai'],
+  ['jun', 'juin'],
+  ['jul', 'juillet'],
+  ['aug', 'août'],
+  ['sep', 'septembre'],
+  ['oct', 'octobre'],
+  ['nov', 'novembre'],
+  ['dec', 'décembre'],
 ];
 
 /** True when the activities ticked are climbing ones: the crag filters apply. */
@@ -207,16 +207,16 @@ export function cragQuery(f: DocFilters, s: Scale | undefined): Record<string, s
   };
 }
 
-/** The crag filters set, in words: "Single pitch · ≤ 20 min walk · good in July". */
+/** The crag filters set, in words: "Couenne · ≤ 20 min de marche · bon en juillet". */
 function cragWords(f: DocFilters): string[] {
   const label = (list: [string, string][], v: string): string => list.find(([k]) => k === v)?.[1] ?? v;
   return [
-    f.styles.map((v) => label(STYLES, v)).join(' or '),
-    f.walk != null ? `≤ ${f.walk} min walk` : '',
-    f.month ? `good in ${label(MONTHS, f.month)}` : '',
-    f.topo ? 'with a topo book' : '',
-    f.kids ? 'safe for children' : '',
-    f.rain ? 'sheltered from rain' : '',
+    f.styles.map((v) => label(STYLES, v)).join(' ou '),
+    f.walk != null ? `≤ ${f.walk} min de marche` : '',
+    f.month ? `bon en ${label(MONTHS, f.month)}` : '',
+    f.topo ? 'avec un topo papier' : '',
+    f.kids ? 'sûr pour les enfants' : '',
+    f.rain ? 'abrité de la pluie' : '',
   ].filter(Boolean);
 }
 
@@ -238,16 +238,16 @@ export function docQuery(f: DocFilters, s: Scale | undefined): DocQuery {
   };
 }
 
-/** What an activity and its filters keep, in words: "Ski touring · ↑ up to 1 000 m · up to 2.3". */
+/** What an activity and its filters keep, in words: "Ski de rando · ↑ jusqu’à 1 000 m · jusqu’à 2.3". */
 export function describe(c: Chip, f: DocFilters, s: Scale | undefined): string {
   const grade = s && f[s.param];
   return [
     c.id !== 'all' && c.label,
     (f.dmin ?? f.dmax) != null && `↑ ${formatRange(f.dmin, f.dmax, ' m')}`,
     (f.emin ?? f.emax) != null && `▲ ${formatRange(f.emin, f.emax, ' m')}`,
-    grade && `up to ${grade}`,
-    f.asp.length > 0 && `facing ${f.asp.join(', ')}`,
-    f.line != null && (f.line ? 'with a line to follow' : 'without a line'),
+    grade && `jusqu’à ${grade}`,
+    f.asp.length > 0 && `orientation ${f.asp.map(aspectLabel).join(', ')}`,
+    f.line != null && (f.line ? 'avec une ligne à suivre' : 'sans ligne'),
     ...(forCrags(s) ? cragWords(f) : []),
   ]
     .filter(Boolean)
@@ -307,7 +307,7 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
     if (v !== undefined) setFilters({ walk: v === '' ? null : Number(v) });
   });
   const month = $<HTMLSelectElement>('#f-month');
-  month.innerHTML = `<option value="">Any month</option>${MONTHS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}`;
+  month.innerHTML = `<option value="">n’importe quel mois</option>${MONTHS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}`;
   month.addEventListener('change', () => setFilters({ month: month.value || null }));
   for (const key of ['topo', 'kids', 'rain'] as const)
     $(`#f-${key}`).addEventListener('change', (e) => setFilters({ [key]: checked(e) }));
@@ -370,7 +370,7 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
       const i = s.values.indexOf(f[s.param] ?? '');
       input('#f-grade').max = String(s.values.length);
       input('#f-grade').value = String(i < 0 ? s.values.length : i);
-      $('#f-grade-value').textContent = f[s.param] ?? 'Any';
+      $('#f-grade-value').textContent = f[s.param] ?? 'Indifférent';
     }
     const p = docQuery(f, s);
     const n = [
@@ -388,7 +388,7 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
     // Explore says what its lists keep, and with a filter set the itineraries come before the outings.
     $('#explore-filters').hidden = !n;
     $('#explore-filters').innerHTML = n
-      ? `${escapeHtml(describe(chip(), f, s) || 'Filtered')} <button type="button" class="link" data-filters-clear>Clear filters</button>`
+      ? `${escapeHtml(describe(chip(), f, s) || 'Filtré')} <button type="button" class="link" data-filters-clear>Effacer les filtres</button>`
       : '';
     $('.view[data-view="explore"]').classList.toggle('routes-first', n > 0);
   }

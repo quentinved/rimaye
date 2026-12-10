@@ -143,14 +143,14 @@ test('a crag keeps its own facts and takes from its twin only what it lacks, say
 test('the walk reads as minutes on foot, the path and the ground at the foot of the routes', () => {
   assert.equal(
     walkOf({ approach: [10, 30], walk: 'sur du plat', base: 'accidenté' }),
-    '10–30 min on foot, flat, uneven at the foot',
+    '10–30 min à pied, sur du plat, pied des voies accidenté',
   );
-  assert.equal(walkOf({ approach: [5, 5] }), '5 min on foot');
+  assert.equal(walkOf({ approach: [5, 5] }), '5 min à pied');
   assert.equal(walkOf({ walk: 'en zigzag' }), 'en zigzag');
 });
 
 test('best months that follow on read as a span', () => {
-  assert.equal(monthsOf(['apr', 'may', 'jun', 'sep', 'oct', 'dec']), 'Apr–Jun, Sep–Oct, Dec');
+  assert.equal(monthsOf(['apr', 'may', 'jun', 'sep', 'oct', 'dec']), 'avril–juin, septembre–octobre, décembre');
   assert.equal(monthsOf(undefined), '');
 });
 
@@ -158,10 +158,10 @@ test('a crag page lists only the facts it has, in our words, and keeps a word it
   assert.deepEqual(
     factRows({ styles: ['single', 'multi'], rock: ['granit', 'ophiolite'], kids: 'safe', rain: 'protected' }),
     [
-      ['Style', 'Single pitch · Multi-pitch'],
-      ['Rock', 'Granite · Ophiolite'],
-      ['Children', 'Safe at the foot'],
-      ['Rain', 'Sheltered'],
+      ['Style', 'Couenne · Grande voie'],
+      ['Rocher', 'Granit · Ophiolite'],
+      ['Enfants', 'Pied des voies sûr'],
+      ['Pluie', 'Abrité'],
     ],
   );
   assert.deepEqual(factRows({}), []);

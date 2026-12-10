@@ -63,21 +63,21 @@ function cut(id: string, from: string, to: string): Scale | null {
 }
 
 export const ACTIVITIES: readonly [Activity, ...Activity[]] = [
-  { id: 'hiking', name: 'Hiking', acts: ['hiking'], scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
-  { id: 'ski', name: 'Ski touring', acts: ['skitouring'], scale: cut('ski', '1.1', '5.6'), cap: '3.1' },
-  { id: 'rock', name: 'Rock climbing', acts: ['rock_climbing'], scale: cut('rock', '3a', '8c+'), cap: '6a' },
+  { id: 'hiking', name: 'Randonnée', acts: ['hiking'], scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
+  { id: 'ski', name: 'Ski de rando', acts: ['skitouring'], scale: cut('ski', '1.1', '5.6'), cap: '3.1' },
+  { id: 'rock', name: 'Escalade', acts: ['rock_climbing'], scale: cut('rock', '3a', '8c+'), cap: '6a' },
   {
     id: 'alpine',
-    name: 'Mountaineering',
+    name: 'Alpinisme',
     acts: ['mountain_climbing', 'snow_ice_mixed'],
     scale: cut('alpine', 'F', 'ED+'),
     cap: 'AD',
   },
-  { id: 'ferrata', name: 'Via ferrata', acts: ['via_ferrata'], scale: null, cap: 'Moderate' },
-  { id: 'fly', name: 'Paragliding', acts: [], scale: null, cap: '', fly: true },
-  { id: 'snowshoe', name: 'Snowshoeing', acts: ['snowshoeing'], scale: null, cap: 'Moderate' },
-  { id: 'ice', name: 'Ice climbing', acts: ['ice_climbing'], scale: null, cap: 'Moderate' },
-  { id: 'mtb', name: 'Mountain biking', acts: ['mountain_biking'], scale: null, cap: 'Moderate' },
+  { id: 'ferrata', name: 'Via ferrata', acts: ['via_ferrata'], scale: null, cap: DIFFICULTY[2].label },
+  { id: 'fly', name: 'Parapente', acts: [], scale: null, cap: '', fly: true },
+  { id: 'snowshoe', name: 'Raquettes', acts: ['snowshoeing'], scale: null, cap: DIFFICULTY[2].label },
+  { id: 'ice', name: 'Cascade de glace', acts: ['ice_climbing'], scale: null, cap: DIFFICULTY[2].label },
+  { id: 'mtb', name: 'VTT', acts: ['mountain_biking'], scale: null, cap: DIFFICULTY[2].label },
 ];
 
 export const gradesOf = (a: Activity): readonly string[] => a.scale?.values ?? STEPS;
@@ -213,11 +213,12 @@ export function rankIdeas(docs: readonly IdeaDoc[], ask: Ask): Idea[] {
 
 /** Why too little is known to judge a route, in a sentence; '' when enough is. */
 export function thinNote(idea: Idea): string {
-  if (!idea.grade) return 'Its page gives no grade on this scale: check how hard it is before you go.';
-  if (idea.doc.rank <= 1) return 'Its page says very little: read it, and look for other sources before you go.';
+  if (!idea.grade)
+    return 'Sa page ne donne pas de cotation sur cette échelle\u00a0: vérifie sa difficulté avant d’y aller.';
+  if (idea.doc.rank <= 1) return 'Sa page en dit très peu\u00a0: lis-la, et cherche d’autres sources avant d’y aller.';
   if (!idea.doc.reports && !idea.doc.has_line)
     // The season note above has already said nobody reported on it.
-    return 'No track to follow either: little is known about this one.';
+    return 'Pas de trace à suivre non plus\u00a0: on en sait peu sur cet itinéraire.';
   return '';
 }
 
@@ -226,13 +227,15 @@ export function seasonNote(doc: IdeaDoc, month: number | null): string {
   const n = doc.reports;
   const name = month ? (MONTHS[month - 1]?.[1] ?? '') : '';
   const k = doc.in_season ?? 0;
-  if (!n) return 'Nobody has reported on it yet on Camptocamp or Skitour.';
-  if (!name) return n === 1 ? 'One trip report on record.' : `${n} trip reports on record.`;
+  if (!n) return 'Personne n’y a encore raconté de sortie, ni sur Camptocamp ni sur Skitour.';
+  if (!name) return n === 1 ? 'Une sortie racontée.' : `${n} sorties racontées.`;
   if (n === 1)
-    return k ? `Its one trip report is from around ${name}.` : `Its one trip report is from another time of year.`;
-  if (k === n) return `All ${n} of its trip reports are from around ${name}.`;
-  if (k) return `${k} of its ${n} trip reports ${k === 1 ? 'is' : 'are'} from around ${name}.`;
-  return `None of its ${n} trip reports is from around ${name}.`;
+    return k
+      ? `Sa seule sortie racontée a eu lieu vers ${name}.`
+      : `Sa seule sortie racontée a eu lieu à une autre période de l’année.`;
+  if (k === n) return `Ses ${n} sorties racontées ont toutes eu lieu vers ${name}.`;
+  if (k) return `${k} de ses ${n} sorties racontées ${k === 1 ? 'a' : 'ont'} eu lieu vers ${name}.`;
+  return `Aucune de ses ${n} sorties racontées n’a eu lieu vers ${name}.`;
 }
 
 /** The next pick to show: the best not seen yet, a kilometre or more from those on screen, so that five picks
@@ -272,7 +275,7 @@ export function takeoffOf(s: FfvlSite): Takeoff | null {
   const ok = sectorMask(s.wind_orientations_ok);
   return {
     id: s.suid,
-    name: titleCase(s.toponym ?? 'Take-off'),
+    name: titleCase(s.toponym ?? 'Décollage'),
     city: titleCase(s.city ?? ''),
     at: [s.longitude, s.latitude],
     alt: s.altitude ?? 0,
@@ -333,12 +336,12 @@ export function rankTakeoffs(
 /** What the forecast says of a take-off's day, in a sentence. */
 export function whyTakeoff(p: FlyIdea, when: string): string {
   const d = p.day;
-  if (!d) return `No forecast hour is left ${when} between ${FLY_HOURS[0]} and ${FLY_HOURS[1]} h.`;
-  const wind = `${Math.round(d.min)} to ${Math.round(d.max)} km/h, gusts ${Math.round(d.gust)}`;
+  if (!d) return `Il ne reste aucune heure de prévision ${when} entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h.`;
+  const wind = `${Math.round(d.min)} à ${Math.round(d.max)} km/h, rafales à ${Math.round(d.gust)}`;
   if (d.level === 'good')
-    return `The forecast wind fits it ${when} ${d.flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}: ${wind}.`;
-  if (d.level === 'ok') return `The forecast wind is marginal here ${when} (${d.label.toLowerCase()}): ${wind}.`;
-  return `The forecast wind does not fit it ${when} (${d.label.toLowerCase()}): ${wind}.`;
+    return `Le vent prévu lui convient ${when} ${d.flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}\u00a0: ${wind}.`;
+  if (d.level === 'ok') return `Le vent prévu est limite ici ${when} (${d.label.toLowerCase()})\u00a0: ${wind}.`;
+  return `Le vent prévu ne lui convient pas ${when} (${d.label.toLowerCase()})\u00a0: ${wind}.`;
 }
 
 // ---- The feature ----
@@ -467,7 +470,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       `<button type="button" data-act="${a.id}" aria-pressed="false" style="--c:${activityColor(a.fly ? 'paragliding' : a.acts[0])}"><i></i>${escapeHtml(a.name)}</button>`,
   ).join('');
   monthSelect.innerHTML =
-    '<option value="">Any month</option>' +
+    '<option value="">toute l’année</option>' +
     MONTHS.map(([, label], i) => `<option value="${i + 1}">${escapeHtml(label)}</option>`).join('');
   monthSelect.value = String(new Date().getMonth() + 1);
 
@@ -480,15 +483,19 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     const around =
       where === 'region'
         ? region
-          ? `in ${region.name ?? ''}`
-          : 'tap a region'
-        : `within ${km} km${where === 'me' ? ' of you' : ''}`;
+          ? (region.name ?? '')
+          : 'choisis une région'
+        : `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
     const parts = activity.fly
-      ? [tomorrow ? 'Tomorrow' : 'Today', around]
+      ? [tomorrow ? 'Demain' : 'Aujourd’hui', around]
       : [
-          `Up to ${$('#ideas-cap-value').textContent ?? ''}`,
+          `Jusqu’à ${$('#ideas-cap-value').textContent ?? ''}`,
           monthSelect.selectedOptions[0]?.textContent ?? '',
-          daysOf(activity) > 1 ? `${days} days, nights in huts` : up ? `${up} m of ascent at most` : 'any ascent',
+          daysOf(activity) > 1
+            ? `${days} jours, nuits en refuge`
+            : up
+              ? `${up} m de dénivelé au plus`
+              : 'dénivelé indifférent',
           around,
         ];
     $('#ideas-summary').textContent = parts.join(' · ');
@@ -526,14 +533,14 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     $('#ideas-circle-row').hidden = where === 'region';
     $('#ideas-circle-row small').textContent =
       where === 'me'
-        ? 'Around where you are. Tap the map to move the circle, drag its edge to resize it.'
-        : 'Tap the map to move the circle, drag its edge to resize it.';
+        ? 'Autour de toi. Appuie sur la carte pour déplacer le cercle, fais glisser son bord pour changer sa taille.'
+        : 'Appuie sur la carte pour déplacer le cercle, fais glisser son bord pour changer sa taille.';
     $('#ideas-region-row').innerHTML =
       where !== 'region'
         ? ''
         : region
-          ? `In <b>${escapeHtml(region.name ?? '')}</b>. Tap another region on the map to change it.`
-          : 'Tap a region on the map: the avalanche warning regions, roughly a massif each.';
+          ? `Région\u00a0: <b>${escapeHtml(region.name ?? '')}</b>. Appuie sur une autre région de la carte pour en changer.`
+          : 'Appuie sur une région de la carte\u00a0: ce sont les régions des bulletins d’avalanche, à peu près un massif chacune.';
     $('#ideas-region-row').hidden = where !== 'region';
   }
 
@@ -912,7 +919,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
 
   // ---- The picks ----
 
-  const dayWord = (): string => (tomorrow ? 'tomorrow' : 'today');
+  const dayWord = (): string => (tomorrow ? 'demain' : 'aujourd’hui');
 
   /** A pick's card. The whole card is its title's button (`opens` says what it does); Plan and Another sit above. */
   function card(key: string, n: number, photo: string | null, title: string, opens: string, body: string): string {
@@ -921,8 +928,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       <button type="button" class="ideas-open" ${opens}><i class="ideas-n">${n}</i><b>${escapeHtml(title)}</b>${ICON.chevronR}</button>
       ${body}
       <div class="ideas-actions">
-        <button type="button" data-plan>${ICON.plan}Plan the day</button>
-        <button type="button" data-another>${ICON.shuffle}Another</button>
+        <button type="button" data-plan>${ICON.plan}Préparer la sortie</button>
+        <button type="button" data-another>${ICON.shuffle}Une autre</button>
       </div>
     </article>`;
   }
@@ -931,8 +938,10 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     const { doc } = p;
     const cond = CONDITIONS[doc.last_condition ?? ''];
     const meta = [
-      doc.last_report ? `Last report ${fmtDate(doc.last_report)}${cond ? `, ${cond.label.toLowerCase()}` : ''}` : '',
-      q.area.name ? '' : `${fmtKm(p.far)} from the middle`,
+      doc.last_report
+        ? `Dernière sortie le ${fmtDate(doc.last_report)}${cond ? `, conditions ${cond.label.toLowerCase()}` : ''}`
+        : '',
+      q.area.name ? '' : `à ${fmtKm(p.far)} du centre`,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -959,12 +968,16 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       null,
       s.name,
       'data-fly',
-      `<span class="facts">${[s.city, s.alt ? fmtM(s.alt) : '', facing ? `takes ${facing}` : 'wind sectors not given']
+      `<span class="facts">${[
+        s.city,
+        s.alt ? fmtM(s.alt) : '',
+        facing ? `orientation ${facing}` : 'orientation non renseignée',
+      ]
         .filter(Boolean)
         .map((f) => `<span>${escapeHtml(f)}</span>`)
         .join('')}</span>
       <p class="ideas-why" data-level="${p.day?.level ?? 'unknown'}">${escapeHtml(whyTakeoff(p, dayWord()))}</p>
-      ${facing ? '' : '<p class="ideas-thin">FFVL does not say which winds this take-off takes: only the strength of the wind is judged.</p>'}`,
+      ${facing ? '' : '<p class="ideas-thin">La FFVL ne dit pas par quels vents ce décollage fonctionne\u00a0: seule la force du vent est jugée.</p>'}`,
     );
   }
 
@@ -1018,9 +1031,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       return `<details class="ideas-how"><summary>How these are picked</summary><p>${escapeHtml(text)}</p></details>`;
     }
     const text = q.activity.fly
-      ? `Official take-offs from FFVL (France only), with the wind Open-Meteo forecasts at each between ${FLY_HOURS[0]} and ${FLY_HOURS[1]} h, judged as the Fly tab does: its direction against the winds the site takes, its strength and its gusts. Wind alone, never a go: you decide at the launch.`
-      : `From the Camptocamp and Skitour routes ${q.area.name ? `in ${q.area.name}` : 'in your circle'} graded up to ${q.cap}, in this order: a grade close to the one you asked for, the trip reports and how many are from around the month you chose, how recent the latest is, a track to follow, a well-written page, and the distance to the middle.${up ? ' A route whose page gives no ascent is left out.' : ''} Nothing here knows today’s snow, rock or weather.`;
-    return `<details class="ideas-how"><summary>How these are picked</summary><p>${escapeHtml(text)}</p></details>`;
+      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans l’onglet Vol\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
+      : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''} Rien ici ne connaît la neige, le rocher ni la météo du jour.`;
+    return `<details class="ideas-how"><summary>Comment elles sont choisies</summary><p>${escapeHtml(text)}</p></details>`;
   }
 
   function render(loading = false): void {
@@ -1035,22 +1048,22 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       if (picksEl.querySelector('.ideas-pick')) return picksEl.setAttribute('aria-busy', 'true');
       picksEl.innerHTML = '<div class="skeleton ideas-ghost"></div>'.repeat(3);
     } else if (failed) {
-      picksEl.innerHTML = `<p class="empty">The ideas could not be read: ${escapeHtml(failed)}.</p>`;
+      picksEl.innerHTML = `<p class="empty">Impossible de charger les idées : ${escapeHtml(failed)}.</p>`;
     } else if (!shown.length && (q.days ?? 1) > 1) {
-      picksEl.innerHTML = `<p class="empty">No trip of ${q.days ?? 2} days with nights in huts found here: few routes on Camptocamp or Skitour pass by a hut in this circle. Try a bigger circle, fewer days or a harder grade.</p>`;
+      picksEl.innerHTML = `<p class="empty">Aucun parcours de ${q.days ?? 2} jours avec nuits en refuge trouvé ici : peu d’itinéraires de Camptocamp ou de Skitour passent par un refuge dans ce cercle. Essaie un cercle plus grand, moins de jours ou une cotation plus dure.</p>`;
     } else if (!shown.length) {
       picksEl.innerHTML = q.activity.fly
-        ? '<p class="empty">No official take-off here in FFVL’s list, which covers France only. Try a bigger circle, or another region.</p>'
-        : '<p class="empty">Nothing on Camptocamp or Skitour fits that here. Try a bigger circle, a harder grade or another region.</p>';
+        ? '<p class="empty">Aucun décollage officiel ici dans la liste de la FFVL, qui ne couvre que la France. Essaie un cercle plus grand, ou une autre région.</p>'
+        : '<p class="empty">Rien sur Camptocamp ni sur Skitour ne correspond ici. Essaie un cercle plus grand, une cotation plus dure ou une autre région.</p>';
     } else {
       const title = q.activity.fly
-        ? `Take-offs for ${dayWord()}`
+        ? `Décollages pour ${dayWord()}`
         : (q.days ?? 1) > 1
-          ? `${shown.length === 1 ? 'One trip' : `${shown.length} trips`} of ${q.days ?? 2} days`
+          ? `${shown.length === 1 ? 'Un parcours' : `${shown.length} parcours`} de ${q.days ?? 2} jours`
           : shown.length === 1
-            ? 'One idea'
-            : `${shown.length} ideas`;
-      const around = q.area.name ? `in ${q.area.name}` : `within ${km} km${where === 'me' ? ' of you' : ''}`;
+            ? 'Une idée'
+            : `${shown.length} idées`;
+      const around = q.area.name || `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
       picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)} <small>${escapeHtml(around)}</small></h3>
         ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : 'site' in p ? flyCard(p, i + 1) : tripCard(p, i + 1, q))).join('')}
         ${howPicked(q)}`;
@@ -1189,7 +1202,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     if (closest(e, '[data-another]')) {
       const others = shown.filter((p) => p !== pick);
       const next = nextPick(ranked, others, seen);
-      if (!next) return toast('No other idea fits what you asked here.');
+      if (!next) return toast('Aucune autre idée ne correspond à ta demande ici.');
       seen.add(next.key);
       shown = shown.map((p) => (p === pick ? next : p));
       render();
@@ -1213,7 +1226,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
 
   function chooseWhere(w: Where): void {
     if (w === 'me') {
-      if (!navigator.geolocation) return toast('This browser cannot say where you are: drag the circle instead.');
+      if (!navigator.geolocation)
+        return toast('Ce navigateur ne sait pas dire où tu es\u00a0: déplace plutôt le cercle.');
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => {
           where = 'me';
@@ -1222,7 +1236,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
           frame();
           void ask();
         },
-        () => toast('Your position is not available: drag the circle where you want to go.'),
+        () => toast('Ta position n’est pas disponible\u00a0: déplace le cercle là où tu veux aller.'),
       );
       return;
     }

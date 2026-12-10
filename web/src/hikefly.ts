@@ -102,13 +102,13 @@ const LAYERS = ['hikefly-lines', 'hikefly-takeoffs'];
 const ref = (w: Pick<WalkProperties, 'source' | 'id'>): string => `${w.source}/${w.id}`;
 
 function walkCard(w: WalkProperties): string {
-  const sub = w.takeoff ? `Walk up to ${w.takeoff}` : 'Walk up to the top';
+  const sub = w.takeoff ? `Montée à pied vers ${w.takeoff}` : 'Montée à pied vers le sommet';
   const top = w.takeoff_alt ?? w.top;
   const facts = [
     w.up && `<span>↑ ${fmtM(w.up)}</span>`,
     top && `<span>▲ ${fmtM(top)}</span>`,
-    w.flights && `<span>${w.flights} ${w.flights === 1 ? 'flight' : 'flights'}</span>`,
-    !w.has_line && '<span>No line drawn</span>',
+    w.flights && `<span>${w.flights} ${w.flights === 1 ? 'vol' : 'vols'}</span>`,
+    !w.has_line && '<span>Pas de ligne</span>',
   ]
     .filter(Boolean)
     .join('');
@@ -128,7 +128,7 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
     if (map.getSource('hikefly')) return;
     const credit = {
       attribution:
-        'Hike &amp; fly from <a href="https://www.camptocamp.org">Camptocamp</a> outings and <a href="https://federation.ffvl.fr">FFVL</a> sites',
+        'Marche et vol d’après les sorties <a href="https://www.camptocamp.org">Camptocamp</a> et les sites <a href="https://federation.ffvl.fr">FFVL</a>',
     };
     map.addSource('hikefly', { type: 'geojson', data: EMPTY, ...credit });
     map.addSource('hikefly-open', { type: 'geojson', data: EMPTY });
@@ -206,7 +206,8 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
       shown = new Map();
       if (map.getSource('hikefly')) geojsonSource(map, 'hikefly').setData(EMPTY);
       if (el) el.innerHTML = '';
-      if (el && flying()) el.innerHTML = '<p class="empty">Zoom in on a valley to see its walks up to a take-off.</p>';
+      if (el && flying())
+        el.innerHTML = '<p class="empty">Zoome sur une vallée pour voir ses montées à pied vers un décollage.</p>';
       return;
     }
     abort = new AbortController();
@@ -218,11 +219,12 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
         const first = walks.features.slice(0, 20).map((f) => walkCard(f.properties));
         el.innerHTML = first.length
           ? first.join('')
-          : '<p class="empty">No walk up to a take-off is known in view yet.</p>';
+          : '<p class="empty">Aucune montée à pied vers un décollage n’est connue ici pour l’instant.</p>';
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
-      if (el) el.innerHTML = `<p class="empty">The hike &amp; fly walks are offline (${escapeHtml(String(err))}).</p>`;
+      if (el)
+        el.innerHTML = `<p class="empty">Impossible de charger les montées marche et vol (${escapeHtml(String(err))}).</p>`;
     }
   }
 
@@ -252,10 +254,10 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
       .setLngLat(e.lngLat)
       .setHTML(
         `<i class="tip-bar" style="background:${WALKING}"></i>
-        <small class="tip-kind">Hike &amp; fly${w.takeoff ? ` · to ${escapeHtml(w.takeoff)}` : ''}</small>
+        <small class="tip-kind">Marche et vol${w.takeoff ? ` · vers ${escapeHtml(w.takeoff)}` : ''}</small>
         <b>${escapeHtml(w.name)}</b>
         ${w.up ? `<span class="facts"><span>↑ ${fmtM(w.up)}</span></span>` : ''}
-        <small class="tip-hint">Click for the walk, the take-off and the landing</small>`,
+        <small class="tip-hint">Clique pour la montée, le décollage et l’atterrissage</small>`,
       )
       .addTo(map);
   });
@@ -336,40 +338,40 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
   function launchButton(w: WalkDetail): string {
     const t = w.takeoff;
     if (t?.source === 'ffvl')
-      return `<button type="button" class="pill primary" data-fly-site="${t.id}">Launch card</button>`;
+      return `<button type="button" class="pill primary" data-fly-site="${t.id}">Fiche de déco</button>`;
     const facing = facingOf(t?.wind_ok);
-    return `<button type="button" class="pill primary" data-fly-spot="${w.lon.toFixed(5)},${w.lat.toFixed(5)}" data-fly-name="${escapeHtml(t?.name ?? w.name)}"${facing == null ? '' : ` data-fly-facing="${facing}"`}>Launch card</button>`;
+    return `<button type="button" class="pill primary" data-fly-spot="${w.lon.toFixed(5)},${w.lat.toFixed(5)}" data-fly-name="${escapeHtml(t?.name ?? w.name)}"${facing == null ? '' : ` data-fly-facing="${facing}"`}>Fiche de déco</button>`;
   }
 
   function takeoffBlock(w: WalkDetail): string {
     const t = w.takeoff;
     const STATUS: Record<string, string> = {
-      actif_autorisation_systematique_requise: 'An authorisation is needed before every flight here.',
-      interdit_sauf_autorisation: 'Flying here is forbidden unless you hold an authorisation.',
-      non_praticable_temporaire: 'This take-off is closed for now.',
+      actif_autorisation_systematique_requise: 'Une autorisation est nécessaire avant chaque vol ici.',
+      interdit_sauf_autorisation: 'Le vol est interdit ici, sauf autorisation.',
+      non_praticable_temporaire: 'Ce décollage est fermé pour l’instant.',
     };
     const winds = !t?.wind_ok?.length
       ? ''
       : t.wind_ok.length >= 8
-        ? '<p>It faces every way: it can be launched in a wind from any side.</p>'
-        : `<p>It takes the wind from ${escapeHtml(sectorList(t.wind_ok))}${t.wind_bad?.length ? `, not from ${escapeHtml(sectorList(t.wind_bad))}` : ''}.</p>`;
+        ? '<p>Il prend le vent de tous les secteurs.</p>'
+        : `<p>Il prend le vent de secteur ${escapeHtml(sectorList(t.wind_ok))}${t.wind_bad?.length ? `, pas de secteur ${escapeHtml(sectorList(t.wind_bad))}` : ''}.</p>`;
     const body = t
-      ? `<div class="park"><span><b>${escapeHtml(t.name)}</b><small>${escapeHtml([t.elevation && fmtM(t.elevation), t.source === 'ffvl' ? 'FFVL site' : 'Camptocamp take-off'].filter(Boolean).join(' · '))}</small></span><a href="${escapeHtml(t.url)}" target="_blank" rel="noopener">${t.source === 'ffvl' ? 'FFVL sheet' : 'Camptocamp'}</a></div>
+      ? `<div class="park"><span><b>${escapeHtml(t.name)}</b><small>${escapeHtml([t.elevation && fmtM(t.elevation), t.source === 'ffvl' ? 'Site FFVL' : 'Décollage Camptocamp'].filter(Boolean).join(' · '))}</small></span><a href="${escapeHtml(t.url)}" target="_blank" rel="noopener">${t.source === 'ffvl' ? 'Fiche FFVL' : 'Camptocamp'}</a></div>
         ${winds}${t.status && STATUS[t.status] ? `<p class="note">${STATUS[t.status]}</p>` : ''}`
-      : '<p class="note">No take-off is on record where this walk ends: the launch card reads the slope at its top from the terrain, so check it on the ground.</p>';
-    return `<section><h3>The take-off</h3>${body}<div class="button-row">${launchButton(w)}</div></section>`;
+      : '<p class="note">Aucun décollage n’est répertorié là où cette montée se termine\u00a0: la fiche de déco lit la pente du sommet sur le relief, vérifie-la donc sur place.</p>';
+    return `<section><h3>Le décollage</h3>${body}<div class="button-row">${launchButton(w)}</div></section>`;
   }
 
   function landingBlock(w: WalkDetail): string {
     const l = w.landing;
     if (!l)
-      return '<section><h3>The landing</h3><p class="note">No landing is on record near this take-off. Find one before you walk up.</p></section>';
+      return '<section><h3>L’atterrissage</h3><p class="note">Aucun atterrissage n’est répertorié près de ce décollage. Trouves-en un avant de monter.</p></section>';
     const g = glide({ lon: w.lon, lat: w.lat, elevation: w.takeoff?.elevation ?? w.top ?? undefined }, l);
     const how =
       g.drop != null && g.ratio != null
-        ? `It is ${fmtKm(g.metres)} from the take-off and ${fmtM(g.drop)} lower, a glide of ${g.ratio} to 1 in still air.`
-        : `It is ${fmtKm(g.metres)} from the take-off.`;
-    return `<section><h3>The landing</h3>${parkingRow(l.name, [l.elevation && fmtM(l.elevation), l.source === 'ffvl' ? 'FFVL site' : 'Camptocamp landing'].filter(Boolean).join(' · '), [l.lon, l.lat])}<p>${how}</p></section>`;
+        ? `Il est à ${fmtKm(g.metres)} du décollage et ${fmtM(g.drop)} plus bas, soit une finesse de ${g.ratio} en air calme.`
+        : `Il est à ${fmtKm(g.metres)} du décollage.`;
+    return `<section><h3>L’atterrissage</h3>${parkingRow(l.name, [l.elevation && fmtM(l.elevation), l.source === 'ffvl' ? 'Site FFVL' : 'Atterrissage Camptocamp'].filter(Boolean).join(' · '), [l.lon, l.lat])}<p>${how}</p></section>`;
   }
 
   function walkBlock(w: WalkDetail): string {
@@ -377,33 +379,33 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
     const metres = trackParts(w.line).reduce((sum, p) => sum + lineLength(p), 0);
     const pace =
       metres && w.up
-        ? `<p>About ${formatDuration(estimateHours(metres, w.up, 0, 'hike'))} on foot for ${fmtKm(metres)} and ${fmtM(w.up)} up, at a hiker's pace (DIN 33466). With a wing on your back, yours will differ.</p>`
+        ? `<p>Environ ${formatDuration(estimateHours(metres, w.up, 0, 'hike'))} à pied pour ${fmtKm(metres)} et ${fmtM(w.up)} de dénivelé, au rythme d’un randonneur (DIN 33466). Avec une voile sur le dos, le tien sera différent.</p>`
         : '';
     const track = w.walk.track_of;
-    return `<section><h3>The walk</h3>
+    return `<section><h3>La montée</h3>
       ${pace}
-      ${w.walk.text ? `<div class="text">${renderText(w.walk.text)}</div><p class="credit">The walk as the take-off's FFVL sheet tells it.</p>` : ''}
-      ${start ? parkingRow('Where the walk starts', 'The start of the line', start, w.name) : ''}
-      ${track ? `<p class="note">This route has no line of its own: the map shows the GPS track of <button type="button" data-doc="c2c/outing/${track.id}"><b>${escapeHtml(track.title)}</b></button>${track.author ? ` by ${escapeHtml(track.author)}` : ''}, as it was recorded.</p>` : ''}
-      ${w.walk.route ? `<div class="button-row"><button type="button" class="pill" data-doc="c2c/route/${w.walk.route}">The route's page</button></div>` : ''}
+      ${w.walk.text ? `<div class="text">${renderText(w.walk.text)}</div><p class="credit">La montée telle que la décrit la fiche FFVL du décollage.</p>` : ''}
+      ${start ? parkingRow('Départ de la montée', 'Le début de la ligne', start, w.name) : ''}
+      ${track ? `<p class="note">Cet itinéraire n’a pas de ligne à lui\u00a0: la carte montre la trace GPS de <button type="button" data-doc="c2c/outing/${track.id}"><b>${escapeHtml(track.title)}</b></button>${track.author ? ` par ${escapeHtml(track.author)}` : ''}, telle qu’elle a été enregistrée.</p>` : ''}
+      ${w.walk.route ? `<div class="button-row"><button type="button" class="pill" data-doc="c2c/route/${w.walk.route}">La page de l’itinéraire</button></div>` : ''}
     </section>`;
   }
 
   function render(w: WalkDetail): void {
     const top = w.takeoff?.elevation ?? w.top;
     const tiles = [
-      ['Ascent', w.up && fmtM(w.up)],
-      ['Take-off', top && fmtM(top)],
-      ['Landing', w.landing?.elevation && fmtM(w.landing.elevation)],
-      ['Flights reported', w.flights || null],
+      ['Dénivelé', w.up && fmtM(w.up)],
+      ['Décollage', top && fmtM(top)],
+      ['Atterrissage', w.landing?.elevation && fmtM(w.landing.elevation)],
+      ['Vols racontés', w.flights || null],
     ].filter(([, v]) => v);
     const reports = w.reports.length
       ? w.reports.map(card).join('')
-      : '<p class="empty">No Camptocamp outing around here says paragliding yet.</p>';
-    const by = w.source === 'ffvl' ? 'FFVL' : 'Camptocamp contributors';
+      : '<p class="empty">Aucune sortie Camptocamp des environs ne parle de parapente pour l’instant.</p>';
+    const by = w.source === 'ffvl' ? 'FFVL' : 'contributeurs Camptocamp';
     $('#hikefly').innerHTML = `
       <header class="detail-head">
-        <p class="eyebrow" style="color:${FLYING}">Hike &amp; fly</p>
+        <p class="eyebrow" style="color:${FLYING}">Marche et vol</p>
         <h2 tabindex="-1">${escapeHtml(w.name)}</h2>
         <p class="sub">${escapeHtml((w.areas ?? []).join(' · '))}</p>
         <dl class="stat-grid">${tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -411,8 +413,8 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
       ${walkBlock(w)}
       ${takeoffBlock(w)}
       ${landingBlock(w)}
-      <section><h3>Trip reports</h3>${reports}</section>
-      <p class="credit">Walk © ${by} · <a href="${escapeHtml(w.url)}" target="_blank" rel="noopener">${escapeHtml(w.license.replace(/-/g, ' '))}</a>. Take-offs and landings from <a href="https://federation.ffvl.fr" target="_blank" rel="noopener">FFVL</a> (Licence Ouverte 2.0) and Camptocamp (CC BY-SA 3.0). Trip reports © their authors on Camptocamp (CC BY-NC-ND 3.0). A walk ends at the take-off Camptocamp links it to, or one its line passes within 300 m of: check the take-off, the landing and the airspace before you go up.</p>`;
+      <section><h3>Sorties</h3>${reports}</section>
+      <p class="credit">Montée © ${by} · <a href="${escapeHtml(w.url)}" target="_blank" rel="noopener">${escapeHtml(w.license.replace(/-/g, ' '))}</a>. Décollages et atterrissages\u00a0: <a href="https://federation.ffvl.fr" target="_blank" rel="noopener">FFVL</a> (Licence Ouverte 2.0) et Camptocamp (CC BY-SA 3.0). Sorties © leurs auteurs sur Camptocamp (CC BY-NC-ND 3.0). Une montée se termine au décollage auquel Camptocamp la relie, ou à celui dont sa ligne passe à moins de 300 m\u00a0: vérifie le décollage, l’atterrissage et l’espace aérien avant de monter.</p>`;
     focusHeading($('#hikefly'));
   }
 
@@ -427,7 +429,7 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
       render(w);
       frame(w);
     } catch (err) {
-      $('#hikefly').innerHTML = `<p class="empty">Could not open this walk (${escapeHtml(String(err))}).</p>`;
+      $('#hikefly').innerHTML = `<p class="empty">Impossible d’ouvrir cette montée (${escapeHtml(String(err))}).</p>`;
     }
   }
 

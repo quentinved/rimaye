@@ -15,10 +15,10 @@ test('legend: every printed grade falls in the step it is printed under', () => 
 
 test('legend: one row per grading scale of the activities shown', () => {
   const html = legend(['skitouring', 'mountain_climbing', 'snow_ice_mixed']);
-  assert.ok(html.includes('<b>Ski</b>') && html.includes('<b>Alpine</b>'));
-  assert.equal(html.match(/<b>Alpine<\/b>/g)?.length, 1);
-  assert.ok(!html.includes('<b>Hiking</b>'));
-  assert.ok(legend().includes('Not graded'));
+  assert.ok(html.includes('<b>Ski</b>') && html.includes('<b>Alpinisme</b>'));
+  assert.equal(html.match(/<b>Alpinisme<\/b>/g)?.length, 1);
+  assert.ok(!html.includes('<b>Rando</b>'));
+  assert.ok(legend().includes('Non coté'));
 });
 
 test('legend: a chip per step, all lit until some are kept, then only those', () => {
@@ -26,7 +26,7 @@ test('legend: a chip per step, all lit until some are kept, then only those', ()
   const html = legend([], new Set([2]));
   assert.equal(html.match(/data-diff=/g)?.length, 5);
   assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
-  assert.match(html, /data-diff="2" aria-pressed="true"[^>]*>.*?Moderate/);
+  assert.match(html, /data-diff="2" aria-pressed="true"[^>]*>.*?Moyen/);
 });
 
 test('legend: the first press keeps one alone, the last one kept or all of them brings everything back', () => {

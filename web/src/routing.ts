@@ -43,18 +43,23 @@ export interface LegOptions {
 }
 
 export const DISCIPLINES: Record<Discipline, DisciplineInfo> = {
-  hike: { label: 'Hike', color: '#f0772a', modes: ['trail', 'terrain', 'straight'], known: 'hiking,mountain_climbing' },
-  run: { label: 'Trail run', color: '#eab308', modes: ['trail', 'terrain', 'straight'], known: 'hiking' },
-  mtb: { label: 'MTB', color: '#1f9d55', modes: ['trail', 'straight'], known: 'mountain_biking' },
+  hike: {
+    label: 'Randonnée',
+    color: '#f0772a',
+    modes: ['trail', 'terrain', 'straight'],
+    known: 'hiking,mountain_climbing',
+  },
+  run: { label: 'Trail', color: '#eab308', modes: ['trail', 'terrain', 'straight'], known: 'hiking' },
+  mtb: { label: 'VTT', color: '#1f9d55', modes: ['trail', 'straight'], known: 'mountain_biking' },
   skitour: {
-    label: 'Ski tour',
+    label: 'Ski de rando',
     color: '#2f6fec',
     modes: ['terrain', 'trail', 'straight'],
     known: 'skitouring',
     limit: true,
   },
   snowshoe: {
-    label: 'Snowshoe',
+    label: 'Raquettes',
     color: '#8b5cf6',
     modes: ['terrain', 'trail', 'straight'],
     known: 'snowshoeing,skitouring',
@@ -64,20 +69,20 @@ export const DISCIPLINES: Record<Discipline, DisciplineInfo> = {
 
 export const MODES: Record<Mode, { label: string; hint: (discipline: Discipline) => string }> = {
   trail: {
-    label: 'Trails',
+    label: 'Sentiers',
     hint: () =>
-      'Follows paths and tracks. Where your point is away from any path, the line crosses the terrain to reach it (dashed).',
+      'Suit les sentiers et les chemins. Là où ton point est loin de tout sentier, la ligne traverse le terrain pour le rejoindre (en pointillés).',
   },
   terrain: {
     label: 'Terrain',
     hint: (d) =>
       DISCIPLINES[d].limit
-        ? 'Finds the line across the terrain: a gentle track angle, away from slopes over your limit, along known itineraries where there are some.'
-        : 'Finds a walkable line across open terrain, along known itineraries where there are some.',
+        ? 'Cherche la ligne à travers le terrain\u00a0: une trace en pente douce, à l’écart des pentes au-dessus de ta limite, le long des itinéraires connus là où il y en a.'
+        : 'Cherche une ligne praticable à pied à travers le terrain, le long des itinéraires connus là où il y en a.',
   },
   straight: {
-    label: 'Straight',
-    hint: () => 'Draws exactly where you click, ignoring paths. Pick Trails to follow them.',
+    label: 'Ligne droite',
+    hint: () => 'Trace exactement là où tu cliques, sans tenir compte des sentiers. Choisis Sentiers pour les suivre.',
   },
 };
 
@@ -150,8 +155,8 @@ export async function routeLeg(a: LngLat, b: LngLat, how: LegOptions): Promise<L
     const trail = await alongTrails(a, b, how);
     if (trail) return trail;
     if (!crossesTerrain(discipline))
-      return straight(a, b, 'No rideable way found between these points: straight line.');
-    note = 'No path between these points: a line across the terrain instead.';
+      return straight(a, b, 'Aucun chemin roulable entre ces points\u00a0: ligne droite.');
+    note = 'Aucun sentier entre ces points\u00a0: une ligne à travers le terrain à la place.';
   }
   const path = await acrossTerrain(a, b, { discipline, limit });
   if (path) return { coords: path, off: [[0, path.length - 1]], note };
@@ -159,7 +164,7 @@ export async function routeLeg(a: LngLat, b: LngLat, how: LegOptions): Promise<L
     a,
     b,
     haversine(a, b) > MAX_TERRAIN_LEG
-      ? `These points are more than ${MAX_TERRAIN_LEG / 1000} km apart: straight line. Add a point in between.`
-      : 'No way found across this terrain: straight line.',
+      ? `Ces points sont à plus de ${MAX_TERRAIN_LEG / 1000} km l’un de l’autre\u00a0: ligne droite. Ajoute un point entre les deux.`
+      : 'Aucun passage trouvé à travers ce terrain\u00a0: ligne droite.',
   );
 }

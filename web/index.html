@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Rimaye · all the mountains in one place</title>
-  <meta name="description" content="Free 3D mountain map with every Camptocamp itinerary and outing, real winter satellite imagery, slope angles and an itinerary planner.">
+  <title>Rimaye · toutes les montagnes en un seul endroit</title>
+  <meta name="description" content="Une carte 3D gratuite de la montagne, avec tous les itinéraires et toutes les sorties de Camptocamp, la neige vue par satellite l’hiver, l’angle des pentes et de quoi préparer ta sortie.">
   <meta name="theme-color" content="#12141a">
   <!-- ?v=letter: browsers keep a site's icon long after it changes; a new address makes them fetch this one. -->
   <link rel="icon" href="favicon.ico?v=letter" sizes="32x32">
@@ -14,12 +14,12 @@
   <!-- What a shared link shows in a message or a post. Messaging apps keep a card's picture by its address, hence ?v. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Rimaye">
-  <meta property="og:title" content="Rimaye: all the mountains in one place (beta)">
-  <meta property="og:description" content="Every Camptocamp itinerary on a 3D map, with slope angles, the sun at any hour, winter satellite imagery, avalanche danger and wind.">
+  <meta property="og:title" content="Rimaye&nbsp;: toutes les montagnes en un seul endroit (bêta)">
+  <meta property="og:description" content="Tous les itinéraires de Camptocamp sur une carte 3D, avec l’angle des pentes, le soleil à toute heure, la neige vue par satellite, le risque d’avalanche et le vent.">
   <meta property="og:image" content="https://versant.quentinvedrenne.com/og.png?v=letter">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Rimaye's logo, an R with a glacier crack through it, and its line: all the mountains in one place.">
+  <meta property="og:image:alt" content="Le logo de Rimaye, un R traversé par une crevasse de glacier, et sa devise&nbsp;: toutes les montagnes en un seul endroit.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700|unbounded:700&display=swap">
@@ -42,154 +42,154 @@
 </head>
 <!-- sheet-collapsed: a phone opens on the map, its sheet folded down to its first line (panel.ts). -->
 <body data-view="explore" data-season="summer" class="sheet-collapsed">
-  <div id="map" aria-label="3D map"></div>
+  <div id="map" aria-label="Carte 3D"></div>
 
-  <aside id="sidebar" class="sidebar glass" aria-label="Itineraries">
-    <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Panel width: drag, or use the arrow keys" title="Drag to widen the panel, double-click for its usual width" tabindex="0"></div>
+  <aside id="sidebar" class="sidebar glass" aria-label="Itinéraires">
+    <div id="side-edge" class="side-edge" role="separator" aria-orientation="vertical" aria-label="Largeur du panneau&nbsp;: fais glisser, ou utilise les flèches du clavier" title="Fais glisser pour élargir le panneau, double-clique pour sa largeur habituelle" tabindex="0"></div>
 
     <header class="brand">
-      <a class="logo" href="/" aria-label="Rimaye, home"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z" fill="#fff"/><path d="M6 28V20Q6 12 14 12H50Q58 12 58 20V27L52 30 46 26 39 32 33 27 26 33 19 26.5 13 32Z" fill="#b9d3ee"/><path d="M6 28 13 32 19 26.5 26 33 33 27 39 32 46 26 52 30 58 27 52 32.5 46 30 39 37 33 32.5 26 38 19 30.5 13 34.5Z" fill="#12306b"/><path d="M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z" fill="none" stroke="#12306b" stroke-width="2.6"/></svg><span>Rimaye</span></a>
-      <button type="button" class="beta" data-board title="Rimaye is in beta: the roadmap, what’s new, and your feedback">Beta</button>
-      <button type="button" class="icon-btn" data-welcome aria-label="How Rimaye works" title="How Rimaye works"><span data-icon="help"></span></button>
-      <button type="button" class="icon-btn safety-open" data-safety="guide" aria-label="Safety basics" title="Safety basics: what to check, what to bring, who to call"><span data-icon="shield"></span></button>
+      <a class="logo" href="/" aria-label="Rimaye, accueil"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z" fill="#fff"/><path d="M6 28V20Q6 12 14 12H50Q58 12 58 20V27L52 30 46 26 39 32 33 27 26 33 19 26.5 13 32Z" fill="#b9d3ee"/><path d="M6 28 13 32 19 26.5 26 33 33 27 39 32 46 26 52 30 58 27 52 32.5 46 30 39 37 33 32.5 26 38 19 30.5 13 34.5Z" fill="#12306b"/><path d="M14 12H50Q58 12 58 20V48Q58 56 50 56H14Q6 56 6 48V20Q6 12 14 12Z" fill="none" stroke="#12306b" stroke-width="2.6"/></svg><span>Rimaye</span></a>
+      <button type="button" class="beta" data-board title="Rimaye est en bêta&nbsp;: la feuille de route, les nouveautés et ton avis">Bêta</button>
+      <button type="button" class="icon-btn" data-welcome aria-label="Comment marche Rimaye" title="Comment marche Rimaye"><span data-icon="help"></span></button>
+      <button type="button" class="icon-btn safety-open" data-safety="guide" aria-label="Les bases de la sécurité" title="Les bases de la sécurité&nbsp;: quoi vérifier, quoi prendre, qui appeler"><span data-icon="shield"></span></button>
     </header>
 
     <nav class="tabbar" aria-label="Sections">
-      <button type="button" data-tab="explore" aria-current="page"><span data-icon="explore"></span>Explore</button>
-      <button type="button" data-tab="ideas" title="Not sure where to go? Five places worth the day"><span data-icon="sparkle"></span>Ideas</button>
-      <button type="button" data-tab="plan"><span data-icon="plan"></span>Plan</button>
-      <button type="button" id="topo-button" data-topo-open aria-haspopup="dialog" title="A topo: draw your line on a photo of the face, mark the belays, share the picture"><span data-icon="pen"></span>Topo</button>
-      <button type="button" data-tab="saved"><span data-icon="saved"></span>Saved</button>
-      <button type="button" data-tab="fly"><span data-icon="fly"></span>Fly</button>
+      <button type="button" data-tab="explore" aria-current="page"><span data-icon="explore"></span>Explorer</button>
+      <button type="button" data-tab="ideas" title="Tu ne sais pas où aller&#8239;? Cinq endroits qui valent la journée"><span data-icon="sparkle"></span>Idées</button>
+      <button type="button" data-tab="plan"><span data-icon="plan"></span>Préparer</button>
+      <button type="button" id="topo-button" data-topo-open aria-haspopup="dialog" title="Un topo&nbsp;: dessine ta ligne sur une photo de la face, marque les relais, partage l’image"><span data-icon="pen"></span>Topo</button>
+      <button type="button" data-tab="saved"><span data-icon="saved"></span>Enregistrés</button>
+      <button type="button" data-tab="fly"><span data-icon="fly"></span>Vol</button>
     </nav>
 
     <div class="search">
       <span class="search-icon" data-icon="search"></span>
-      <label class="sr-only" for="search">Search summits, routes and places</label>
-      <input id="search" type="search" role="combobox" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" placeholder="Search a summit, a hut, a route" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <label class="sr-only" for="search">Rechercher des sommets, des itinéraires et des lieux</label>
+      <input id="search" type="search" role="combobox" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" placeholder="Sommet, refuge, itinéraire…" autocomplete="off" spellcheck="false" enterkeyhint="search">
       <kbd aria-hidden="true">/</kbd>
     </div>
 
     <div class="chips-row">
-      <button type="button" id="filters-button" class="filters-button" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span>Filters<b id="filters-badge" class="badge" hidden></b></button>
-      <div class="seg season" role="group" aria-label="Season">
-        <button type="button" data-season="summer" aria-pressed="true"><span data-icon="sun"></span>Summer</button>
-        <button type="button" data-season="winter" aria-pressed="false"><span data-icon="snow"></span>Winter</button>
+      <button type="button" id="filters-button" class="filters-button" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span>Filtres<b id="filters-badge" class="badge" hidden></b></button>
+      <div class="seg season" role="group" aria-label="Saison">
+        <button type="button" data-season="summer" aria-pressed="true"><span data-icon="sun"></span>Été</button>
+        <button type="button" data-season="winter" aria-pressed="false"><span data-icon="snow"></span>Hiver</button>
       </div>
     </div>
     <!-- On a phone, the part of the panel a finger moves: the search and the tabs stay where they are (style.css). -->
     <div class="sheet">
-    <button id="sheet-grab" class="grabber" type="button" aria-label="Open the panel" aria-expanded="false"></button>
+    <button id="sheet-grab" class="grabber" type="button" aria-label="Ouvrir le panneau" aria-expanded="false"></button>
     <div id="filters" class="filters" hidden>
       <fieldset class="filter-group"><legend>Terrain</legend>
-        <div class="slider"><span>Ascent <output id="f-ascent-value">Any</output></span><div class="range" id="f-ascent"><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum ascent"><input type="range" min="0" max="3000" step="100" value="3000" aria-label="Maximum ascent"></div></div>
-        <div class="slider"><span>Top altitude <output id="f-top-value">Any</output></span><div class="range" id="f-top"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum top altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum top altitude"></div></div>
-        <label class="slider" id="f-grade-row" hidden><span>Max difficulty <output id="f-grade-value">Any</output></span><input id="f-grade" type="range" min="0" step="1"></label>
-        <div class="slider aspect-row"><span>Aspect<small>Which way the slope faces. Pick none for all of them.</small></span><div class="chips aspects rose" id="f-asp" role="group" aria-label="Aspect"></div></div>
+        <div class="slider"><span>Dénivelé <output id="f-ascent-value">Indifférent</output></span><div class="range" id="f-ascent"><input type="range" min="0" max="3000" step="100" value="0" aria-label="Dénivelé, au moins"><input type="range" min="0" max="3000" step="100" value="3000" aria-label="Dénivelé, au plus"></div></div>
+        <div class="slider"><span>Altitude max <output id="f-top-value">Indifférent</output></span><div class="range" id="f-top"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Altitude max, au moins"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Altitude max, au plus"></div></div>
+        <label class="slider" id="f-grade-row" hidden><span>Difficulté max <output id="f-grade-value">Indifférent</output></span><input id="f-grade" type="range" min="0" step="1"></label>
+        <div class="slider aspect-row"><span>Orientation<small>Vers où regarde la pente. Aucune cochée&nbsp;: toutes.</small></span><div class="chips aspects rose" id="f-asp" role="group" aria-label="Orientation"></div></div>
       </fieldset>
-      <fieldset class="filter-group"><legend>Lines</legend>
+      <fieldset class="filter-group"><legend>Lignes</legend>
         <div class="slider"><span>Source</span><div class="chips aspects" id="f-src" role="group" aria-label="Source"></div></div>
-        <div class="slider"><span>Line to follow (GPX)</span><div class="seg small" id="f-line" role="group" aria-label="Line to follow">
-          <button type="button" data-line="" aria-pressed="true">Any</button><button type="button" data-line="true" aria-pressed="false">With a line</button><button type="button" data-line="false" aria-pressed="false">Without</button>
+        <div class="slider"><span>Ligne à suivre (GPX)</span><div class="seg small" id="f-line" role="group" aria-label="Ligne à suivre">
+          <button type="button" data-line="" aria-pressed="true">Tout</button><button type="button" data-line="true" aria-pressed="false">Avec</button><button type="button" data-line="false" aria-pressed="false">Sans</button>
         </div></div>
       </fieldset>
-      <fieldset class="filter-group"><legend>On the map</legend>
-        <label class="row-toggle"><span>Itineraries</span><input type="checkbox" class="switch" id="show-routes" checked></label>
-        <label class="row-toggle"><span>Outings</span><input type="checkbox" class="switch" id="show-outings" checked></label>
-        <div class="slider"><span>Outings on the map from</span><div class="seg small" role="group" aria-label="Outings on the map from" id="period">
-          <button type="button" data-period="30" aria-pressed="true">30 days</button>
-          <button type="button" data-period="season" aria-pressed="false">Season</button>
-          <button type="button" data-period="all" aria-pressed="false">All time</button>
+      <fieldset class="filter-group"><legend>Sur la carte</legend>
+        <label class="row-toggle"><span>Itinéraires</span><input type="checkbox" class="switch" id="show-routes" checked></label>
+        <label class="row-toggle"><span>Sorties</span><input type="checkbox" class="switch" id="show-outings" checked></label>
+        <div class="slider"><span>Sorties sur la carte depuis</span><div class="seg small" role="group" aria-label="Sorties sur la carte depuis" id="period">
+          <button type="button" data-period="30" aria-pressed="true">30 jours</button>
+          <button type="button" data-period="season" aria-pressed="false">La saison</button>
+          <button type="button" data-period="all" aria-pressed="false">Toujours</button>
         </div></div>
       </fieldset>
-      <fieldset id="f-crag" class="filter-group" hidden><legend>Crags</legend>
-        <div class="slider"><span>Crag style</span><div class="chips aspects" id="f-style" role="group" aria-label="Crag style"></div></div>
-        <div class="slider"><span>Walk from the car</span><div class="seg small" id="f-walk" role="group" aria-label="Walk from the car">
-          <button type="button" data-walk="" aria-pressed="true">Any</button><button type="button" data-walk="10" aria-pressed="false">≤ 10 min</button><button type="button" data-walk="20" aria-pressed="false">≤ 20 min</button><button type="button" data-walk="45" aria-pressed="false">≤ 45 min</button>
+      <fieldset id="f-crag" class="filter-group" hidden><legend>Sites d’escalade</legend>
+        <div class="slider"><span>Type de site</span><div class="chips aspects" id="f-style" role="group" aria-label="Type de site"></div></div>
+        <div class="slider"><span>Marche depuis la voiture</span><div class="seg small" id="f-walk" role="group" aria-label="Marche depuis la voiture">
+          <button type="button" data-walk="" aria-pressed="true">Tout</button><button type="button" data-walk="10" aria-pressed="false">≤ 10 min</button><button type="button" data-walk="20" aria-pressed="false">≤ 20 min</button><button type="button" data-walk="45" aria-pressed="false">≤ 45 min</button>
         </div></div>
-        <label class="slider"><span>Good in</span><select id="f-month" class="pill"></select></label>
-        <label class="row-toggle"><span>With a topo book</span><input type="checkbox" class="switch" id="f-topo"></label>
-        <label class="row-toggle"><span>Safe for children at the foot</span><input type="checkbox" class="switch" id="f-kids"></label>
-        <label class="row-toggle"><span>Sheltered from rain</span><input type="checkbox" class="switch" id="f-rain"></label>
-        <p class="footnote">Aspect and top altitude apply to crags too. A crag whose pages do not say is left out by that filter.</p>
+        <label class="slider"><span>Bon en</span><select id="f-month" class="pill"></select></label>
+        <label class="row-toggle"><span>Avec un topo papier</span><input type="checkbox" class="switch" id="f-topo"></label>
+        <label class="row-toggle"><span>Pied des voies sûr pour les enfants</span><input type="checkbox" class="switch" id="f-kids"></label>
+        <label class="row-toggle"><span>Abrité de la pluie</span><input type="checkbox" class="switch" id="f-rain"></label>
+        <p class="footnote">L’orientation et l’altitude max s’appliquent aussi aux sites d’escalade. Un site dont les pages ne le disent pas est écarté par ce filtre.</p>
       </fieldset>
-      <div class="button-row"><button type="button" id="filters-reset" class="pill">Reset</button><button type="button" id="filters-done" class="pill primary">Done</button></div>
+      <div class="button-row"><button type="button" id="filters-reset" class="pill">Réinitialiser</button><button type="button" id="filters-done" class="pill primary">OK</button></div>
     </div>
 
     <div class="views">
       <section class="view" data-view="explore">
-        <p id="explore-hint" class="hint" hidden>Zoom in on a valley or a massif to see its itineraries.</p>
-        <h3 class="section-title">Latest outings <small>last 30 days</small></h3>
+        <p id="explore-hint" class="hint" hidden>Zoome sur une vallée ou un massif pour voir ses itinéraires.</p>
+        <h3 class="section-title">Dernières sorties <small>30 derniers jours</small></h3>
         <div id="explore-outings" class="list"></div>
         <p id="explore-filters" class="filter-line" hidden></p>
-        <h3 class="section-title">Itineraries in view <button type="button" class="acts-button" id="explore-acts" data-lines aria-controls="lines-menu" title="Choose the activities: the same switches as Lines on the map">All activities</button></h3>
+        <h3 class="section-title">Itinéraires en vue <button type="button" class="acts-button" id="explore-acts" data-lines aria-controls="lines-menu" title="Choisis les activités&nbsp;: les mêmes interrupteurs que Lignes sur la carte">Toutes les activités</button></h3>
         <div id="explore-routes" class="list"></div>
         <p id="catalog-stats" class="footnote"></p>
-        <p class="footnote">Rimaye is in beta. Something wrong, missing, or just great? <button type="button" class="link" data-feedback>Send feedback</button> · <button type="button" class="link" data-welcome>How it works</button> · <button type="button" class="link" data-board>Roadmap</button> · <button type="button" class="link" data-board="new">What’s new</button> · <a class="link" href="/about/" target="_blank" rel="noopener">About Rimaye</a></p>
+        <p class="footnote">Rimaye est en bêta. Quelque chose de faux, qui manque, ou juste génial&#8239;? <button type="button" class="link" data-feedback>Donne ton avis</button> · <button type="button" class="link" data-welcome>Comment ça marche</button> · <button type="button" class="link" data-board>Feuille de route</button> · <button type="button" class="link" data-board="new">Nouveautés</button> · <a class="link" href="/about/fr/" target="_blank" rel="noopener">À propos de Rimaye</a></p>
       </section>
 
       <section class="view" data-view="search" hidden>
-        <div id="search-results" class="list" role="listbox" aria-label="Results"></div>
+        <div id="search-results" class="list" role="listbox" aria-label="Résultats"></div>
       </section>
 
       <section class="view" data-view="detail" hidden>
-        <div class="view-bar"><button type="button" class="back" id="detail-back"><span data-icon="back"></span>Back</button><small class="bar-hint">Click the map<span> or press <kbd>esc</kbd></span> to unselect</small><button type="button" class="full-btn" data-full title="Read the page over the whole window (F)"><span data-icon="expand"></span><b>Full screen</b></button></div>
+        <div class="view-bar"><button type="button" class="back" id="detail-back"><span data-icon="back"></span>Retour</button><small class="bar-hint">Clique sur la carte<span> ou <kbd>esc</kbd></span> pour fermer</small><button type="button" class="full-btn" data-full title="Lire la page sur toute la fenêtre (F)"><span data-icon="expand"></span><b>Plein écran</b></button></div>
         <article id="detail" class="detail"></article>
       </section>
 
       <section class="view" data-view="place" hidden>
-        <div class="view-bar"><button type="button" class="back" id="place-back"><span data-icon="back"></span>Back</button><button type="button" class="full-btn" data-full title="Read the page over the whole window (F)"><span data-icon="expand"></span><b>Full screen</b></button></div>
+        <div class="view-bar"><button type="button" class="back" id="place-back"><span data-icon="back"></span>Retour</button><button type="button" class="full-btn" data-full title="Lire la page sur toute la fenêtre (F)"><span data-icon="expand"></span><b>Plein écran</b></button></div>
         <article id="place" class="detail"></article>
       </section>
 
       <section class="view" data-view="hikefly" hidden>
-        <div class="view-bar"><button type="button" class="back" id="hikefly-back" data-back><span data-icon="back"></span>Back</button></div>
+        <div class="view-bar"><button type="button" class="back" id="hikefly-back" data-back><span data-icon="back"></span>Retour</button></div>
         <article id="hikefly" class="detail"></article>
       </section>
 
       <section class="view" data-view="ideas" id="ideas" hidden>
         <header class="ideas-hero">
-          <h2>Not sure where to go?</h2>
-          <p>Pick an activity: five places worth the day, from the trip reports people wrote there.</p>
+          <h2>Tu ne sais pas où aller&#8239;?</h2>
+          <p>Choisis une activité&nbsp;: cinq endroits qui valent la journée, d’après les sorties que les gens y ont racontées.</p>
         </header>
-        <div id="ideas-act" class="ideas-acts" role="group" aria-label="Activity"></div>
+        <div id="ideas-act" class="ideas-acts" role="group" aria-label="Activité"></div>
         <div class="ideas-row ideas-days" id="ideas-days-row" hidden>
-          <span>How long</span>
-          <div class="seg small" role="group" aria-label="How long">
-            <button type="button" data-days="1" aria-pressed="true">A day</button><button type="button" data-days="2" aria-pressed="false">2 days</button><button type="button" data-days="3" aria-pressed="false">3 days</button><button type="button" data-days="4" aria-pressed="false">4 days</button><button type="button" data-days="5" aria-pressed="false">5 days</button>
+          <span>Durée</span>
+          <div class="seg small" role="group" aria-label="Durée">
+            <button type="button" data-days="1" aria-pressed="true">Un jour</button><button type="button" data-days="2" aria-pressed="false">2 jours</button><button type="button" data-days="3" aria-pressed="false">3 jours</button><button type="button" data-days="4" aria-pressed="false">4 jours</button><button type="button" data-days="5" aria-pressed="false">5 jours</button>
           </div>
-          <small>Two days or more: a trip with nights in huts.</small>
+          <small>Deux jours ou plus&nbsp;: un parcours avec des nuits en refuge.</small>
         </div>
         <!-- Folded, the settings read as one line, and the ideas stay in sight. -->
         <details class="ideas-ask">
           <summary><span data-icon="filter"></span><span id="ideas-summary"></span><b></b></summary>
           <div class="ideas-row" id="ideas-cap-row">
-            <label for="ideas-cap">Up to</label><output id="ideas-cap-value" for="ideas-cap"></output>
+            <label for="ideas-cap">Jusqu’à</label><output id="ideas-cap-value" for="ideas-cap"></output>
             <input id="ideas-cap" type="range" min="0" step="1">
           </div>
           <div class="ideas-row" id="ideas-day-row" hidden>
-            <span>Day</span>
-            <div class="seg small" id="ideas-day" role="group" aria-label="Day">
-              <button type="button" data-day="0" aria-pressed="true">Today</button><button type="button" data-day="1" aria-pressed="false">Tomorrow</button>
+            <span>Jour</span>
+            <div class="seg small" id="ideas-day" role="group" aria-label="Jour">
+              <button type="button" data-day="0" aria-pressed="true">Aujourd’hui</button><button type="button" data-day="1" aria-pressed="false">Demain</button>
             </div>
           </div>
           <div class="ideas-row" id="ideas-month-row">
-            <label for="ideas-month">Month</label><select id="ideas-month"></select>
+            <label for="ideas-month">Mois</label><select id="ideas-month"></select>
           </div>
           <div class="ideas-row" id="ideas-up-row">
-            <span>Most ascent</span>
-            <div class="seg small" id="ideas-up" role="group" aria-label="Most ascent">
-              <button type="button" data-up="" aria-pressed="true">Any</button><button type="button" data-up="500" aria-pressed="false">500 m</button><button type="button" data-up="800" aria-pressed="false">800 m</button><button type="button" data-up="1200" aria-pressed="false">1200 m</button><button type="button" data-up="1600" aria-pressed="false">1600 m</button>
+            <span>Dénivelé max</span>
+            <div class="seg small" id="ideas-up" role="group" aria-label="Dénivelé max">
+              <button type="button" data-up="" aria-pressed="true">Tout</button><button type="button" data-up="500" aria-pressed="false">500 m</button><button type="button" data-up="800" aria-pressed="false">800 m</button><button type="button" data-up="1200" aria-pressed="false">1200 m</button><button type="button" data-up="1600" aria-pressed="false">1600 m</button>
             </div>
           </div>
           <div class="ideas-row">
-            <span>Where</span>
-            <div class="seg small" role="group" aria-label="Where">
-              <button type="button" data-where="circle" aria-pressed="true">Circle</button><button type="button" data-where="region" aria-pressed="false">Region</button><button type="button" data-where="me" aria-pressed="false">Near me</button>
+            <span>Où</span>
+            <div class="seg small" role="group" aria-label="Où">
+              <button type="button" data-where="circle" aria-pressed="true">Cercle</button><button type="button" data-where="region" aria-pressed="false">Région</button><button type="button" data-where="me" aria-pressed="false">Près de moi</button>
             </div>
           </div>
           <div class="ideas-row" id="ideas-circle-row">
-            <label for="ideas-km">Within</label><output id="ideas-km-value" for="ideas-km"></output>
+            <label for="ideas-km">Dans un rayon de</label><output id="ideas-km-value" for="ideas-km"></output>
             <input id="ideas-km" type="range" min="1" max="50" step="1">
             <small></small>
           </div>
@@ -199,12 +199,12 @@
       </section>
 
       <section class="view" data-view="plan" hidden>
-        <h3 class="section-title">Plan a day out</h3>
-        <div id="plan-sport" class="chips plan-sport" role="group" aria-label="Activity"></div>
+        <h3 class="section-title">Préparer une sortie</h3>
+        <div id="plan-sport" class="chips plan-sport" role="group" aria-label="Activité"></div>
 
         <button type="button" class="card ideas-door" data-tab="ideas">
           <span data-icon="sparkle"></span>
-          <span class="card-body"><b>Not sure where to go?</b><small>Ideas suggests five places worth the day.</small></span>
+          <span class="card-body"><b>Tu ne sais pas où aller&#8239;?</b><small>Idées te propose cinq endroits qui valent la journée.</small></span>
           <span data-icon="chevronR"></span>
         </button>
 
@@ -212,19 +212,19 @@
           <div class="ways-ends">
             <div class="ways-end" data-end="from">
               <i class="plan-wp start">P</i>
-              <label class="sr-only" for="ways-from">Where you start</label>
-              <input id="ways-from" type="search" placeholder="Start: your home, a town, a car park…" autocomplete="off" spellcheck="false">
+              <label class="sr-only" for="ways-from">D’où tu pars</label>
+              <input id="ways-from" type="search" placeholder="Départ&nbsp;: chez toi, une ville, un parking…" autocomplete="off" spellcheck="false">
               <b hidden></b>
-              <button type="button" class="pill" data-here><span data-icon="locate"></span>Where I am</button>
-              <button type="button" class="icon-btn" data-clear aria-label="Clear the start" hidden><span data-icon="close"></span></button>
+              <button type="button" class="pill" data-here><span data-icon="locate"></span>Là où je suis</button>
+              <button type="button" class="icon-btn" data-clear aria-label="Effacer le départ" hidden><span data-icon="close"></span></button>
               <div class="plan-suggest" hidden></div>
             </div>
             <div class="ways-end" data-end="to">
               <i class="plan-wp end">▲</i>
-              <label class="sr-only" for="ways-to">Where you are going</label>
-              <input id="ways-to" type="search" placeholder="Going to: a summit, a hut, a pass…" autocomplete="off" spellcheck="false">
+              <label class="sr-only" for="ways-to">Où tu vas</label>
+              <input id="ways-to" type="search" placeholder="Arrivée&nbsp;: un sommet, un refuge, un col…" autocomplete="off" spellcheck="false">
               <b hidden></b>
-              <button type="button" class="icon-btn" data-clear aria-label="Clear where you are going" hidden><span data-icon="close"></span></button>
+              <button type="button" class="icon-btn" data-clear aria-label="Effacer l’arrivée" hidden><span data-icon="close"></span></button>
               <div class="plan-suggest" hidden></div>
             </div>
           </div>
@@ -232,35 +232,35 @@
         </div>
 
         <div id="plan-editor" hidden>
-          <div class="view-bar"><button type="button" class="back" id="plan-editor-back"><span data-icon="back"></span>Back</button></div>
+          <div class="view-bar"><button type="button" class="back" id="plan-editor-back"><span data-icon="back"></span>Retour</button></div>
           <div id="plan-editor-head"></div>
           <details class="plan-options">
             <summary>Options</summary>
-            <div class="plan-row"><span>Draw along</span><div id="plan-mode" class="seg small" role="group" aria-label="How the line is drawn"></div></div>
-            <div class="plan-row" id="plan-sac-row"><span>Paths up to</span><div id="plan-sac" class="seg small" role="group" aria-label="Hardest path, Swiss hiking scale"></div></div>
-            <div class="plan-row" id="plan-limit-row"><span>Keep off slopes over</span><div id="plan-limit" class="seg small" role="group" aria-label="Steepest terrain"></div></div>
+            <div class="plan-row"><span>Tracé</span><div id="plan-mode" class="seg small" role="group" aria-label="Comment la ligne est tracée"></div></div>
+            <div class="plan-row" id="plan-sac-row"><span>Sentiers jusqu’à</span><div id="plan-sac" class="seg small" role="group" aria-label="Sentier le plus difficile, échelle suisse de randonnée"></div></div>
+            <div class="plan-row" id="plan-limit-row"><span>Éviter les pentes de plus de</span><div id="plan-limit" class="seg small" role="group" aria-label="Pente la plus raide"></div></div>
             <p id="plan-mode-hint" class="plan-note"></p>
           </details>
 
           <div id="plan-drive" class="plan-drive" hidden>
-            <label class="sr-only" for="plan-drive-from">Where you drive from</label>
-            <input id="plan-drive-from" type="search" placeholder="Drive from: a town, a village…" autocomplete="off" spellcheck="false">
-            <button type="button" class="pill" id="plan-drive-here">From where I am</button>
+            <label class="sr-only" for="plan-drive-from">D’où tu viens en voiture</label>
+            <input id="plan-drive-from" type="search" placeholder="En voiture depuis&nbsp;: une ville, un village…" autocomplete="off" spellcheck="false">
+            <button type="button" class="pill" id="plan-drive-here">Depuis ma position</button>
             <div class="plan-suggest" hidden></div>
           </div>
-          <ol id="plan-points" class="plan-points" aria-label="The trip, stop by stop"></ol>
+          <ol id="plan-points" class="plan-points" aria-label="La sortie, étape par étape"></ol>
           <div class="plan-add">
-            <label class="sr-only" for="plan-search">Add a point by its name</label>
-            <input id="plan-search" type="search" placeholder="Start from a summit, hut, village…" autocomplete="off" spellcheck="false">
+            <label class="sr-only" for="plan-search">Ajouter un point par son nom</label>
+            <input id="plan-search" type="search" placeholder="Pars d’un sommet, d’un refuge, d’un village…" autocomplete="off" spellcheck="false">
             <div id="plan-suggest" class="plan-suggest" hidden></div>
           </div>
           <div class="button-row plan-tools">
-            <button type="button" id="undo" class="pill" title="Undo (⌘Z)">Undo</button>
-            <button type="button" id="redo" class="pill" title="Redo (⇧⌘Z)">Redo</button>
-            <button type="button" id="reverse" class="pill" title="Swap start and end"><span data-icon="swap"></span>Reverse</button>
-            <button type="button" id="back" class="pill" title="Add the way back to the start">Out &amp; back</button>
-            <button type="button" id="clear" class="pill">Clear</button>
-            <button type="button" id="fly-plan" class="pill primary" title="A drone view along your line, in 3D">Fly over</button>
+            <button type="button" id="undo" class="pill" title="Annuler (⌘Z)">Annuler</button>
+            <button type="button" id="redo" class="pill" title="Rétablir (⇧⌘Z)">Rétablir</button>
+            <button type="button" id="reverse" class="pill" title="Échanger le départ et l’arrivée"><span data-icon="swap"></span>Inverser</button>
+            <button type="button" id="back" class="pill" title="Ajouter le retour au départ">Aller-retour</button>
+            <button type="button" id="clear" class="pill">Effacer</button>
+            <button type="button" id="fly-plan" class="pill primary" title="Une vue de drone le long de ta ligne, en 3D">Survoler</button>
           </div>
 
           <div id="plan-result" hidden>
@@ -268,48 +268,48 @@
             <div id="plan-ways" class="plan-ways" hidden></div>
             <p id="plan-warning" class="plan-warning" hidden></p>
             <details class="plan-more">
-              <summary>More details</summary>
+              <summary>Plus de détails</summary>
               <dl id="plan-more-stats" class="stat-grid"></dl>
               <div id="plan-cruxes" class="plan-cruxes" hidden></div>
             </details>
-            <label class="field"><span>Name</span><input id="route-name" type="text" placeholder="My itinerary"></label>
+            <label class="field"><span>Nom</span><input id="route-name" type="text" placeholder="Mon itinéraire"></label>
             <div class="button-row">
-              <button type="button" id="save" class="pill primary">Save</button>
-              <button type="button" id="share-plan" class="pill">Share link</button>
-              <button type="button" id="export" class="pill">Export GPX</button>
-              <button type="button" id="fit" class="pill">Zoom to route</button>
+              <button type="button" id="save" class="pill primary">Enregistrer</button>
+              <button type="button" id="share-plan" class="pill">Partager le lien</button>
+              <button type="button" id="export" class="pill">Exporter le GPX</button>
+              <button type="button" id="fit" class="pill">Cadrer l’itinéraire</button>
             </div>
             <section id="plan-safety" class="safety folded" hidden></section>
-            <button type="button" id="plan-safety-more" class="plan-unfold" aria-expanded="false" aria-controls="plan-safety"><span>Weather, what to bring and more</span><span>Show less</span></button>
+            <button type="button" id="plan-safety-more" class="plan-unfold" aria-expanded="false" aria-controls="plan-safety"><span>Météo, quoi prendre et plus</span><span>Voir moins</span></button>
           </div>
         </div>
         <div class="button-row">
-          <button type="button" id="import-button" class="pill">Import a GPX file</button>
+          <button type="button" id="import-button" class="pill">Importer un fichier GPX</button>
           <input id="import" type="file" accept=".gpx,application/gpx+xml" hidden>
         </div>
-        <p class="footnote">A line Rimaye draws is a suggestion from maps and terrain data, not a checked route: it does not know today's snow, ice, rockfall or closed paths. Read the terrain and the avalanche bulletin yourself.</p>
+        <p class="footnote">Une ligne que Rimaye dessine est une suggestion tirée des cartes et du relief, pas un itinéraire vérifié&nbsp;: elle ne connaît ni la neige du jour, ni la glace, ni les chutes de pierres, ni les sentiers fermés. Le terrain et le bulletin d’avalanche, c’est toi qui les lis.</p>
       </section>
 
       <section class="view" data-view="saved" hidden>
-        <h3 class="section-title">Your project <small>several mountains, seen together</small></h3>
+        <h3 class="section-title">Ton projet <small>plusieurs sommets, vus ensemble</small></h3>
         <div id="project" hidden>
-          <label class="field"><span>Name</span><input id="project-name" type="text" placeholder="My project" autocomplete="off"></label>
+          <label class="field"><span>Nom</span><input id="project-name" type="text" placeholder="Mon projet" autocomplete="off"></label>
           <p id="project-totals" class="project-totals"></p>
           <ol id="project-stages" class="list"></ol>
-          <div class="button-row"><button type="button" class="pill" data-do="fit">Zoom to the whole project</button></div>
-          <p class="footnote">Ascent is what each page or the planner says. The ways between lines are found on OpenStreetMap by BRouter (bike, on foot) and OSRM (car): times without a stop, and no word on the road's state or the season.</p>
+          <div class="button-row"><button type="button" class="pill" data-do="fit">Voir tout le projet</button></div>
+          <p class="footnote">Le dénivelé est celui que donne chaque fiche ou le planificateur. Les trajets entre les lignes sont trouvés sur OpenStreetMap par BRouter (vélo, à pied) et OSRM (voiture)&nbsp;: des temps sans pause, et rien sur l’état de la route ni la saison.</p>
         </div>
-        <p id="project-empty" class="empty">Press “Project” on an itinerary's page, or the + beside one of your own lines below: they are drawn together on the map, in the order you do them, and you say how you go from one to the next. It stays on this device.</p>
-        <h3 class="section-title">Pages you saved</h3>
+        <p id="project-empty" class="empty">Appuie sur «&nbsp;Projet&nbsp;» sur la fiche d’un itinéraire, ou sur le + à côté d’une de tes lignes ci-dessous&nbsp;: elles sont tracées ensemble sur la carte, dans l’ordre où tu les fais, et tu dis comment tu passes de l’une à l’autre. Tout reste sur cet appareil.</p>
+        <h3 class="section-title">Pages enregistrées</h3>
         <ul id="saved-pages" class="list"></ul>
-        <h3 class="section-title">Your itineraries <small>drawn in Plan</small></h3>
+        <h3 class="section-title">Tes itinéraires <small>dessinés dans Préparer</small></h3>
         <ul id="saved-list" class="list"></ul>
       </section>
 
       <section class="view" data-view="fly" hidden>
         <div id="fly-home"></div>
         <div id="fly-sheet" hidden>
-          <div class="view-bar"><button type="button" class="back" id="fly-back"><span data-icon="back"></span>Back</button></div>
+          <div class="view-bar"><button type="button" class="back" id="fly-back"><span data-icon="back"></span>Retour</button></div>
           <article class="detail"></article>
         </div>
       </section>
@@ -319,49 +319,49 @@
   </aside>
 
   <div class="map-tools">
-    <div class="tool-dock glass" role="toolbar" aria-label="Map tools">
-      <button type="button" data-tool="sun" aria-pressed="false" title="Light the mountain for any hour"><span data-icon="sun"></span><b>Sun</b></button>
-      <button type="button" data-tool="avalanche" aria-pressed="false" title="Slope angle, in degrees and percent; in Winter, with today's avalanche danger and bulletin by region"><span data-icon="slope"></span><b>Slope</b></button>
-      <button type="button" data-tool="terrain" aria-pressed="false" title="Highlight terrain by slope, aspect and altitude"><span data-icon="terrain"></span><b>Terrain</b></button>
-      <button type="button" data-tool="photos" aria-pressed="false" title="Real photos taken here, from Camptocamp"><span data-icon="photo"></span><b>Photos</b></button>
-      <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Which lines the map draws: itineraries by activity, trails and pistes"><span data-icon="route"></span><b>Lines</b></button>
-      <button type="button" data-tool="huts" aria-pressed="false" title="Where to spend the night: huts with or without a warden, gîtes, shelters and bivouac spots"><span data-icon="hut"></span><b>Huts</b></button>
-      <button type="button" data-tool="wind" aria-pressed="false" title="Live wind stations and flying sites"><span data-icon="wind"></span><b>Wind</b></button>
+    <div class="tool-dock glass" role="toolbar" aria-label="Outils de la carte">
+      <button type="button" data-tool="sun" aria-pressed="false" title="Éclaire la montagne à l’heure de ton choix"><span data-icon="sun"></span><b>Soleil</b></button>
+      <button type="button" data-tool="avalanche" aria-pressed="false" title="L’angle des pentes, en degrés et en pourcentage&#8239;; en Hiver, avec le risque d’avalanche du jour et le bulletin de chaque région"><span data-icon="slope"></span><b>Pente</b></button>
+      <button type="button" data-tool="terrain" aria-pressed="false" title="Colore le terrain selon la pente, l’orientation et l’altitude"><span data-icon="terrain"></span><b>Terrain</b></button>
+      <button type="button" data-tool="photos" aria-pressed="false" title="De vraies photos prises ici, de Camptocamp"><span data-icon="photo"></span><b>Photos</b></button>
+      <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Les lignes que la carte dessine&nbsp;: les itinéraires par activité, les sentiers et les pistes"><span data-icon="route"></span><b>Lignes</b></button>
+      <button type="button" data-tool="huts" aria-pressed="false" title="Où passer la nuit&nbsp;: refuges gardés ou non, gîtes, abris et emplacements de bivouac"><span data-icon="hut"></span><b>Refuges</b></button>
+      <button type="button" data-tool="wind" aria-pressed="false" title="Balises de vent en direct et sites de vol"><span data-icon="wind"></span><b>Vent</b></button>
     </div>
     <!-- Moved by app.ts to the top of the map's own control column, above the zoom buttons. -->
     <div id="layers-ctrl" class="maplibregl-ctrl maplibregl-ctrl-group">
-      <button id="layers-button" type="button" aria-expanded="false" aria-controls="layers" aria-label="Base map" title="Base map and relief"><span data-icon="layers"></span></button>
+      <button id="layers-button" type="button" aria-expanded="false" aria-controls="layers" aria-label="Fond de carte" title="Fond de carte et relief"><span data-icon="layers"></span></button>
     </div>
     <div id="layers" class="popover glass" hidden>
-      <h4>Map</h4>
-      <div class="bases" role="group" aria-label="Base map">
+      <h4>Carte</h4>
+      <div class="bases" role="group" aria-label="Fond de carte">
         <button type="button" data-base="satellite" aria-pressed="true">
           <img alt="" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1459/2126"><span>Satellite</span></button>
         <button type="button" data-base="winter" aria-pressed="false">
-          <img alt="" src="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;REQUEST=GetMap&amp;VERSION=1.3.0&amp;LAYERS=HLS_S30_Nadir_BRDF_Adjusted_Reflectance&amp;STYLES=&amp;CRS=EPSG:3857&amp;BBOX=754000,5744000,774000,5764000&amp;WIDTH=128&amp;HEIGHT=128&amp;FORMAT=image/jpeg&amp;TIME=2026-03-04"><span>Winter</span></button>
+          <img alt="" src="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;REQUEST=GetMap&amp;VERSION=1.3.0&amp;LAYERS=HLS_S30_Nadir_BRDF_Adjusted_Reflectance&amp;STYLES=&amp;CRS=EPSG:3857&amp;BBOX=754000,5744000,774000,5764000&amp;WIDTH=128&amp;HEIGHT=128&amp;FORMAT=image/jpeg&amp;TIME=2026-03-04"><span>Hiver</span></button>
         <button type="button" data-base="topo" aria-pressed="false">
           <img alt="" src="img/topo.jpg"><span>Topo</span></button>
-        <button type="button" data-base="official" aria-pressed="false" title="Each country's own map where it publishes one for free, the topo map elsewhere">
-          <img alt="" src="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/12/2135/1457.jpeg"><span>Official</span></button>
+        <button type="button" data-base="official" aria-pressed="false" title="La carte de chaque pays là où il en publie une gratuitement, la carte Topo ailleurs">
+          <img alt="" src="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/12/2135/1457.jpeg"><span>Officiel</span></button>
       </div>
 
       <h4>Relief</h4>
-      <label class="row-toggle"><span>Sharper relief (from laser scans)</span><input type="checkbox" class="switch" id="rock"></label>
-      <label class="slider"><span>3D height <output id="relief-value">True heights</output></span><input id="relief" type="range" min="0" max="2" step="0.05" value="1"></label>
+      <label class="row-toggle"><span>Relief plus net (relevés laser)</span><input type="checkbox" class="switch" id="rock"></label>
+      <label class="slider"><span>Hauteur 3D <output id="relief-value">Hauteurs réelles</output></span><input id="relief" type="range" min="0" max="2" step="0.05" value="1"></label>
 
-      <h4>On the map</h4>
-      <label class="row-toggle" title="Bavaria's avalanche cadastre and Catalonia's avalanche zones: where avalanches came down before, not where they will"><span>Known avalanche paths</span><input type="checkbox" class="switch" data-overlay="avalanche-paths"></label>
-      <label class="row-toggle" title="France: national parks, nature reserves, biotope orders, wildlife reserves. Switzerland: wildlife quiet zones, game reserves, the national park"><span>Protected areas and wildlife zones</span><input type="checkbox" class="switch" data-overlay="protected"></label>
-      <label class="row-toggle" title="France and Switzerland, for information: check the official map before you fly"><span>Drone restrictions</span><input type="checkbox" class="switch" data-overlay="drones"></label>
-      <p class="footnote">Slope, terrain, trails, huts and more are the buttons along the edge of the map.</p>
-      <button type="button" class="icon-btn popover-close" data-close aria-label="Close"><span data-icon="close"></span></button>
+      <h4>Sur la carte</h4>
+      <label class="row-toggle" title="Le cadastre des avalanches de Bavière et les zones d’avalanche de Catalogne&nbsp;: là où des avalanches sont déjà descendues, pas là où il y en aura"><span>Couloirs d’avalanche connus</span><input type="checkbox" class="switch" data-overlay="avalanche-paths"></label>
+      <label class="row-toggle" title="France&nbsp;: parcs nationaux, réserves naturelles, arrêtés de biotope, réserves de faune. Suisse&nbsp;: zones de tranquillité de la faune, districts francs, le parc national"><span>Espaces protégés et zones de faune</span><input type="checkbox" class="switch" data-overlay="protected"></label>
+      <label class="row-toggle" title="France et Suisse, à titre indicatif&nbsp;: vérifie la carte officielle avant de voler"><span>Restrictions pour les drones</span><input type="checkbox" class="switch" data-overlay="drones"></label>
+      <p class="footnote">La pente, le terrain, les sentiers, les refuges et le reste sont les boutons au bord de la carte.</p>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
     </div>
     <div id="lines-menu" class="popover glass" hidden>
-      <h4>Itineraries</h4>
-      <div id="sports" role="group" aria-label="Activities on the map"></div>
-      <h4>Paths</h4>
-      <label class="row-toggle"><span id="trails-label">Trails</span><input type="checkbox" class="switch" id="trails"></label>
-      <button type="button" class="icon-btn popover-close" data-close aria-label="Close"><span data-icon="close"></span></button>
+      <h4>Itinéraires</h4>
+      <div id="sports" role="group" aria-label="Activités sur la carte"></div>
+      <h4>Chemins</h4>
+      <label class="row-toggle"><span id="trails-label">Sentiers</span><input type="checkbox" class="switch" id="trails"></label>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
     </div>
   </div>
 
@@ -374,35 +374,35 @@
       <div id="sun-bar" class="sun-bar glass" hidden></div>
       <div id="wind-bar" class="wind-bar glass" hidden></div>
       <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
-        <summary><span data-icon="slope"></span>Avalanche danger</summary>
+        <summary><span data-icon="slope"></span>Risque d’avalanche</summary>
         <div id="avalanche-body" class="av-body"></div>
       </details>
       <details id="slope-card" class="legend-card glass" open hidden>
-        <summary><span data-icon="slope"></span>Slope</summary>
-        <p class="legend-lead">How steep the ground is. Snow can slide from 30°.</p>
+        <summary><span data-icon="slope"></span>Pente</summary>
+        <p class="legend-lead">La raideur du terrain. La neige peut partir dès 30°.</p>
         <div class="legend" id="slope-legend"></div>
       </details>
       <details id="terrain-card" class="legend-card glass" open hidden>
         <summary><span data-icon="terrain"></span>Terrain</summary>
-        <p class="legend-lead">Colours the ground that matches all three settings.</p>
-        <div class="slider" id="tf-bulletin"><p class="av-note">Reading today’s avalanche bulletin…</p></div>
-        <div class="slider"><span>Slope <output id="tf-slope-value"></output></span><div class="range" id="tf-slope"><input type="range" min="0" max="60" step="1" value="30" aria-label="Minimum slope"><input type="range" min="0" max="60" step="1" value="45" aria-label="Maximum slope"></div></div>
-        <div class="slider"><span>Facing</span><div class="chips aspects rose" id="tf-asp" role="group" aria-label="Facing"></div></div>
-        <div class="slider"><span>Altitude <output id="tf-ele-value">Any</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Minimum altitude"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Maximum altitude"></div></div>
+        <p class="legend-lead">Colore le terrain qui correspond aux trois réglages.</p>
+        <div class="slider" id="tf-bulletin"><p class="av-note">Lecture du bulletin d’avalanche du jour…</p></div>
+        <div class="slider"><span>Pente <output id="tf-slope-value"></output></span><div class="range" id="tf-slope"><input type="range" min="0" max="60" step="1" value="30" aria-label="Pente, au moins"><input type="range" min="0" max="60" step="1" value="45" aria-label="Pente, au plus"></div></div>
+        <div class="slider"><span>Orientation</span><div class="chips aspects rose" id="tf-asp" role="group" aria-label="Orientation"></div></div>
+        <div class="slider"><span>Altitude <output id="tf-ele-value">Indifférent</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Altitude, au moins"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Altitude, au plus"></div></div>
         <div class="legend" id="tf-legend"></div>
       </details>
       <details id="lines-card" class="legend-card glass" open>
-        <summary><span data-icon="route"></span>Line colours</summary>
+        <summary><span data-icon="route"></span>Couleurs des lignes</summary>
         <div class="lines-legend"></div>
       </details>
       <details id="huts-card" class="legend-card glass" open hidden>
-        <summary><span data-icon="hut"></span>Huts</summary>
-        <div class="chips picks" id="huts-legend" role="group" aria-label="Places to sleep to keep on the map"></div>
+        <summary><span data-icon="hut"></span>Refuges</summary>
+        <div class="chips picks" id="huts-legend" role="group" aria-label="Hébergements à afficher sur la carte"></div>
         <div class="hut-walk">
-          <button type="button" data-hut="near" title="Fly to the nearest hut to the middle of the map that is open today"><span data-icon="locate"></span>Nearest</button>
-          <button type="button" data-hut="surprise" title="Fly to a hut open today around the middle of the map, a different one each time"><span data-icon="shuffle"></span>Surprise me</button>
-          <span class="hut-steps"><button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
-            <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button></span>
+          <button type="button" data-hut="near" title="Va au refuge ouvert aujourd’hui le plus proche du centre de la carte"><span data-icon="locate"></span>Le plus proche</button>
+          <button type="button" data-hut="surprise" title="Va à un refuge ouvert aujourd’hui autour du centre de la carte, un autre à chaque fois"><span data-icon="shuffle"></span>Surprends-moi</button>
+          <span class="hut-steps"><button type="button" data-hut="back" aria-label="Refuge précédent" title="Retour au refuge précédent" disabled><span data-icon="chevronL"></span></button>
+            <button type="button" data-hut="next" aria-label="Refuge suivant" title="Vers le refuge le plus proche pas encore vu, ouvert aujourd’hui"><span data-icon="chevronR"></span></button></span>
         </div>
         <div class="hut-pick" hidden>
           <button type="button" class="hut-now" data-hut="open" aria-live="polite"></button>
@@ -413,23 +413,23 @@
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <!-- While Rimaye is in beta, the way to tell us what is wrong or missing stays in sight. -->
-    <button type="button" class="feedback-fab glass" data-feedback aria-label="Send feedback" title="Rimaye is in beta: tell us what is wrong, missing, or just great"><span data-icon="message"></span><span class="label">Feedback</span></button>
+    <button type="button" class="feedback-fab glass" data-feedback aria-label="Donner ton avis" title="Rimaye est en bêta&nbsp;: dis-nous ce qui cloche, ce qui manque, ou ce qui est juste génial"><span data-icon="message"></span><span class="label">Ton avis</span></button>
   </div>
   <div id="probe" class="probe glass" hidden></div>
 
-  <section id="profile" class="profile glass" hidden aria-label="Elevation profile">
-    <header><div id="profile-head" class="profile-head"></div><button type="button" id="profile-close" class="icon-btn" aria-label="Close profile"><span data-icon="close"></span></button></header>
+  <section id="profile" class="profile glass" hidden aria-label="Profil altimétrique">
+    <header><div id="profile-head" class="profile-head"></div><button type="button" id="profile-close" class="icon-btn" aria-label="Fermer le profil"><span data-icon="close"></span></button></header>
     <canvas id="profile-canvas"></canvas>
     <div id="profile-readout" class="readout" aria-live="polite"></div>
   </section>
 
   <div id="lightbox" class="lightbox" hidden></div>
-  <section id="topo" class="topo" role="dialog" aria-modal="true" aria-label="Draw your line on a photo" hidden></section>
-  <button type="button" id="stop-flight" class="stop-flight glass">Stop fly-over <kbd>esc</kbd></button>
+  <section id="topo" class="topo" role="dialog" aria-modal="true" aria-label="Dessine ta ligne sur une photo" hidden></section>
+  <button type="button" id="stop-flight" class="stop-flight glass">Arrêter le survol <kbd>esc</kbd></button>
   <div id="flight-bar" class="flight-bar glass" hidden>
-    <label>Leave at <input id="flight-start" type="time" value="08:00" required></label>
+    <label>Départ à <input id="flight-start" type="time" value="08:00" required></label>
     <span id="flight-time" aria-live="off"></span>
-    <button type="button" id="flight-record" class="pill">Record video</button>
+    <button type="button" id="flight-record" class="pill">Enregistrer la vidéo</button>
   </div>
 </body>
 </html>
