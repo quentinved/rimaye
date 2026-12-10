@@ -1,7 +1,7 @@
 // Our own server (server/src/api.rs): the itinerary catalogue, the mountain index, and what it fetches for
 // the browser (avalanche bulletins, Camptocamp photos, BRouter profiles).
 import type { LngLat } from '../geo.ts';
-import type { Place, Ways } from '../types.ts';
+import type { DocCard, Place, Ways } from '../types.ts';
 
 /** What a request to the API can carry; an empty value (undefined, null, '') is left out of the address. */
 export type ApiParams = Record<string, string | number | boolean | null | undefined>;
@@ -49,6 +49,27 @@ export async function owner<T = unknown>(
 export async function sendFeedback(f: Feedback): Promise<void> {
   const body = JSON.stringify(f);
   await answer(await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
+}
+
+/** One message of a conversation with the planning assistant. */
+export interface Said {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/** The planning assistant's answer: its words, and the cards of the itineraries it names. */
+export interface Answer {
+  text: string;
+  docs: DocCard[];
+}
+
+/** Asks the planning assistant, with the conversation so far and where the map looks. */
+export async function askAssistant(
+  body: { messages: Said[]; lon: number; lat: number },
+  signal?: AbortSignal,
+): Promise<Answer> {
+  const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal };
+  return answer<Answer>(await fetch('/api/assistant', init));
 }
 
 /** What /api/places can be asked: text, a place to rank near, or one place by id. */

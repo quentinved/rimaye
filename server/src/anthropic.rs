@@ -106,16 +106,18 @@ impl Client {
         (usage, parsed)
     }
 
-    /// One turn of a conversation that may call `tools`: the answer's content blocks, and whether it waits
-    /// for the tools' results.
-    pub async fn turn(&self, ask: &Ask<'_>, tools: &Value) -> (Usage, Result<(Vec<Value>, bool)>) {
+    /// One turn of a conversation that knows `tools`: the answer's content blocks, and whether it waits for
+    /// the tools' results. Without `may_call` the model must answer with what it has.
+    pub async fn turn(&self, ask: &Ask<'_>, tools: &Value, may_call: bool) -> (Usage, Result<(Value, bool)>) {
         let mut body = body(ask);
         body["tools"] = tools.clone();
+        if !may_call {
+            body["tool_choice"] = json!({ "type": "none" });
+        }
         let (usage, answer) = self.send(ask.model, &body).await;
         let turn = answer.map(|mut a| {
             let calls = a["stop_reason"] == "tool_use";
-            let content = a["content"].take();
-            (content.as_array().cloned().unwrap_or_default(), calls)
+            (a["content"].take(), calls)
         });
         (usage, turn)
     }

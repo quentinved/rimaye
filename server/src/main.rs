@@ -11,6 +11,7 @@
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
+mod assistant;
 mod avalanche;
 mod brouter;
 mod c2c;
@@ -24,6 +25,7 @@ mod season;
 mod skitour;
 mod store;
 mod trust;
+mod wish;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};

@@ -1287,3 +1287,18 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   body.printing .print-bar, body.printing .print-note { display: none; }
   body.printing .print-sheet { zoom: 1 !important; opacity: 1; }
 }
+
+/* The planning assistant (assistant.ts): the feedback sheet's frame, a conversation inside */
+.assistant { width: min(560px, calc(100vw - 16px)); }
+.assistant[open] { display: flex; flex-direction: column; max-height: min(88dvh, 860px); }
+.assistant-log { flex: 1; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding: 10px 0 4px; }
+.assistant-log .lead { margin: 0; }
+.assistant-msg { font-size: 14px; line-height: 1.5; }
+.assistant-msg p { margin: 0 0 6px; }
+.assistant-msg[data-who="user"] { justify-self: end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--fill-2); }
+.assistant-msg[data-who="wait"] { color: var(--ink-3); }
+.assistant-msg[data-who="error"] { color: #ff8a65; font-size: 13px; }
+.assistant-msg .card { margin-top: 6px; }
+.assistant .field { margin: 8px 0 0; }
+.assistant .field textarea { min-height: 0; }
+.assistant .button-row { margin: 8px 0 0; }
