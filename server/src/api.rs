@@ -3,7 +3,9 @@
 use crate::anthropic::{self, Ask, Model};
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, wish};
+use crate::{
+    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, wish,
+};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
