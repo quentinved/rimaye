@@ -52,13 +52,13 @@ const NOT_AGAIN = 6;
 const key = (p: Place): string => `${p.source}/${p.id}`;
 // What a night there is today, in words.
 const TODAY: Record<Open, string> = {
-  kept: 'Warden in today',
-  room: 'Warden away today, a room stays open',
-  open: 'Open today, warden not known',
-  free: 'Open today, no warden',
-  key: 'Locked today, the key is in the valley',
-  closed: 'Closed today',
-  unknown: 'Opening not known, call first',
+  kept: 'Gardé aujourd’hui',
+  room: 'Non gardé aujourd’hui, un local reste ouvert',
+  open: 'Ouvert aujourd’hui, gardiennage non précisé',
+  free: 'Ouvert aujourd’hui, sans gardien',
+  key: 'Fermé à clé aujourd’hui, la clé est dans la vallée',
+  closed: 'Fermé aujourd’hui',
+  unknown: 'Ouverture non précisée, appelle avant',
 };
 
 export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptions): Huts {
@@ -117,7 +117,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       .setLngLat([p.lon, p.lat])
       .setHTML(
         `<i class="tip-bar" style="background:${night ? NIGHTS[night].color : ''}"></i>
-        <small class="tip-kind">${escapeHtml(p.kind === 'hut' ? (HUT[p.warden ?? ''] ?? 'Hut') : placeKind(p.kind))}</small>
+        <small class="tip-kind">${escapeHtml(p.kind === 'hut' ? (HUT[p.warden ?? ''] ?? 'Refuge') : placeKind(p.kind))}</small>
         <b>${escapeHtml(p.name)}</b>
         <span class="facts">${p.elevation ? `<span>${fmtM(p.elevation)}</span>` : ''}<span>${escapeHtml(today(p))}</span></span>`,
       )
@@ -161,7 +161,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     now.hidden = false;
     now.style.setProperty('--night', night ? NIGHTS[night].color : '');
     now.innerHTML = `<b>${escapeHtml(hut.name)}</b><small>${escapeHtml(
-      [hut.elevation && fmtM(hut.elevation), `${fmtKm(metres)} ${i ? 'from the last' : 'away'}`]
+      [hut.elevation && fmtM(hut.elevation), `à ${fmtKm(metres)}${i ? ' du précédent' : ''}`]
         .filter(Boolean)
         .join(' · '),
     )}</small><small class="hut-open" data-open="${openOn(hut, dayOf(new Date()))}">${escapeHtml(today(hut))}</small>`;
@@ -201,15 +201,15 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     if (!hut)
       return toast(
         closed
-          ? 'Every hut around here is closed today, and none keeps a room open: look further out.'
+          ? 'Tous les refuges autour sont fermés aujourd’hui, et aucun ne garde un local ouvert\u00a0: cherche plus loin.'
           : near.length
-            ? 'Every hut around here has been seen.'
-            : 'No hut found.',
+            ? 'Tous les refuges autour ont déjà été vus.'
+            : 'Aucun refuge trouvé.',
       );
     const note = noWarden
-      ? 'No hut around here has its warden in today: these are winter rooms and huts nobody keeps.'
+      ? 'Aucun refuge autour n’est gardé aujourd’hui\u00a0: ce sont des locaux d’hiver et des refuges non gardés.'
       : closed
-        ? `${closed} hut${closed > 1 ? 's' : ''} closed today left out.`
+        ? `${closed > 1 ? `${closed} refuges fermés aujourd’hui ont été laissés de côté` : 'Un refuge fermé aujourd’hui a été laissé de côté'}.`
         : '';
     walk = [
       ...walk.slice(0, step + 1),
@@ -246,7 +246,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       for (const id of LAYERS) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
       $('#huts-card').hidden = !on;
       if (!on) tip?.remove();
-      if (on && map.getZoom() < MIN_ZOOM) toast('Zoom in to see the huts.');
+      if (on && map.getZoom() < MIN_ZOOM) toast('Zoome pour voir les refuges.');
       void refresh();
       onToggle();
     },

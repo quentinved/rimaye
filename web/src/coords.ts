@@ -118,7 +118,7 @@ function dms(v: number, pos: string, neg: string): string {
 
 /** A position as text in a format; null for the Swiss grid away from Switzerland. */
 export function formatCoords(lat: number, lon: number, f: CoordFormat): string | null {
-  if (f === 'dms') return `${dms(lat, 'N', 'S')}, ${dms(lon, 'E', 'W')}`;
+  if (f === 'dms') return `${dms(lat, 'N', 'S')}, ${dms(lon, 'E', 'O')}`;
   if (f === 'utm') {
     const u = toUtm(lat, lon);
     return `${u.zone}${u.band} ${Math.round(u.e)} ${Math.round(u.n)}`;

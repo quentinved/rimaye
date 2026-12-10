@@ -63,7 +63,7 @@ test('the Swiss grid stays within a metre of PROJ’s exact transformation', () 
 test('a position is written in each format', () => {
   assert.equal(formatCoords(45.976389, 7.658611, 'deg'), '45.97639, 7.65861');
   assert.equal(formatCoords(45.976389, 7.658611, 'dms'), '45°58′35.0″ N, 7°39′31.0″ E');
-  assert.equal(formatCoords(-32.653197, -70.011256, 'dms'), '32°39′11.5″ S, 70°00′40.5″ W');
+  assert.equal(formatCoords(-32.653197, -70.011256, 'dms'), '32°39′11.5″ S, 70°00′40.5″ O');
   assert.equal(formatCoords(45.976389, 7.658611, 'utm'), '32T 396089 5092299');
   assert.equal(formatCoords(45.976389, 7.658611, 'swiss'), '2 617 049 / 1 091 670');
   assert.equal(formatCoords(44.2, 6.9, 'swiss'), null); // the southern Alps are off the Swiss grid

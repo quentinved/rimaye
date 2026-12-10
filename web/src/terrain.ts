@@ -47,7 +47,7 @@ interface Pending {
 }
 
 let askWorker: (job: WorkerJob, signal?: AbortSignal) => Promise<WorkerReply> = () =>
-  Promise.reject(new Error('terrain worker not started'));
+  Promise.reject(new Error('le calcul du terrain n’a pas démarré'));
 
 // A line across open terrain from `from` to `to`, found in the worker (see pathfind.ts terrainPath): null
 // when there is none.
@@ -80,7 +80,7 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   // whoever asks later.
   let failed: Error | null = null;
   worker.onerror = (e) => {
-    failed = new Error(e.message || 'the terrain worker stopped');
+    failed = new Error(e.message || 'le calcul du terrain s’est arrêté');
     for (const p of pending.values()) p.reject(failed);
     pending.clear();
   };
