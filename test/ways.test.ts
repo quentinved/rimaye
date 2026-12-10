@@ -167,15 +167,6 @@ test('the reports of a way both sites tell come together, the newest first, each
   assert.deepEqual(latestReports(told, [null, page(null)]), []);
 });
 
-test('a home kilometres from every car park starts the day with a drive, a car park nearby does not', () => {
-  const up = [way({ parking: place(7, 'Pré Long') }), way({ starts_at: [5.95, 45.18] })];
-  const annecy: [number, number] = [6.129, 45.899];
-  assert.equal(drivesFirst(annecy, { joins: [], to_goal: up }), true);
-  assert.equal(drivesFirst([5.905, 45.171], { joins: [], to_goal: up }), false, 'some 500 m from Pré Long');
-  assert.equal(drivesFirst(annecy, { joins: [way()], to_goal: up }), false, 'a line leaves from there');
-  assert.equal(drivesFirst(annecy, { joins: [], to_goal: [] }), false, 'no car park to drive to');
-});
-
 test('a line drawn from the top down is turned to read from its car park up', () => {
   const top: LngLat = [6.33, 46.02];
   const col: LngLat = [6.325, 46.021];
@@ -212,4 +203,13 @@ test('a day splits at the top: the climb to it, then the rest of the line, or no
   const toTop = loop.slice(0, 6);
   assert.equal(dayLegs(toTop, 2500, 'skitour')?.down, null, 'the line stops at the top');
   assert.equal(dayLegs([], 0, 'hike'), null, 'no profile, no day');
+});
+
+test('a home kilometres from every car park starts the day with a drive, a car park nearby does not', () => {
+  const up = [way({ parking: place(7, 'Pré Long') }), way({ starts_at: [5.95, 45.18] })];
+  const annecy: [number, number] = [6.129, 45.899];
+  assert.equal(drivesFirst(annecy, { joins: [], to_goal: up }), true);
+  assert.equal(drivesFirst([5.905, 45.171], { joins: [], to_goal: up }), false, 'some 500 m from Pré Long');
+  assert.equal(drivesFirst(annecy, { joins: [way()], to_goal: up }), false, 'a line leaves from there');
+  assert.equal(drivesFirst(annecy, { joins: [], to_goal: [] }), false, 'no car park to drive to');
 });
