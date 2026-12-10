@@ -17,43 +17,55 @@
 .stat-grid .difficulty .grades { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font: 400 12px/1.5 inherit; color: var(--ink-2); }
 .difficulty .grades b { color: var(--ink); font-weight: 650; }
 
-/* What an itinerary asks, at a glance (catalog.ts statTiles): the difficulty and its headline grade on one line,
-   every grade a tap away, then the numbers as short figures with a mark each. */
-.key-facts { display: grid; gap: 8px; margin: 10px 0 12px; }
+/* What an itinerary asks, at a glance (catalog.ts statTiles): one sheet of named rows, a small mark before each
+   name, the value at the right; two columns once the panel has room. */
+.key-facts { margin: 12px 0; }
 .key-facts:empty { display: none; }
-.key-facts .difficulty {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 12px;
-  background: var(--card); box-shadow: inset 3px 0 0 var(--d), inset 0 0 0 1px var(--hairline);
+.key-rows {
+  display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 22px; margin: 0; padding: 2px 12px;
+  border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline);
 }
-.key-facts .level { display: inline-flex; align-items: center; gap: 7px; font: 650 16px/1.2 var(--display); }
-.key-facts .grade-main { font: 700 16px/1.2 var(--display); font-variant-numeric: tabular-nums; }
-.key-facts .steps { margin-left: auto; }
-.all-grades { flex-basis: 100%; font-size: 12.5px; }
-.all-grades summary { width: max-content; color: var(--accent); cursor: pointer; list-style: none; }
+.key-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding: 9px 0; border-top: 0.5px solid var(--hairline); }
+.key-rows > div:first-child { border-top: 0; }
+.key-rows dt { font-size: 13px; color: var(--ink-2); }
+.key-rows dt span { display: inline-block; width: 1.5em; font-size: 12px; }
+.key-rows dd { margin: 0; font-size: 14px; font-weight: 650; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.key-rows .level dd { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 10px; }
+.key-rows .level dd > span { display: inline-flex; align-items: center; gap: 6px; }
+.all-grades { flex-basis: 100%; font-size: 12.5px; font-weight: 500; text-align: right; }
+.all-grades summary { display: inline; color: var(--accent); cursor: pointer; list-style: none; }
 .all-grades summary::-webkit-details-marker { display: none; }
 .all-grades[open] summary { color: var(--ink-3); }
-.all-grades dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 8px 0 2px; }
-.all-grades dt { color: var(--ink-3); }
+.all-grades dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 8px 0 2px; text-align: left; }
+.all-grades dt { color: var(--ink-3); font-weight: 450; }
 .all-grades dd { margin: 0; font-weight: 650; color: var(--ink); }
-.figures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
-.figures li {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px;
-  padding: 7px 10px; border-radius: 10px; background: var(--fill-2);
+@container page (min-width: 340px) {
+  .key-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .key-rows > .level { grid-column: 1 / -1; }
+  .key-rows > div:nth-child(2):not(.level) { border-top: 0; }
 }
-.figures li > span { grid-row: span 2; font-size: 17px; line-height: 1; }
-.figures b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.figures small { font-size: 11.5px; color: var(--ink-3); }
 
-/* What one opens a page to read (catalog.ts storyBlock, a route's way up): open, in a size to read. */
-.detail .story { margin: 20px 0 8px; }
-.story .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 2px 0 10px; font-size: 15px; }
-.story .verdict small { flex-basis: 100%; min-width: 0; white-space: normal; color: var(--ink-3); font-size: 12px; }
-.story .figures { margin-bottom: 12px; }
-.story .text { margin: 4px 2px 8px; }
+/* The actions: small pills on one line, not a row of big round buttons. */
+.detail .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.detail .action {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px 6px 9px; border-radius: 999px;
+  background: var(--accent-soft); font-size: 12.5px; font-weight: 600;
+}
+.detail .action svg { width: 15px; height: 15px; padding: 0; border-radius: 0; background: none; }
+.detail .action:disabled { opacity: 0.4; }
+
+/* Each part of the page under its own title, a rule above it: the account, the way up, the route, parking. */
+.detail .story, .detail .route-of, .detail .page-main > .fold, .page-side > section:not(.safety) {
+  margin: 18px 0 8px; padding-top: 14px; border-top: 0.5px solid var(--hairline);
+}
+.detail .page-main > .fold { padding-top: 0; }
+.story .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 2px 0 6px; font-size: 15px; }
+.story .verdict small { flex-basis: 100%; min-width: 0; white-space: normal; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.story .found { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+.story .text { margin: 8px 2px; }
 .story .text p, .story .text li { font-size: 15px; line-height: 1.6; }
 .story .text h4 { margin: 16px 0 4px; font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
 .story .text h4:first-child { margin-top: 0; }
-.detail .route-of { margin-top: 24px; padding-top: 16px; border-top: 0.5px solid var(--hairline); }
 .route-of .card { margin-bottom: 4px; }
 
 /* Whose line and text it is, and the map to print: at the foot, small. */
