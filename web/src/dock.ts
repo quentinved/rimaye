@@ -141,14 +141,34 @@ export function createDock(
   dock.addEventListener('click', (e) => {
     if (closest(e, '[data-tool]') && !dock.classList.contains('folded')) setTimeout(() => setFold(false), 350);
   });
+  // On a touch screen a tap beside an open menu closes it and does no more: the click that follows is stopped
+  // before the map or the button under the finger hears it.
+  let beside = false;
+  addEventListener('pointerdown', () => (beside = false), true);
+  addEventListener(
+    'click',
+    (e) => {
+      if (!beside) return;
+      beside = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true,
+  );
+  const tappedBeside = (e: PointerEvent): void => {
+    beside = e.pointerType === 'touch';
+  };
   document.addEventListener('pointerdown', (e) => {
-    if (!dock.classList.contains('folded') && !closest(e, '.tool-dock')) setFold(false);
+    if (dock.classList.contains('folded') || closest(e, '.tool-dock')) return;
+    setFold(false);
+    tappedBeside(e);
   });
 
   const toggleLinesMenu = popover($('#lines-menu'), $('[data-tool="lines"]'));
   document.addEventListener('pointerdown', (e) => {
-    if (!$('#lines-menu').hidden && !closest(e, '#lines-menu, [data-tool="lines"], [data-lines]'))
-      toggleLinesMenu(false);
+    if ($('#lines-menu').hidden || closest(e, '#lines-menu, [data-tool="lines"], [data-lines]')) return;
+    toggleLinesMenu(false);
+    tappedBeside(e);
   });
   // The Explore list's activities are the map's: its button opens the same Lines menu.
   $('#explore-acts').addEventListener('click', () => toggleLinesMenu(undefined, $('#explore-acts')));
@@ -261,7 +281,15 @@ export function createDock(
   $('.maplibregl-ctrl-top-right').prepend($('#layers-ctrl')); // with the zoom buttons, on top of them
   $('#layers-button').addEventListener('click', () => toggleLayers());
   document.addEventListener('pointerdown', (e) => {
-    if (!$('#layers').hidden && !closest(e, '#layers, #layers-button')) toggleLayers(false);
+    if ($('#layers').hidden || closest(e, '#layers, #layers-button')) return;
+    toggleLayers(false);
+    tappedBeside(e);
+  });
+  // On a phone the two menus are sheets from the foot of the screen (style.css): each has a button that closes it.
+  $('.map-tools').addEventListener('click', (e) => {
+    if (!closest(e, '.popover [data-close]')) return;
+    toggleLayers(false);
+    toggleLinesMenu(false);
   });
 
   return {
