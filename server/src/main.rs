@@ -21,6 +21,7 @@ mod plan;
 mod season;
 mod skitour;
 mod store;
+mod trips;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
