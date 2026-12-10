@@ -131,8 +131,9 @@ export interface Planner {
   follow(parts: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void;
   /** Forgets the line. */
   clear(): void;
-  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box. */
-  setDriveFrom(point: PlanPoint): void;
+  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box, unless
+   *  it is where the person is now (`keep` false). */
+  setDriveFrom(point: PlanPoint, keep?: boolean): void;
   /** Gives up the search in flight; true when there was one. */
   cancel(): boolean;
   /** An itinerary from a file or from the catalogue, to edit. */
@@ -1055,11 +1056,13 @@ export function createPlanner(
     renderPoints(profile.samples);
     if (point) toast(`The drive starts from ${point.name ?? 'where you are'} from now on.`);
   };
-  function setDriveFrom(point: PlanPoint): void {
-    const same = !here && prefs.driveFrom?.at.join() === point.at.join();
-    here = null;
-    prefs.driveFrom = point;
-    savePrefs();
+  function setDriveFrom(point: PlanPoint, keep = true): void {
+    const same = (here ?? prefs.driveFrom)?.at.join() === point.at.join();
+    here = keep ? null : point;
+    if (keep) {
+      prefs.driveFrom = point;
+      savePrefs();
+    }
     driveFrom(same ? null : point); // told only when the start changes
   }
   placeSearch(

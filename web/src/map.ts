@@ -1203,13 +1203,36 @@ function style(): StyleSpecification {
         },
         paint: halo,
       },
-      // The drive to the open itinerary's car park ("Drive there"): a road, not the mountain, so blue and dashed.
+      // The drive to a car park (Explore's "Drive there", Plan's day and trip) is drawn as a road, so it never
+      // reads as a line on the mountain: white edges, dark asphalt, a dashed centre line.
+      {
+        id: 'drive-casing',
+        type: 'line',
+        source: 'drive',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#fff',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 10, 8.5, 14, 15],
+          'line-opacity': 0.92,
+        },
+      },
       {
         id: 'drive-line',
         type: 'line',
         source: 'drive',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#2f6fdf', 'line-width': 4, 'line-dasharray': [1, 1.6] },
+        paint: { 'line-color': '#3b414d', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 6, 14, 11] },
+      },
+      {
+        id: 'drive-centre',
+        type: 'line',
+        source: 'drive',
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': '#f4f1e8',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.7, 10, 1.1, 14, 1.8],
+          'line-dasharray': [4, 4],
+        },
       },
       // The walk from the car to the crag open on its page (places.ts): a path on foot, dotted.
       {
