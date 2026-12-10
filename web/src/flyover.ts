@@ -4,7 +4,17 @@
 // Esc stops it; Record flies it again from the start and saves it as a video.
 // The view centre's altitude comes from the terrain model along the route (smoothed): left to MapLibre,
 // it lags behind on a climb and the camera ends up inside the mountain.
-import { deg, haversine, metersPerPixel, passageHours, rad, resample, sunPosition, sunTimes } from './geo.ts';
+import {
+  aspectLabel,
+  deg,
+  haversine,
+  metersPerPixel,
+  passageHours,
+  rad,
+  resample,
+  sunPosition,
+  sunTimes,
+} from './geo.ts';
 import type { Coord, Discipline, LngLat } from './geo.ts';
 import { castShadows, setVisible } from './map.ts';
 import { terrainAt } from './terrain.ts';
@@ -158,12 +168,12 @@ function record(
         if (!keep) return;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob(chunks, { type }));
-        const name = (title || 'fly-over')
+        const name = (title || 'survol')
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/[^\w]+/g, '-')
           .replace(/^-|-$/g, '');
-        a.download = `rimaye-${name.toLowerCase() || 'fly-over'}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+        a.download = `rimaye-${name.toLowerCase() || 'survol'}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       };
@@ -201,7 +211,7 @@ export function flyAlong(
   startInput.value = readStored<string | null>(START, null) ?? firstLight(coords[0]);
   recordButton.hidden = !canRecord();
   recordButton.disabled = false;
-  recordButton.textContent = 'Record video';
+  recordButton.textContent = 'Enregistrer la vidéo';
   const minutesOf = (v: string): number => {
     const [h = 8, m = 0] = v.split(':').map(Number);
     return h * 60 + m;
@@ -215,7 +225,7 @@ export function flyAlong(
   const onRecord = (): void => {
     restart = true;
     recordButton.disabled = true;
-    recordButton.textContent = 'Recording…';
+    recordButton.textContent = 'Enregistrement…';
   };
   startInput.addEventListener('input', onStart);
   recordButton.addEventListener('click', onRecord);
@@ -304,8 +314,8 @@ export function flyAlong(
       const sun = sunPosition(when, y, x);
       caption =
         sun.altitude > 0
-          ? `${hhmm(minutes)} · sun ${Math.round(sun.altitude)}° in the ${compass(sun.azimuth)}`
-          : `${hhmm(minutes)} · before sunrise or after sunset`;
+          ? `${hhmm(minutes)} · soleil à ${Math.round(sun.altitude)}° côté ${aspectLabel(compass(sun.azimuth))}`
+          : `${hhmm(minutes)} · avant le lever ou après le coucher du soleil`;
       $('#flight-time').textContent = caption;
       if (!lights) return;
       map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', sun.azimuth);

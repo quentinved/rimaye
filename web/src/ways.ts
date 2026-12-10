@@ -82,7 +82,7 @@ const NEAR_M = 500;
 /** Farther than this from every car park of the ways to the goal, the start is a drive away: a home, a town. */
 const DRIVE_M = 2000;
 
-const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+const plural = (n: number, one: string): string => `${n} ${one}${n < 2 ? '' : 's'}`;
 const SITES: Record<string, string | undefined> = { c2c: 'Camptocamp', skitour: 'Skitour' };
 const site = (source: string): string => SITES[source] ?? source;
 
@@ -91,24 +91,24 @@ export function wayNotes(way: Way): string[] {
   const sites = [...new Set(way.docs.map((d) => site(d.source)))];
   const last = relDays(way.last_report);
   // A day further back is a date: "the last on 12 Mar".
-  const when = last && (last === fmtDate(way.last_report) ? `on ${last}` : last.toLowerCase());
+  const when = last && (last === fmtDate(way.last_report) ? `le ${last}` : last.toLowerCase());
   return [
-    sites.length > 1 && `On ${sites.join(' and ')}`,
+    sites.length > 1 && `Sur ${sites.join(' et ')}`,
     way.reports > 0
-      ? `${plural(way.reports, 'trip report')}${when ? `, the last ${when}` : ''}`
-      : 'No trip report on record',
-    way.line && way.line_from && 'Drawn from one GPS track',
-    (way.from_gap ?? 0) > TOLD_FROM_M && `Starts ${fmtM(way.from_gap ?? 0)} from your start`,
-    (way.to_gap ?? 0) > TOLD_FROM_M && `Comes within ${fmtM(way.to_gap ?? 0)} of where you are going`,
-    way.passing && 'Passes there on its way to another top',
+      ? `${plural(way.reports, 'sortie')}${when ? `, la dernière ${when}` : ''}`
+      : 'Aucune sortie racontée',
+    way.line && way.line_from && 'Tracée d’après une seule trace GPS',
+    (way.from_gap ?? 0) > TOLD_FROM_M && `Commence à ${fmtM(way.from_gap ?? 0)} de ton départ`,
+    (way.to_gap ?? 0) > TOLD_FROM_M && `Passe à ${fmtM(way.to_gap ?? 0)} de ton arrivée`,
+    way.passing && 'Passe par là en route vers un autre sommet',
   ].filter((note): note is string => !!note);
 }
 
 /** What a way without a line says on its card: a fact about the data, not an error. */
 export function noGpx(way: Way): string | null {
   if (way.line) return null;
-  const sites = [...new Set(way.docs.map((d) => site(d.source)))].join(' or ');
-  return `No GPX for this one: nobody has drawn its line on ${sites} yet.`;
+  const sites = [...new Set(way.docs.map((d) => site(d.source)))].join(' ou ');
+  return `Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur ${sites}.`;
 }
 
 /** The ways up a mountain by where they start, the start with the most trip reports first and the ways
@@ -138,9 +138,9 @@ export function startNotes(start: Start): string {
   const climbs = start.ways.flatMap((w) => w.docs[0]?.height_diff_up ?? []);
   const [low, high] = [Math.min(...climbs), Math.max(...climbs)];
   return [
-    plural(start.ways.length, 'line'),
+    plural(start.ways.length, 'ligne'),
     climbs.length && `↑ ${low === high ? fmtM(low) : `${fmtM(low).replace(' m', '')}–${fmtM(high)}`}`,
-    start.reports > 0 && plural(start.reports, 'trip report'),
+    start.reports > 0 && plural(start.reports, 'sortie'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -151,7 +151,7 @@ export function startNotes(start: Start): string {
 export function endName(at: LngLat, place: Place | null): string {
   const d = place ? haversine(at, [place.lon, place.lat]) : Infinity;
   if (place && d <= AT_M) return place.name;
-  if (place && d <= NEAR_M) return `near ${place.name}`;
+  if (place && d <= NEAR_M) return `${place.name} (tout près)`;
   return `${at[1].toFixed(4)}, ${at[0].toFixed(4)}`;
 }
 
@@ -207,7 +207,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   /** The map's own lines are stepping back for the ways found. */
   let lit = false;
   const body = $('#ways-body');
-  const tap = (): string => (matchMedia('(hover: none)').matches ? 'Tap' : 'Click');
+  const tap = (): string => (matchMedia('(hover: none)').matches ? 'Appuie' : 'Clique');
 
   // ---- What was found ----
 
@@ -280,16 +280,16 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const [doc, ...others] = way.docs;
     if (!doc) return '';
     const sites = [...new Set(way.docs.map((d) => d.source))];
-    const start = from && (way.parking?.name ?? (way.starts_at ? '' : 'a start nothing records'));
+    const start = from && (way.parking?.name ?? (way.starts_at ? '' : 'un départ inconnu'));
     const none = noGpx(way);
     const color = colorOf(key);
     return `<button type="button" class="card way" data-way="${key}">
       <span class="card-bar way-swatch"${color ? ` style="background:${color}"` : ''}></span>
       <span class="card-body">
-        ${first ? '<em class="way-first">Look at this one first</em>' : ''}
+        ${first ? '<em class="way-first">À regarder en premier</em>' : ''}
         <b>${escapeHtml(doc.title)}</b>
-        ${others.map((d) => `<small>${escapeHtml(site(d.source))} calls it “${escapeHtml(d.title)}”</small>`).join('')}
-        ${start ? `<small>From ${escapeHtml(start)}</small>` : ''}
+        ${others.map((d) => `<small>${escapeHtml(site(d.source))} l’appelle «\u00a0${escapeHtml(d.title)}\u00a0»</small>`).join('')}
+        ${start ? `<small>Depuis ${escapeHtml(start)}</small>` : ''}
         <span class="facts">${facts(doc)}</span>
         <small class="way-notes">${wayNotes(way).map(escapeHtml).join(' · ')}</small>
         ${none ? `<small class="way-no-gpx">${escapeHtml(none)}</small>` : ''}
@@ -301,51 +301,51 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   const GUESS = `<button type="button" class="card way guess" data-guess>
       <span class="card-bar way-swatch"></span>
       <span class="card-body">
-        <b>The Rimaye line</b>
-        <small class="way-notes">Nobody wrote this one. A computer draws it from the paths on the map and the angle of the slopes, and it has never set foot up there.</small>
+        <b>La ligne Rimaye</b>
+        <small class="way-notes">Personne ne l’a écrite. Un ordinateur la trace d’après les sentiers de la carte et l’angle des pentes, et il n’a jamais mis les pieds là-haut.</small>
       </span>
     </button>`;
   const ORDER =
-    '<p class="plan-note">In this order: the lines people reported on lately, the ones most written about, those both sites tell, those that fit your two points best. How hard a line is does not count: read its grade.</p>';
+    '<p class="plan-note">Dans cet ordre\u00a0: les lignes où des sorties ont été racontées récemment, celles dont on parle le plus, celles que les deux sites décrivent, celles qui collent le mieux à tes deux points. La difficulté d’une ligne ne compte pas\u00a0: lis sa cotation.</p>';
 
   function listHtml(): string {
     const { from, to } = ends;
-    const sport = DISCIPLINES[planner.discipline()].label.toLowerCase();
+    const sport = DISCIPLINES[planner.discipline()].label.toLowerCase().replace('vtt', 'VTT');
     if (!from && !to)
-      return `<p class="hint">Type a place or ${tap().toLowerCase()} the map. <b>Both ends</b>: the lines that join them. <b>A mountain alone</b>: the car parks it is climbed from. <b>A car park alone</b>: where its lines go. <b>Your home and a mountain</b>: the drive to its car parks, then their lines.</p>`;
+      return `<p class="hint">Écris un lieu ou ${tap().toLowerCase()} sur la carte. <b>Départ et arrivée</b>\u00a0: les lignes qui les relient. <b>Un sommet seul</b>\u00a0: les parkings d’où on le gravit. <b>Un parking seul</b>\u00a0: où vont ses lignes. <b>Chez toi et un sommet</b>\u00a0: la route jusqu’à ses parkings, puis leurs lignes.</p>`;
     // Without the catalogue (the static preview, a phone offline) Versant can still draw its own line.
     if (failed)
-      return `<p class="empty">The lines of Camptocamp and Skitour could not be read: ${escapeHtml(failed)}.</p>${from && to ? GUESS : ''}`;
+      return `<p class="empty">Impossible de lire les lignes de Camptocamp et de Skitour\u00a0: ${escapeHtml(failed)}.</p>${from && to ? GUESS : ''}`;
     if (!found) return '<div class="skeleton"></div><div class="skeleton short"></div><div class="skeleton"></div>';
     const cards = (list: ListName, opts: { first?: boolean; from?: boolean } = {}): string =>
       found?.[list].map((w, i) => wayCard(w, `${list}.${i}`, { ...opts, first: !!opts.first && i === 0 })).join('') ??
       '';
-    const a = from?.name ?? 'your start';
-    const b = to?.name ?? 'there';
+    const a = from?.name ?? 'ton départ';
+    const b = to?.name ?? 'ton arrivée';
     if (from && to) {
       const { joins, to_goal, from_start } = found;
       const home = driveFrom();
       if (home)
-        return `${title(`From ${a} to ${b}`)}
-          <p class="plan-note">No line starts near ${escapeHtml(a)}: the day begins with the drive. Pick a car park and a line; planned as a trip, the line counts the drive in.</p>
+        return `${title(`${a} → ${b}`)}
+          <p class="plan-note">Aucune ligne ne part près de ton départ\u00a0: la journée commence par la route. Choisis un parking et une ligne\u202f; une fois la sortie préparée, la route est comptée avec.</p>
           ${startsHtml(byStart(to_goal), home)}`;
-      return `${title(`From ${a} to ${b}`)}
-        ${joins.length ? cards('joins', { first: joins.length > 1 }) : `<p class="empty">No ${sport} line on Camptocamp or Skitour joins these two points.</p>`}
+      return `${title(`${a} → ${b}`)}
+        ${joins.length ? cards('joins', { first: joins.length > 1 }) : `<p class="empty">Aucune ligne de ${sport} sur Camptocamp ou Skitour ne relie ces deux points.</p>`}
         ${GUESS}
         ${joins.length > 1 ? ORDER : ''}
-        ${to_goal.length ? title(`To ${b} from another start`) + cards('to_goal', { from: true }) : ''}
-        ${from_start.length ? title(`Also from ${a}`) + cards('from_start') : ''}`;
+        ${to_goal.length ? title(`${b}, depuis un autre départ`) + cards('to_goal', { from: true }) : ''}
+        ${from_start.length ? title(`Aussi depuis ${a}`) + cards('from_start') : ''}`;
     }
     if (to) {
       const starts = byStart(found.to_goal);
       if (!starts.length)
-        return `<p class="empty">No ${sport} line on Camptocamp or Skitour reaches this place. Try another activity, or give a start and let Rimaye draw its own.</p>`;
-      return `${title(`To ${b}: where to start`, plural(starts.length, 'start'))}${startsHtml(starts, null)}`;
+        return `<p class="empty">Aucune ligne de ${sport} sur Camptocamp ou Skitour n’arrive ici. Essaie une autre activité, ou donne un départ et laisse Rimaye tracer la sienne.</p>`;
+      return `${title(`${b}\u00a0: d’où partir`, plural(starts.length, 'départ'))}${startsHtml(starts, null)}`;
     }
     return found.from_start.length
-      ? `${title(`From ${a}`, plural(found.from_start.length, 'line'))}${cards('from_start')}
-         <p class="plan-note">Most reported first. Say where you are going to see only the lines that go there.</p>`
-      : `<p class="empty">No ${sport} line on Camptocamp or Skitour starts here. Say where you are going: from a home or a town, Rimaye finds its car parks and the drive to each; up in the mountains, it draws its own line.</p>`;
+      ? `${title(`Depuis ${a}`, plural(found.from_start.length, 'ligne'))}${cards('from_start')}
+         <p class="plan-note">Les plus racontées d’abord. Dis où tu vas pour ne voir que les lignes qui y mènent.</p>`
+      : `<p class="empty">Aucune ligne de ${sport} sur Camptocamp ou Skitour ne part d’ici. Dis où tu vas\u00a0: depuis chez toi ou une ville, Rimaye trouve les parkings et la route jusqu’à chacun\u202f; en montagne, elle trace sa propre ligne.</p>`;
   }
 
   /** The ways to the goal under their car parks: each one a start to take, or, when the day begins with a
@@ -357,9 +357,9 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
         return `<section class="way-start">
           <header>
             <i class="plan-wp start">P</i>
-            <span><b>${escapeHtml(start.parking?.name ?? (start.at ? 'Where the line starts' : 'Start not on record'))}</b>
+            <span><b>${escapeHtml(start.parking?.name ?? (start.at ? 'Là où commence la ligne' : 'Départ inconnu'))}</b>
               <small>${[start.parking?.elevation && fmtM(start.parking.elevation), startNotes(start)].filter(Boolean).join(' · ')}</small></span>
-            ${start.at && !home ? `<button type="button" class="pill" data-start="${i}">Start here</button>` : ''}
+            ${start.at && !home ? `<button type="button" class="pill" data-start="${i}">Partir d’ici</button>` : ''}
           </header>
           ${road ? driveHtml(road) : ''}
           ${start.ways.map((w) => wayCard(w, keyOf('to_goal', w))).join('')}
@@ -369,14 +369,14 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   }
 
   const driveHtml = ({ google, waze }: { google: string; waze: string }): string =>
-    `<p class="way-drive">Drive there: <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a></p>`;
+    `<p class="way-drive">La route\u00a0: <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a></p>`;
 
   function reportRow(o: Report): string {
     const cond = CONDITIONS[o.condition ?? ''];
     return `<details class="way-report" data-report="${escapeHtml(`${o.source}/${o.id}`)}">
       <summary>
-        <span><b>${cond ? `<i class="dot" style="background:${cond.color}" title="${cond.label} conditions, as rated by the author"></i>` : ''}${escapeHtml(relDays(o.date) || 'No date')}</b>
-          <small>${escapeHtml([o.title, o.author && `by ${o.author}`].filter(Boolean).join(' · '))}</small></span>
+        <span><b>${cond ? `<i class="dot" style="background:${cond.color}" title="Conditions ${cond.label.toLowerCase()}, selon l’auteur"></i>` : ''}${escapeHtml(relDays(o.date) || 'Sans date')}</b>
+          <small>${escapeHtml([o.title, o.author && `par ${o.author}`].filter(Boolean).join(' · '))}</small></span>
         ${sourceBadge(o.source)}
       </summary>
       <div class="way-report-body"><div class="skeleton"></div><div class="skeleton short"></div></div>
@@ -390,18 +390,18 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const told = [
       ['Conditions', live?.conditions],
       ['Avalanches', live?.avalanches],
-      ['Weather', live?.weather],
-      ['Report', live?.description ?? live?.summary ?? d.summary],
-      ['Timing', live?.timing],
+      ['Météo', live?.weather],
+      ['Récit', live?.description ?? live?.summary ?? d.summary],
+      ['Horaire', live?.timing],
     ]
       .map(([head, text]) => [head, renderText(text)])
       .filter(([, html]) => html)
       .map(([head, html]) => `<h4>${head}</h4>${html}`)
       .join('');
-    return `${cond ? `<p class="note">${escapeHtml(d.author ?? 'The author')} rated the conditions <b>${cond.label.toLowerCase()}</b>: one person's view of one day.</p>` : ''}
-      <div class="text">${told || '<p>This report has no text.</p>'}</div>
-      <p class="credit">${d.author ? `${escapeHtml(d.author)} on ` : ''}<a href="${escapeHtml(d.url)}" target="_blank" rel="noopener">${escapeHtml(site(d.source))}</a> · ${escapeHtml(d.license)}
-        · <button type="button" class="park-show" data-page="${escapeHtml(`${d.source}/outing/${d.id}`)}">Its page and track</button></p>`;
+    return `${cond ? `<p class="note">${escapeHtml(d.author ?? 'L’auteur')} a jugé les conditions <b>${cond.label.toLowerCase()}</b>\u00a0: l’avis d’une personne, un jour donné.</p>` : ''}
+      <div class="text">${told || '<p>Cette sortie n’a pas de texte.</p>'}</div>
+      <p class="credit">${d.author ? `${escapeHtml(d.author)} sur ` : ''}<a href="${escapeHtml(d.url)}" target="_blank" rel="noopener">${escapeHtml(site(d.source))}</a> · ${escapeHtml(d.license)}
+        · <button type="button" class="park-show" data-page="${escapeHtml(`${d.source}/outing/${d.id}`)}">Sa page et sa trace</button></p>`;
   }
 
   // What the line adds up to as it is drawn: a track there and back counts both ways.
@@ -409,8 +409,8 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     stats
       ? [
           ['Distance', fmtKm(stats.distance)],
-          ['Ascent', fmtM(stats.gain)],
-          ['Time', `≈ ${formatDuration(stats.hours)}`],
+          ['Dénivelé', fmtM(stats.gain)],
+          ['Horaire', `≈ ${formatDuration(stats.hours)}`],
         ]
           .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
           .join('')
@@ -427,21 +427,21 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const leg = (kind: string, what: string, how: string, color = ''): string =>
       `<li class="trip-leg ${kind}"${color ? ` style="--leg:${color}"` : ''}><span class="trip-line"></span><span><b>${escapeHtml(what)}</b><small>${escapeHtml(how)}</small></span></li>`;
     return `<section class="trip-preview">
-      <h3>Make it your trip</h3>
+      <h3>Fais-en ta sortie</h3>
       <ol class="trip-legs">
         ${
           park
-            ? `<li class="trip-leg drive">${ICON.car}<span><b>${escapeHtml(home ? `Drive from ${home.name ?? 'your start'} to ${park.name}` : `Drive to ${park.name}`)}</b>
-              <small>${home ? 'Planned as a trip, it says how long the road takes.' : 'Say where you drive from next, and see how long the road takes.'}</small>
+            ? `<li class="trip-leg drive">${ICON.car}<span><b>${escapeHtml(home ? `La route\u00a0: ${home.name ?? 'ton départ'} → ${park.name}` : `La route jusqu’au parking\u00a0: ${park.name}`)}</b>
+              <small>${home ? 'Une fois la sortie préparée, elle dit combien de temps prend la route.' : 'Dis ensuite d’où tu pars en voiture pour voir combien de temps prend la route.'}</small>
               ${home ? driveHtml(driveLinks([park.lon, park.lat], home.at)) : ''}</span></li>`
             : ''
         }
-        ${head ? leg('guess', `Rimaye draws the first ${fmtM(head)}`, `From ${ends.from?.name ?? 'your start'} to where the line begins. This part is a guess.`) : ''}
-        ${leg('doc', 'Follow this line', goal ? `As drawn on ${on}, up to ${goal}.` : `As drawn on ${on}, to its end.`, colorOf(key))}
-        ${tail ? leg('guess', `Rimaye draws the last ${fmtM(tail)}`, `From where the line stops to ${goal ?? 'where you are going'}. This part is a guess.`) : ''}
+        ${head ? leg('guess', `Rimaye trace les premiers ${fmtM(head)}`, `Depuis ${ends.from?.name ?? 'ton départ'} jusqu’au début de la ligne. Cette partie est une estimation.`) : ''}
+        ${leg('doc', 'Suis cette ligne', goal ? `Telle qu’elle est tracée sur ${on}, arrivée\u00a0: ${goal}.` : `Telle qu’elle est tracée sur ${on}, jusqu’au bout.`, colorOf(key))}
+        ${tail ? leg('guess', `Rimaye trace les derniers ${fmtM(tail)}`, `Depuis la fin de la ligne, vers ${goal ?? 'ton arrivée'}. Cette partie est une estimation.`) : ''}
       </ol>
-      <button type="button" class="pill primary" data-trip>Plan this trip</button>
-      <p class="plan-note">Then add stops, let Rimaye draw any part instead, and keep the whole trip: its profile, a GPX, saved on this device.</p>
+      <button type="button" class="pill primary" data-trip>Préparer cette sortie</button>
+      <p class="plan-note">Ensuite, ajoute des étapes, laisse Rimaye tracer à la place la partie que tu veux, et garde toute la sortie\u00a0: son profil, un GPX, le tout enregistré sur cet appareil.</p>
     </section>`;
   }
 
@@ -452,20 +452,20 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const park = pages?.[0]?.parking?.[0] ?? way.parking;
     const reports = pages && latestReports(way, pages);
     const line = lineOf(way);
-    const gaps = wayNotes(way).filter((note) => /^(Starts|Comes|Passes)/.test(note));
+    const gaps = wayNotes(way).filter((note) => /^(Commence|Passe)/.test(note));
     return `<article class="detail way-sheet">
-      <div class="view-bar"><button type="button" class="back" data-back><span>${ICON.back}</span>All the ways</button></div>
+      <div class="view-bar"><button type="button" class="back" data-back><span>${ICON.back}</span>Toutes les voies</button></div>
       <header class="detail-head">
         <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}</p>
         <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
         <span class="facts big">${facts(doc)}</span>
       </header>
       <dl class="stat-grid" id="way-stats">${statsHtml(stats)}</dl>
-      ${!line && pages ? `<p class="note">${escapeHtml(noGpx(way) ?? '')} Its page says where it goes.</p>` : ''}
+      ${!line && pages ? `<p class="note">${escapeHtml(noGpx(way) ?? '')} Sa page dit par où elle passe.</p>` : ''}
       ${gaps.length ? `<p class="note">${gaps.map(escapeHtml).join(' · ')}.</p>` : ''}
       ${line ? tripHtml(way, key, park) : ''}
       <section>
-        <h3>Car park and arrival</h3>
+        <h3>Parking et arrivée</h3>
         ${
           park
             ? parkingRow(
@@ -475,36 +475,36 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
                 park.name,
               )
             : way.starts_at
-              ? parkingRow('P · Where the line starts', 'No trailhead on record here', way.starts_at, doc.title)
+              ? parkingRow('P · Là où commence la ligne', 'Aucun départ connu ici', way.starts_at, doc.title)
               : ''
         }
-        <div class="park"><span><b>▲ ${escapeHtml(arrival(way))}</b>${doc.elevation_max ? `<small>${fmtM(doc.elevation_max)} at the top of the line</small>` : ''}</span></div>
+        <div class="park"><span><b>▲ ${escapeHtml(arrival(way))}</b>${doc.elevation_max ? `<small>${fmtM(doc.elevation_max)} en haut de la ligne</small>` : ''}</span></div>
       </section>
       <section>
-        <h3>Trip reports</h3>
+        <h3>Sorties</h3>
         ${
           !reports
             ? '<div class="skeleton"></div><div class="skeleton short"></div>'
             : reports.length
               ? reports.map(reportRow).join('')
-              : '<p class="empty">Nobody reported on this line on Camptocamp or Skitour yet.</p>'
+              : '<p class="empty">Personne n’a encore raconté de sortie sur cette ligne, ni sur Camptocamp ni sur Skitour.</p>'
         }
       </section>
       <section>
-        <h3>The whole page</h3>
+        <h3>La page complète</h3>
         ${way.docs
           .map(
             (d) =>
-              `<button type="button" class="way-page" data-page="${escapeHtml(`${d.source}/route/${d.id}`)}">${sourceBadge(d.source)}<span>${escapeHtml(d.title)}<small>Description, photos, GPX, fly-over, the drive there</small></span></button>`,
+              `<button type="button" class="way-page" data-page="${escapeHtml(`${d.source}/route/${d.id}`)}">${sourceBadge(d.source)}<span>${escapeHtml(d.title)}<small>Description, photos, GPX, survol, la route pour y aller</small></span></button>`,
           )
           .join('')}
       </section>
-      ${way.line_from ? `<p class="credit">The line drawn is the GPS track of <a href="${escapeHtml(way.line_from.url)}" target="_blank" rel="noopener">${escapeHtml(way.line_from.title)}</a>${way.line_from.author ? ` by ${escapeHtml(way.line_from.author)}` : ''} (${escapeHtml(way.line_from.license)}).</p>` : ''}
+      ${way.line_from ? `<p class="credit">La ligne tracée est la trace GPS de la sortie <a href="${escapeHtml(way.line_from.url)}" target="_blank" rel="noopener">${escapeHtml(way.line_from.title)}</a>${way.line_from.author ? ` par ${escapeHtml(way.line_from.author)}` : ''} (${escapeHtml(way.line_from.license)}).</p>` : ''}
     </article>`;
   }
 
   /** What stands at the top of a way: where the person is going, when the way goes there. */
-  const arrival = (way: Way): string => (way.to_gap != null && ends.to?.name) || 'The top of the line';
+  const arrival = (way: Way): string => (way.to_gap != null && ends.to?.name) || 'Le haut de la ligne';
 
   function renderEnds(): void {
     for (const which of ['from', 'to'] as const) {
@@ -522,10 +522,10 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     $('#ways').hidden = editing;
     $('#plan-editor').hidden = !editing;
     $('#plan-editor-head').innerHTML = guessing
-      ? `<h3 class="section-title">The Rimaye line</h3><p class="plan-note">Nobody wrote this one: a computer drew it from the paths on the map and the angle of the slopes, and it has never set foot up there. Drag a point to move it, ${tap().toLowerCase()} the line to bend it.</p>`
+      ? `<h3 class="section-title">La ligne Rimaye</h3><p class="plan-note">Personne ne l’a écrite\u00a0: un ordinateur l’a tracée d’après les sentiers de la carte et l’angle des pentes, et il n’a jamais mis les pieds là-haut. Fais glisser un point pour le déplacer, ${tap().toLowerCase()} sur la ligne pour la plier.</p>`
       : following
-        ? `<h3 class="section-title">Your trip</h3><p class="plan-note">The documented line keeps the colour of its card. The orange parts are Rimaye's guess, drawn from the paths on the map and the angle of the slopes. ${tap()} the line where you want to leave it, then let Versant draw on from there.</p>`
-        : '<h3 class="section-title">Your line</h3>';
+        ? `<h3 class="section-title">Ta sortie</h3><p class="plan-note">La ligne décrite garde la couleur de sa fiche. Les parties orange sont l’estimation de Rimaye, tracées d’après les sentiers de la carte et l’angle des pentes. ${tap()} sur la ligne là où tu veux la quitter, puis laisse Rimaye tracer la suite.</p>`
+        : '<h3 class="section-title">Ta ligne</h3>';
     renderEnds();
     body.innerHTML = opened ? sheetHtml(opened) : listHtml();
     draw();
@@ -541,7 +541,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     el.textContent =
       !active || opened || !missing
         ? ''
-        : `${tap()} where you ${missing === 'from' ? 'start' : 'are going'}${ends.from || ends.to ? ', or pick a line' : ''}`;
+        : `${tap()} là où tu ${missing === 'from' ? 'pars' : 'vas'}${ends.from || ends.to ? ', ou choisis une ligne' : ''}`;
     map.getCanvas().style.cursor = active && !opened && missing ? 'crosshair' : '';
   }
 
@@ -598,7 +598,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       el.type = 'button';
       el.className = 'way-park';
       el.innerHTML = `<i>P</i>${name ? `<b>${escapeHtml(name)}</b>` : ''}`;
-      el.title = `Start from ${name ?? 'where the line starts'}: ${startNotes(start)}`;
+      el.title = `Partir depuis ${name ?? 'le début de la ligne'}\u00a0: ${startNotes(start)}`;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         startFrom(start);
@@ -625,13 +625,13 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
         const { way, pages } = opened;
         const park = pages?.[0]?.parking?.[0] ?? way.parking;
         const start: LngLat | null = park ? [park.lon, park.lat] : way.starts_at;
-        if (start) pins.push(pin('start', start, `P · ${park?.name ?? 'Where the line starts'}`));
+        if (start) pins.push(pin('start', start, `P · ${park?.name ?? 'Là où commence la ligne'}`));
         pins.push(pin('end', way.ends_at, `▲ ${arrival(way)}`));
       } else {
         drawParks();
         if (ends.from)
-          pins.push(pin('start', ends.from.at, `${driveFrom() ? '' : 'P · '}${ends.from.name ?? 'Start'}`));
-        if (ends.to) pins.push(pin('end', ends.to.at, `▲ ${ends.to.name ?? 'Going there'}`));
+          pins.push(pin('start', ends.from.at, `${driveFrom() ? '' : 'P · '}${ends.from.name ?? 'Départ'}`));
+        if (ends.to) pins.push(pin('end', ends.to.at, `▲ ${ends.to.name ?? 'Arrivée'}`));
       }
     }
     drawLines();
@@ -787,7 +787,8 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
         .then((d) => (text.innerHTML = reportHtml(d)))
         .catch(() => {
           delete row.dataset.read;
-          text.innerHTML = '<p class="empty">This report could not be read. Close it and open it again to retry.</p>';
+          text.innerHTML =
+            '<p class="empty">Impossible de lire cette sortie. Referme-la et rouvre-la pour réessayer.</p>';
         });
     },
     true,
@@ -856,9 +857,9 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     },
     tapHint(): string | null {
       if (!active) return null;
-      if (editing) return `${tap()} to add a point to your line`;
+      if (editing) return `${tap()} pour ajouter un point à ta ligne`;
       const end = opened ? null : waitingEnd(ends, next);
-      return end && `${tap()} to ${end === 'from' ? 'start' : 'go'} here`;
+      return end && `${tap()} pour ${end === 'from' ? 'partir d’ici' : 'aller ici'}`;
     },
     goTo(place): void {
       if (editing) $('#plan-editor-back').click();
