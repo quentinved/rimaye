@@ -74,6 +74,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 - **The drive is drawn as a road**, white edges, dark asphalt and a dashed centre line, where it was a blue
   dashed line easy to take for a line on the mountain.
+- **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
+  Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
+  add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
+  and Surprise me fly only to the kinds of night kept. Both cards say less and take less of the map, and on a
+  narrow screen the Huts card's buttons no longer run into each other.
 - **A phone gets a layout of its own**: the search floats on the map, the sections are a bar along the foot of
   the screen, and the lists are a sheet you pull up over the map, folded to one line while you look at the map.
   The map's buttons stand in one column on the right (Tools counts the tools that are on), the Lines and base

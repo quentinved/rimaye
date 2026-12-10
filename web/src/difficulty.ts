@@ -101,16 +101,23 @@ export const SCALES: { name: string; acts: string[]; steps: [string, string, str
   { name: 'Ferrata', acts: ['via_ferrata'], steps: ['K1', 'K2', 'K3', 'K4 +'] },
 ];
 
-// What the colours of the lines mean: the four steps, then, folded, a small table (style.css .legend.grades) with
-// one row per grading scale of the activities shown and the grades that fall in each step.
-export function legend(acts: string[] = []): string {
-  const head = DIFFICULTY.slice(1)
-    .map((d) => `<span><i style="background:${d.color}"></i>${d.label}</span>`)
+// What the colours of the lines mean: a chip per step, lit while the map draws its lines (`only`, the steps it
+// keeps as indexes into DIFFICULTY; none is all of them), then, folded, a small table (style.css .legend.grades)
+// with one row per grading scale of the activities shown and the grades that fall in each step, and `marks`, what
+// else is drawn.
+export function legend(acts: string[] = [], only: ReadonlySet<number> = new Set(), marks = ''): string {
+  const [none, ...steps] = DIFFICULTY;
+  const chips = [...steps, none]
+    .map((d) => {
+      const i = DIFFICULTY.indexOf(d);
+      return `<button type="button" data-diff="${i}" aria-pressed="${!only.size || only.has(i)}" title="Keep or drop these lines on the map"><i class="dot ring" style="background:${d.color}"></i>${d.label}</button>`;
+    })
     .join('');
+  const head = steps.map((d) => `<span><i style="background:${d.color}"></i>${d.label}</span>`).join('');
   const rows = SCALES.filter((s) => s.acts.some((a) => acts.includes(a)))
     .map((s) => `<b>${s.name}</b>${s.steps.map((g) => `<span>${g}</span>`).join('')}`)
     .join('');
-  return `<p class="legend-lead">A line’s colour says how hard it is.</p>
-    <div class="legend ringed">${head}<span><i style="background:${DIFFICULTY[0].color}"></i>${DIFFICULTY[0].label}</span></div>
-    ${rows ? `<details class="legend-more"><summary>Grades for each sport</summary><div class="legend ringed grades"><b></b>${head}${rows}</div></details>` : ''}`;
+  const table = rows ? `<div class="legend ringed grades"><b></b>${head}${rows}</div>` : '';
+  return `<div class="chips picks" role="group" aria-label="Lines to keep on the map, by difficulty">${chips}</div>
+    ${table || marks ? `<details class="legend-more"><summary>${table ? 'Grades and marks' : 'What the marks are'}</summary>${table}${marks}</details>` : ''}`;
 }

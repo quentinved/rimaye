@@ -7,12 +7,12 @@ import type { Checked } from './wish.ts';
 /** The night a place offers, as the map colours it. */
 export type Night = 'guarded' | 'open' | 'gite' | 'camp';
 
-/** Each night in the legend's order: its colour and its words. */
-export const NIGHTS: Record<Night, { color: string; word: string }> = {
-  guarded: { color: '#f08c2e', word: 'Guarded hut' },
-  open: { color: '#18b4a4', word: 'Unguarded, or open all year' },
-  gite: { color: '#8b7cf6', word: 'Gîte' },
-  camp: { color: '#e46fa8', word: 'Bivouac or camp' },
+/** Each night in the legend's order: its colour, its words, and the one word its legend chip has room for. */
+export const NIGHTS: Record<Night, { color: string; word: string; short: string }> = {
+  guarded: { color: '#f08c2e', word: 'Guarded hut', short: 'Guarded' },
+  open: { color: '#18b4a4', word: 'Unguarded, or open all year', short: 'Unguarded' },
+  gite: { color: '#8b7cf6', word: 'Gîte', short: 'Gîte' },
+  camp: { color: '#e46fa8', word: 'Bivouac or camp', short: 'Bivouac' },
 };
 
 /** The night a place offers, from its kind and, for a hut, who keeps it (Camptocamp's `hut_category`). A hut
