@@ -352,6 +352,7 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
   position: absolute; top: 54px; right: 50px; width: 310px; z-index: 2; border-radius: 16px; padding: 6px 14px 14px; /* 50px: left of the control column */
   max-height: calc(100dvh - 90px); overflow-y: auto;
 }
+.popover-close { display: none; } /* a phone's, where the menu is a sheet (below) */
 .popover h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600; margin: 14px 0 8px; }
 .bases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .bases button { border: 0; background: transparent; padding: 0; display: grid; gap: 5px; font-size: 12px; font-weight: 500; }
@@ -575,6 +576,9 @@ body.flying .sidebar { transform: translateX(-24px); }
   .views { padding: 0 14px; }
   /* The list's last lines stay in reach while part of the sheet is below the screen. */
   body:not(.side-full) .views { padding-bottom: calc(24px + var(--sheet-full) - var(--sheet-h)); }
+  /* While a field is typed in, room to bring it to the top of the list, above the keyboard (panel.ts). */
+  body.typing .views { padding-bottom: 60dvh; }
+  .views :is(input, textarea) { scroll-margin-top: 64px; }
   /* A view's first title is what a folded sheet shows: close under the handle. */
   .view > .section-title:first-of-type { margin-top: 6px; }
   /* The key to the colours is read once: after the lists, not before them. */
@@ -934,6 +938,7 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
     padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0;
     box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.4);
   }
+  .popover-close { display: grid; position: absolute; top: 2px; right: 6px; width: 44px; height: 44px; padding: 11px; }
 }
 /* On a touch screen people pinch to zoom: the compass and the locate button stay. */
 @media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
