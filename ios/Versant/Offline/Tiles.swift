@@ -1,5 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
+import VersantKit
 
 /// The web map's tiles that an offline area keeps, and the one place that fetches them: Mapterhorn's terrain, IGN's
 /// and swisstopo's photos (open data), and OpenFreeMap's names and paths. Each site allows keeping them on the phone:
@@ -24,7 +25,7 @@ enum Tiles {
     nonisolated static func file(_ url: URL) -> URL? {
         guard let host = url.host(), hosts.contains(host) else { return nil }
         var path = url.path(percentEncoded: false)
-        if host == "tiles.mapterhorn.com" { return TerrainStore.folder.appending(path: String(path.dropFirst())) }
+        if host == "tiles.mapterhorn.com" { return TerrainStore.folder.holding(String(path.dropFirst())) }
         if host == "tiles.openfreemap.org" {
             // The names are rebuilt every week in a new folder: a tile kept from an older week still serves.
             path = path.replacing(#/^/planet/[^/]+//#, with: "/planet/")
@@ -34,7 +35,7 @@ enum Tiles {
             // IGN names a tile in its query: sorted, so the same tile always lands in the same file.
             path += "/" + query.split(separator: "&").sorted().joined(separator: "&").replacing("/", with: "_")
         }
-        return folder.appending(path: host + path)
+        return folder.holding(host + path)
     }
 
     /// The one answer of these sites that changes under the same address: the names' TileJSON, which points at
