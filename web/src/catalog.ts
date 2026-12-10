@@ -2,6 +2,7 @@
 // the detail view.
 import {
   $,
+  $$,
   closest,
   escapeHtml,
   toast,
@@ -30,6 +31,7 @@ import {
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
+import { press } from './controls.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
   disciplineOf,
@@ -329,10 +331,11 @@ export function createCatalog(
       for (const { properties: p } of [...data.features, ...(spots?.features ?? [])])
         p.diff = difficulty(p.activity ?? undefined, p.grade);
       if (spots) data.features = withoutCragRoutes(data.features, spots.features);
+      data.features = data.features.filter((f) => inStep(f.properties.diff));
       if (!overview) ({ features: data.features, routes: crags } = foldCrags(data.features));
       geojsonSource(map, overview ? 'catalog-overview' : 'catalog').setData({
         type: 'FeatureCollection',
-        features: [...data.features, ...(spots?.features ?? [])],
+        features: [...data.features, ...(spots?.features ?? []).filter((f) => inStep(f.properties.diff))],
       });
       geojsonSource(map, overview ? 'catalog' : 'catalog-overview').setData(EMPTY);
     } catch (err) {
@@ -365,8 +368,24 @@ export function createCatalog(
   const showLegend = (acts: string): void => {
     if (acts === legendFor) return;
     legendFor = acts;
-    document.querySelectorAll('.lines-legend').forEach((el) => (el.innerHTML = legend(acts.split(',')) + marks(acts)));
+    for (const el of $$('.lines-legend')) el.innerHTML = legend(acts.split(','), onlySteps, marks(acts));
   };
+  // The steps the legend keeps, on the map and in Explore's lists; none is all of them, every chip lit (`press`).
+  // Not kept from one visit to the next: lines missing with nothing in sight to say why would look broken.
+  // shortcut: sorted out here from what the server sent under its caps (1 500 lines on the map, 100 cards in a
+  // list), so a crowded view can hold more of a step than it shows; a `diff` param on /api/map and /api/search
+  // when that is felt.
+  let onlySteps = new Set<number>();
+  const inStep = (diff: number | undefined): boolean => !onlySteps.size || onlySteps.has(diff ?? 0);
+  document.addEventListener('click', (e) => {
+    const step = closest(e, '.lines-legend [data-diff]')?.dataset.diff;
+    if (step === undefined) return;
+    onlySteps = press(onlySteps, +step, DIFFICULTY.length);
+    for (const b of $$('.lines-legend [data-diff]'))
+      b.setAttribute('aria-pressed', String(inStep(Number(b.dataset.diff))));
+    void refreshMap();
+    void refreshExplore();
+  });
 
   // ---- Hover and click on the map ----
   const setHover = (id: string | number | null): void => {
@@ -689,20 +708,30 @@ export function createCatalog(
       [viewBbox(map, 1, 60, 60), 60],
       [viewBbox(map, 1, 150, 150), 150],
     ];
+    // A step picked in the legend is sorted out here: the most the API gives is asked for, to have enough left.
+    const most = (n: number): number => (onlySteps.size ? 100 : n);
     const outingsIn = (box: string, since?: string): Promise<DocCard[]> =>
       api<DocCard[]>(
         '/api/search',
-        { bbox: box, act: f.act, kind: 'outing', since, sort: 'date', limit: 12, ...f.doc },
+        { bbox: box, act: f.act, kind: 'outing', since, sort: 'date', limit: most(12), ...f.doc },
         abort.signal,
       );
     const skeleton = '<div class="card ghost"></div>'.repeat(3);
     if (!routesEl.children.length) routesEl.innerHTML = skeleton;
     if (!outingsEl.children.length) outingsEl.innerHTML = skeleton;
     try {
-      const [routes, recent] = await Promise.all([
-        api<DocCard[]>('/api/search', { bbox, act: f.act, kind: 'route', limit: routeLimit, ...f.doc }, abort.signal),
+      const [inView, recent] = await Promise.all([
+        api<DocCard[]>(
+          '/api/search',
+          { bbox, act: f.act, kind: 'route', limit: most(routeLimit), ...f.doc },
+          abort.signal,
+        ),
         outingsIn(around, f.recentSince),
       ]);
+      const kept = (d: DocCard): boolean => inStep(difficulty(d.activities?.[0], d.grade));
+      const matches = inView.filter(kept);
+      const routes = matches.slice(0, routeLimit);
+      const more = routeLimit < 100 && (onlySteps.size ? matches.length > routeLimit : inView.length === routeLimit);
       let outings = recent;
       let reach = 0;
       for (const [box, km] of recent.length ? [] : wider) {
@@ -712,7 +741,9 @@ export function createCatalog(
           break;
         }
       }
-      const filtered = Object.values(f.doc).some((v) => v != null && v !== '');
+      const found = outings.length;
+      outings = outings.filter(kept).slice(0, 12);
+      const filtered = onlySteps.size > 0 || Object.values(f.doc).some((v) => v != null && v !== '');
       const known = (d: DocCard): CardDoc => ({ ...d, photo: d.photo ?? covers.get(ref(d)) });
       shown.clear();
       for (const d of [...routes, ...outings]) {
@@ -721,16 +752,14 @@ export function createCatalog(
       }
       routesEl.innerHTML = routes.length
         ? routes.map((d) => card(known(d))).join('') +
-          (routes.length === routeLimit && routeLimit < 100
-            ? '<button type="button" class="pill more" data-more-routes>Show more itineraries</button>'
-            : '')
+          (more ? '<button type="button" class="pill more" data-more-routes>Show more itineraries</button>' : '')
         : `<p class="empty">No itineraries ${filtered ? 'match your filters' : 'for this activity'} in view.</p>`;
       const matching = filtered ? 'matching your filters ' : '';
       outingsEl.innerHTML = outings.length
         ? (reach
             ? `<p class="empty">None ${matching}within 20 km in the last ${f.recentDays} days: the latest ${reach === 20 ? 'before that' : `within ${reach} km`}.</p>`
             : '') + outings.map((d) => card(known(d))).join('')
-        : `<p class="empty">No outings ${matching}reported within 150 km.</p>`;
+        : `<p class="empty">${found ? 'None of the latest outings around here is of the difficulty picked.' : `No outings ${matching}reported within 150 km.`}</p>`;
       peek(null); // its card was just replaced
       watchCovers();
     } catch (err) {

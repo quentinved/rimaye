@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   byStart,
+  driveAway,
   drivesFirst,
   endName,
   latestReports,
@@ -9,7 +10,10 @@ import {
   startNotes,
   waitingEnd,
   wayNotes,
+  dayLegs,
+  fromStart,
 } from '../web/src/ways.ts';
+import type { LngLat, ProfileSample } from '../web/src/geo.ts';
 import type { DocCard, DocDetail, Place, RecentOuting, Way } from '../web/src/types.ts';
 
 const doc = (source: string, up: number | null = 1300): DocCard => ({
@@ -164,6 +168,44 @@ test('the reports of a way both sites tell come together, the newest first, each
   assert.deepEqual(latestReports(told, [null, page(null)]), []);
 });
 
+test('a line drawn from the top down is turned to read from its car park up', () => {
+  const top: LngLat = [6.33, 46.02];
+  const col: LngLat = [6.325, 46.021];
+  const park: LngLat = [6.31, 46.03];
+  const down = [
+    [top, col],
+    [col, park],
+  ];
+  assert.deepEqual(fromStart(down, park), [
+    [park, col],
+    [col, top],
+  ]);
+  const up = [
+    [park, col],
+    [col, top],
+  ];
+  assert.equal(fromStart(up, park), up, 'already from the car park');
+  assert.equal(fromStart(up, null), up, 'nothing says where it starts');
+});
+
+test('a day splits at the top: the climb to it, then the rest of the line, or nothing when it stops there', () => {
+  // 1 200 m at the car park, the top at 1 800 m 2.5 km along, back to 1 200 m at 4 km.
+  const at = (d: number, e: number): ProfileSample => ({ lng: 6.3, lat: 46, d, e, slope: 20, part: 0 });
+  const loop = [0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000].map((d) =>
+    at(d, d <= 2500 ? 1200 + (d / 2500) * 600 : 1800 - ((d - 2500) / 1500) * 600),
+  );
+  const day = dayLegs(loop, 4000, 'skitour');
+  assert.equal(day?.top, 1800);
+  assert.equal(day?.up.distance, 2500);
+  assert.equal(day?.up.gain, 600);
+  assert.ok((day?.up.hours ?? 0) > 0);
+  assert.equal(day?.down?.distance, 1500);
+  assert.equal(day?.down?.loss, 600);
+  const toTop = loop.slice(0, 6);
+  assert.equal(dayLegs(toTop, 2500, 'skitour')?.down, null, 'the line stops at the top');
+  assert.equal(dayLegs([], 0, 'hike'), null, 'no profile, no day');
+});
+
 test('a home kilometres from every car park starts the day with a drive, a car park nearby does not', () => {
   const up = [way({ parking: place(7, 'Pré Long') }), way({ starts_at: [5.95, 45.18] })];
   const annecy: [number, number] = [6.129, 45.899];
@@ -171,4 +213,25 @@ test('a home kilometres from every car park starts the day with a drive, a car p
   assert.equal(drivesFirst([5.905, 45.171], { joins: [], to_goal: up }), false, 'some 500 m from Pré Long');
   assert.equal(drivesFirst(annecy, { joins: [way()], to_goal: up }), false, 'a line leaves from there');
   assert.equal(drivesFirst(annecy, { joins: [], to_goal: [] }), false, 'no car park to drive to');
+});
+
+test('a guess from a home is told how many lines start a drive away, and from how many car parks', () => {
+  const pre = place(7, 'Pré Long');
+  const up = [
+    way({ parking: pre }),
+    way({ parking: pre }),
+    way({ starts_at: [5.95, 45.18] }),
+    way({ starts_at: null }),
+  ];
+  const annecy: [number, number] = [6.129, 45.899];
+  assert.equal(
+    driveAway(annecy, { joins: [], to_goal: up }, 'ski tour'),
+    'No ski tour line starts near your start: 3 go there from 2 car parks, a drive away.',
+    'the line nothing places is not counted',
+  );
+  assert.equal(
+    driveAway(annecy, { joins: [], to_goal: [way({ parking: pre })] }, 'hike'),
+    'No hike line starts near your start: one goes there from 1 car park, a drive away.',
+  );
+  assert.equal(driveAway([5.905, 45.171], { joins: [], to_goal: up }, 'ski tour'), null, 'the guess starts by a line');
 });
