@@ -1013,9 +1013,14 @@ export function createCatalog(
       return html ? [[h, html] as const] : [];
     });
     const body = texts.map(([h, html]) => `${h && texts.length > 1 ? `<h4>${h}</h4>` : ''}${html}`).join('');
-    // The mark is the author's own (Camptocamp's condition_rating): whose it is and of which day, said beside it.
+    // Who wrote it, as under a comment: a name alone reads as part of the title.
+    const day = doc.date ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : '';
+    const byline = doc.author
+      ? `<p class="byline"><span class="initial" aria-hidden="true">${escapeHtml([...doc.author.trim()][0]?.toUpperCase() ?? '')}</span><span><b>${who}</b><small>Auteur de la sortie${day}</small></span></p>`
+      : '';
+    // The mark is the author's own (Camptocamp's condition_rating): said as theirs, of that day.
     const verdict = cond
-      ? `<p class="verdict"><i class="dot" style="background:${cond.color}"></i><b>Conditions ${cond.label.toLowerCase()}</b><small>d’après ${who}${doc.date ? `, le ${fmtDate(doc.date, { year: 'always' })}` : ''} · son avis ce jour-là, pas une prévision</small></p>`
+      ? `<p class="verdict"><i class="dot" style="background:${cond.color}"></i><b>Conditions ${cond.label.toLowerCase()}</b><small>${doc.author ? 'Son avis' : 'L’avis de l’auteur'} ce jour-là, pas une prévision</small></p>`
       : '';
     const signs = live?.avalanche_signs?.filter((s) => s !== 'no');
     const snow = [
@@ -1029,7 +1034,7 @@ export function createCatalog(
     const empty = loading
       ? '<div class="skeleton"></div><div class="skeleton short"></div>'
       : '<p class="empty">Pas de récit écrit pour cette sortie : ses conditions et ses chiffres seulement.</p>';
-    return `<section class="story"><h3>${doc.author ? `Le récit de ${who}` : 'Le récit'}</h3>${verdict}${snow.length ? `<p class="found">${snow.join(' · ')}</p>` : ''}${body ? `<div class="text">${body}</div>` : empty}</section>`;
+    return `<section class="story"><h3>Le récit de la sortie</h3>${byline}${verdict}${snow.length ? `<p class="found">${snow.join(' · ')}</p>` : ''}${body ? `<div class="text">${body}</div>` : empty}</section>`;
   }
 
   // Under an outing, the route it was on: what the route is and asks, its own page a tap away.
