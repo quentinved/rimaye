@@ -2,9 +2,10 @@
 // Camptocamp and Skitour list them (/api/stays). A marker opens the place's page: its beds and winter room,
 // the itineraries from there, the weather.
 import type { Map as MapLibreMap, Point, Popup } from 'maplibre-gl';
-import { $, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, tapBox, toast } from './ui.ts';
+import { $, $$, closest, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, tapBox, toast } from './ui.ts';
 import { api } from './sites/versant.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
+import { press } from './controls.ts';
 import { HUT, NIGHTS, dayOf, nightOf, openOn, pickHut } from './nights.ts';
 import type { Keeping, Night, Open } from './nights.ts';
 import { haversine } from './geo.ts';
@@ -80,9 +81,24 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
   });
 
   drawImages((id) => (id === 'night-hut' ? pictogram(HOUSE) : id === 'night-camp' ? pictogram(TENT) : null));
-  $('#huts-legend').innerHTML = Object.values(NIGHTS)
-    .map((n) => `<span><i style="background:${n.color}"></i>${escapeHtml(n.word)}</span>`)
+  // The nights the legend keeps, on the map and where the card's buttons fly to; none is all of them, every chip
+  // lit (`press`).
+  let only = new Set<string>();
+  const legend = $('#huts-legend');
+  legend.innerHTML = Object.entries(NIGHTS)
+    .map(
+      ([night, n]) =>
+        `<button type="button" data-night="${night}" aria-pressed="true" title="${escapeHtml(n.word)}"><i class="dot" style="background:${n.color}"></i>${escapeHtml(n.short)}</button>`,
+    )
     .join('');
+  legend.addEventListener('click', (e) => {
+    const night = closest(e, '[data-night]')?.dataset.night;
+    if (!night) return;
+    only = press(only, night, Object.keys(NIGHTS).length);
+    for (const b of $$('[data-night]', legend))
+      b.setAttribute('aria-pressed', String(!only.size || only.has(b.dataset.night ?? '')));
+    for (const id of LAYERS) map.setFilter(id, only.size ? ['in', ['get', 'night'], ['literal', [...only]]] : null);
+  });
 
   async function refresh(): Promise<void> {
     abort?.abort();
@@ -195,22 +211,26 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       .finally(() => card.removeAttribute('aria-busy'));
     const seen = new Set(walk.slice(to === 'surprise' ? -NOT_AGAIN : 0).map((s) => key(s.hut)));
     const { hut, noWarden, closed } = pickHut(near, dayOf(new Date()), {
-      skip: (p) => seen.has(key(p)),
+      skip: (p) => seen.has(key(p)) || (only.size > 0 && !only.has(nightOf(p.kind, p.warden) ?? '')),
       random: to === 'surprise' ? Math.random : undefined,
     });
     if (!hut)
       return toast(
         closed
           ? 'Tous les refuges autour sont fermés aujourd’hui, et aucun ne garde un local ouvert\u00a0: cherche plus loin.'
-          : near.length
-            ? 'Tous les refuges autour ont déjà été vus.'
-            : 'Aucun refuge trouvé.',
+          : only.size
+            ? 'Plus aucun hébergement des types affichés autour\u00a0: rallume les autres dans la légende des refuges.'
+            : near.length
+              ? 'Tous les refuges autour ont déjà été vus.'
+              : 'Aucun refuge trouvé.',
       );
-    const note = noWarden
-      ? 'Aucun refuge autour n’est gardé aujourd’hui\u00a0: ce sont des locaux d’hiver et des refuges non gardés.'
-      : closed
-        ? `${closed > 1 ? `${closed} refuges fermés aujourd’hui ont été laissés de côté` : 'Un refuge fermé aujourd’hui a été laissé de côté'}.`
-        : '';
+    // Asked for bivouacs alone, nobody expects a warden.
+    const note =
+      noWarden && (!only.size || only.has('guarded'))
+        ? 'Aucun refuge autour n’est gardé aujourd’hui\u00a0: ce sont des locaux d’hiver et des refuges non gardés.'
+        : closed
+          ? `${closed > 1 ? `${closed} refuges fermés aujourd’hui ont été laissés de côté` : 'Un refuge fermé aujourd’hui a été laissé de côté'}.`
+          : '';
     walk = [
       ...walk.slice(0, step + 1),
       { hut, metres: haversine(from ? [from.lon, from.lat] : [lng, lat], [hut.lon, hut.lat]), note },

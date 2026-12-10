@@ -337,12 +337,14 @@
       <label class="row-toggle" title="France&nbsp;: parcs nationaux, réserves naturelles, arrêtés de biotope, réserves de faune. Suisse&nbsp;: zones de tranquillité de la faune, districts francs, le parc national"><span>Espaces protégés et zones de faune</span><input type="checkbox" class="switch" data-overlay="protected"></label>
       <label class="row-toggle" title="France et Suisse, à titre indicatif&nbsp;: vérifie la carte officielle avant de voler"><span>Restrictions pour les drones</span><input type="checkbox" class="switch" data-overlay="drones"></label>
       <p class="footnote">La pente, le terrain, les sentiers, les refuges et le reste sont les boutons au bord de la carte.</p>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
     </div>
     <div id="lines-menu" class="popover glass" hidden>
       <h4>Itinéraires</h4>
       <div id="sports" role="group" aria-label="Activités sur la carte"></div>
       <h4>Chemins</h4>
       <label class="row-toggle"><span id="trails-label">Sentiers</span><input type="checkbox" class="switch" id="trails"></label>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
     </div>
   </div>
 
@@ -378,16 +380,15 @@
       </details>
       <details id="huts-card" class="legend-card glass" open hidden>
         <summary><span data-icon="hut"></span>Refuges</summary>
-        <p class="legend-lead">Ouvres-en un pour ses détails.</p>
+        <div class="chips picks" id="huts-legend" role="group" aria-label="Hébergements à afficher sur la carte"></div>
         <div class="hut-walk">
           <button type="button" data-hut="near" title="Va au refuge ouvert aujourd’hui le plus proche du centre de la carte"><span data-icon="locate"></span>Le plus proche</button>
           <button type="button" data-hut="surprise" title="Va à un refuge ouvert aujourd’hui autour du centre de la carte, un autre à chaque fois"><span data-icon="shuffle"></span>Surprends-moi</button>
-          <button type="button" data-hut="back" aria-label="Refuge précédent" title="Retour au refuge précédent" disabled><span data-icon="chevronL"></span></button>
-          <button type="button" data-hut="next" aria-label="Refuge suivant" title="Vers le refuge le plus proche pas encore vu, ouvert aujourd’hui"><span data-icon="chevronR"></span></button>
+          <span class="hut-steps"><button type="button" data-hut="back" aria-label="Refuge précédent" title="Retour au refuge précédent" disabled><span data-icon="chevronL"></span></button>
+            <button type="button" data-hut="next" aria-label="Refuge suivant" title="Vers le refuge le plus proche pas encore vu, ouvert aujourd’hui"><span data-icon="chevronR"></span></button></span>
         </div>
         <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
         <p class="hut-note" hidden></p>
-        <div class="legend" id="huts-legend"></div>
       </details>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
