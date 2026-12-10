@@ -45,6 +45,62 @@ test('Filters, a button on the map, bring the folded sheet up with them', async 
   await expect.poll(() => sheetTop(page)).toBeLessThan(140);
 });
 
+test('the filters let go when a finger folds the sheet, and open again in working order', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#filters-button').tap();
+  await page.locator('#sheet-grab').tap();
+  await expect(page.locator('#filters')).toBeHidden();
+  await expect.poll(() => sheetTop(page)).toBeGreaterThan(FOLDED);
+  await page.locator('#filters-button').tap();
+  await page.locator('#filters-done').tap();
+  await expect(page.locator('#filters')).toBeHidden();
+});
+
+test('another section closes the filters: its own lists show, not an empty sheet', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#filters-button').tap();
+  await page.locator('.tabbar [data-tab="saved"]').tap();
+  await expect(page.locator('#filters')).toBeHidden();
+  await expect(page.locator('.view[data-view="saved"]')).toBeVisible();
+  await expect.poll(() => sheetTop(page)).toBeGreaterThan(200);
+});
+
+for (const [menu, button] of [
+  ['#layers', '#layers-button'],
+  ['#lines-menu', '.tool-dock [data-tool="lines"]'],
+] as const)
+  test(`the ${menu} menu, a sheet over the map, closes by its own button`, async ({ page }) => {
+    await page.goto('/');
+    await page.locator(button).tap();
+    await expect(page.locator(menu)).toBeVisible();
+    await page.locator(`${menu} [data-close]`).tap();
+    await expect(page.locator(menu)).toBeHidden();
+  });
+
+test('a tap beside a menu closes it and is not a tap on the map', async ({ page }) => {
+  await page.goto('/');
+  await page
+    .locator('.maplibregl-canvas')
+    .evaluate((map) => map.addEventListener('click', () => document.body.setAttribute('data-map-tapped', '')));
+  await page.locator('.tool-dock [data-tool="lines"]').tap();
+  await page.touchscreen.tap(120, 250);
+  await expect(page.locator('#lines-menu')).toBeHidden();
+  await expect(page.locator('body')).not.toHaveAttribute('data-map-tapped');
+  // The menu gone, the map answers again. Elsewhere: the same spot so soon would be a double tap, which zooms.
+  await page.touchscreen.tap(200, 420);
+  await expect(page.locator('body')).toHaveAttribute('data-map-tapped');
+});
+
+test('a field of the sheet goes up with it, clear of the keyboard', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tabbar [data-tab="plan"]').tap();
+  await page.locator('#ways-to').tap();
+  await expect.poll(() => sheetTop(page)).toBeLessThan(140);
+  await expect
+    .poll(() => page.locator('#ways-to').evaluate((el) => el.getBoundingClientRect().bottom))
+    .toBeLessThan(SCREEN.height / 2 - 60);
+});
+
 test('a tool switched on folds the sheet, and its button counts it', async ({ page }) => {
   await page.goto('/');
   await page.locator('#sheet-grab').tap();
