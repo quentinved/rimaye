@@ -16,6 +16,13 @@
 .difficulty .steps i:last-child { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 .stat-grid .difficulty .grades { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font: 400 12px/1.5 inherit; color: var(--ink-2); }
 .difficulty .grades b { color: var(--ink); font-weight: 650; }
+/* Several grades: the headline in sight, each with what it measures a tap away (catalog.ts gradesRow). */
+.difficulty .grades details { flex: 1; }
+.difficulty .grades summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
+.difficulty .grades summary::-webkit-details-marker { display: none; }
+.difficulty .grades summary small { color: var(--accent); font-size: 12px; }
+.difficulty .grades details[open] summary small { display: none; }
+.difficulty .grades details > span { display: inline-block; margin: 4px 12px 0 0; }
 
 /* A place's page (places.ts): a summit told in plain words, a place to sleep's first answer, the lists that fold. */
 .place-lead { font-size: 14px; line-height: 1.55; margin: 4px 2px 14px; }

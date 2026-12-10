@@ -2,7 +2,7 @@
 // activity, its grades, the terrain under its line, the season and the forecast at its top; and the basics
 // for people who are starting (the guide). A reading aid: it knows neither today's snowpack nor the group.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, toast } from './ui.ts';
+import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, redraw, toast } from './ui.ts';
 import { aspectLabel, sunTimes, formatDuration } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { openMeteoForecast } from './sites/open-meteo.ts';
@@ -859,11 +859,26 @@ const kitHtml = (kit: KitItem[]): string =>
   `<ul class="safety-kit">${kit.map((k) => `<li${k.must ? ' class="must"' : ''}><b>${escapeHtml(k.name)}</b>${k.why ? `<small>${escapeHtml(k.why)}</small>` : ''}</li>`).join('')}</ul>`;
 const celsius = (v: number): string => `${Math.round(v)} °C`.replace('-', '−');
 
+const dayHtml = (d: Day): string =>
+  `<b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
+
+// Today in one line; the next days behind a tap.
 function weatherHtml(weather: Weather | null, top: number): string {
-  if (!weather) return '';
-  return `<h4>Météo${top ? ` à ${fmtM(top)}` : ' au sommet'}</h4>
-    <dl class="safety-wx">${weather.days.map((d) => `<div><dt>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</dt><dd><b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}</dd></div>`).join('')}</dl>`;
+  const [today, ...next] = weather?.days ?? [];
+  if (!today) return '';
+  const head = `Météo${top ? ` à ${fmtM(top)}` : ' au sommet'} <small>${escapeHtml(today.name)}</small>`;
+  const days = next
+    .map((d) => `<div><dt>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</dt><dd>${dayHtml(d)}</dd></div>`)
+    .join('');
+  return days
+    ? `<details class="safety-fold" data-keep="wx"><summary><h4>${head}</h4><p class="safety-today">${dayHtml(today)}</p></summary><dl class="safety-wx">${days}</dl></details>`
+    : `<h4>${head}</h4><p class="safety-today">${dayHtml(today)}</p>`;
 }
+
+// A caution is its title, its text a tap away; one that says danger shows its text from the start.
+const cautionHtml = (c: Caution): string =>
+  `<li data-tone="${c.tone}"><details data-keep="${escapeHtml(c.title)}"${c.tone === 'danger' ? ' open' : ''}><summary>${escapeHtml(c.title)}</summary><span>${escapeHtml(c.text)}</span></details></li>`;
+const SHOWN_CAUTIONS = 3;
 
 function briefHtml(
   b: Brief,
@@ -875,12 +890,14 @@ function briefHtml(
   }: { top?: number; weather?: Weather | null; title?: string; tell?: string } = {},
 ): string {
   const must = b.kit.filter((k) => k.must).length;
+  const first = b.cautions.slice(0, SHOWN_CAUTIONS);
+  const more = b.cautions.slice(SHOWN_CAUTIONS);
   return `<h3>${escapeHtml(title)}</h3>
     <div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>
-    ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${b.cautions.map((c) => `<li data-tone="${c.tone}"><b>${escapeHtml(c.title)}</b><span>${escapeHtml(c.text)}</span></li>`).join('')}</ul>` : ''}
+    ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${first.map(cautionHtml).join('')}</ul>` : ''}
+    ${more.length ? `<details class="safety-fold" data-keep="more"><summary><h4>${more.length === 1 ? 'Un autre point' : `${more.length} autres points`} à surveiller</h4></summary><ul class="safety-cautions">${more.map(cautionHtml).join('')}</ul></details>` : ''}
     ${weatherHtml(weather, top)}
-    <h4>Quoi prendre${must ? ` <small>${must} à avoir absolument</small>` : ''}</h4>
-    ${kitHtml(b.kit)}
+    <details class="safety-fold" data-keep="kit"><summary><h4>Quoi prendre${must ? ` <small>${must} à avoir absolument</small>` : ''}</h4></summary>${kitHtml(b.kit)}</details>
     <div class="button-row">
       ${b.bulletin ? '<button type="button" class="pill" data-safety="avalanche">Risque d’avalanche du jour</button>' : ''}
       <button type="button" class="pill" data-safety="slope">Afficher les pentes sur la carte</button>
@@ -974,7 +991,7 @@ export function showBrief(
   const render = (): Brief => {
     const b = brief(doc, { terrain, weather, danger });
     el.hidden = false;
-    el.innerHTML = briefHtml(b, { top, weather, title, tell });
+    redraw(el, briefHtml(b, { top, weather, title, tell }));
     return b;
   };
   const fresh = (): boolean => shown.get(el) === seq && el.isConnected;

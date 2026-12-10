@@ -64,13 +64,13 @@ export function gradeChip(activity: string | undefined, grade: string | null | u
 
 // What each grade of a document measures, in words: Camptocamp's rating keys.
 const RATINGS: Record<string, string> = {
-  ski_rating: 'Ski',
-  labande_global_rating: 'Globale',
+  ski_rating: 'Ski (technique)',
+  labande_global_rating: 'Globale ski',
   labande_ski_rating: 'Passage le plus raide',
-  ski_exposition: 'Exposition',
+  ski_exposition: 'Exposition ski',
   snowshoe_rating: 'Raquettes',
   hiking_rating: 'Randonnée',
-  global_rating: 'Globale',
+  global_rating: 'Globale alpinisme',
   rock_free_rating: 'Libre',
   rock_required_rating: 'Obligatoire',
   aid_rating: 'Artif',
@@ -79,7 +79,7 @@ const RATINGS: Record<string, string> = {
   engagement_rating: 'Engagement',
   risk_rating: 'Risques objectifs',
   equipment_rating: 'Équipement',
-  exposition_rock_rating: 'Exposition',
+  exposition_rock_rating: 'Exposition rocher',
   via_ferrata_rating: 'Via ferrata',
   mtb_down_rating: 'Descente',
   mtb_up_rating: 'Montée',

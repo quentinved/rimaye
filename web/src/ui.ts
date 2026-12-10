@@ -142,6 +142,22 @@ export function focusHeading(page: HTMLElement): void {
     page.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
 }
 
+/** Rewrites `el` with `html`, leaving each `<details data-keep>` the reader opened or shut as they left it: a block
+ *  drawn again when a forecast or the terrain comes in must not fold what was just opened. One the reader left alone
+ *  takes its new default, as a caution that became a danger opens. */
+export function redraw(el: HTMLElement, html: string): void {
+  const folds = (): HTMLDetailsElement[] => [...el.querySelectorAll<HTMLDetailsElement>('details[data-keep]')];
+  const kept = new Map(
+    folds().flatMap((d) => (d.open === (d.dataset.drawn === 'open') ? [] : [[d.dataset.keep, d.open]])),
+  );
+  el.innerHTML = html;
+  for (const d of folds()) {
+    d.dataset.drawn = d.open ? 'open' : '';
+    const open = kept.get(d.dataset.keep);
+    if (open !== undefined) d.open = open;
+  }
+}
+
 /** Makes the buttons of a result list its options, each with an id the search box can point at. */
 export function asOptions(list: HTMLElement): void {
   list.querySelectorAll('button').forEach((b, i) => {

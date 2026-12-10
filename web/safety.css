@@ -18,9 +18,24 @@
 .safety-cautions { display: grid; gap: 6px; }
 .safety-cautions li { display: grid; gap: 2px; border-radius: 10px; padding: 8px 10px; background: var(--fill-2); font-size: 13px; line-height: 1.45; }
 .safety-cautions li[data-tone="danger"] { background: rgba(239, 68, 68, 0.16); }
-.safety-cautions b { font-weight: 650; }
-.safety-cautions span { color: var(--ink-2); }
+.safety-cautions span { display: block; margin-top: 2px; color: var(--ink-2); }
 .safety-cautions li[data-tone="danger"] span { color: var(--ink); }
+
+/* What the brief keeps behind a tap (safety.ts briefHtml): each line says what opening it shows, a chevron after it. */
+.safety details > summary { cursor: pointer; list-style: none; }
+.safety details > summary::-webkit-details-marker { display: none; }
+.safety details > summary::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 8px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(45deg); transition: transform 0.15s;
+}
+.safety details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -1px; }
+.safety-cautions summary { font-weight: 650; }
+.safety-fold > summary h4 { display: inline; }
+.safety-fold > summary { margin: 14px 0 6px; }
+.safety-fold[open] > summary { margin-bottom: 8px; }
+.safety-today { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.safety-today b { color: var(--ink); font-weight: 600; }
+.safety-fold .safety-today { margin-top: 4px; }
 
 .safety-wx { margin: 0; display: grid; gap: 4px; }
 .safety-wx div { display: grid; grid-template-columns: 76px 1fr; gap: 8px; font-size: 12.5px; line-height: 1.45; }

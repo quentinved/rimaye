@@ -24,6 +24,7 @@ import {
   setUrlParams,
   share,
   focusHeading,
+  redraw,
   asOptions,
   readStored,
   writeStored,
@@ -275,8 +276,8 @@ export function card(d: CardDoc): string {
   return `<button type="button" class="card" data-doc="${escapeHtml(ref(d))}"${d.has_line === false ? ' data-line="none"' : ''}>
     <span class="card-bar" style="background:${color}"></span>
     <span class="card-body">
-      <b>${escapeHtml(d.title)}</b>
-      <small>${sub}</small>
+      <b>${d.title ? escapeHtml(d.title) : sub}</b>
+      ${d.title ? `<small>${sub}</small>` : ''}
       <span class="facts">${facts(d)}${holds(d)}</span>
     </span>
     ${d.photo ? cardPhoto(d.photo) : ''}
@@ -958,7 +959,7 @@ export function createCatalog(
       profile.show(parts, { activity, title: doc.title }).then((stats) => {
         if (!stats || selected !== doc) return; // another itinerary was opened meanwhile
         // The tiles and the safety section again, now that the terrain under the line is known.
-        $('#detail-stats').innerHTML = statTiles(doc, stats);
+        redraw($('#detail-stats'), statTiles(doc, stats));
         showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
       });
     } else {
@@ -1027,19 +1028,16 @@ export function createCatalog(
   function lineNote(doc: OpenDoc, loading: boolean): string {
     const from = doc.line_from;
     if (from) {
+      // One line: whose line it is, linked, with the date and licence its credit needs.
       const what =
         from.kind === 'route'
           ? 'la ligne de son itinéraire'
-          : `la trace GPS d’une sortie sur ${doc.kind === 'route' ? 'cet itinéraire' : 'le même itinéraire'}`;
-      const by = [
-        from.kind === 'outing' && from.author,
-        from.date && fmtDate(from.date, { year: 'always' }),
-        from.license?.replace(/-/g, ' '),
-      ]
+          : `la trace GPS${from.author ? ` de ${escapeHtml(from.author)}` : ' d’une sortie'}`;
+      const by = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
         .filter(Boolean)
         .map(escapeHtml)
         .join(' · ');
-      return `<p class="note">${doc.kind === 'route' ? 'Personne n’a tracé la ligne de cet itinéraire' : 'Cette sortie n’a pas de trace GPS à elle'}, alors la carte montre ${what}\u00a0: <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}"><b>${escapeHtml(from.title)}</b></button> (${by}). Compare-la à la description.</p>`;
+      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${by ? ` (${by})` : ''}.</p>`;
     }
     if (doc.line) return '';
     if (loading) return '<p class="note">Chargement de la ligne…</p>';
@@ -1083,13 +1081,21 @@ export function createCatalog(
       (doc.activities
         ? `<div class="difficulty"><dt>Difficulté</dt>
       <dd><span><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}</span><span class="steps" aria-hidden="true">${steps}</span></dd>
-      ${grades.length ? `<dd class="grades">${grades.map(([k, v]) => `<span>${k} <b>${escapeHtml(v)}</b></span>`).join('')}</dd>` : ''}</div>`
+      ${gradesRow(doc.grade, grades)}</div>`
         : '') +
       tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') +
       (park
         ? `<div class="wide"><dt>Départ</dt><dd>${escapeHtml(park.name)}${park.elevation ? ` · ${fmtM(park.elevation)}` : ''}</dd></div>`
         : '')
     );
+  }
+
+  // The headline grade in sight; with several grades, each with what it measures behind a tap, as six in a row read
+  // as jargon.
+  function gradesRow(headline: string | null | undefined, grades: [string, string][]): string {
+    const list = grades.map(([k, v]) => `<span>${k} <b>${escapeHtml(v)}</b></span>`).join('');
+    if (grades.length < 2) return grades.length ? `<dd class="grades">${list}</dd>` : '';
+    return `<dd class="grades"><details data-keep="grades"><summary><span>Cotation <b>${escapeHtml(headline || (grades[0]?.[1] ?? ''))}</b></span><small>Toutes les cotations</small></summary>${list}</details></dd>`;
   }
 
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
@@ -1165,7 +1171,15 @@ export function createCatalog(
     const outing = doc.kind === 'outing';
     const site = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
     const recent = (doc.recent_outings ?? [])
-      .map((o) => card({ ...o, source: doc.source, kind: 'outing', activities: [act] }))
+      .map((o) =>
+        card({
+          ...o,
+          source: doc.source,
+          kind: 'outing',
+          activities: [act],
+          title: o.title === doc.title ? '' : o.title,
+        }),
+      )
       .join('');
     // A Skitour outing is one text, given as its summary: it is the report.
     const lead = outing && doc.source === 'skitour' ? '' : renderText(live?.summary ?? doc.summary);
