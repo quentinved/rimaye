@@ -794,8 +794,8 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 }
 .legend-card > summary::-webkit-details-marker { display: none; }
 .legend-card > summary [data-icon] { width: 17px; height: 17px; color: var(--accent); }
-.legend-card > summary::after { content: "Show"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
-.legend-card[open] > summary::after { content: "Hide"; }
+.legend-card > summary::after { content: "Afficher"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
+.legend-card[open] > summary::after { content: "Masquer"; }
 .hut-walk { display: flex; gap: 6px; margin: 8px 0 6px; }
 .hut-walk button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-width: 34px; padding: 0;

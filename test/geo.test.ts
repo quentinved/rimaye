@@ -35,6 +35,7 @@ import {
   gradePct,
   formatSlope,
   formatRange,
+  aspectLabel,
   formatSlopeRange,
   lineGrades,
   aspectAt,
@@ -173,8 +174,9 @@ test('steepness reads in degrees and in percent, open ends included', () => {
   assert.equal(formatSlope(38), '38° · 78 %');
   assert.equal(formatSlopeRange(30, 35), '30–35° · 58–70 %');
   assert.equal(formatSlopeRange(45, null), '45°+ · 100 %+');
-  assert.equal(formatRange(null, null, ' m'), 'Any');
-  assert.equal(formatRange(null, 800, ' m'), 'up to 800 m');
+  assert.equal(formatRange(null, null, ' m'), 'Indifférent');
+  assert.equal(formatRange(null, 800, ' m'), 'jusqu’à 800 m');
+  assert.equal(['N', 'SW', 'W', 'NW'].map(aspectLabel).join(' '), 'N SO O NO');
 });
 
 test('lineGrades: climbs, descents, noise and gaps', () => {

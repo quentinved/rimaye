@@ -12,7 +12,7 @@ import {
   writeStored,
 } from './ui.ts';
 import type { IconName } from './ui.ts';
-import { formatSlope } from './geo.ts';
+import { aspectLabel, formatSlope } from './geo.ts';
 import type { Discipline } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 import { createMap } from './map.ts';
@@ -71,21 +71,21 @@ const CHIPS: Record<Season, [Chip, ...Chip[]]> = {
   summer: [
     {
       id: 'all',
-      label: 'All',
+      label: 'Tout',
       acts: ['hiking', 'mountain_biking', 'mountain_climbing', 'snow_ice_mixed', 'rock_climbing', 'via_ferrata'],
     },
-    { id: 'hiking', label: 'Hiking', acts: ['hiking'], uses: [...LOOK, 'trails', 'huts'] },
-    { id: 'mtb', label: 'Mountain bike', acts: ['mountain_biking'], uses: [...LOOK, 'trails'] },
-    { id: 'alpine', label: 'Mountaineering', acts: ['mountain_climbing', 'snow_ice_mixed'], uses: ALPINE },
-    { id: 'rock', label: 'Climbing', acts: ['rock_climbing'], uses: LOOK },
+    { id: 'hiking', label: 'Randonnée', acts: ['hiking'], uses: [...LOOK, 'trails', 'huts'] },
+    { id: 'mtb', label: 'VTT', acts: ['mountain_biking'], uses: [...LOOK, 'trails'] },
+    { id: 'alpine', label: 'Alpinisme', acts: ['mountain_climbing', 'snow_ice_mixed'], uses: ALPINE },
+    { id: 'rock', label: 'Escalade', acts: ['rock_climbing'], uses: LOOK },
     { id: 'ferrata', label: 'Via ferrata', acts: ['via_ferrata'], uses: [...LOOK, 'trails'] },
   ],
   winter: [
-    { id: 'all', label: 'All', acts: ['skitouring', 'snowshoeing', 'snow_ice_mixed', 'ice_climbing'] },
-    { id: 'ski', label: 'Ski touring', acts: ['skitouring'], uses: SNOW },
-    { id: 'snowshoe', label: 'Snowshoe', acts: ['snowshoeing'], uses: SNOW },
-    { id: 'alpine', label: 'Alpine', acts: ['snow_ice_mixed'], uses: ALPINE },
-    { id: 'ice', label: 'Ice', acts: ['ice_climbing'], uses: [...LOOK, 'avalanche'] },
+    { id: 'all', label: 'Tout', acts: ['skitouring', 'snowshoeing', 'snow_ice_mixed', 'ice_climbing'] },
+    { id: 'ski', label: 'Ski de rando', acts: ['skitouring'], uses: SNOW },
+    { id: 'snowshoe', label: 'Raquettes', acts: ['snowshoeing'], uses: SNOW },
+    { id: 'alpine', label: 'Alpinisme', acts: ['snow_ice_mixed'], uses: ALPINE },
+    { id: 'ice', label: 'Cascade de glace', acts: ['ice_climbing'], uses: [...LOOK, 'avalanche'] },
   ],
 };
 
@@ -400,7 +400,7 @@ function syncLines(): void {
     (i) => (i.checked = !prefs.sports || prefs.sports.includes(i.dataset.chip ?? '')),
   );
   const c = chip();
-  $('#explore-acts').textContent = c.id === 'all' ? 'All activities' : c.label;
+  $('#explore-acts').textContent = c.id === 'all' ? 'Toutes les activités' : c.label;
   filters.render();
   dock.sync();
 }
@@ -492,9 +492,9 @@ function wishRow(q: string): string {
   wished = readWish(q);
   if (!wished) return '';
   const { chip: c, filters, scale: s } = fromWish(wished);
-  const where = wished.near ? `around ${wished.near}` : wished.nearMe ? 'around you' : 'in view';
-  const unscaled = wished.level && !s ? ' · difficulty is not filtered for this activity' : '';
-  return `<button type="button" class="place-hit" data-wish>${ICON.filter}<span><b>${escapeHtml(describe(c, filters, s) || 'All itineraries')}</b><small>Show the itineraries ${escapeHtml(where)}${unscaled}</small></span></button>`;
+  const where = wished.near ? `vers ${wished.near}` : wished.nearMe ? 'autour de toi' : 'en vue';
+  const unscaled = wished.level && !s ? ' · la difficulté n’est pas filtrée pour cette activité' : '';
+  return `<button type="button" class="place-hit" data-wish>${ICON.filter}<span><b>${escapeHtml(describe(c, filters, s) || 'Tous les itinéraires')}</b><small>Afficher les itinéraires ${escapeHtml(where)}${unscaled}</small></span></button>`;
 }
 
 // Close enough to see the itineraries of a valley or two (Explore lists from zoom 9).
@@ -522,21 +522,21 @@ async function applyWish(w: Wish): Promise<void> {
   filters.set(wishFilters);
   searchBox.value = '';
   navigate('explore');
-  if (w.nearMe) nearMe('Your position is not available: the itineraries are those in view.');
+  if (w.nearMe) nearMe('Ta position n’est pas disponible\u00a0: les itinéraires sont ceux en vue.');
   else if (w.near) {
     const name = w.near;
     const [hit] = (await places.search(name)) ?? [];
     const osm = hit ? null : (await searchPlace(name).catch(() => []))[0];
     if (hit) flyNear([hit.lon, hit.lat]);
     else if (osm) flyNear([Number(osm.lon), Number(osm.lat)]);
-    else toast(`No place named “${name}”: the itineraries are those in view.`);
+    else toast(`Aucun lieu nommé «\u00a0${name}\u00a0»\u00a0: les itinéraires sont ceux en vue.`);
   } else if (map.getZoom() < 9) map.easeTo({ zoom: 10, duration: 900 });
 }
 
 document.addEventListener('click', (e) => {
   if (closest(e, '[data-wish]') && wished) void applyWish(wished);
   else if (closest(e, '[data-filters-clear]')) $('#filters-reset').click();
-  else if (closest(e, '[data-near-me]')) nearMe('Your position is not available: the map stays where it is.');
+  else if (closest(e, '[data-near-me]')) nearMe('Ta position n’est pas disponible\u00a0: la carte reste où elle est.');
 });
 
 // ---- The map ----
@@ -552,7 +552,8 @@ map.on('mousemove', (e) => {
   terrainAt([[e.lngLat.lng, e.lngLat.lat]]).then(([t]) => {
     if (seq !== probeSeq || !t || !Number.isFinite(t.e)) return;
     $('#probe').hidden = false;
-    $('#probe').innerHTML = `<b>${fmtM(t.e)}</b><span>${formatSlope(t.slope)}</span><span>faces ${t.aspect}</span>`;
+    $('#probe').innerHTML =
+      `<b>${fmtM(t.e)}</b><span>${formatSlope(t.slope)}</span><span>versant ${aspectLabel(t.aspect ?? '')}</span>`;
   });
 });
 map.on('mouseout', () => {
@@ -597,12 +598,12 @@ catalog.refreshExplore();
 api<CatalogStats>('/api/stats')
   .then((s) => {
     $('#catalog-stats').textContent =
-      `${s.routes.toLocaleString('fr-FR')} itineraries and ${s.outings.toLocaleString('fr-FR')} outings from Camptocamp${s.sources?.skitour ? ' and Skitour' : ''}, ${s.lines.toLocaleString('fr-FR')} with their line so far.`;
+      `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de Camptocamp${s.sources?.skitour ? ' et Skitour' : ''}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
   })
   .catch(
     () =>
       ($('#catalog-stats').textContent =
-        'The itinerary catalogue is not connected here yet. The map, its layers, Plan and Fly work without it.'),
+        'Le catalogue d’itinéraires n’est pas encore branché ici. La carte, ses calques, Préparer et Vol marchent sans lui.'),
   );
 
 const start = (): void => {
@@ -634,7 +635,7 @@ const start = (): void => {
     navigator.permissions
       ?.query({ name: 'geolocation' })
       .then(({ state }) => {
-        if (state === 'granted') nearMe('Your position is not available: here is Mont Blanc.');
+        if (state === 'granted') nearMe('Ta position n’est pas disponible\u00a0: voici le mont Blanc.');
       })
       .catch(() => {});
 };

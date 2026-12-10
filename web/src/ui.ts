@@ -152,7 +152,7 @@ export function asOptions(list: HTMLElement): void {
 }
 
 /** Hands a link to the phone's share sheet, or copies it where there is none. */
-export function share(title: string, url: string, copied = 'Link copied'): void {
+export function share(title: string, url: string, copied = 'Lien copié'): void {
   if (navigator.share) navigator.share({ title, url }).catch(() => {});
   // No clipboard either on a page served without https: the link is shown, to copy by hand.
   else if (navigator.clipboard)
@@ -192,7 +192,7 @@ export function heroPhotos(images: readonly HeroImage[] | null | undefined): str
   const [first] = images ?? [];
   if (!images || !first) return '';
   const credited = images.some((im) => im.credit);
-  return `<figure class="hero"><button type="button" data-zoom aria-label="See the photo full screen"><img src="${escapeHtml(first.large)}" alt="${escapeHtml(first.title ?? '')}" loading="lazy"></button>${credited ? `<figcaption>${caption(first)}</figcaption>` : ''}</figure>
+  return `<figure class="hero"><button type="button" data-zoom aria-label="Voir la photo en plein écran"><img src="${escapeHtml(first.large)}" alt="${escapeHtml(first.title ?? '')}" loading="lazy"></button>${credited ? `<figcaption>${caption(first)}</figcaption>` : ''}</figure>
       ${images.length > 1 ? `<div class="thumbs">${images.map((im, i) => `<button type="button" data-large="${escapeHtml(im.large)}"${credited ? ` data-caption="${escapeHtml(caption(im))}"` : ''} aria-label="Photo ${i + 1}"><img src="${escapeHtml(im.thumb)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}`;
 }
 
@@ -214,7 +214,7 @@ export function parkingRow(
 ): string {
   const { google, apple } = mapLinks(lon, lat, name);
   return `<div class="park"><span><b>${escapeHtml(label)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>
-    <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a></div>`;
+    <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Plans</a></div>`;
 }
 
 export const fmtKm = (m: number): string =>
@@ -225,7 +225,7 @@ export function fmtDate(iso: string | null | undefined, { year = 'auto' }: { yea
   if (!iso) return '';
   const d = new Date(`${iso}T12:00:00`);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString('fr-FR', {
     day: 'numeric',
     month: 'short',
     ...(year === 'always' || !sameYear ? { year: 'numeric' } : {}),
@@ -235,9 +235,9 @@ export function fmtDate(iso: string | null | undefined, { year = 'auto' }: { yea
 export function relDays(iso: string | null | undefined): string {
   if (!iso) return '';
   const days = Math.round((Date.now() - new Date(`${iso}T12:00:00`).getTime()) / 86400000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
+  if (days <= 0) return 'Aujourd’hui';
+  if (days === 1) return 'Hier';
+  if (days < 7) return `Il y a ${days} jours`;
   return fmtDate(iso);
 }
 
@@ -250,54 +250,54 @@ export interface Labelled {
 // Activities as Camptocamp names them, with the colour each one has on the map. Indexed by what a source
 // reports: an activity the app has no colour for has no entry.
 const ACTIVITIES: Record<string, Labelled | undefined> = {
-  skitouring: { label: 'Ski touring', color: '#2f6fec' },
-  snowshoeing: { label: 'Snowshoeing', color: '#8b5cf6' },
-  hiking: { label: 'Hiking', color: '#f0772a' },
-  mountain_biking: { label: 'Mountain biking', color: '#1f9d55' },
-  snow_ice_mixed: { label: 'Snow, ice & mixed', color: '#e0344c' },
-  mountain_climbing: { label: 'Mountaineering', color: '#e0344c' },
-  rock_climbing: { label: 'Rock climbing', color: '#c58a14' },
-  ice_climbing: { label: 'Ice climbing', color: '#18a3c9' },
+  skitouring: { label: 'Ski de rando', color: '#2f6fec' },
+  snowshoeing: { label: 'Raquettes', color: '#8b5cf6' },
+  hiking: { label: 'Randonnée', color: '#f0772a' },
+  mountain_biking: { label: 'VTT', color: '#1f9d55' },
+  snow_ice_mixed: { label: 'Neige, glace et mixte', color: '#e0344c' },
+  mountain_climbing: { label: 'Alpinisme', color: '#e0344c' },
+  rock_climbing: { label: 'Escalade', color: '#c58a14' },
+  ice_climbing: { label: 'Cascade de glace', color: '#18a3c9' },
   via_ferrata: { label: 'Via ferrata', color: '#a35d2e' },
-  paragliding: { label: 'Paragliding', color: '#d946ef' },
-  slacklining: { label: 'Slacklining', color: '#64748b' },
+  paragliding: { label: 'Parapente', color: '#d946ef' },
+  slacklining: { label: 'Slackline', color: '#64748b' },
 };
 export const activityColor = (a: string | null | undefined): string => ACTIVITIES[a ?? '']?.color ?? '#64748b';
 export const activityLabel = (a: string): string => ACTIVITIES[a]?.label ?? a;
 
 // Indexed by what a source reports: a condition the app does not know has no entry.
 export const CONDITIONS: Record<string, Labelled | undefined> = {
-  excellent: { label: 'Excellent', color: '#16a34a' },
-  good: { label: 'Good', color: '#65a30d' },
-  average: { label: 'Average', color: '#d97706' },
-  poor: { label: 'Poor', color: '#dc2626' },
-  awful: { label: 'Awful', color: '#7f1d1d' },
+  excellent: { label: 'Excellentes', color: '#16a34a' },
+  good: { label: 'Bonnes', color: '#65a30d' },
+  average: { label: 'Moyennes', color: '#d97706' },
+  poor: { label: 'Médiocres', color: '#dc2626' },
+  awful: { label: 'Exécrables', color: '#7f1d1d' },
 };
 
 // What a place is, in a word: Camptocamp's waypoint types, and a position someone typed (places.ts).
 const PLACE_KINDS: Record<string, string | undefined> = {
-  coordinates: 'Coordinates',
-  summit: 'Summit',
-  pass: 'Pass',
-  hut: 'Hut',
+  coordinates: 'Coordonnées',
+  summit: 'Sommet',
+  pass: 'Col',
+  hut: 'Refuge',
   gite: 'Gîte',
-  shelter: 'Shelter',
+  shelter: 'Abri',
   bivouac: 'Bivouac',
-  lake: 'Lake',
-  access: 'Trailhead',
-  locality: 'Place',
-  climbing_outdoor: 'Crag',
-  waterfall: 'Waterfall',
+  lake: 'Lac',
+  access: 'Départ',
+  locality: 'Lieu',
+  climbing_outdoor: 'Site d’escalade',
+  waterfall: 'Cascade',
   canyon: 'Canyon',
-  camp_site: 'Campsite',
-  base_camp: 'Base camp',
-  cave: 'Cave',
+  camp_site: 'Camping',
+  base_camp: 'Camp de base',
+  cave: 'Grotte',
   bisse: 'Bisse',
-  waterpoint: 'Water',
-  paragliding_takeoff: 'Take-off',
-  paragliding_landing: 'Landing',
+  waterpoint: 'Point d’eau',
+  paragliding_takeoff: 'Décollage',
+  paragliding_landing: 'Atterrissage',
 };
-export const placeKind = (kind: string): string => PLACE_KINDS[kind] ?? 'Place';
+export const placeKind = (kind: string): string => PLACE_KINDS[kind] ?? 'Lieu';
 
 // Line icons (24px, stroke = currentColor), drawn for this app.
 const path = (d: string): string =>
@@ -514,6 +514,6 @@ const SOURCES: Record<string, string | undefined> = { c2c: 'Camptocamp', skitour
 export function sourceBadge(source: string, label = false): string {
   const name = SOURCES[source];
   return name
-    ? `<span class="src" title="From ${name}"><img src="img/${source}.png" alt="${name}">${label ? name : ''}</span>`
+    ? `<span class="src" title="Source\u00a0: ${name}"><img src="img/${source}.png" alt="${name}">${label ? name : ''}</span>`
     : '';
 }

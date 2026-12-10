@@ -14,8 +14,8 @@ test('legend: every printed grade falls in the step it is printed under', () => 
 
 test('legend: one row per grading scale of the activities shown', () => {
   const html = legend(['skitouring', 'mountain_climbing', 'snow_ice_mixed']);
-  assert.ok(html.includes('<b>Ski</b>') && html.includes('<b>Alpine</b>'));
-  assert.equal(html.match(/<b>Alpine<\/b>/g)?.length, 1);
-  assert.ok(!html.includes('<b>Hiking</b>'));
-  assert.ok(legend().includes('Not graded'));
+  assert.ok(html.includes('<b>Ski</b>') && html.includes('<b>Alpinisme</b>'));
+  assert.equal(html.match(/<b>Alpinisme<\/b>/g)?.length, 1);
+  assert.ok(!html.includes('<b>Rando</b>'));
+  assert.ok(legend().includes('Non coté'));
 });

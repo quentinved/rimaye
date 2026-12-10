@@ -1,14 +1,15 @@
 // How hard an itinerary is, on one scale of four steps for every activity, read from the grade its source gives
 // it. The steps take the colours of ski pistes (green, blue, red, black): the colour of its line on the map and
 // of its grade wherever it is written.
+import { aspectLabel } from './geo.ts';
 import { escapeHtml, fmtM } from './ui.ts';
 
 export const DIFFICULTY = [
-  { label: 'Not graded', color: '#8b93a1' },
-  { label: 'Easy', color: '#22a35a' },
-  { label: 'Moderate', color: '#2f6fec' },
-  { label: 'Hard', color: '#e0344c' },
-  { label: 'Very hard', color: '#15171c' },
+  { label: 'Non coté', color: '#8b93a1' },
+  { label: 'Facile', color: '#22a35a' },
+  { label: 'Moyen', color: '#2f6fec' },
+  { label: 'Difficile', color: '#e0344c' },
+  { label: 'Très difficile', color: '#15171c' },
 ] as const;
 /** An index into DIFFICULTY. */
 type Step = 0 | 1 | 2 | 3 | 4;
@@ -48,7 +49,7 @@ export const facts = (d: Figures): string =>
     gradeChip(d.activities?.[0], d.grade),
     d.height_diff_up && `<span>↑ ${fmtM(d.height_diff_up)}</span>`,
     d.elevation_max && `<span>▲ ${fmtM(d.elevation_max)}</span>`,
-    d.orientations?.length && `<span>${escapeHtml(d.orientations.join(' '))}</span>`,
+    d.orientations?.length && `<span>${escapeHtml(d.orientations.map(aspectLabel).join(' '))}</span>`,
   ]
     .filter(Boolean)
     .join('');
@@ -64,24 +65,24 @@ export function gradeChip(activity: string | undefined, grade: string | null | u
 // What each grade of a document measures, in words: Camptocamp's rating keys.
 const RATINGS: Record<string, string> = {
   ski_rating: 'Ski',
-  labande_global_rating: 'Overall',
-  labande_ski_rating: 'Steepest part',
-  ski_exposition: 'Exposure',
-  snowshoe_rating: 'Snowshoe',
-  hiking_rating: 'Hiking',
-  global_rating: 'Overall',
-  rock_free_rating: 'Free climbing',
-  rock_required_rating: 'Obligatory',
-  aid_rating: 'Aid',
-  ice_rating: 'Ice',
-  mixed_rating: 'Mixed',
-  engagement_rating: 'Commitment',
-  risk_rating: 'Objective danger',
-  equipment_rating: 'Fixed gear',
-  exposition_rock_rating: 'Protection',
+  labande_global_rating: 'Globale',
+  labande_ski_rating: 'Passage le plus raide',
+  ski_exposition: 'Exposition',
+  snowshoe_rating: 'Raquettes',
+  hiking_rating: 'Randonnée',
+  global_rating: 'Globale',
+  rock_free_rating: 'Libre',
+  rock_required_rating: 'Obligatoire',
+  aid_rating: 'Artif',
+  ice_rating: 'Glace',
+  mixed_rating: 'Mixte',
+  engagement_rating: 'Engagement',
+  risk_rating: 'Risques objectifs',
+  equipment_rating: 'Équipement',
+  exposition_rock_rating: 'Exposition',
   via_ferrata_rating: 'Via ferrata',
-  mtb_down_rating: 'Descent',
-  mtb_up_rating: 'Climb',
+  mtb_down_rating: 'Descente',
+  mtb_up_rating: 'Montée',
 };
 export const gradeNames = (ratings: Record<string, string> | null | undefined): [string, string][] =>
   Object.entries(RATINGS).flatMap(([k, name]): [string, string][] => {
@@ -92,12 +93,12 @@ export const gradeNames = (ratings: Record<string, string> | null | undefined): 
 // The grades behind each step, per grading scale, easy to very hard: the same cuts as difficulty() above.
 export const SCALES: { name: string; acts: string[]; steps: [string, string, string, string] }[] = [
   { name: 'Ski', acts: ['skitouring'], steps: ['1.1 – 1.3', '2.1 – 2.3', '3.1 – 3.3', '4.1 +'] },
-  { name: 'Snowshoe', acts: ['snowshoeing'], steps: ['R1', 'R2', 'R3', 'R4 +'] },
-  { name: 'Hiking', acts: ['hiking'], steps: ['T1', 'T2', 'T3', 'T4 +'] },
-  { name: 'MTB', acts: ['mountain_biking'], steps: ['V1', 'V2', 'V3', 'V4 +'] },
-  { name: 'Alpine', acts: ['mountain_climbing', 'snow_ice_mixed'], steps: ['F', 'PD', 'AD', 'D +'] },
-  { name: 'Rock', acts: ['rock_climbing'], steps: ['≤ 4c', '5a – 5c', '6a – 6c', '7a +'] },
-  { name: 'Ice', acts: ['ice_climbing'], steps: ['1 – 2', '3', '4', '5 +'] },
+  { name: 'Raquettes', acts: ['snowshoeing'], steps: ['R1', 'R2', 'R3', 'R4 +'] },
+  { name: 'Rando', acts: ['hiking'], steps: ['T1', 'T2', 'T3', 'T4 +'] },
+  { name: 'VTT', acts: ['mountain_biking'], steps: ['V1', 'V2', 'V3', 'V4 +'] },
+  { name: 'Alpinisme', acts: ['mountain_climbing', 'snow_ice_mixed'], steps: ['F', 'PD', 'AD', 'D +'] },
+  { name: 'Rocher', acts: ['rock_climbing'], steps: ['≤ 4c', '5a – 5c', '6a – 6c', '7a +'] },
+  { name: 'Glace', acts: ['ice_climbing'], steps: ['1 – 2', '3', '4', '5 +'] },
   { name: 'Ferrata', acts: ['via_ferrata'], steps: ['K1', 'K2', 'K3', 'K4 +'] },
 ];
 
@@ -110,7 +111,7 @@ export function legend(acts: string[] = []): string {
   const rows = SCALES.filter((s) => s.acts.some((a) => acts.includes(a)))
     .map((s) => `<b>${s.name}</b>${s.steps.map((g) => `<span>${g}</span>`).join('')}`)
     .join('');
-  return `<p class="legend-lead">A line’s colour says how hard it is.</p>
+  return `<p class="legend-lead">La couleur d’une ligne dit sa difficulté.</p>
     <div class="legend ringed">${head}<span><i style="background:${DIFFICULTY[0].color}"></i>${DIFFICULTY[0].label}</span></div>
-    ${rows ? `<details class="legend-more"><summary>Grades for each sport</summary><div class="legend ringed grades"><b></b>${head}${rows}</div></details>` : ''}`;
+    ${rows ? `<details class="legend-more"><summary>Les cotations par activité</summary><div class="legend ringed grades"><b></b>${head}${rows}</div></details>` : ''}`;
 }
