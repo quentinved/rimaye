@@ -33,6 +33,8 @@ struct Camptocamp {
 }
 
 static HARNESS: OnceLock<Harness> = OnceLock::new();
+/// The owner's token of the server under test.
+const OWNER: &str = "the-owner-of-the-features-0123456789";
 static NEXT_ID: AtomicI64 = AtomicI64::new(1);
 
 fn harness() -> &'static Harness {
@@ -61,8 +63,16 @@ impl Versant {
     }
 
     async fn get(&mut self, path: &str) {
+        self.get_as(path, None).await;
+    }
+
+    async fn get_as(&mut self, path: &str, token: Option<&str>) {
         let h = harness();
-        let r = h.http.get(format!("{}{path}", h.base)).send().await.expect("the server answers");
+        let mut request = h.http.get(format!("{}{path}", h.base));
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        let r = request.send().await.expect("the server answers");
         self.status = r.status().as_u16();
         let said = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default();
         self.content_type = said.to_string();
@@ -209,9 +219,19 @@ async fn search_around(w: &mut Versant, src: String, summit: i64) {
     w.get(&format!("/api/search?bbox={bbox}&kind=route&src={src}&limit=12")).await;
 }
 
-#[when("I open the admin page")]
+#[when("a stranger opens the admin page")]
+async fn stranger_opens_admin(w: &mut Versant) {
+    w.get("/api/board/admin").await;
+}
+
+#[then("they are turned away")]
+fn turned_away(w: &mut Versant) {
+    assert_eq!(w.status, 401, "{}", w.text);
+}
+
+#[when("the owner opens the admin page")]
 async fn open_admin(w: &mut Versant) {
-    w.get("/api/admin").await;
+    w.get_as("/api/board/admin", Some(OWNER)).await;
 }
 
 #[then("it counts these documents:")]
@@ -392,6 +412,7 @@ async fn main() {
         .arg(std::env::temp_dir())
         .env("DATABASE_URL", db.to_url_lossy().as_str())
         .env("VERSANT_C2C_API", &fake_api)
+        .env("VERSANT_OWNER_TOKEN", OWNER)
         .env("RUST_LOG", "warn")
         .kill_on_drop(true)
         .spawn()

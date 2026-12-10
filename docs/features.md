@@ -105,7 +105,16 @@
     other lines leaving the same start;
   - **a mountain alone**: every line up it, by the car park it starts from, with what each car park offers
     (how many lines, how much they climb, how many trip reports) and a "P" on the map to take as the start;
-  - **a car park alone**: where its lines go.
+  - **a car park alone**: where its lines go;
+  - **where you are and a mountain** ("Where I am" in the start row, the browser's position): when no line
+    starts near you, the mountain's car parks with their lines. The position is used for this trip only, never
+    kept as the drive's home.
+
+  From a start a drive away (a home, a town, where you are), a way opens on **Your day**, step by step: the
+  drive to its car park by OSRM (distance and time without traffic, Google Maps and Waze for the turns, **See
+  the road** to frame it from above), the car park, up the line to its highest point, the top, the rest of the
+  line, each leg's time from the profile read from the car park up (`dayLegs`, `fromStart` in `ways.ts`), and
+  door to door. The drive is drawn as a road on the map, here as in Explore and in a planned trip.
 
   A line begins at the start when one of its ends is within 700 m of it, and reaches the goal when it is
   named after the place there and comes within 400 m (a ski line often stops under the summit), or passes
@@ -133,7 +142,11 @@
 
   Where nobody wrote the line, **The Versant line** draws one, and says what it is: a computer's guess from
   the paths on the map and the angle of the slopes. It opens the line editor, which also takes a line from a
-  file, a shared link, the catalogue or the saved ones. There each leg is drawn
+  file, a shared link, the catalogue or the saved ones. A guess is asked of the catalogue again each time its
+  start or end moves, or the activity changes: once every line to its end starts more than 2 km from its
+  start (the start dragged to a home, say), the editor says how many there are and from how many car parks,
+  with a button to those car parks and the drive. The guess stays: walking from the door is a day too. There
+  each leg is drawn
   as that activity moves: along **Trails** (BRouter on OpenStreetMap; where a point is off the paths the gap
   is crossed over the terrain, dashed), across the **Terrain** (a least-cost line over the elevation model:
   a ski track at a gentle angle that zigzags when it steepens, kept off slopes over 30, 35 or 40° as you
@@ -148,6 +161,19 @@
   length, altitude, aspect, a click flies to each. **Share link** puts the line in the link itself
   (`?plan=…`): it opens in any browser, no account.
   A drawn line is a suggestion from maps and terrain data, never a checked route.
+- **Project** (the head of the Saved tab, `web/src/project.ts`, a first version): several lines seen together,
+  for whoever plans more than a day: a week of summits, a link-up from valley to valley. A line joins the
+  project from its itinerary's page (**Project**, beside Save) or from the + beside one of the person's own saved
+  lines. Lines are numbered in the order they are done and move up or down; between two of them the person says
+  how they go on, by **bike** (BRouter's touring profile), **on foot** (BRouter's mountain hiking profile) or by
+  **car** (OSRM), and the way found is drawn dashed in its own colour with its distance, ascent and time. A way
+  leaves from where the line starts, where a climb comes back to, or from where it ends when the line is ticked
+  as a traverse. While the Saved tab is open the project is on the map, the catalogue's lines stepping out, each
+  line carrying its number where it gets farthest from its start; **Zoom to the whole project** frames all of
+  it from above. The total adds the ascent each page or the planner gives and the ways by bike and on foot, and
+  says how many lines gave none. One project, kept on this device. A link is found once and kept; it is looked
+  for again when the order or the way of going changes. Rules (`pruned`, `unlinked`, `totals`, `leaves`) tested
+  in `test/project.test.ts`. Not there yet: days and nights, a profile of the whole, GPX of the whole, sharing.
 - **Ideas** (its own tab, the sparkle beside Explore, `web/src/ideas.ts`; Plan's "Not sure where to go?" leads
   there): the tab opens on five places to go around the middle of the map, for the season's activity. Pick
   another (rock climbing, mountaineering, ski touring, hiking, paragliding...) and the ideas follow; the settings

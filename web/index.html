@@ -215,6 +215,7 @@
               <label class="sr-only" for="ways-from">Where you start</label>
               <input id="ways-from" type="search" placeholder="Start: your home, a town, a car park…" autocomplete="off" spellcheck="false">
               <b hidden></b>
+              <button type="button" class="pill" data-here><span data-icon="locate"></span>Where I am</button>
               <button type="button" class="icon-btn" data-clear aria-label="Clear the start" hidden><span data-icon="close"></span></button>
               <div class="plan-suggest" hidden></div>
             </div>
@@ -290,6 +291,15 @@
       </section>
 
       <section class="view" data-view="saved" hidden>
+        <h3 class="section-title">Your project <small>several mountains, seen together</small></h3>
+        <div id="project" hidden>
+          <label class="field"><span>Name</span><input id="project-name" type="text" placeholder="My project" autocomplete="off"></label>
+          <p id="project-totals" class="project-totals"></p>
+          <ol id="project-stages" class="list"></ol>
+          <div class="button-row"><button type="button" class="pill" data-do="fit">Zoom to the whole project</button></div>
+          <p class="footnote">Ascent is what each page or the planner says. The ways between lines are found on OpenStreetMap by BRouter (bike, on foot) and OSRM (car): times without a stop, and no word on the road's state or the season.</p>
+        </div>
+        <p id="project-empty" class="empty">Press “Project” on an itinerary's page, or the + beside one of your own lines below: they are drawn together on the map, in the order you do them, and you say how you go from one to the next. It stays on this device.</p>
         <h3 class="section-title">Pages you saved</h3>
         <ul id="saved-pages" class="list"></ul>
         <h3 class="section-title">Your itineraries <small>drawn in Plan</small></h3>
@@ -344,12 +354,14 @@
       <label class="row-toggle" title="France: national parks, nature reserves, biotope orders, wildlife reserves. Switzerland: wildlife quiet zones, game reserves, the national park"><span>Protected areas and wildlife zones</span><input type="checkbox" class="switch" data-overlay="protected"></label>
       <label class="row-toggle" title="France and Switzerland, for information: check the official map before you fly"><span>Drone restrictions</span><input type="checkbox" class="switch" data-overlay="drones"></label>
       <p class="footnote">Slope, terrain, trails, huts and more are the buttons along the edge of the map.</p>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Close"><span data-icon="close"></span></button>
     </div>
     <div id="lines-menu" class="popover glass" hidden>
       <h4>Itineraries</h4>
       <div id="sports" role="group" aria-label="Activities on the map"></div>
       <h4>Paths</h4>
       <label class="row-toggle"><span id="trails-label">Trails</span><input type="checkbox" class="switch" id="trails"></label>
+      <button type="button" class="icon-btn popover-close" data-close aria-label="Close"><span data-icon="close"></span></button>
     </div>
   </div>
 
@@ -385,16 +397,18 @@
       </details>
       <details id="huts-card" class="legend-card glass" open hidden>
         <summary><span data-icon="hut"></span>Huts</summary>
-        <p class="legend-lead">Open one for its details.</p>
+        <div class="chips picks" id="huts-legend" role="group" aria-label="Places to sleep to keep on the map"></div>
         <div class="hut-walk">
           <button type="button" data-hut="near" title="Fly to the nearest hut to the middle of the map that is open today"><span data-icon="locate"></span>Nearest</button>
           <button type="button" data-hut="surprise" title="Fly to a hut open today around the middle of the map, a different one each time"><span data-icon="shuffle"></span>Surprise me</button>
-          <button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
-          <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button>
+          <span class="hut-steps"><button type="button" data-hut="back" aria-label="Previous hut" title="Back to the previous hut" disabled><span data-icon="chevronL"></span></button>
+            <button type="button" data-hut="next" aria-label="Next hut" title="On to the nearest hut not seen yet, open today"><span data-icon="chevronR"></span></button></span>
         </div>
-        <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
+        <div class="hut-pick" hidden>
+          <button type="button" class="hut-now" data-hut="open" aria-live="polite"></button>
+          <button type="button" class="hut-clear" data-hut="clear" aria-label="Unselect this hut" title="Unselect this hut"><span data-icon="close"></span></button>
+        </div>
         <p class="hut-note" hidden></p>
-        <div class="legend" id="huts-legend"></div>
       </details>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -642,6 +642,7 @@ function style(): StyleSpecification {
       route: { type: 'geojson', data: EMPTY },
       'route-ghost': { type: 'geojson', data: EMPTY },
       'route-ways': { type: 'geojson', data: EMPTY },
+      project: { type: 'geojson', data: EMPTY },
       'plan-found': {
         type: 'geojson',
         data: EMPTY,
@@ -1203,13 +1204,36 @@ function style(): StyleSpecification {
         },
         paint: halo,
       },
-      // The drive to the open itinerary's car park ("Drive there"): a road, not the mountain, so blue and dashed.
+      // The drive to a car park (Explore's "Drive there", Plan's day and trip) is drawn as a road, so it never
+      // reads as a line on the mountain: white edges, dark asphalt, a dashed centre line.
+      {
+        id: 'drive-casing',
+        type: 'line',
+        source: 'drive',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#fff',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 10, 8.5, 14, 15],
+          'line-opacity': 0.92,
+        },
+      },
       {
         id: 'drive-line',
         type: 'line',
         source: 'drive',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#2f6fdf', 'line-width': 4, 'line-dasharray': [1, 1.6] },
+        paint: { 'line-color': '#3b414d', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 6, 14, 11] },
+      },
+      {
+        id: 'drive-centre',
+        type: 'line',
+        source: 'drive',
+        layout: { 'line-join': 'round' },
+        paint: {
+          'line-color': '#f4f1e8',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.7, 10, 1.1, 14, 1.8],
+          'line-dasharray': [4, 4],
+        },
       },
       // The walk from the car to the crag open on its page (places.ts): a path on foot, dotted.
       {
@@ -1355,6 +1379,30 @@ function style(): StyleSpecification {
           'line-width': 4.5,
           'line-dasharray': [1.2, 1],
         },
+      },
+      // The project of the Saved tab (project.ts): its lines solid, the ways from one to the next dashed.
+      {
+        id: 'project-casing',
+        type: 'line',
+        source: 'project',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 7 },
+      },
+      {
+        id: 'project-line',
+        type: 'line',
+        source: 'project',
+        filter: ['!', ['get', 'link']],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
+      },
+      {
+        id: 'project-link',
+        type: 'line',
+        source: 'project',
+        filter: ['get', 'link'],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [1.2, 1] },
       },
 
       // Fly: the thermal spots, over the wind colour and under its streaks, shown from the wind bar's button.
