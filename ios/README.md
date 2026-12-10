@@ -53,8 +53,12 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
   the Camptocamp page. The 29,000 places are bundled (`ios/Versant/Resources/Peaks.json`, Camptocamp waypoints
   from the `places` table, CC BY-SA, credited on screen), so names work with no network; only the terrain
   needs it. Without a camera or motion sensors (the simulator) the view is turned with a finger.
-- **Offline**: an area is kept in one tap from the Record tab's Offline sheet (around the position, along the line
-  followed, or what the Record map shows), and the Map tab then works there with no network: the 3D map with
+- **Offline**: an area is kept in one tap from the Offline sheet: the map page's Tools, then Offline (only inside
+  the app: `keepOffline` in `web/src/sites/phone.ts` posts to the app), keeps what the 3D map shows, read from its
+  `#zoom/lat/lon/bearing/pitch` (`MapView` in VersantKit); the Record tab's Offline button keeps what the Record
+  map shows; both offer around the position and along the line followed. The screen stays on while an area
+  downloads, which can be stopped; a kept area's row opens it on the 3D map, updates it (fresh itineraries; the
+  tiles already there are kept) or removes it. The Map tab then works there with no network: the 3D map with
   its terrain, IGN's photos in France and swisstopo's in Switzerland (down to zoom 16, coarser for a larger area,
   8,000 tiles a country at most), OpenFreeMap's names and paths (zoom 14, 1,500 tiles at most), and every
   itinerary of the area with its card, grades, summary and line (`/api/area`, from the database alone: a download
