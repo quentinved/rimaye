@@ -105,7 +105,16 @@
     other lines leaving the same start;
   - **a mountain alone**: every line up it, by the car park it starts from, with what each car park offers
     (how many lines, how much they climb, how many trip reports) and a "P" on the map to take as the start;
-  - **a car park alone**: where its lines go.
+  - **a car park alone**: where its lines go;
+  - **where you are and a mountain** ("Where I am" in the start row, the browser's position): when no line
+    starts near you, the mountain's car parks with their lines. The position is used for this trip only, never
+    kept as the drive's home.
+
+  From a start a drive away (a home, a town, where you are), a way opens on **Your day**, step by step: the
+  drive to its car park by OSRM (distance and time without traffic, Google Maps and Waze for the turns, **See
+  the road** to frame it from above), the car park, up the line to its highest point, the top, the rest of the
+  line, each leg's time from the profile read from the car park up (`dayLegs`, `fromStart` in `ways.ts`), and
+  door to door. The drive is drawn as a road on the map, here as in Explore and in a planned trip.
 
   A line begins at the start when one of its ends is within 700 m of it, and reaches the goal when it is
   named after the place there and comes within 400 m (a ski line often stops under the summit), or passes
