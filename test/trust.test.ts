@@ -16,8 +16,8 @@ test('a score reads green from 60, amber from 40, red under', () => {
 
 test('a reading names what it was read from, and says so when it had only the itinerary', () => {
   assert.equal(
-    readFrom({ bulletin: 'Météo-France', forecast: true, outings: 3 }).replace(/<[^>]+>/g, ''),
-    'du bulletin d’avalanche de Météo-France, de la prévision Open-Meteo au sommet et de 3 sorties du dernier mois',
+    readFrom({ bulletin: 'Météo-France', forecast: true, outings: 3 }),
+    'du bulletin d’avalanche de Météo-France, de la prévision <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> au sommet et de 3 sorties du dernier mois',
   );
   assert.equal(readFrom({ bulletin: null, forecast: false, outings: 1 }), 'de 1 sortie du dernier mois');
   assert.equal(readFrom({ bulletin: null, forecast: false, outings: 0 }), 'de la fiche de l’itinéraire seulement');
