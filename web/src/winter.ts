@@ -64,7 +64,7 @@ export const winterSource = (): RasterSourceSpecification => ({
   // The photo places the snow's edge (geo.ts winterRGBA): drawn down to its pixels, under a metre.
   maxzoom: 16,
   attribution:
-    'Snow: <a href="https://www.copernicus.eu">Copernicus</a> Sentinel-2 via <a href="https://livingatlas.arcgis.com">Esri</a>',
+    'Neige\u00a0: <a href="https://www.copernicus.eu">Copernicus</a> Sentinel-2 via <a href="https://livingatlas.arcgis.com">Esri</a>',
 });
 
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
@@ -197,29 +197,29 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
     if (!state.on) return;
     const { pass } = state;
     const label = pass
-      ? new Date(`${pass.date}T12:00:00`).toLocaleDateString(undefined, {
+      ? new Date(`${pass.date}T12:00:00`).toLocaleDateString('fr-FR', {
           day: 'numeric',
           month: 'long',
           year: 'numeric',
         })
       : state.abort
-        ? 'Finding the clearest pass…'
-        : 'No clear pass here';
+        ? 'Recherche du passage le plus dégagé…'
+        : 'Pas de passage dégagé ici';
     const reading = !pass
-      ? `Snow estimated above ${fmtM(ESTIMATE)}`
+      ? `Neige estimée dès ${fmtM(ESTIMATE)}`
       : pass.snowline === null
-        ? 'No snow seen on this pass'
-        : `Snow on open ground from about ${fmtM(Math.round(pass.snowline / 50) * 50)}`;
+        ? 'Pas de neige vue sur ce passage'
+        : `Neige en terrain dégagé à partir de ${fmtM(Math.round(pass.snowline / 50) * 50)} environ`;
     const list = chrono();
     const at = list.findIndex((p) => p.date === pass?.date);
     chip.innerHTML = `
       <span class="chip-icon">${ICON.snow}</span>
-      <span class="chip-text"><b>${escapeHtml(label)}</b><small>${escapeHtml(reading)}${list.length > 1 ? ` · ${list.length} clear days` : ''}</small></span>
-      <button type="button" class="icon-btn" data-step="-1" aria-label="Earlier pass" ${at <= 0 ? 'disabled' : ''}>${ICON.chevronL}</button>
-      <button type="button" class="icon-btn" data-step="1" aria-label="Later pass" ${at < 0 || at >= list.length - 1 ? 'disabled' : ''}>${ICON.chevronR}</button>
-      <div class="seg small" role="group" aria-label="Which winter">
-        <button type="button" data-mode="peak" aria-pressed="${state.mode === 'peak'}">Best of winter</button>
-        <button type="button" data-mode="latest" aria-pressed="${state.mode === 'latest'}">Latest</button>
+      <span class="chip-text"><b>${escapeHtml(label)}</b><small>${escapeHtml(reading)}${list.length > 1 ? ` · ${list.length} jours dégagés` : ''}</small></span>
+      <button type="button" class="icon-btn" data-step="-1" aria-label="Passage précédent" ${at <= 0 ? 'disabled' : ''}>${ICON.chevronL}</button>
+      <button type="button" class="icon-btn" data-step="1" aria-label="Passage suivant" ${at < 0 || at >= list.length - 1 ? 'disabled' : ''}>${ICON.chevronR}</button>
+      <div class="seg small" role="group" aria-label="Quel hiver">
+        <button type="button" data-mode="peak" aria-pressed="${state.mode === 'peak'}">Meilleur de l’hiver</button>
+        <button type="button" data-mode="latest" aria-pressed="${state.mode === 'latest'}">Le plus récent</button>
       </div>`;
   }
 
@@ -254,12 +254,13 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
       state.abort = null;
       writeStored(key, { at: Date.now(), passes } satisfies CachedPasses); // storage full: ranked again next time
       show(firstPass(passes, state.mode));
-      if (!passes.length) toast(`No clear winter pass here: snow is estimated above ${fmtM(ESTIMATE)}.`);
+      if (!passes.length)
+        toast(`Pas de passage d’hiver dégagé ici\u00a0: la neige est estimée au-dessus de ${fmtM(ESTIMATE)}.`);
     } catch (err) {
       if (isAbort(err)) return;
       if (state.abort === abort) state.abort = null;
       show(null);
-      toast(`Winter imagery unavailable: ${err instanceof Error ? err.message : String(err)}`);
+      toast(`Images d’hiver indisponibles\u00a0: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

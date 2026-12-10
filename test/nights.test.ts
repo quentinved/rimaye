@@ -133,7 +133,7 @@ test('a season reads as dates, one across the new year as one', () => {
       [318, 501],
       [526, 924],
     ]),
-    '18 March to 1 May and 26 May to 24 September',
+    'du 18 mars au 1er mai et du 26 mai au 24 septembre',
   );
   assert.equal(
     seasonWords([
@@ -141,9 +141,9 @@ test('a season reads as dates, one across the new year as one', () => {
       [615, 915],
       [1225, 1231],
     ]),
-    '15 June to 15 September and 25 December to 15 April',
+    'du 15 juin au 15 septembre et du 25 décembre au 15 avril',
   );
-  assert.equal(seasonWords([[101, 1231]]), 'all year');
+  assert.equal(seasonWords([[101, 1231]]), 'toute l’année');
 });
 
 test('a booking is needed or advised only when the words say so', () => {

@@ -101,25 +101,28 @@ test('a day is read at the hour its thermals go highest, between 11 and 17 h', (
 });
 
 test('the day line says when the wind fits, how high thermals go, and what spoils it', () => {
-  const good = airLine(airDay(hours(sunny)), { flyable: [[11, 15]], ground: 1250, usual: 'Good' });
+  const good = airLine(airDay(hours(sunny)), { flyable: [[11, 15]], ground: 1250, usual: 'Bon' });
   assert.equal(good.level, 'good');
   assert.match(
     good.text,
-    /^The wind fits this take-off from 11 to 16 h\. Thermals of about \d\.\d m\/s at 13 h, up to about 2\s\d00 m, with no cumulus/,
+    /^Le vent convient à ce décollage de 11 à 16 h\. Thermiques d’environ \d\.\d m\/s à 13 h, jusqu’à 2\s\d00 m environ, sans cumulus/,
   );
-  const moist = airLine(airDay(hours({ ...sunny, dew: 8 })), { flyable: [[11, 15]], ground: 1250, usual: 'Good' });
-  assert.match(moist.text, /up to the cumulus base at about 2\s000 m\./);
-  const none = airLine(airDay(hours(sunny, { cape: 900 })), { flyable: [], ground: 1250, usual: 'Wrong direction' });
+  const moist = airLine(airDay(hours({ ...sunny, dew: 8 })), { flyable: [[11, 15]], ground: 1250, usual: 'Bon' });
+  assert.match(moist.text, /jusqu’à la base des cumulus vers 2\s000 m\./);
+  const none = airLine(airDay(hours(sunny, { cape: 900 })), { flyable: [], ground: 1250, usual: 'Mal orienté' });
   assert.equal(none.level, 'bad');
-  assert.match(none.text, /^No hour between 8 and 19 h fits this take-off: wrong direction most of the day\./);
-  assert.match(none.text, /showers or storms/);
+  assert.match(
+    none.text,
+    /^Aucune heure entre 8 et 19 h ne convient à ce décollage\u00a0: mal orienté presque toute la journée\./,
+  );
+  assert.match(none.text, /averses ou orages/);
   const windy = airDay(hours({ ...sunny, layers: sunny.layers.map((l) => ({ ...l, avg: 35 })) }));
   assert.match(
     airLine(windy, { flyable: [[12, 13]], ground: 1250, usual: '' }).text,
-    /reaches 35 km\/h among the thermals/,
+    /atteint 35 km\/h dans les thermiques/,
   );
   const stable = airLine(airDay(hours({ ...sunny, temp: 3 })), { flyable: [[12, 13]], ground: 1250, usual: '' });
-  assert.match(stable.text, /Hardly any thermals/);
+  assert.match(stable.text, /Presque pas de thermiques/);
 });
 
 const says = (name: string, avg: number, dir: number | null, rain = 0): ModelSays => ({
@@ -152,17 +155,17 @@ test('a model’s afternoon is its mean wind, the way most of it blows from, and
 
 test('models a few km/h apart agree; a wide spread, opposite winds or rain in some are said', () => {
   assert.deepEqual(agreement([says('AROME', 9, 270), says('ICON-D2', 12, 290)]), [
-    'The models agree on the afternoon wind: 9 to 12 km/h.',
+    'Les modèles s’accordent sur le vent de l’après-midi\u00a0: 9 à 12 km/h.',
   ]);
   assert.deepEqual(agreement([says('AROME', 10, 270), says('IFS', 25, 280), says('ICON-CH', 14, 260, 1)]), [
-    'The models disagree on the afternoon wind: 10 to 25 km/h.',
-    '1 of 3 bring rain or snow.',
+    'Les modèles divergent sur le vent de l’après-midi\u00a0: 10 à 25 km/h.',
+    '1 sur 3 annonce de la pluie ou de la neige.',
   ]);
   const opposite = agreement([says('AROME', 10, 0), says('ICON-D2', 11, 180)]);
-  assert.equal(opposite[1], 'They disagree on where it comes from: N for AROME, S for ICON-D2.');
+  assert.equal(opposite[1], 'Ils divergent sur sa direction\u00a0: N pour AROME, S pour ICON-D2.');
   assert.deepEqual(agreement([says('AROME', 10, null, 2), says('ICON-D2', 10, null, 3)]), [
-    'The models agree on the afternoon wind: about 10 km/h.',
-    'All of them bring rain or snow.',
+    'Les modèles s’accordent sur le vent de l’après-midi\u00a0: environ 10 km/h.',
+    'Tous annoncent de la pluie ou de la neige.',
   ]);
   assert.deepEqual(agreement([says('AROME', 10, 0)]), []);
 });

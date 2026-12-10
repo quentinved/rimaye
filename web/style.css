@@ -805,8 +805,8 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 }
 .legend-card > summary::-webkit-details-marker { display: none; }
 .legend-card > summary [data-icon] { width: 17px; height: 17px; color: var(--accent); }
-.legend-card > summary::after { content: "Show"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
-.legend-card[open] > summary::after { content: "Hide"; }
+.legend-card > summary::after { content: "Afficher"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
+.legend-card[open] > summary::after { content: "Masquer"; }
 /* A legend whose entries switch theirs on and off on the map: a chip is lit while the map draws its colour, an
    outline once it does not, and a card folded away still says the map is filtered. */
 .chips.picks { flex-wrap: wrap; overflow: visible; padding: 2px 0 6px; }
@@ -814,8 +814,8 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .chips.picks .dot { flex: none; width: 10px; height: 10px; margin-right: 7px; }
 .chips.picks button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
 .chips.picks button[aria-pressed="false"] .dot { opacity: 0.3; }
-.legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtered · Show"; color: var(--accent); }
-.lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtered"; color: var(--accent); }
+.legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
+.lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtré"; color: var(--accent); }
 /* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */
 .hut-walk, .hut-steps { display: flex; gap: 6px; }
 .hut-walk { flex-wrap: wrap; justify-content: flex-end; margin: 8px 0 6px; }

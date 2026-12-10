@@ -84,24 +84,26 @@ function roadmap(): string {
 function lane(l: (typeof LANES)[number]): string {
   const here = cards.filter((c) => c.lane === l.id);
   const adding = draft?.id === undefined && draft?.lane === l.id ? draft : null;
-  const add = signedIn ? `<button type="button" class="link" data-board-new="${l.id}">+ Add a card</button>` : '';
+  const add = signedIn
+    ? `<button type="button" class="link" data-board-new="${l.id}">+ Ajouter une fiche</button>`
+    : '';
   return `<section class="lane" data-lane="${l.id}" aria-label="${l.title}">
       <h3>${l.title} <small>${here.length}</small></h3>
       <p class="lane-hint">${l.hint}</p>
-      ${here.map(card).join('') || (adding ? '' : '<p class="lane-hint">Nothing here yet.</p>')}
+      ${here.map(card).join('') || (adding ? '' : '<p class="lane-hint">Rien ici pour l’instant.</p>')}
       ${adding ? editor(adding) : add}
     </section>`;
 }
 
 function card(c: Card): string {
   if (draft && draft.id === c.id) return editor(draft);
-  const asked = c.asked ? `${c.asked} ${c.asked === 1 ? 'person' : 'people'} asked` : '';
-  const meta = [asked, c.lane === 'done' ? `Shipped ${day(c.moved)}` : ''].filter(Boolean).join(' · ');
+  const asked = c.asked ? `Demandé par ${c.asked} ${c.asked === 1 ? 'personne' : 'personnes'}` : '';
+  const meta = [asked, c.lane === 'done' ? `Livré le ${day(c.moved)}` : ''].filter(Boolean).join(' · ');
   const tools = `<div class="card-tools">
-      <select data-board-move="${c.id}" aria-label="Move to">${LANES.map(
+      <select data-board-move="${c.id}" aria-label="Déplacer vers">${LANES.map(
         (l) => `<option value="${l.id}"${l.id === c.lane ? ' selected' : ''}>${l.title}</option>`,
       ).join('')}</select>
-      <button type="button" class="link" data-board-edit="${c.id}">Edit</button>
+      <button type="button" class="link" data-board-edit="${c.id}">Modifier</button>
     </div>`;
   return `<article class="board-card" data-board-card="${c.id}"${signedIn ? ' draggable="true"' : ''}>
       <b>${escapeHtml(c.title)}</b>
@@ -113,21 +115,21 @@ function card(c: Card): string {
 
 function editor(d: Draft): string {
   return `<form class="board-card card-editor" data-board-editor>
-      <input name="title" required maxlength="120" value="${escapeHtml(d.title)}" aria-label="Title" placeholder="Title, as everyone will read it">
-      <textarea name="body" maxlength="2000" rows="3" aria-label="Text" placeholder="A line on what it is">${escapeHtml(d.body)}</textarea>
+      <input name="title" required maxlength="120" value="${escapeHtml(d.title)}" aria-label="Titre" placeholder="Le titre, tel que tout le monde le lira">
+      <textarea name="body" maxlength="2000" rows="3" aria-label="Texte" placeholder="Une ligne sur ce que c’est">${escapeHtml(d.body)}</textarea>
       <div class="button-row">
-        ${d.id === undefined ? '' : '<button type="button" class="pill" data-board-delete>Delete</button>'}
-        <button type="button" class="pill" data-board-cancel>Cancel</button>
-        <button class="pill primary">Save</button>
+        ${d.id === undefined ? '' : '<button type="button" class="pill" data-board-delete>Supprimer</button>'}
+        <button type="button" class="pill" data-board-cancel>Annuler</button>
+        <button class="pill primary">Enregistrer</button>
       </div>
     </form>`;
 }
 
 function inboxLane(): string {
-  return `<section class="lane inbox" aria-label="Inbox">
-      <h3>Inbox <small>${inbox.length}</small></h3>
-      <p class="lane-hint">Only you see this. Make a card of a message, add it to one, or set it aside.</p>
-      ${inbox.map(message).join('') || '<p class="lane-hint">No new message.</p>'}
+  return `<section class="lane inbox" aria-label="Boîte de réception">
+      <h3>Boîte de réception <small>${inbox.length}</small></h3>
+      <p class="lane-hint">Toi seul vois ceci. Fais une fiche d’un message, ajoute-le à une fiche, ou mets-le de côté.</p>
+      ${inbox.map(message).join('') || '<p class="lane-hint">Aucun nouveau message.</p>'}
     </section>`;
 }
 
@@ -144,9 +146,9 @@ function message(m: InboxItem): string {
       <small>${day(m.at)}${email}${page}</small>
       ${m.agent ? `<small class="agent">${escapeHtml(m.agent)}</small>` : ''}
       <div class="card-tools">
-        <button type="button" class="link" data-board-make="${m.id}">Make a card</button>
-        <select data-board-file="${m.id}" aria-label="Add to a card"><option value="">Add to…</option>${targets}</select>
-        <button type="button" class="link" data-board-aside="${m.id}">Set aside</button>
+        <button type="button" class="link" data-board-make="${m.id}">En faire une fiche</button>
+        <select data-board-file="${m.id}" aria-label="Ajouter à une fiche"><option value="">Ajouter à…</option>${targets}</select>
+        <button type="button" class="link" data-board-aside="${m.id}">Mettre de côté</button>
       </div>
     </article>`;
 }
@@ -168,18 +170,18 @@ function whatsNew(): string {
 function versions(): string {
   // The iPhone app names itself in its web view's user agent (MapScreen.swift).
   const phone = /VersantApp\/(\S+) \(([^)]+)\)/.exec(navigator.userAgent);
-  return [`Web ${VERSION}`, `Server ${server}`, phone ? `iPhone app ${phone[1]} (${phone[2]})` : '']
+  return [`Web ${VERSION}`, `Serveur ${server}`, phone ? `App iPhone ${phone[1]} (${phone[2]})` : '']
     .filter(Boolean)
     .map((v) => `<span>${escapeHtml(v)}</span>`)
     .join('');
 }
 
 function ownerFoot(): string {
-  if (signedIn) return '<button type="button" class="link" data-board-out>Owner: sign out</button>';
+  if (signedIn) return '<button type="button" class="link" data-board-out>Propriétaire\u00a0: se déconnecter</button>';
   if (!signIn) return '';
   return `<form class="owner-in" data-board-signin>
-      <input type="password" name="token" required autocomplete="current-password" aria-label="Owner token" placeholder="Owner token">
-      <button class="pill">Sign in</button>
+      <input type="password" name="token" required autocomplete="current-password" aria-label="Jeton du propriétaire" placeholder="Jeton du propriétaire">
+      <button class="pill">Se connecter</button>
     </form>`;
 }
 
@@ -188,7 +190,7 @@ async function load(): Promise<void> {
     cards = await api<Card[]>('/api/board');
     problem = '';
   } catch (e) {
-    problem = `The roadmap cannot be read from this address: ${errorText(e)}.`;
+    problem = `La feuille de route ne peut pas être lue depuis cette adresse\u00a0: ${errorText(e)}.`;
   }
   await moved;
   signedIn = await api<{ owner: boolean }>(SESSION).then(
@@ -197,7 +199,7 @@ async function load(): Promise<void> {
   );
   inbox = signedIn
     ? await owner<InboxItem[]>('GET', '/api/board/inbox').catch((e: unknown) => {
-        toast(`Owner: ${errorText(e)}`);
+        toast(`Propriétaire\u00a0: ${errorText(e)}`);
         return [];
       })
     : [];
@@ -211,7 +213,7 @@ function change(call: Promise<unknown>): void {
       draft = null;
       return load();
     },
-    (e: unknown) => toast(`Not saved: ${errorText(e)}`),
+    (e: unknown) => toast(`Pas enregistré\u00a0: ${errorText(e)}`),
   );
 }
 
@@ -229,7 +231,7 @@ function open(t: Tab): void {
   api<{ version: string }>('/api/version')
     .then(
       (v) => (server = v.version),
-      () => (server = 'not connected'),
+      () => (server = 'non connecté'),
     )
     .then(() => {
       // Only the footer: an editor open above keeps its focus.
@@ -270,7 +272,7 @@ function onClick(e: MouseEvent): void {
     // Two clicks: its messages go back to the inbox, but the card's own words are gone.
     if (d.armed === undefined) {
       d.armed = '';
-      b.textContent = 'Delete for good?';
+      b.textContent = 'Supprimer pour de bon\u202f?';
     } else change(owner('DELETE', `/api/board/cards/${draft.id}`));
   } else if (d.boardOut !== undefined) {
     owner('DELETE', SESSION).then(
@@ -279,7 +281,7 @@ function onClick(e: MouseEvent): void {
         inbox = [];
         render();
       },
-      (err: unknown) => toast(`Not signed out: ${errorText(err)}`),
+      (err: unknown) => toast(`Pas déconnecté\u00a0: ${errorText(err)}`),
     );
   }
 }
@@ -301,7 +303,7 @@ function onSubmit(e: SubmitEvent): void {
   const data = new FormData(form);
   if (form.dataset.boardSignin !== undefined) {
     owner('POST', SESSION, { token: String(data.get('token') ?? '').trim() }).then(load, (err: unknown) =>
-      toast(`Not signed in: ${errorText(err)}`),
+      toast(`Pas connecté\u00a0: ${errorText(err)}`),
     );
   } else if (draft) {
     const d = draft;
@@ -334,13 +336,13 @@ export function createBoard(): void {
   dialog.className = 'board glass';
   dialog.setAttribute('aria-labelledby', 'board-title');
   dialog.innerHTML = `<header>
-      <h2 id="board-title">Rimaye <span class="board-beta">Beta</span></h2>
-      <div class="seg small" role="group" aria-label="Show">
-        <button type="button" data-board-tab="roadmap">Roadmap</button>
-        <button type="button" data-board-tab="new">What’s new</button>
+      <h2 id="board-title">Rimaye <span class="board-beta">Bêta</span></h2>
+      <div class="seg small" role="group" aria-label="Afficher">
+        <button type="button" data-board-tab="roadmap">Feuille de route</button>
+        <button type="button" data-board-tab="new">Nouveautés</button>
       </div>
-      <button type="button" class="pill primary" data-feedback>Send feedback</button>
-      <button type="button" class="icon-btn" data-close aria-label="Close">${ICON.close}</button>
+      <button type="button" class="pill primary" data-feedback>Donne ton avis</button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer">${ICON.close}</button>
     </header>
     <div class="board-body"></div>
     <footer class="board-foot"></footer>`;

@@ -1,5 +1,6 @@
 // The air above a launch, the way a pilot reads a windgram: the wind at each height, how high thermals rise and
 // how strong, where cumulus forms, and whether the weather models agree. Pure: test/air.test.ts.
+import { aspectLabel } from './geo.ts';
 import { angleBetween, cloudBase, compass } from './wind.ts';
 import type { Level, Wind } from './wind.ts';
 
@@ -134,25 +135,26 @@ export function airLine(
   const longest = [...flyable].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
   const said: string[] = [
     longest
-      ? `The wind fits this take-off from ${longest[0]} to ${longest[1] + 1} h.`
-      : `No hour between 8 and 19 h fits this take-off: ${usual.toLowerCase()} most of the day.`,
+      ? `Le vent convient à ce décollage de ${longest[0]} à ${longest[1] + 1} h.`
+      : `Aucune heure entre 8 et 19 h ne convient à ce décollage\u00a0: ${usual.toLowerCase()} presque toute la journée.`,
   ];
   const t = day.best;
-  if (t && t.ceiling - ground < 300) said.push('Hardly any thermals: stable air, a smooth glide down.');
+  if (t && t.ceiling - ground < 300)
+    said.push('Presque pas de thermiques\u00a0: air stable, un vol calme jusqu’en bas.');
   else if (t && t.cumulus)
     said.push(
-      `Thermals of about ${t.lift.toFixed(1)} m/s at ${t.h} h, up to the cumulus base at about ${round100(t.base)} m.`,
+      `Thermiques d’environ ${t.lift.toFixed(1)} m/s à ${t.h} h, jusqu’à la base des cumulus vers ${round100(t.base)} m.`,
     );
   else if (t)
     said.push(
-      `Thermals of about ${t.lift.toFixed(1)} m/s at ${t.h} h, up to about ${round100(t.top)} m, with no cumulus to mark them.`,
+      `Thermiques d’environ ${t.lift.toFixed(1)} m/s à ${t.h} h, jusqu’à ${round100(t.top)} m environ, sans cumulus pour les signaler.`,
     );
   if (day.windAloft > 30)
     said.push(
-      `The wind reaches ${Math.round(day.windAloft)} km/h among the thermals: they drift, and the air is rough.`,
+      `Le vent atteint ${Math.round(day.windAloft)} km/h dans les thermiques\u00a0: ils dérivent, et l’air est turbulent.`,
     );
-  if (day.storms) said.push('Unstable air: showers or storms can build in the afternoon.');
-  else if (day.rain) said.push('Rain or snow in the afternoon.');
+  if (day.storms) said.push('Air instable\u00a0: averses ou orages possibles l’après-midi.');
+  else if (day.rain) said.push('Pluie ou neige l’après-midi.');
   const level: Level = !longest ? 'bad' : day.storms || day.rain || day.windAloft > 30 ? 'ok' : 'good';
   return { level, text: said.join(' ') };
 }
@@ -211,16 +213,18 @@ export function agreement(says: readonly ModelSays[]): string[] {
   const out = [
     agree
       ? lo === hi
-        ? `The models agree on the afternoon wind: about ${hi} km/h.`
-        : `The models agree on the afternoon wind: ${lo} to ${hi} km/h.`
-      : `The models disagree on the afternoon wind: ${lo} to ${hi} km/h.`,
+        ? `Les modèles s’accordent sur le vent de l’après-midi\u00a0: environ ${hi} km/h.`
+        : `Les modèles s’accordent sur le vent de l’après-midi\u00a0: ${lo} à ${hi} km/h.`
+      : `Les modèles divergent sur le vent de l’après-midi\u00a0: ${lo} à ${hi} km/h.`,
   ];
   const dirs = says.filter((s): s is ModelSays & { dir: number } => s.dir !== null);
   const apart = dirs.some((a) => dirs.some((b) => angleBetween(a.dir, b.dir) > 60));
   if (apart)
-    out.push(`They disagree on where it comes from: ${dirs.map((s) => `${compass(s.dir)} for ${s.name}`).join(', ')}.`);
+    out.push(
+      `Ils divergent sur sa direction\u00a0: ${dirs.map((s) => `${aspectLabel(compass(s.dir))} pour ${s.name}`).join(', ')}.`,
+    );
   const wet = says.filter((s) => s.rain >= 0.5).length;
-  if (wet === says.length) out.push('All of them bring rain or snow.');
-  else if (wet) out.push(`${wet} of ${says.length} bring rain or snow.`);
+  if (wet === says.length) out.push('Tous annoncent de la pluie ou de la neige.');
+  else if (wet) out.push(`${wet} sur ${says.length} ${wet > 1 ? 'annoncent' : 'annonce'} de la pluie ou de la neige.`);
   return out;
 }

@@ -346,8 +346,8 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
 .ideas-ask > summary [data-icon] { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
 #ideas-summary { flex: 1; min-width: 0; }
 .ideas-ask > summary b { flex: none; color: var(--accent); font-weight: 600; }
-.ideas-ask > summary b::after { content: "Change"; }
-.ideas-ask[open] > summary b::after { content: "Done"; }
+.ideas-ask > summary b::after { content: "Modifier"; }
+.ideas-ask[open] > summary b::after { content: "OK"; }
 .ideas-ask > :not(summary) { margin-inline: 12px; }
 .ideas-ask > :last-child { margin-bottom: 4px; }
 .ideas-acts button {

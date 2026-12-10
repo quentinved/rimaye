@@ -33,7 +33,7 @@ import { photosNear } from './sites/commons.ts';
 import { forecast } from './safety.ts';
 import type { Day } from './safety.ts';
 import { card } from './catalog.ts';
-import { haversine, rad } from './geo.ts';
+import { aspectLabel, haversine, rad } from './geo.ts';
 import { formatCoords, parseCoordinates } from './coords.ts';
 import { createSpotTools } from './spot.ts';
 import { waysUp } from './wish.ts';
@@ -141,21 +141,32 @@ const ZOOM: Record<string, number | undefined> = { summit: 13.2, pass: 13.8, lak
 const ref = (p: PlaceRef): string => `${p.source}/${p.id}`;
 // Whose page a place links to.
 const SOURCE_NAME: Record<string, string | undefined> = { skitour: 'Skitour', climbingaway: 'ClimbingAway' };
+// A winter room's items and answers as the server names them (skitour.rs), in the words people read.
+const WINTER: Record<string, string | undefined> = {
+  Mattresses: 'Matelas',
+  Blankets: 'Couvertures',
+  'Gas or wood': 'Gaz ou bois',
+  Stove: 'Poêle ou gazinière',
+  'Table and benches': 'Table et bancs',
+  Dishes: 'Vaisselle',
+  yes: 'Oui',
+  no: 'Non',
+};
 // What a crag's twin lent it, said on its page.
 const LENT: Record<keyof CragFacts, string> = {
-  faces: 'faces',
-  rock: 'rock',
+  faces: 'orientation',
+  rock: 'rocher',
   styles: 'style',
-  approach: 'approach',
-  walk: 'approach',
-  base: 'approach',
+  approach: 'approche',
+  walk: 'approche',
+  base: 'approche',
   parking: 'parking',
-  path: 'path',
-  topos: 'topo books',
+  path: 'sentier d’accès',
+  topos: 'topos',
   photos: 'photos',
-  kids: 'children',
-  rain: 'rain',
-  months: 'months',
+  kids: 'enfants',
+  rain: 'pluie',
+  months: 'mois',
 };
 
 /** A box `km` each way around a place, as the API's bbox. */
@@ -165,18 +176,18 @@ function boxAround(p: Pick<Spot, 'lon' | 'lat'>, km: number): string {
   return [p.lon - dLon, p.lat - dLat, p.lon + dLon, p.lat + dLat].map((v) => v.toFixed(5)).join(',');
 }
 
-// Each idea for a day says what picked it. `at`: "the hut", "the gîte"...
+// Each idea for a day says what picked it. `at`: "du refuge", "de l’abri"...
 // shortcut: the catalogue keeps no duration, so a tour of several days that climbs little can still come up
 // (dayIdeas drops those that climb a lot); store Camptocamp's `durations` with the docs to tell them apart.
 const WHY: Record<DayIdea<DocCard>['why'], (i: DayIdea<DocCard>, at: string) => string> = {
-  highest: (i, at) => `top ${fmtM(i.doc.elevation_max ?? 0)}, ${fmtM(i.above)} above ${at}`,
-  least: (i, at) => `${fmtM(i.above)} above ${at}, the least of the ways from here`,
-  easiest: (i) => `${i.doc.grade ?? ''}, the easiest grade of the ways from here`,
+  highest: (i, at) => `sommet à ${fmtM(i.doc.elevation_max ?? 0)}, ${fmtM(i.above)} au-dessus ${at}`,
+  least: (i, at) => `${fmtM(i.above)} au-dessus ${at}, le moins parmi les voies d’ici`,
+  easiest: (i) => `${i.doc.grade ?? ''}, la cotation la plus facile parmi les voies d’ici`,
 };
 const IDEA: Record<DayIdea<DocCard>['why'], string> = {
-  highest: 'The highest',
-  least: 'Less climbing',
-  easiest: 'The easiest',
+  highest: 'Le plus haut',
+  least: 'Le moins de dénivelé',
+  easiest: 'Le plus facile',
 };
 
 /** The host of a web address, without its "www."; null for text a contributor typed that is not one. */
@@ -240,7 +251,7 @@ export function createPlaces(
     const where = [
       placeKind(p.kind),
       ...(p.areas ?? []).slice(0, 1),
-      other.length && `also ${other.join(', ')}`,
+      other.length && `aussi ${other.join(', ')}`,
     ].filter(Boolean);
     return placeRow(p, where.join(' · '));
   }
@@ -291,14 +302,14 @@ export function createPlaces(
   function showParking(list: readonly Parking[], own?: LngLat): void {
     for (const m of parkPins) m.remove();
     const spots: [string, LngLat][] = [
-      ...(own ? [['the crag’s', own] as [string, LngLat]] : []),
+      ...(own ? [['le site d’escalade', own] as [string, LngLat]] : []),
       ...list.map((t): [string, LngLat] => [t.name, [t.lon, t.lat]]),
     ];
     parkPins = spots.map(([name, at]) => {
       const el = document.createElement('div');
       el.className = 'park-pin';
       el.textContent = 'P';
-      el.title = `Parking: ${name}`;
+      el.title = `Parking\u00a0: ${name}`;
       return new maplibregl.Marker({ element: el, opacityWhenCovered: '1' }).setLngLat(at).addTo(map);
     });
   }
@@ -315,46 +326,46 @@ export function createPlaces(
     const rows = (list ?? []).map((t) => {
       const sub = [
         t.starts
-          ? `${t.starts} itinerar${t.starts > 1 ? 'ies start' : 'y starts'} here`
-          : `${fmtKm(haversine([p.lon, p.lat], [t.lon, t.lat]))} away`,
+          ? `${t.starts} itinéraire${t.starts > 1 ? 's partent' : ' part'} d’ici`
+          : `à ${fmtKm(haversine([p.lon, p.lat], [t.lon, t.lat]))}`,
         t.elevation && fmtM(t.elevation),
-        t.elevation && p.elevation && p.elevation - t.elevation >= 50 && `${fmtM(p.elevation - t.elevation)} lower`,
+        t.elevation && p.elevation && p.elevation - t.elevation >= 50 && `${fmtM(p.elevation - t.elevation)} plus bas`,
       ];
       return parkingRow(t.name, sub.filter(Boolean).join(' · '), [t.lon, t.lat]);
     });
     if (own)
       rows.unshift(
-        parkingRow('The crag’s parking', `${fmtKm(haversine([p.lon, p.lat], own))} away · ClimbingAway`, own, p.name),
+        parkingRow('Le parking du site', `à ${fmtKm(haversine([p.lon, p.lat], own))} · ClimbingAway`, own, p.name),
       );
     const from = own
-      ? 'its own, then trailheads nearby'
+      ? 'le sien, puis les départs à proximité'
       : list?.[0]?.starts
-        ? 'where its itineraries start'
-        : 'the nearest trailheads, as the crow flies';
-    return `<section><h3>Where to park <small>${from}</small></h3>${rows.join('')}
-      <button type="button" class="park-show" data-place-action="parking">${ICON.pin}Show them on the map</button></section>`;
+        ? 'là où partent ses itinéraires'
+        : 'les départs les plus proches, à vol d’oiseau';
+    return `<section><h3>Où se garer <small>${from}</small></h3>${rows.join('')}
+      <button type="button" class="park-show" data-place-action="parking">${ICON.pin}Voir sur la carte</button></section>`;
   }
 
   // A hut's own facts, as Camptocamp holds them.
   const WARDEN: Record<string, string | undefined> = {
-    always_accessible: 'A room stays open when the warden is away',
-    accessible_when_wardened: 'Open only when the warden is in',
-    key_needed: 'A key is needed',
-    no_warden: 'No warden',
+    always_accessible: 'Un local reste ouvert quand le gardien est absent',
+    accessible_when_wardened: 'Ouvert seulement quand le gardien est là',
+    key_needed: 'Il faut une clé',
+    no_warden: 'Sans gardien',
   };
   function hut(live: PlaceLive | undefined): string {
     if (!live) return '';
     const web = /^https?:\/\//.test(live.url ?? '') ? live.url : null;
     const host = web && hostOf(web);
     const rows = [
-      live.capacity_staffed && ['Beds, warden in', escapeHtml(live.capacity_staffed)],
-      live.capacity && ['Beds, warden away', escapeHtml(live.capacity)],
+      live.capacity_staffed && ['Places, période gardée', escapeHtml(live.capacity_staffed)],
+      live.capacity && ['Places, hors gardiennage', escapeHtml(live.capacity)],
       live.phone && [
-        'Phone',
+        'Téléphone',
         `<a href="tel:${escapeHtml(live.phone.replace(/[^+\d]/g, ''))}">${escapeHtml(live.phone.trim())}</a>`,
       ],
-      host && ['Website', `<a href="${escapeHtml(web)}" target="_blank" rel="noopener">${escapeHtml(host)}</a>`],
-      WARDEN[live.custodianship ?? ''] && ['Access', WARDEN[live.custodianship ?? '']],
+      host && ['Site web', `<a href="${escapeHtml(web)}" target="_blank" rel="noopener">${escapeHtml(host)}</a>`],
+      WARDEN[live.custodianship ?? ''] && ['Accès', WARDEN[live.custodianship ?? '']],
     ].filter((row): row is string[] => Boolean(row));
     return keyValues(rows);
   }
@@ -367,108 +378,119 @@ export function createPlaces(
     const date = asked ?? new Date();
     const open = openOn(keeping, dayOf(date));
     const on = asked
-      ? `on the night of ${date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`
-      : 'tonight';
+      ? `la nuit du ${date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}`
+      : 'ce soir';
     const wardened = open !== 'free' && keeping.kind !== 'shelter';
     const verdict: Record<Open, [title: string, text: string]> = {
-      kept: [`Open ${on}, with its warden`, 'The warden is in: you get a bed, and most often dinner and breakfast.'],
-      room: [
-        `Warden away ${on}`,
-        'A room stays open while the warden is away: you sleep there on your own, with what you carry.',
+      kept: [
+        `Ouvert ${on}, avec son gardien`,
+        'Le gardien est là\u00a0: tu as un lit, et le plus souvent le dîner et le petit-déjeuner.',
       ],
-      open: [`Open ${on}`, 'A room stays open all year; whether the warden is in then is not known: call to be sure.'],
-      free: [`Open ${on}, no warden`, 'Nobody keeps it: it is open to anyone, first come, first served.'],
-      key: [`Locked ${on}`, 'The warden is away, and the key is asked for in the valley: call before you go.'],
-      closed: [`Closed ${on}`, 'The warden is away, and no room stays open meanwhile: you cannot sleep there.'],
+      room: [
+        `Gardien absent ${on}`,
+        'Un local reste ouvert en l’absence du gardien\u00a0: tu y dors en autonomie, avec ce que tu portes.',
+      ],
+      open: [
+        `Ouvert ${on}`,
+        'Un local reste ouvert toute l’année\u202f; on ne sait pas si le gardien est là à cette date\u00a0: appelle pour être sûr.',
+      ],
+      free: [
+        `Ouvert ${on}, sans gardien`,
+        'Personne ne le garde\u00a0: il est ouvert à tous, premier arrivé, premier servi.',
+      ],
+      key: [
+        `Fermé à clé ${on}`,
+        'Le gardien est absent, et la clé se demande dans la vallée\u00a0: appelle avant de monter.',
+      ],
+      closed: [`Fermé ${on}`, 'Le gardien est absent, et aucun local ne reste ouvert\u00a0: impossible d’y dormir.'],
       unknown: [
-        `Not known for ${on}`,
+        `Inconnu pour ${on}`,
         keeping.season?.length
-          ? 'The warden is away then, and its pages do not say whether a room stays open: call the hut.'
-          : 'Its pages do not say when it is open: call the hut before you go.',
+          ? 'Le gardien est absent à cette date, et ses pages ne disent pas si un local reste ouvert\u00a0: appelle le refuge.'
+          : 'Ses pages ne disent pas quand il est ouvert\u00a0: appelle le refuge avant de monter.',
       ],
     };
     const [title, text] = verdict[open];
     const said = renderText(live?.access_period);
     const season = keeping.season?.length
-      ? `<p>Season with a warden: ${escapeHtml(seasonWords(keeping.season))}.</p>${
+      ? `<p>Période de gardiennage\u00a0: ${escapeHtml(seasonWords(keeping.season))}.</p>${
           said
             ? `<blockquote class="said">${said}</blockquote>`
             : stay
-              ? '<p><small>As Skitour’s contributors note it.</small></p>'
+              ? '<p><small>D’après les contributeurs de Skitour.</small></p>'
               : ''
         }`
       : wardened
-        ? `<p>When the warden is in is not known: call the hut.</p>${said ? `<blockquote class="said">${said}</blockquote>` : ''}`
+        ? `<p>On ne sait pas quand le gardien est là\u00a0: appelle le refuge.</p>${said ? `<blockquote class="said">${said}</blockquote>` : ''}`
         : '';
     const phone = live?.phone ?? live?.phone_custodian;
     const web = /^https?:\/\//.test(live?.url ?? '') ? (live?.url ?? null) : null;
     const host = web && hostOf(web);
     const platform = host && /(^|\.)ffcam\.fr$|hut-reservation\.org$/.test(host);
     const how = [
-      phone && `<a href="tel:${escapeHtml(phone.replace(/[^+\d]/g, ''))}">Call ${escapeHtml(phone.trim())}</a>`,
+      phone && `<a href="tel:${escapeHtml(phone.replace(/[^+\d]/g, ''))}">Appeler le ${escapeHtml(phone.trim())}</a>`,
       host &&
-        `<a href="${escapeHtml(web)}" target="_blank" rel="noopener">${platform ? `Book on ${escapeHtml(host)}` : `Website: ${escapeHtml(host)}`}</a>`,
+        `<a href="${escapeHtml(web)}" target="_blank" rel="noopener">${platform ? `Réserver sur ${escapeHtml(host)}` : `Site web\u00a0: ${escapeHtml(host)}`}</a>`,
     ].filter(Boolean);
     const book = bookingSaid([live?.access_period, live?.summary, live?.description, stay?.notes, stay?.winter_note]);
     const booking =
       book === 'needed'
-        ? 'You must book: its pages say so.'
+        ? 'Réservation obligatoire\u00a0: ses pages le disent.'
         : book === 'advised'
-          ? 'Booking is advised: its pages say so.'
+          ? 'Réservation conseillée\u00a0: ses pages le disent.'
           : wardened
-            ? 'Its pages do not say whether to book: call the hut.'
-            : 'Nothing says to book.';
+            ? 'Ses pages ne disent pas s’il faut réserver\u00a0: appelle le refuge.'
+            : 'Rien ne dit de réserver.';
     const staffed = live?.capacity_staffed ?? (wardened ? stay?.beds : null);
     const counted = stay?.winter.find(([item]) => item === 'Places')?.[1];
     const roomBeds = live?.capacity ?? (counted && /^\d+$/.test(counted) ? counted : null);
     const beds = [
-      staffed && `${staffed} with the warden in`,
-      roomBeds && (wardened ? `${roomBeds} in the room left open` : `${roomBeds}`),
+      staffed && `${staffed} en période gardée`,
+      roomBeds && (wardened ? `${roomBeds} dans le local laissé ouvert` : `${roomBeds}`),
     ].filter(Boolean);
     const gear: [boolean | null | undefined, string][] = [
-      [live?.matress_unstaffed, 'mattresses'],
-      [live?.blanket_unstaffed, 'blankets'],
-      [live?.gas_unstaffed, 'gas'],
-      [live?.heating_unstaffed, 'heating'],
+      [live?.matress_unstaffed, 'matelas'],
+      [live?.blanket_unstaffed, 'couvertures'],
+      [live?.gas_unstaffed, 'gaz'],
+      [live?.heating_unstaffed, 'chauffage'],
     ];
     const has = gear.filter(([v]) => v === true).map(([, w]) => w);
     const lacks = gear.filter(([v]) => v === false).map(([, w]) => w);
-    const and = new Intl.ListFormat('en-GB');
-    const or = new Intl.ListFormat('en-GB', { type: 'disjunction' });
-    const kit = [
-      has.length ? `It has ${and.format(has)}.` : '',
-      lacks.length ? `It has no ${or.format(lacks)}.` : '',
-    ].join(' ');
+    const and = new Intl.ListFormat('fr-FR');
+    const or = new Intl.ListFormat('fr-FR', { type: 'disjunction' });
+    const kit = [has.length ? `Avec ${and.format(has)}.` : '', lacks.length ? `Sans ${or.format(lacks)}.` : ''].join(
+      ' ',
+    );
     const room = keeping.winter_room ?? stay?.winter_room ?? null;
     const winter =
       keeping.kind !== 'hut' || !wardened
         ? null
         : room
-          ? `Yes. ${kit}`
+          ? `Oui. ${kit}`
           : room === false
-            ? 'No: nowhere to sleep while the warden is away.'
-            : 'Not known: call the hut.';
+            ? 'Non\u00a0: nulle part où dormir quand le gardien est absent.'
+            : 'Inconnu\u00a0: appelle le refuge.';
     const bring =
       open === 'kept'
-        ? 'A sleeping-bag liner, and cash: many huts take no card.'
+        ? 'Un drap de sac, et des espèces\u00a0: beaucoup de refuges ne prennent pas la carte.'
         : open === 'room' || open === 'free' || open === 'key'
-          ? 'A sleeping bag, food, a stove and gas, and a bag to take your rubbish down.'
+          ? 'Un sac de couchage, de quoi manger, un réchaud et du gaz, et un sac pour redescendre tes déchets.'
           : open === 'unknown' || open === 'open'
-            ? 'With the warden in, a sleeping-bag liner and cash; without, a sleeping bag, food, a stove and gas.'
+            ? 'Avec gardien, un drap de sac et des espèces\u202f; sans, un sac de couchage, de quoi manger, un réchaud et du gaz.'
             : null;
     const rows = [
-      ['Booking', `${booking}${how.length ? `<span class="how">${how.join('')}</span>` : ''}`],
-      ['Beds', beds.length ? escapeHtml(beds.join(', ')) : 'Not known.'],
-      winter !== null && ['Winter room', escapeHtml(winter)],
-      bring && ['What to bring', escapeHtml(bring)],
+      ['Réservation', `${booking}${how.length ? `<span class="how">${how.join('')}</span>` : ''}`],
+      ['Places', beds.length ? escapeHtml(beds.join(', ')) : 'Inconnu.'],
+      winter !== null && ['Local d’hiver', escapeHtml(winter)],
+      bring && ['Quoi prendre', escapeHtml(bring)],
     ].filter((row): row is string[] => Boolean(row));
     // Swedish writes dates as the date input reads them: 2026-12-02.
     const value = date.toLocaleDateString('sv');
     return `<section class="stay-box" data-open="${open}">
-      <h3>Can I sleep here?</h3>
+      <h3>Peut-on y dormir\u202f?</h3>
       <p class="stay-verdict"><b>${escapeHtml(title)}</b> ${escapeHtml(text)}</p>
       ${season}
-      <label class="night">Another night <input type="date" data-night value="${value}"></label>
+      <label class="night">Une autre nuit <input type="date" data-night value="${value}"></label>
       <dl class="stay-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     </section>`;
   }
@@ -499,19 +521,20 @@ export function createPlaces(
     ];
     // ClimbingAway's page of the crag: its own, or the twin's of a Camptocamp crag. Its photos stay there.
     const page = p.source === 'climbingaway' ? p.url : more?.twin?.url;
-    const given = [...(filled && own?.from ? ['routes and grades'] : []), ...[...new Set(lent.map((k) => LENT[k]))]];
+    const given = [...(filled && own?.from ? ['voies et cotations'] : []), ...[...new Set(lent.map((k) => LENT[k]))]];
     const from = p.source !== 'climbingaway' && given.length && (more?.twin?.url ?? own?.from);
     const rows = [
-      routes && ['Routes', escapeHtml(routes)],
-      grades && ['Grades', `${escapeHtml(grades)}${median ? ` <small>median ${escapeHtml(median)}</small>` : ''}`],
-      height && ['Height', `${escapeHtml(height)} m`],
-      live?.orientations?.length && ['Faces', escapeHtml(live.orientations.join(' '))],
-      ...factRows(facts)
-        .filter(([label]) => !(label === 'Faces' && live?.orientations?.length))
-        .map(([label, text]) => [label, escapeHtml(text)]),
+      routes && ['Voies', escapeHtml(routes)],
+      grades && ['Cotations', `${escapeHtml(grades)}${median ? ` <small>médiane ${escapeHtml(median)}</small>` : ''}`],
+      height && ['Hauteur', `${escapeHtml(height)} m`],
+      live?.orientations?.length && ['Orientation', escapeHtml(live.orientations.map(aspectLabel).join(' '))],
+      ...factRows(live?.orientations?.length ? { ...facts, faces: [] } : facts).map(([label, text]) => [
+        label,
+        escapeHtml(text),
+      ]),
       books.length && ['Topo', books.join('<br>')],
-      facts.photos && page && ['Photos', link(`${page}#photos`, `${facts.photos} on ClimbingAway`)],
-      from && ['From', `${link(from, 'ClimbingAway')} <small>${escapeHtml(given.join(', '))}</small>`],
+      facts.photos && page && ['Photos', link(`${page}#photos`, `${facts.photos} sur ClimbingAway`)],
+      from && ['Source', `${link(from, 'ClimbingAway')} <small>${escapeHtml(given.join(', '))}</small>`],
     ].filter((row): row is string[] => Boolean(row));
     return keyValues(rows);
   }
@@ -525,16 +548,13 @@ export function createPlaces(
         c.grade_min && c.grade_max && c.grade_min !== c.grade_max
           ? `${c.grade_min}–${c.grade_max}`
           : (c.grade_min ?? c.grade_max);
-      const sub = [
-        fmtKm(c.metres),
-        c.n && `${c.n} routes`,
-        grades,
-        factRows({ styles: c.styles ?? [] })[0]?.[1],
-      ].filter(Boolean);
+      const sub = [fmtKm(c.metres), c.n && `${c.n} voies`, grades, factRows({ styles: c.styles ?? [] })[0]?.[1]].filter(
+        Boolean,
+      );
       return `<button type="button" class="place-hit" data-place-id="${escapeHtml(ref(c))}">${KIND_ICON[c.kind] ?? ICON.pin}
         <span><b>${escapeHtml(c.name)}</b><small>${escapeHtml(sub.join(' · '))}</small></span></button>`;
     });
-    return `<section><h3>Crags nearby <small>within 15 km</small></h3><div class="list">${rows.join('')}</div></section>`;
+    return `<section><h3>Sites d’escalade à proximité <small>à moins de 15 km</small></h3><div class="list">${rows.join('')}</div></section>`;
   }
 
   // What Skitour says of a refuge: on its own page, or beside the Camptocamp hut it is, under its own name so
@@ -544,23 +564,23 @@ export function createPlaces(
     const own = p.source === 'skitour';
     const rows = [
       own && ['Type', escapeHtml(stay.type)],
-      stay.beds && ['Beds', String(stay.beds)],
-      stay.winter_room && !stay.winter.length && ['Winter room', 'Yes'],
+      stay.beds && ['Places', String(stay.beds)],
+      stay.winter_room && !stay.winter.length && ['Local d’hiver', 'Oui'],
     ].filter((row): row is string[] => Boolean(row));
     const said = (title: string, src: string | null): string => {
       const html = renderText(src);
       return html ? `<h4>${title}</h4>${html}` : '';
     };
     const body = `${keyValues(rows)}
-      ${stay.winter.length ? `<h4>Winter room</h4>${keyValues(stay.winter.map(([item, answer]) => [escapeHtml(item), escapeHtml(answer)]))}` : ''}
+      ${stay.winter.length ? `<h4>Local d’hiver</h4>${keyValues(stay.winter.map(([item, answer]) => [escapeHtml(WINTER[item] ?? item), escapeHtml(WINTER[answer] ?? answer)]))}` : ''}
       ${stay.winter_note ? `<p>${escapeHtml(stay.winter_note)}</p>` : ''}
-      ${said('Getting there', stay.access)}
+      ${said('Accès', stay.access)}
       ${said('Notes', stay.notes)}
-      <p class="credit">© <a href="${escapeHtml(stay.url)}" target="_blank" rel="noopener">Skitour</a> contributors · CC BY-SA 4.0</p>`;
+      <p class="credit">© contributeurs de <a href="${escapeHtml(stay.url)}" target="_blank" rel="noopener">Skitour</a> · CC BY-SA 4.0</p>`;
     // Beside a Camptocamp hut's page it repeats much: folded under a line saying what it holds.
     return own
-      ? `<section class="text"><h3>From Skitour</h3>${body}</section>`
-      : `<details class="fold"><summary>What Skitour’s contributors say <small>${escapeHtml(stay.name)}</small></summary><div class="text">${body}</div></details>`;
+      ? `<section class="text"><h3>D’après Skitour</h3>${body}</section>`
+      : `<details class="fold"><summary>Ce qu’en disent les contributeurs de Skitour <small>${escapeHtml(stay.name)}</small></summary><div class="text">${body}</div></details>`;
   }
 
   function keyValues(rows: string[][]): string {
@@ -584,7 +604,7 @@ export function createPlaces(
       const on = c.id === picked;
       return `<button type="button" class="pill" data-pick="${on ? 'all' : escapeHtml(c.id)}" aria-pressed="${on}"><i class="dot" style="background:${activityColor(c.acts[0])}"></i>${escapeHtml(c.label)} <small>${n}</small></button>`;
     });
-    return `<section><h3>What do you want to do here?</h3><div class="place-acts">${buttons.join('')}</div></section>`;
+    return `<section><h3>Qu’est-ce que tu veux faire ici\u202f?</h3><div class="place-acts">${buttons.join('')}</div></section>`;
   }
 
   // Ideas for a day, from the place's own ways only: the others around may start in another valley.
@@ -592,9 +612,10 @@ export function createPlaces(
     if (!named.length) return '';
     const { chips, picked } = activities();
     const chip = chips.find((c) => c.id === picked);
-    if (!chip) return '<p class="hint">Pick one for ideas of a day from here.</p>';
-    const at = `the ${placeKind(p.kind).toLowerCase()}`;
-    const label = escapeHtml(chip.label.toLowerCase());
+    if (!chip) return '<p class="hint">Choisis-en une pour des idées de journée au départ d’ici.</p>';
+    const kind = placeKind(p.kind).toLowerCase();
+    const at = /^[aeiouéh]/.test(kind) ? `de l’${kind}` : `du ${kind}`;
+    const label = escapeHtml(chip.label.toLowerCase().replace('vtt', 'VTT'));
     const mine = named.filter(doing(chip));
     const list = dayIdeas(p.elevation ?? null, mine, wanted().fits);
     const body = list.length
@@ -604,15 +625,15 @@ export function createPlaces(
               `<div class="idea"><p><b>${IDEA[i.why]}</b> · ${escapeHtml(WHY[i.why](i, at))}</p>${card(i.doc)}</div>`,
           )
           .join('')
-      : `<p class="empty">${mine.length ? `No ${label} way from here climbs above ${at}.` : `No ${label} way from here in the catalogue.`}</p>`;
-    return `<section class="ideas"><h3>Ideas for a day <small>${label}</small></h3>${body}</section>`;
+      : `<p class="empty">${mine.length ? `Aucune voie en ${label} au départ d’ici ne monte au-dessus ${at}.` : `Aucune voie en ${label} au départ d’ici dans le catalogue.`}</p>`;
+    return `<section class="ideas"><h3>Idées pour une journée <small>${label}</small></h3>${body}</section>`;
   }
 
   // The ways whose top is the place: how people get up to it, the easiest first.
   function waysUpHere(p: Spot, named: readonly DocCard[]): string {
     const up = waysUp(endsHere(p.elevation ?? null, named), wanted().fits).slice(0, 4);
     return up.length
-      ? `<section><h3>How to get up here <small>ways that end at ${escapeHtml(`the ${placeKind(p.kind).toLowerCase()}`)}</small></h3><div class="list">${up.map(card).join('')}</div></section>`
+      ? `<section><h3>Comment y monter <small>les voies qui arrivent ici</small></h3><div class="list">${up.map(card).join('')}</div></section>`
       : '';
   }
 
@@ -627,13 +648,13 @@ export function createPlaces(
         known.set(ref(n), n);
         const climb = p.elevation && n.elevation ? n.elevation - p.elevation : 0;
         const sub = [
-          `${fmtKm(m)} away`,
-          Math.abs(climb) >= 50 && `${fmtM(Math.abs(climb))} ${climb > 0 ? 'higher' : 'lower'}`,
+          `à ${fmtKm(m)}`,
+          Math.abs(climb) >= 50 && `${fmtM(Math.abs(climb))} plus ${climb > 0 ? 'haut' : 'bas'}`,
         ];
         return placeRow(n, sub.filter(Boolean).join(' · '));
       });
     return rows.length
-      ? `<section><h3>Other places to sleep nearby <small>as the crow flies</small></h3>${rows.join('')}</section>`
+      ? `<section><h3>Autres endroits où dormir à proximité <small>à vol d’oiseau</small></h3>${rows.join('')}</section>`
       : '';
   }
 
@@ -657,7 +678,7 @@ export function createPlaces(
         title: c.name,
         large: c.src,
         thumb: c.src.replace('/960px-', '/120px-'),
-        credit: `Around here · ${c.credit}`,
+        credit: `Aux alentours · ${c.credit}`,
         url: `https://commons.wikimedia.org/wiki/${encodeURIComponent(c.title)}`,
       }));
     const fromC2c = c2c
@@ -668,7 +689,7 @@ export function createPlaces(
         title: ph.title,
         large: ph.large,
         thumb: ph.thumb,
-        credit: 'Around here · Camptocamp',
+        credit: 'Aux alentours · Camptocamp',
         url: ph.url,
         date: ph.date,
       }));
@@ -681,19 +702,19 @@ export function createPlaces(
   function weather(days: Day[] | null | undefined, p: Spot): string {
     if (!days?.length) return '';
     const n = (v: number | null): number | string => (v !== null && Number.isFinite(v) ? Math.round(v) : '–');
-    const upper = (s: string): string => s.replace(/^on /, '').replace(/^./, (c) => c.toUpperCase());
-    return `<section><h3>Weather${p.elevation ? ` at ${fmtM(p.elevation)}` : ''}</h3><div class="place-days">${days
+    const upper = (s: string): string => s.replace(/^./, (c) => c.toUpperCase());
+    return `<section><h3>Météo${p.elevation ? ` à ${fmtM(p.elevation)}` : ''}</h3><div class="place-days">${days
       .map(
         (d) => `<div>
         <b>${escapeHtml(upper(d.name))}</b><span>${escapeHtml(upper(d.sky))}</span>
-        <span>${n(d.tmin)}° to ${n(d.tmax)}°</span>
-        <span>${d.snow >= 0.5 ? `${n(d.snow)} cm of snow` : 'No snow'}</span>
-        <span>Gusts ${n(d.gust)} km/h</span>
-        <span>0° up to ${d.zero !== null && Number.isFinite(d.zero) ? fmtM(Math.round(d.zero / 50) * 50) : '–'}</span>
+        <span>${n(d.tmin)}° à ${n(d.tmax)}°</span>
+        <span>${d.snow >= 0.5 ? `${n(d.snow)} cm de neige` : 'Pas de neige'}</span>
+        <span>Rafales ${n(d.gust)} km/h</span>
+        <span>Isotherme 0\u00a0°C à ${d.zero !== null && Number.isFinite(d.zero) ? fmtM(Math.round(d.zero / 50) * 50) : '–'}</span>
       </div>`,
       )
       .join('')}</div>
-      <p class="credit">Weather model by <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Mountain weather turns faster than a model: read the local bulletin.</p></section>`;
+      <p class="credit">Modèle météo\u00a0: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). En montagne, le temps tourne plus vite qu’un modèle\u00a0: lis le bulletin local.</p></section>`;
   }
 
   // The itineraries of a place as the ways up it: the activities chosen in Explore first, each with those within
@@ -716,7 +737,7 @@ export function createPlaces(
       const beyond = sorted.filter((d) => !fits(d));
       return `${folded(within)}${
         beyond.length
-          ? `<details class="beyond"><summary>${within.length ? 'Beyond your filters' : 'None within your filters, see the others'} <small>${beyond.length}</small></summary>${beyond.map(card).join('')}</details>`
+          ? `<details class="beyond"><summary>${within.length ? 'Hors de tes filtres' : 'Aucune dans tes filtres, voir les autres'} <small>${beyond.length}</small></summary>${beyond.map(card).join('')}</details>`
           : ''
       }`;
     };
@@ -725,8 +746,8 @@ export function createPlaces(
     const mine = docs.filter((d) => d.activities.some((a) => acts.includes(a)));
     const other = docs.filter((d) => !mine.includes(d));
     const html = `<section class="ways"><h3>${title}</h3>
-      ${mine.length ? list(groups(mine)) : '<p class="empty">None for the activity chosen.</p>'}
-      ${other.length ? `<details class="other-ways"${mine.length ? '' : ' open'}><summary>Other activities <small>${other.length}</small></summary>${list(groups(other))}</details>` : ''}
+      ${mine.length ? list(groups(mine)) : '<p class="empty">Aucune pour l’activité choisie.</p>'}
+      ${other.length ? `<details class="other-ways"${mine.length ? '' : ' open'}><summary>Autres activités <small>${other.length}</small></summary>${list(groups(other))}</details>` : ''}
     </section>`;
     return [html, mine.filter(fits)];
   }
@@ -739,37 +760,37 @@ export function createPlaces(
     const where = p.areas?.[0];
     const what =
       p.elevation && where
-        ? `${name} is a ${kind} at ${fmtM(p.elevation)}, in ${escapeHtml(where)}.`
+        ? `${name}, ${kind} à ${fmtM(p.elevation)} (${escapeHtml(where)}).`
         : p.elevation
-          ? `${name} is a ${kind} at ${fmtM(p.elevation)}.`
+          ? `${name}, ${kind} à ${fmtM(p.elevation)}.`
           : where
-            ? `${name} is a ${kind} in ${escapeHtml(where)}.`
+            ? `${name}, ${kind} (${escapeHtml(where)}).`
             : '';
     const counts = new Map<string, number>();
     for (const d of more.named) counts.set(d.activities[0] ?? '', (counts.get(d.activities[0] ?? '') ?? 0) + 1);
     const each = [...counts]
       .sort(([, a], [, b]) => b - a)
-      .map(([a, n]) => `${n} for ${escapeHtml(activityLabel(a).toLowerCase())}`);
+      .map(([a, n]) => `${n} en ${escapeHtml(activityLabel(a).toLowerCase().replace('vtt', 'VTT'))}`);
     const n = more.named.length;
-    const up = p.kind === 'summit' ? 'up it' : p.kind === 'access' ? 'from here' : 'to it';
+    const up = p.kind === 'summit' ? 'pour y monter' : p.kind === 'access' ? 'au départ d’ici' : 'pour y aller';
     const many =
       n === 0
-        ? `No way ${up} is in the catalogue yet: the itineraries nearby are below.`
+        ? `Aucune voie ${up} dans le catalogue pour l’instant\u00a0: les itinéraires à proximité sont plus bas.`
         : counts.size === 1
-          ? `The catalogue has ${n === 1 ? `one way ${up}` : `${n} ways ${up}`}, ${each[0]}.`
-          : `The catalogue has ${n} ways ${up}: ${new Intl.ListFormat('en-GB').format(each)}.`;
+          ? `Le catalogue compte ${n === 1 ? `une voie ${up}` : `${n} voies ${up}`}, ${each[0]}.`
+          : `Le catalogue compte ${n} voies ${up}\u00a0: ${new Intl.ListFormat('fr-FR').format(each)}.`;
     const park = more.parking[0];
     const lower = park?.elevation && p.elevation ? p.elevation - park.elevation : 0;
     const parking = !park
       ? ''
       : park.starts
         ? lower >= 50
-          ? `Most of them start from ${escapeHtml(park.name)}, ${fmtM(lower)} lower, where you can park.`
-          : `Most of them start from ${escapeHtml(park.name)}, where you can park.`
-        : `The nearest car park is ${escapeHtml(park.name)}, ${fmtKm(haversine([p.lon, p.lat], [park.lon, park.lat]))} away as the crow flies.`;
+          ? `La plupart partent depuis ${escapeHtml(park.name)}, ${fmtM(lower)} plus bas, où tu peux te garer.`
+          : `La plupart partent depuis ${escapeHtml(park.name)}, où tu peux te garer.`
+        : `Le parking le plus proche est ${escapeHtml(park.name)}, à ${fmtKm(haversine([p.lon, p.lat], [park.lon, park.lat]))} à vol d’oiseau.`;
     const [easy] = waysUp(more.named, wanted().fits);
     return `<p class="place-lead">${[what, many, parking].filter(Boolean).join(' ')}</p>
-      ${easy && n > 1 ? `<section><h3>The easiest way ${up}</h3>${card(easy)}</section>` : ''}`;
+      ${easy && n > 1 ? `<section><h3>La voie la plus facile ${up}</h3>${card(easy)}</section>` : ''}`;
   }
 
   // The short facts to keep in sight beside the page: its height, and for a place to sleep its beds.
@@ -778,9 +799,9 @@ export function createPlaces(
     const beds = live?.capacity_staffed ?? more?.stay?.beds;
     const rows = [
       p.elevation && ['Altitude', fmtM(p.elevation)],
-      live?.prominence && ['Above its highest pass', fmtM(live.prominence)],
-      more?.named.length && [STAY.test(p.kind) ? 'Ways from here' : 'Ways up', String(more.named.length)],
-      STAY.test(p.kind) && beds && ['Beds', String(beds)],
+      live?.prominence && ['Au-dessus de son plus haut col', fmtM(live.prominence)],
+      more?.named.length && [STAY.test(p.kind) ? 'Voies depuis ici' : 'Voies d’accès', String(more.named.length)],
+      STAY.test(p.kind) && beds && ['Places', String(beds)],
     ].filter((row): row is string[] => Boolean(row));
     return keyValues(rows);
   }
@@ -790,7 +811,7 @@ export function createPlaces(
     const rest = docs.slice(first);
     return `${docs.slice(0, first).map(card).join('')}${
       rest.length
-        ? `<details class="rest"><summary>${rest.length === 1 ? 'Show one more' : `Show ${rest.length} more`}</summary>${rest.map(card).join('')}</details>`
+        ? `<details class="rest"><summary>Voir ${rest.length} de plus</summary>${rest.map(card).join('')}</details>`
         : ''
     }`;
   }
@@ -811,7 +832,7 @@ export function createPlaces(
       if (!html) return '';
       return (src ?? '').length < 700
         ? `<section class="text"><h3>${title}</h3>${html}</section>`
-        : `<section class="text"><h3>${title}</h3><details class="read-more"><summary>Read it all</summary>${html}</details></section>`;
+        : `<section class="text"><h3>${title}</h3><details class="read-more"><summary>Tout lire</summary>${html}</details></section>`;
     };
     topos = more?.topos ?? [];
     const stay = STAY.test(p.kind);
@@ -819,9 +840,7 @@ export function createPlaces(
     const named = more?.named ?? [];
     const [wayHtml, lit] = more
       ? ways(
-          named.length
-            ? `Ways ${from ? 'from' : p.kind === 'summit' ? 'up' : 'to'} ${escapeHtml(p.name)}`
-            : 'Itineraries nearby',
+          named.length ? `Voies ${from ? 'depuis' : 'vers'} ${escapeHtml(p.name)}` : 'Itinéraires à proximité',
           named.length ? named : more.around,
         )
       : ['', []];
@@ -840,35 +859,35 @@ export function createPlaces(
         <h2 tabindex="-1">${escapeHtml(p.name)}</h2>
         ${other.length ? `<p class="place-names">${escapeHtml(other.join(' · '))}</p>` : ''}
         <p class="sub">${escapeHtml((p.areas ?? []).join(' · '))}</p>
-        <div class="facts big">${p.elevation ? `<span>▲ ${fmtM(p.elevation)}</span>` : ''}${named.length ? `<span>${named.length} itinerar${named.length > 1 ? 'ies' : 'y'}</span>` : ''}</div>
+        <div class="facts big">${p.elevation ? `<span>▲ ${fmtM(p.elevation)}</span>` : ''}${named.length ? `<span>${named.length} itinéraire${named.length > 1 ? 's' : ''}</span>` : ''}</div>
       </header>
       <div class="actions">
-        <button type="button" class="action" data-place-action="fly">${ICON.locate}<span>Go there</span></button>
-        <button type="button" class="action" data-place-action="plan">${ICON.plan}<span>Plan a route</span></button>
-        <button type="button" class="action" data-place-action="share">${ICON.share}<span>Share</span></button>
+        <button type="button" class="action" data-place-action="fly">${ICON.locate}<span>Y aller</span></button>
+        <button type="button" class="action" data-place-action="plan">${ICON.plan}<span>Préparer</span></button>
+        <button type="button" class="action" data-place-action="share">${ICON.share}<span>Partager</span></button>
         ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${SOURCE_NAME[p.source] ?? 'Camptocamp'}</span></a>` : ''}
       </div>
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
       ${stay ? night : more && p.kind !== 'climbing_outdoor' && p.source !== 'at' ? lead(p, more) : ''}
       ${crag(p, live, more?.crag, more)}
-      ${topos.length ? `<section><h3>Photos with the lines drawn</h3><div class="thumbs topos">${topos.map((t, i) => `<button type="button" data-topo="${i}" aria-label="${escapeHtml(t.title || `Topo ${i + 1}`)}"><img src="${escapeHtml(t.thumb)}" alt="" loading="lazy"></button>`).join('')}</div></section>` : ''}
+      ${topos.length ? `<section><h3>Photos avec les lignes tracées</h3><div class="thumbs topos">${topos.map((t, i) => `<button type="button" data-topo="${i}" aria-label="${escapeHtml(t.title || `Topo ${i + 1}`)}"><img src="${escapeHtml(t.thumb)}" alt="" loading="lazy"></button>`).join('')}</div></section>` : ''}
       ${wayHtml}
-      ${more ? section('Latest trip reports nearby', more.outings) : ''}
-      ${about('About it', live?.summary ?? live?.description)}
-      ${live?.summary ? about('More', live.description) : ''}
+      ${more ? section('Dernières sorties à proximité', more.outings) : ''}
+      ${about('À propos', live?.summary ?? live?.description)}
+      ${live?.summary ? about('Plus de détails', live.description) : ''}
       ${more?.stay ? skitour(more.stay, p) : ''}
-      ${named.length && more?.around.length ? `<section><h3>Other itineraries nearby</h3><details class="rest"><summary>Show ${more.around.length}</summary><div class="list">${more.around.map(card).join('')}</div></details></section>` : ''}
-      ${more && !named.length && !more.around.length ? '<p class="empty">No itinerary in the catalogue around here yet.</p>' : ''}
-      ${p.source === 'c2c' && p.url ? `<p class="credit">© Camptocamp contributors · <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">CC BY SA 3.0</a></p>` : ''}
-      ${p.source === 'climbingaway' && p.url ? `<p class="credit">Crag from <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">ClimbingAway</a></p>` : ''}`;
+      ${named.length && more?.around.length ? `<section><h3>Autres itinéraires à proximité</h3><details class="rest"><summary>Voir les ${more.around.length}</summary><div class="list">${more.around.map(card).join('')}</div></details></section>` : ''}
+      ${more && !named.length && !more.around.length ? '<p class="empty">Aucun itinéraire à proximité dans le catalogue pour l’instant.</p>' : ''}
+      ${p.source === 'c2c' && p.url ? `<p class="credit">© contributeurs Camptocamp · <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">CC BY SA 3.0</a></p>` : ''}
+      ${p.source === 'climbingaway' && p.url ? `<p class="credit">Site d’escalade issu de <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">ClimbingAway</a></p>` : ''}`;
     const side = `
       ${glance(p, more)}
       ${weather(more?.days, p)}
       ${tools.html(p)}
-      ${p.kind === 'access' ? parkingRow('Open in', '', [p.lon, p.lat], p.name) : ''}
+      ${p.kind === 'access' ? parkingRow('Ouvrir dans', '', [p.lon, p.lat], p.name) : ''}
       ${parkingBlock(p, more?.parking, more?.facts.facts.parking)}
-      ${text('Getting there', live?.access)}
-      ${stay ? '' : `${hut(live)}${text('Open', live?.access_period)}`}
+      ${text('Accès', live?.access)}
+      ${stay ? '' : `${hut(live)}${text('Ouverture', live?.access_period)}`}
       ${nearCrags(more?.cragsNear)}
       ${stay && more ? nextStays(p, more.next) : ''}`;
     $('#place').innerHTML = `<div class="page-main">${main}</div><aside class="page-side">${side}</aside>`;
@@ -960,7 +979,7 @@ export function createPlaces(
     for (const p of list) known.set(ref(p), p);
     const box = $('#search-results');
     delete box.dataset.q;
-    box.innerHTML = `<h3>Recent</h3>${list.map(row).join('')}`;
+    box.innerHTML = `<h3>Récents</h3>${list.map(row).join('')}`;
     asOptions(box);
     return true;
   }
@@ -979,7 +998,7 @@ export function createPlaces(
     const [lon, lat] = f.geometry.coordinates;
     if (lon === undefined || lat === undefined) return;
     e.preventDefault();
-    const name = String(f.properties['name:latin'] ?? f.properties.name ?? 'Summit');
+    const name = String(f.properties['name:latin'] ?? f.properties.name ?? 'Sommet');
     const ele = Number(f.properties.ele);
     const plain: Place = {
       source: 'at',
@@ -1013,7 +1032,7 @@ export function createPlaces(
   async function open(link: Spot | PlaceLink, { fly = true }: { fly?: boolean } = {}): Promise<void> {
     // From a shared link only the reference is known: the index has the rest.
     const p: Spot | undefined = link.name ? link : (await findPlaces({ id: ref(link) }).catch(() => []))[0];
-    if (!p) return toast('This place is no longer in the index.');
+    if (!p) return toast('Ce lieu n’est plus dans l’index.');
     remember(p);
     selected = p;
     shown = null;

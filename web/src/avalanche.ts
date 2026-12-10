@@ -10,6 +10,7 @@ import type {
   VectorSourceSpecification,
 } from 'maplibre-gl';
 import { $, escapeHtml } from './ui.ts';
+import { aspectLabel } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { REGIONS, fetchRegionNames } from './sites/eaws.ts';
 
@@ -18,22 +19,22 @@ export const LAYER = 'micro-regions';
 
 /** Danger levels 1 to 5, in avalanche.report's map colours and EAWS's words. */
 const LEVELS = [
-  { color: '#ccff66', word: 'Low' },
-  { color: '#ffff00', word: 'Moderate' },
-  { color: '#ff9900', word: 'Considerable' },
-  { color: '#ff0000', word: 'High' },
-  { color: '#000000', word: 'Very high' },
+  { color: '#ccff66', word: 'Faible' },
+  { color: '#ffff00', word: 'Limité' },
+  { color: '#ff9900', word: 'Marqué' },
+  { color: '#ff0000', word: 'Fort' },
+  { color: '#000000', word: 'Très fort' },
 ] as const;
 const BY_WORD: Record<string, number> = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
 const PROBLEMS: Record<string, string> = {
-  new_snow: 'New snow',
-  wind_slab: 'Wind slab',
-  persistent_weak_layers: 'Persistent weak layers',
-  wet_snow: 'Wet snow',
-  gliding_snow: 'Gliding snow',
-  cornices: 'Cornices',
-  no_distinct_avalanche_problem: 'No distinct problem',
-  favourable_situation: 'Favourable situation',
+  new_snow: 'Neige fraîche',
+  wind_slab: 'Plaque à vent',
+  persistent_weak_layers: 'Sous-couche fragile persistante',
+  wet_snow: 'Neige humide',
+  gliding_snow: 'Avalanches de glissement',
+  cornices: 'Corniches',
+  no_distinct_avalanche_problem: 'Pas de problème particulier',
+  favourable_situation: 'Situation favorable',
 };
 
 export interface Elevation {
@@ -72,19 +73,20 @@ export interface Avalanche {
   toggle(): void;
 }
 
-/** "above 1 800 m", "below 2 200 m", "above the treeline"; '' for every altitude. */
+/** "au-dessus de 1 800 m", "en dessous de 2 200 m", "au-dessus de la limite de la forêt"; '' for every altitude. */
 function where(e?: Elevation): string {
-  const fmt = (v: string): string => (/^\d+$/.test(v) ? `${Number(v).toLocaleString('fr-FR')} m` : 'the treeline');
-  if (e?.lowerBound && e.upperBound) return `${fmt(e.lowerBound)} to ${fmt(e.upperBound)}`;
-  if (e?.lowerBound) return `above ${fmt(e.lowerBound)}`;
-  if (e?.upperBound) return `below ${fmt(e.upperBound)}`;
+  const fmt = (v: string): string =>
+    /^\d+$/.test(v) ? `${Number(v).toLocaleString('fr-FR')} m` : 'la limite de la forêt';
+  if (e?.lowerBound && e.upperBound) return `entre ${fmt(e.lowerBound)} et ${fmt(e.upperBound)}`;
+  if (e?.lowerBound) return `au-dessus de ${fmt(e.lowerBound)}`;
+  if (e?.upperBound) return `en dessous de ${fmt(e.upperBound)}`;
   return '';
 }
 
 export const problemName = (p: Problem): string => PROBLEMS[p.problemType] ?? p.problemType.replace(/_/g, ' ');
 /** Where a problem sits: its altitudes, then its aspects unless it names all eight. */
 export function problemWhere(p: Problem): string[] {
-  const facing = p.aspects?.length && p.aspects.length < 8 ? `facing ${p.aspects.join(' ')}` : '';
+  const facing = p.aspects?.length && p.aspects.length < 8 ? `en ${p.aspects.map(aspectLabel).join(' ')}` : '';
   return [where(p.elevation), facing].filter(Boolean);
 }
 
@@ -119,8 +121,8 @@ export function dangerZones(b: Bulletin): Zone[] {
     .map((r) => ({
       label: [
         `${word(top)} ${where(r.elevation)}`.trim(),
-        aspectsOf(r.aspects).length ? `facing ${aspectsOf(r.aspects).join(' ')}` : '',
-        r.validTimePeriod === 'earlier' ? 'in the morning' : r.validTimePeriod === 'later' ? 'in the afternoon' : '',
+        aspectsOf(r.aspects).length ? `en ${aspectsOf(r.aspects).map(aspectLabel).join(' ')}` : '',
+        r.validTimePeriod === 'earlier' ? 'le matin' : r.validTimePeriod === 'later' ? 'l’après-midi' : '',
       ]
         .filter(Boolean)
         .join(' '),
@@ -144,7 +146,7 @@ export const regionSource = (): VectorSourceSpecification => ({
   maxzoom: 10,
   promoteId: { [LAYER]: 'id' },
   attribution:
-    'Avalanche regions <a href="https://www.avalanches.org">EAWS</a>, bulletins via <a href="https://avalanche.report">avalanche.report</a>',
+    'Régions d’avalanche <a href="https://www.avalanches.org">EAWS</a>, bulletins via <a href="https://avalanche.report">avalanche.report</a>',
 });
 
 const bulletins = new Map<string, Promise<Bulletin | null>>();
@@ -169,7 +171,7 @@ const badge = (level: number): string => {
     ? `<b class="av-level" style="background:${l.color};color:${level === 5 ? '#fff' : '#101218'}">${level}</b>`
     : '<b class="av-level">–</b>';
 };
-const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'No snow' : 'Not rated');
+const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'Pas de neige' : 'Non évalué');
 
 export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () => void }): Avalanche {
   const card = $('#avalanche-card');
@@ -240,15 +242,15 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
   const legend = `<div class="legend">${LEVELS.map((l, i) => `<span><i style="background:${l.color}"></i>${i + 1} ${l.word}</span>`).join('')}</div>`;
 
   function render(id: string | null, b?: Bulletin | null): void {
-    if (!day) return void (body.innerHTML = '<p class="av-note">Loading today’s bulletins…</p>');
-    const date = new Date(`${day.date}T12:00`).toLocaleDateString(undefined, {
+    if (!day) return void (body.innerHTML = '<p class="av-note">Chargement des bulletins du jour…</p>');
+    const date = new Date(`${day.date}T12:00`).toLocaleDateString('fr-FR', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
     });
     if (!id) {
       body.innerHTML = `<p class="av-title">${escapeHtml(date)}</p>${legend}
-        <p class="av-note">Bring a massif to the middle of the map to read its bulletin, and zoom in for its slope angles. No outline: no bulletin there today.</p>`;
+        <p class="av-note">Amène un massif au milieu de la carte pour lire son bulletin, et zoome pour voir l’angle des pentes. Pas de contour\u00a0: pas de bulletin là aujourd’hui.</p>`;
       return;
     }
     const level = day.ratings[id] ?? -1;
@@ -258,11 +260,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
           .map((r) => {
             const n = BY_WORD[r.mainValue] ?? -1;
             const when =
-              r.validTimePeriod === 'earlier'
-                ? ' in the morning'
-                : r.validTimePeriod === 'later'
-                  ? ' in the afternoon'
-                  : '';
+              r.validTimePeriod === 'earlier' ? ' le matin' : r.validTimePeriod === 'later' ? ' l’après-midi' : '';
             return `<li>${badge(n)}<span>${word(n)} ${escapeHtml(where(r.elevation))}${when}</span></li>`;
           })
           .join('')
@@ -286,9 +284,9 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       <ul class="av-split">${split}</ul>
       ${problems ? `<ul class="av-problems">${problems}</ul>` : ''}
       ${text ? `<p class="av-text">${escapeHtml(text.length > 260 ? `${text.slice(0, 260).replace(/\s\S*$/, '')}…` : text)}</p>` : ''}
-      ${b === undefined ? '<p class="av-note">Loading the bulletin…</p>' : ''}
-      ${end ? `<p class="av-note${past ? ' past' : ''}">${past ? 'This bulletin ended' : 'Valid until'} ${escapeHtml(end.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}
-      <p class="av-note">${provider?.name ? `By ${escapeHtml(provider.name)}. ` : ''}${site ? `<a href="${escapeHtml(site)}" target="_blank" rel="noopener">Read the full bulletin</a>` : ''}</p>`;
+      ${b === undefined ? '<p class="av-note">Chargement du bulletin…</p>' : ''}
+      ${end ? `<p class="av-note${past ? ' past' : ''}">${past ? 'Ce bulletin a pris fin' : 'Valable jusqu’à'} ${escapeHtml(end.toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</p>` : ''}
+      <p class="av-note">${provider?.name ? `Par ${escapeHtml(provider.name)}. ` : ''}${site ? `<a href="${escapeHtml(site)}" target="_blank" rel="noopener">Lire le bulletin complet</a>` : ''}</p>`;
   }
 
   // The region under the middle of the map left free by the panel.
@@ -326,7 +324,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       // Stay on: the slope shading this tool also turns on needs no bulletin.
       if (on)
         body.innerHTML =
-          '<p class="av-note">The avalanche bulletins did not answer: turn Slope off and on to ask again. Slope angles still show when you zoom in.</p>';
+          '<p class="av-note">Les bulletins d’avalanche n’ont pas répondu\u00a0: désactive puis réactive Pente pour redemander. L’angle des pentes s’affiche toujours quand tu zoomes.</p>';
     }
   }
 

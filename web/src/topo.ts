@@ -73,7 +73,7 @@ export const fit = (w: number, h: number, max: number): [number, number] => {
 
 /** True for a photo whose credit comes from its source (Commons, the 3D view) rather than from the climber. */
 export const sourced = (photo: Topo['photo']): boolean =>
-  photo.src.startsWith('http') || /^(Rimaye|Versant) 3D view/.test(photo.credit);
+  photo.src.startsWith('http') || /^(Vue 3D Rimaye|(Rimaye|Versant) 3D view)/.test(photo.credit);
 
 /** True when the photo's licence asks for its credit wherever it is shown: all but public-domain Commons photos,
  *  and the 3D view, whose imagery and terrain sources ask for theirs. The climber's own photo is theirs to say. */
@@ -111,7 +111,7 @@ const loadImage = (src: string): Promise<HTMLImageElement> =>
     const img = new Image();
     if (src.startsWith('http')) img.crossOrigin = 'anonymous'; // without it the canvas could not be exported
     img.onload = () => ok(img);
-    img.onerror = () => no(new Error('This photo could not be loaded.'));
+    img.onerror = () => no(new Error('Impossible de charger cette photo.'));
     img.src = src;
   });
 
@@ -262,7 +262,7 @@ function paint(
     ctx.fillStyle = '#12141a';
     ctx.fill(new Path2D(`M${x - r * 0.16} ${y + r * 0.42} ${x} ${y} ${x + r * 0.16} ${y + r * 0.42}Z`));
     ctx.textAlign = 'left';
-    casedText(ctx, `Night ${++nights}`, x + r * 1.35, y, unit * 4.2, '#fff');
+    casedText(ctx, `Nuit ${++nights}`, x + r * 1.35, y, unit * 4.2, '#fff');
   }
   if (band) {
     const pad = base * 0.3;
@@ -303,13 +303,13 @@ const svg = (d: string): string =>
   `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 // The wheel a tap on the photo opens, clockwise from the top.
 const WHEEL: { id: string; label: string; icon: string }[] = [
-  { id: 'pencil', label: 'Pencil', icon: ICON.pen },
-  { id: 'text', label: 'Text', icon: '<b>T</b>' },
-  { id: 'belay', label: 'Belay', icon: '<b>R1</b>' },
-  { id: 'night', label: 'Night', icon: svg('<path d="M3 19 12 5l9 14H3Z"/><path d="m12 12-3 7h6l-3-7Z"/>') },
+  { id: 'pencil', label: 'Crayon', icon: ICON.pen },
+  { id: 'text', label: 'Texte', icon: '<b>T</b>' },
+  { id: 'belay', label: 'Relais', icon: '<b>R1</b>' },
+  { id: 'night', label: 'Nuit', icon: svg('<path d="M3 19 12 5l9 14H3Z"/><path d="m12 12-3 7h6l-3-7Z"/>') },
   {
     id: 'eraser',
-    label: 'Eraser',
+    label: 'Gomme',
     icon: svg(
       '<path d="M9 19h10M5.6 15.4l8-8a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 19H8.5l-2.9-2.9a.5.5 0 0 1 0-.7Z"/><path d="m10 11 4.5 4.5"/>',
     ),
@@ -318,10 +318,11 @@ const WHEEL: { id: string; label: string; icon: string }[] = [
 const WHEEL_RADIUS = 66; // from the tap to the middle of a tool, in pixels
 const TIPS: Record<Tool, string> = {
   pencil:
-    'A click on the photo opens the tools. With the pencil, click along your route (or drag). Click a belay or a night, then the pencil, to draw on from it. Drag a text, a belay or a night to move it; click a text to change it, or a belay then Belay to renumber it.',
-  eraser: 'Eraser: tap or drag over what you want to remove. Tap an empty spot for the other tools.',
+    'Un clic sur la photo ouvre les outils. Avec le crayon, clique le long de ta voie (ou fais glisser). Clique sur un relais ou une nuit, puis sur le crayon, pour repartir de là. Fais glisser un texte, un relais ou une nuit pour le déplacer\u202f; clique sur un texte pour le modifier, ou sur un relais puis Relais pour changer son numéro.',
+  eraser:
+    'Gomme\u00a0: touche ou fais glisser sur ce que tu veux enlever. Touche un endroit vide pour les autres outils.',
 };
-const TIP_PATH = 'Each click adds a point to your line. Double-click, Enter or Done finishes it.';
+const TIP_PATH = 'Chaque clic ajoute un point à ta ligne. Un double-clic, Entrée ou Terminer la finit.';
 // The pointer is the tool in hand; x and y: where its tip is in the 28-pixel picture.
 const cursor = (shape: string, x: number, y: number): string =>
   `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="white" stroke="#12141a" stroke-width="1.5" stroke-linejoin="round">${shape}</svg>`)}") ${x} ${y}, crosshair`;
@@ -341,56 +342,56 @@ export function createTopo(map: MapLibre): void {
   el.innerHTML = `
     <header class="topo-bar">
       <button type="button" class="back" data-topo="home" hidden>${ICON.back}Photos</button>
-      <h2>Topo: your line on a photo</h2>
-      <button type="button" class="icon-btn" data-topo="close" aria-label="Close">${ICON.close}</button>
+      <h2>Topo\u00a0: ta ligne sur une photo</h2>
+      <button type="button" class="icon-btn" data-topo="close" aria-label="Fermer">${ICON.close}</button>
     </header>
     <div class="topo-home">
-      <p class="hint">Show your partners the way: pick a photo of the face, draw your route on it, mark the belays and where you slept, and share the picture. To plan a line on the map, use Plan.</p>
+      <p class="hint">Montre la voie à tes compagnons de cordée\u00a0: choisis une photo de la face, dessine ta voie dessus, marque les relais et les bivouacs, puis partage l’image. Pour préparer une ligne sur la carte, passe par Préparer.</p>
       <form class="topo-search">
-        <input type="search" placeholder="Aiguille Verte north face" aria-label="Search free mountain photos" autocomplete="off" spellcheck="false">
-        <button type="submit" class="pill primary">Search</button>
+        <input type="search" placeholder="Aiguille Verte face nord" aria-label="Rechercher des photos de montagne libres" autocomplete="off" spellcheck="false">
+        <button type="submit" class="pill primary">Rechercher</button>
       </form>
       <div class="button-row">
         <a class="pill" data-topo="google" target="_blank" rel="noopener">Google Images${ICON.external}</a>
-        <button type="button" class="pill" data-topo="paste">Paste a photo</button>
-        <button type="button" class="pill" data-topo="file">Choose a file</button>
-        <button type="button" class="pill" data-topo="view">Use the 3D view</button>
+        <button type="button" class="pill" data-topo="paste">Coller une photo</button>
+        <button type="button" class="pill" data-topo="file">Choisir un fichier</button>
+        <button type="button" class="pill" data-topo="view">Utiliser la vue 3D</button>
         <input type="file" accept="image/*" hidden>
       </div>
-      <p class="footnote">Search finds photos that are free to reuse, on Wikimedia Commons. Found a better one on Google Images? Copy the picture, then <b>Paste a photo</b>. The 3D view comes with the itinerary you drew or imported. Only share photos you are allowed to reuse.</p>
+      <p class="footnote">La recherche trouve des photos libres de réutilisation, sur Wikimedia Commons. Tu en as trouvé une meilleure sur Google Images\u202f? Copie l’image, puis <b>Coller une photo</b>. La vue 3D vient avec l’itinéraire que tu as dessiné ou importé. Ne partage que des photos que tu as le droit de réutiliser.</p>
       <div class="topo-grid" data-list="results"></div>
-      <h3 class="section-title">My lines <small>kept on this device</small></h3>
+      <h3 class="section-title">Mes lignes <small>gardées sur cet appareil</small></h3>
       <div class="topo-grid" data-list="saved"></div>
     </div>
     <div class="topo-edit" hidden>
       <div class="topo-stage">
-        <canvas aria-label="The photo: tap it to choose a tool, drag to draw"></canvas>
+        <canvas aria-label="La photo\u00a0: touche-la pour choisir un outil, fais glisser pour dessiner"></canvas>
         <p class="topo-hint"></p>
-        <div class="topo-wheel" role="menu" aria-label="Tools, placed where you tapped" hidden>
+        <div class="topo-wheel" role="menu" aria-label="Les outils, là où tu as touché" hidden>
           <i></i>
           ${WHEEL.map((t, i) => {
             const a = ((i * 72 - 90) * Math.PI) / 180;
             return `<button type="button" role="menuitem" data-wheel="${t.id}" style="left:${Math.round(Math.cos(a) * WHEEL_RADIUS)}px;top:${Math.round(Math.sin(a) * WHEEL_RADIUS)}px">${t.icon}<span>${t.label}</span></button>`;
           }).join('')}
         </div>
-        <input class="topo-type" type="text" maxlength="60" placeholder="Type here, then Enter" aria-label="Text to put on the photo, where you tapped" hidden>
-        <div class="topo-zoom" role="group" aria-label="Zoom"><button type="button" data-topo="zoom-in" aria-label="Zoom in">+</button><button type="button" data-topo="zoom-out" aria-label="Zoom out">−</button></div>
+        <input class="topo-type" type="text" maxlength="60" placeholder="Écris ici, puis Entrée" aria-label="Texte à poser sur la photo, là où tu as touché" hidden>
+        <div class="topo-zoom" role="group" aria-label="Zoom"><button type="button" data-topo="zoom-in" aria-label="Zoomer">+</button><button type="button" data-topo="zoom-out" aria-label="Dézoomer">−</button></div>
       </div>
       <div class="topo-tools">
-        <div class="topo-colors" role="group" aria-label="Colour">${COLORS.map((c, i) => `<button type="button" data-color="${c}" style="background:${c}" aria-pressed="${!i}" aria-label="Colour ${i + 1}"></button>`).join('')}</div>
-        <div class="seg small" role="group" aria-label="Line style"><button type="button" data-dash="" aria-pressed="true">Solid</button><button type="button" data-dash="1" aria-pressed="false">Dashed</button></div>
+        <div class="topo-colors" role="group" aria-label="Couleur">${COLORS.map((c, i) => `<button type="button" data-color="${c}" style="background:${c}" aria-pressed="${!i}" aria-label="Couleur ${i + 1}"></button>`).join('')}</div>
+        <div class="seg small" role="group" aria-label="Style du trait"><button type="button" data-dash="" aria-pressed="true">Continu</button><button type="button" data-dash="1" aria-pressed="false">Pointillé</button></div>
         <span class="topo-tip" aria-live="polite">${TIPS.pencil}</span>
-        <button type="button" class="pill primary" data-topo="done" hidden>Done</button>
-        <button type="button" class="pill" data-topo="undo">Undo</button>
-        <button type="button" class="pill" data-topo="clear">Clear</button>
+        <button type="button" class="pill primary" data-topo="done" hidden>Terminer</button>
+        <button type="button" class="pill" data-topo="undo">Annuler</button>
+        <button type="button" class="pill" data-topo="clear">Effacer</button>
       </div>
       <div class="topo-tools">
-        <input class="topo-name" type="text" maxlength="80" placeholder="Title: route name, grade" aria-label="Title under the photo: route name and grade">
-        <input class="topo-people" type="text" maxlength="80" placeholder="Climbers: who was on the rope" aria-label="Climbers: names under the title">
-        <input class="topo-by" type="text" maxlength="90" placeholder="Photo credit: who took it" aria-label="Photo credit: who took the photo, where it comes from" hidden>
-        <label class="topo-logo"><input type="checkbox" class="switch" checked aria-describedby="topo-why"><span>Rimaye logo</span><span class="topo-why" id="topo-why" role="tooltip">Rimaye is free. This small logo on your picture is how the next climber finds it. It is the only thing we ask.</span></label>
-        <label class="topo-logo"><input type="checkbox" class="switch topo-credited" checked><span>Photo credit</span></label>
-        <button type="button" class="pill primary" data-topo="share">Share</button>
+        <input class="topo-name" type="text" maxlength="80" placeholder="Titre\u00a0: nom de la voie, cotation" aria-label="Titre sous la photo\u00a0: nom de la voie et cotation">
+        <input class="topo-people" type="text" maxlength="80" placeholder="Grimpeurs\u00a0: qui était dans la cordée" aria-label="Grimpeurs\u00a0: les noms sous le titre">
+        <input class="topo-by" type="text" maxlength="90" placeholder="Crédit photo\u00a0: qui l’a prise" aria-label="Crédit photo\u00a0: qui a pris la photo, d’où elle vient" hidden>
+        <label class="topo-logo"><input type="checkbox" class="switch" checked aria-describedby="topo-why"><span>Logo Rimaye</span><span class="topo-why" id="topo-why" role="tooltip">Rimaye est gratuite. Ce petit logo sur ton image, c’est ce qui permet au prochain grimpeur de la trouver. C’est tout ce qu’on demande.</span></label>
+        <label class="topo-logo"><input type="checkbox" class="switch topo-credited" checked><span>Crédit photo</span></label>
+        <button type="button" class="pill primary" data-topo="share">Partager</button>
       </div>
       <p class="footnote topo-credit"></p>
     </div>`;
@@ -412,10 +413,12 @@ export function createTopo(map: MapLibre): void {
   // Always on the photo: the tool in hand and how to change it. Said for a mouse or for a finger.
   const mouse = matchMedia('(hover: hover)').matches;
   const HINTS: Record<Tool, string> = {
-    pencil: `Pencil · ${mouse ? 'left-click' : 'tap'} the photo to change tool`,
-    eraser: `Eraser · ${mouse ? 'left-click' : 'tap'} an empty spot to change tool`,
+    pencil: `Crayon · ${mouse ? 'clic gauche sur' : 'touche'} la photo pour changer d’outil`,
+    eraser: `Gomme · ${mouse ? 'clic gauche sur' : 'touche'} un endroit vide pour changer d’outil`,
   };
-  const HINT_PATH = mouse ? 'Click to add points · double-click to finish' : 'Tap to add points · Done to finish';
+  const HINT_PATH = mouse
+    ? 'Clique pour ajouter des points · double-clic pour terminer'
+    : 'Touche pour ajouter des points · Terminer pour finir';
   const logoBox = need<HTMLInputElement>('.topo-logo input', el);
   const people = need<HTMLInputElement>('.topo-people', el);
   const creditBox = need<HTMLInputElement>('.topo-credited', el);
@@ -454,7 +457,9 @@ export function createTopo(map: MapLibre): void {
     const others = saved.filter((t) => t.id !== id);
     if (!topo.strokes.length && others.length === saved.length) return; // a photo only looked at
     if (!writeStored(STORE, [{ ...topo, savedAt: Date.now() }, ...others]))
-      toast('Could not keep this line: browser storage is full. Share it, or delete older lines.');
+      toast(
+        'Impossible de garder cette ligne\u00a0: le stockage du navigateur est plein. Partage-la, ou supprime d’anciennes lignes.',
+      );
   }
 
   function renderSaved(): void {
@@ -463,12 +468,12 @@ export function createTopo(map: MapLibre): void {
       ? list
           .map(
             (t) => `<div class="topo-card">
-          <button type="button" data-open="${escapeHtml(t.id)}"><canvas></canvas><b>${escapeHtml(t.name || 'Untitled line')}</b></button>
-          <button type="button" class="icon-btn" data-delete="${escapeHtml(t.id)}" aria-label="Delete ${escapeHtml(t.name || 'this line')}">${ICON.trash}</button>
+          <button type="button" data-open="${escapeHtml(t.id)}"><canvas></canvas><b>${escapeHtml(t.name || 'Ligne sans titre')}</b></button>
+          <button type="button" class="icon-btn" data-delete="${escapeHtml(t.id)}" aria-label="Supprimer ${escapeHtml(t.name || 'cette ligne')}">${ICON.trash}</button>
         </div>`,
           )
           .join('')
-      : '<p class="empty">Lines you draw appear here.</p>';
+      : '<p class="empty">Les lignes que tu dessines apparaissent ici.</p>';
     list.forEach((t) =>
       loadImage(t.photo.src).then(
         (im) => {
@@ -512,9 +517,9 @@ export function createTopo(map: MapLibre): void {
     if (!topo) return;
     creditNote.textContent = [
       topo.credited === false && creditAsked(topo.photo)
-        ? 'Credit off: its licence asks you to give it where you share the picture'
+        ? 'Crédit retiré\u00a0: sa licence demande de le donner là où tu partages l’image'
         : '',
-      sourced(topo.photo) ? `Photo: ${topo.photo.credit}` : '',
+      sourced(topo.photo) ? `Photo\u00a0: ${topo.photo.credit}` : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -575,7 +580,7 @@ export function createTopo(map: MapLibre): void {
   // ---- Photos ----
   const google = need<HTMLAnchorElement>('[data-topo="google"]', el);
   const googleLink = (): void => {
-    google.href = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(search.value.trim() || 'mountain north face')}`;
+    google.href = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(search.value.trim() || 'montagne face nord')}`;
   };
   search.addEventListener('input', googleLink);
   googleLink();
@@ -586,7 +591,7 @@ export function createTopo(map: MapLibre): void {
     const q = search.value.trim();
     if (!q) return;
     const box = need('[data-list="results"]', el);
-    box.innerHTML = '<p class="empty">Searching…</p>';
+    box.innerHTML = '<p class="empty">Recherche…</p>';
     const mine = ++searches;
     try {
       const found = commonsPhotos(await searchPhotos(q));
@@ -599,10 +604,11 @@ export function createTopo(map: MapLibre): void {
                 `<div class="topo-card"><button type="button" data-photo="${i}"><img src="${escapeHtml(p.src)}" alt="" loading="lazy"><b>${escapeHtml(p.name)}</b></button></div>`,
             )
             .join('')
-        : '<p class="empty">No free photo under that name. Try the summit alone, or bring your own photo.</p>';
+        : '<p class="empty">Aucune photo libre sous ce nom. Essaie le sommet seul, ou apporte ta propre photo.</p>';
     } catch {
       if (mine === searches)
-        box.innerHTML = '<p class="empty">The photo search did not answer. Bring your own photo, or try again.</p>';
+        box.innerHTML =
+          '<p class="empty">La recherche de photos n’a pas répondu. Apporte ta propre photo, ou réessaie.</p>';
     }
   });
 
@@ -610,7 +616,7 @@ export function createTopo(map: MapLibre): void {
   async function pick(p: CommonsPhoto): Promise<void> {
     try {
       const [big] = commonsPhotos(await photo(p.title, MAX_SIDE));
-      if (!big) throw new Error('This photo could not be loaded.');
+      if (!big) throw new Error('Impossible de charger cette photo.');
       await start(big.src, big.credit, search.value.trim());
     } catch (err) {
       say(err);
@@ -623,9 +629,9 @@ export function createTopo(map: MapLibre): void {
         const type = item.types.find((t) => t.startsWith('image/'));
         if (type) return own(await item.getType(type));
       }
-      toast('No picture in the clipboard: copy the photo first.');
+      toast('Pas d’image dans le presse-papiers\u00a0: copie d’abord la photo.');
     } catch {
-      toast('Paste was blocked. Save the photo, then use Choose a file.');
+      toast('Le collage a été bloqué. Enregistre la photo, puis passe par Choisir un fichier.');
     }
   }
   document.addEventListener('paste', (e) => {
@@ -647,7 +653,7 @@ export function createTopo(map: MapLibre): void {
     const sources = document.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent?.trim() ?? '';
     map.once(
       'render',
-      () => void own(map.getCanvas().toDataURL('image/jpeg', 0.9), `Rimaye 3D view · ${sources}`.slice(0, 110)),
+      () => void own(map.getCanvas().toDataURL('image/jpeg', 0.9), `Vue 3D Rimaye · ${sources}`.slice(0, 110)),
     );
     map.triggerRepaint();
   }
@@ -778,7 +784,7 @@ export function createTopo(map: MapLibre): void {
     } else if ('text' in mark) mark.text = text;
     else {
       const n = Number(text.replace(/\D/g, '').slice(0, 2));
-      if (!n) return toast('A belay takes a number: R1, R2, R3…');
+      if (!n) return toast('Un relais porte un numéro\u00a0: R1, R2, R3…');
       mark.belay = n;
     }
     draw();
@@ -795,7 +801,7 @@ export function createTopo(map: MapLibre): void {
     typer.hidden = false;
     typer.focus();
     typer.select();
-    hint.textContent = 'Type to change it · drag it to move it';
+    hint.textContent = 'Écris pour le modifier · fais-le glisser pour le déplacer';
   }
   // The field sits on the very text or belay it retypes, so a drag meant for that one starts on the field:
   // past a few pixels the typing ends (what was typed is kept) and the drag carries the mark.
@@ -1030,17 +1036,17 @@ export function createTopo(map: MapLibre): void {
     const title = topo?.name ?? '';
     canvas.toBlob(
       (blob) => {
-        if (!blob) return toast('The picture could not be made.');
-        const picture = new File([blob], `${(title || 'rimaye-line').replace(/[^\p{L}\p{N}-]+/gu, '_')}.jpg`, {
+        if (!blob) return toast('Impossible de créer l’image.');
+        const picture = new File([blob], `${(title || 'ligne-rimaye').replace(/[^\p{L}\p{N}-]+/gu, '_')}.jpg`, {
           type: 'image/jpeg',
         });
         if (navigator.canShare?.({ files: [picture] }))
-          return void navigator.share({ files: [picture], title: title || 'My line' }).catch(() => {});
+          return void navigator.share({ files: [picture], title: title || 'Ma ligne' }).catch(() => {});
         // No share sheet (most desktop browsers): the picture is downloaded. The iPhone app turns a download into its share sheet.
         const url = URL.createObjectURL(picture);
         Object.assign(document.createElement('a'), { href: url, download: picture.name }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        toast('Picture downloaded: send it to your partners.');
+        toast('Image téléchargée\u00a0: envoie-la à tes compagnons de cordée.');
       },
       'image/jpeg',
       0.9,

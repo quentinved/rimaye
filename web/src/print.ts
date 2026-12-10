@@ -203,18 +203,18 @@ export function createPrint(map: MapLibreMap): Printer {
           `${fmtKm(s.distance)}`,
           `↑ ${fmtM(s.gain)}`,
           `↓ ${fmtM(s.loss)}`,
-          `highest ${fmtM(s.max)}`,
-          `≈ ${formatDuration(s.hours)}, timed for ${DISCIPLINES[activity].label.toLowerCase()}`,
+          `point haut ${fmtM(s.max)}`,
+          `horaire ≈ ${formatDuration(s.hours)} (${DISCIPLINES[activity].label})`,
         ].join(' · ')
       : '';
     sheetEl.classList.remove('loading');
     sheetEl.innerHTML = `
-      <header><h1>${escapeHtml(title || 'Itinerary')}</h1>
-        <p>1:${String(scale).replace(/\B(?=(\d{3})+$)/g, ' ')} · UTM grid zone ${u.zone}${u.band}, every kilometre · north up · ${escapeHtml(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))}</p></header>
+      <header><h1>${escapeHtml(title || 'Itinéraire')}</h1>
+        <p>1:${String(scale).replace(/\B(?=(\d{3})+$)/g, ' ')} · quadrillage UTM zone ${u.zone}${u.band}, tous les kilomètres · nord en haut · ${escapeHtml(new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }))}</p></header>
       <div class="print-map" style="width:${MAP_W}px;height:${MAP_H}px"><img src="${pic.src}" alt="">${overlay(sheet, parts, scale)}</div>
       ${analysis ? profile(analysis.samples) : ''}
       <p class="print-facts">${escapeHtml(facts)}</p>
-      <footer>${escapeHtml([...pic.credits, 'Terrain © Mapterhorn'].join(' · '))}. Printed at 100 % the scale bar is 4 cm long: measure it. A reading aid drawn from maps and terrain data, never a go: read the terrain, the weather and the avalanche bulletin yourself. Made with Rimaye.</footer>`;
+      <footer>${escapeHtml([...pic.credits, 'Terrain © Mapterhorn'].join(' · '))}. Imprimée à 100 %, la barre d’échelle mesure 4 cm\u00a0: vérifie-le. Une aide à la lecture tirée de cartes et de données de terrain, jamais un feu vert\u00a0: lis toi-même le terrain, la météo et le bulletin d’avalanche. Fait avec Rimaye.</footer>`;
   }
 
   function fit(): void {
@@ -234,20 +234,21 @@ export function createPrint(map: MapLibreMap): Printer {
 
   return {
     open(parts, title, activity = 'hike') {
-      if (!parts.some((p) => p.length > 1)) return toast('Draw an itinerary first.');
+      if (!parts.some((p) => p.length > 1)) return toast('Trace d’abord un itinéraire.');
       close();
       let scale = 25000;
       let base: Base = 'topo';
       wrap = document.createElement('div');
       wrap.className = 'print-wrap';
       wrap.setAttribute('role', 'dialog');
-      wrap.setAttribute('aria-label', 'Print a map at scale');
-      const seg = (name: string, list: [string, string][], on: string): string =>
-        `<div class="seg small" role="group" aria-label="${name}">${list.map(([v, label]) => `<button type="button" data-print-${name.toLowerCase()}="${v}" aria-pressed="${v === on}">${label}</button>`).join('')}</div>`;
+      wrap.setAttribute('aria-label', 'Imprimer une carte à l’échelle');
+      const seg = (name: string, aria: string, list: [string, string][], on: string): string =>
+        `<div class="seg small" role="group" aria-label="${aria}">${list.map(([v, label]) => `<button type="button" data-print-${name.toLowerCase()}="${v}" aria-pressed="${v === on}">${label}</button>`).join('')}</div>`;
       wrap.innerHTML = `<div class="print-bar">
-          <b>Print at scale</b>
+          <b>Imprimer à l’échelle</b>
           ${seg(
             'Scale',
+            'Échelle',
             [
               ['25000', '1:25 000'],
               ['50000', '1:50 000'],
@@ -256,17 +257,18 @@ export function createPrint(map: MapLibreMap): Printer {
           )}
           ${seg(
             'Map',
+            'Carte',
             [
-              ['topo', 'Topographic'],
-              ['screen', 'As on screen'],
+              ['topo', 'Topographique'],
+              ['screen', 'Comme à l’écran'],
             ],
             'topo',
           )}
-          <button type="button" class="pill primary" data-print-go>Print</button>
-          <button type="button" class="pill" data-print-close>Close</button>
+          <button type="button" class="pill primary" data-print-go>Imprimer</button>
+          <button type="button" class="pill" data-print-close>Fermer</button>
         </div>
-        <p class="print-note">Print on A4 at 100 % (“Actual size”, not “Fit to page”): 4 cm on the sheet are then 1 km at 1:25 000, 2 km at 1:50 000. <span class="print-off" hidden>The line runs off this sheet: try 1:50 000.</span></p>
-        <article class="print-sheet loading"><p class="print-wait">Drawing the map…</p></article>`;
+        <p class="print-note">Imprime en A4 à 100 % («\u00a0Taille réelle\u00a0», pas «\u00a0Ajuster à la page\u00a0»)\u00a0: 4 cm sur la feuille font alors 1 km au 1:25 000, 2 km au 1:50 000. <span class="print-off" hidden>La ligne sort de cette feuille\u00a0: essaie le 1:50 000.</span></p>
+        <article class="print-sheet loading"><p class="print-wait">Dessin de la carte…</p></article>`;
       document.body.append(wrap);
       // While the sheet is open, the browser's own Print menu prints it alone too.
       document.body.classList.add('printing');
@@ -276,7 +278,7 @@ export function createPrint(map: MapLibreMap): Printer {
       wrap.addEventListener('click', (e) => {
         if (closest(e, '[data-print-close]')) return close();
         if (closest(e, '[data-print-go]')) {
-          if (wrap?.querySelector('.print-sheet.loading')) return toast('The map is still being drawn.');
+          if (wrap?.querySelector('.print-sheet.loading')) return toast('La carte est encore en cours de dessin.');
           return window.print();
         }
         const s = closest(e, '[data-print-scale]')?.dataset.printScale;
