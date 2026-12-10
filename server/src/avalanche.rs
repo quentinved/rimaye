@@ -8,7 +8,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use chrono::{Days, NaiveDate};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -119,7 +119,7 @@ fn askable(date: NaiveDate, today: NaiveDate) -> bool {
 }
 
 /// Today in the Alps, where the bulletins' days begin.
-fn today() -> NaiveDate {
+pub fn today() -> NaiveDate {
     chrono::Utc::now().with_timezone(&chrono_tz::Europe::Zurich).date_naive()
 }
 
@@ -164,13 +164,17 @@ pub async fn bulletin(Query(q): Query<BulletinQuery>) -> Result<Json<Value>, Api
     if !askable(q.date, today()) {
         return Err(bad(ASKABLE));
     }
-    let Some(file) = provider(&q.id) else {
-        return Ok(Json(Value::Null));
+    Ok(Json(bulletin_of(q.date, &q.id).await?))
+}
+
+async fn bulletin_of(date: NaiveDate, id: &str) -> Result<Value, ApiError> {
+    let Some(file) = provider(id) else {
+        return Ok(Value::Null);
     };
-    let all = fetch(q.date, &format!("-{file}")).await?;
+    let all = fetch(date, &format!("-{file}")).await?;
     let covers = |bulletin: &&Value| {
         let regions = bulletin.get("regions").and_then(Value::as_array);
-        regions.is_some_and(|r| r.iter().any(|x| x.get("regionID").and_then(Value::as_str) == Some(&q.id)))
+        regions.is_some_and(|r| r.iter().any(|x| x.get("regionID").and_then(Value::as_str) == Some(id)))
     };
     let bulletins = all.as_deref().and_then(|v| v.get("bulletins")).and_then(Value::as_array);
     let mut found = bulletins.and_then(|list| list.iter().find(covers)).cloned().unwrap_or(Value::Null);
@@ -178,7 +182,80 @@ pub async fn bulletin(Query(q): Query<BulletinQuery>) -> Result<Json<Value>, Api
         o.remove("customData");
         o.remove("regions"); // hundreds of ids for a Swiss bulletin; the page knows which one it asked for
     }
-    Ok(Json(found))
+    Ok(found)
+}
+
+/// Whether this names a warning region whose bulletins we know where to find.
+pub fn is_region(id: &str) -> bool {
+    id.len() <= 24 && provider(id).is_some() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// What the bulletins of today and tomorrow say of a region, words included, for the confidence reading:
+/// `{ today, tomorrow }`, each null when its bulletin is not out or the bulletins did not answer.
+pub async fn told(id: &str) -> Value {
+    let today = today();
+    let (now, next) = tokio::join!(bulletin_of(today, id), bulletin_of(today + Days::new(1), id));
+    let said = |b: Result<Value, ApiError>| b.ok().filter(|b| !b.is_null()).map_or(Value::Null, |b| said(&b));
+    json!({ "today": said(now), "tomorrow": said(next) })
+}
+
+/// The parts of a bulletin that read without its markup.
+const WORDS: [&str; 6] = [
+    "avalancheActivity",
+    "snowpackStructure",
+    "travelAdvisory",
+    "weatherForecast",
+    "weatherReview",
+    "tendency",
+];
+
+/// A bulletin as a reader needs it: who wrote it and for when, the danger levels, the problems with their
+/// aspects and altitudes, and each part's words as plain text.
+fn said(bulletin: &Value) -> Value {
+    let mut out = Map::new();
+    for key in ["publicationTime", "validTime", "dangerRatings", "avalancheProblems"] {
+        if let Some(v) = bulletin.get(key) {
+            out.insert(key.into(), v.clone());
+        }
+    }
+    if let Some(name) = bulletin.pointer("/source/provider/name") {
+        out.insert("service".into(), name.clone());
+    }
+    for key in WORDS {
+        // A part is one text, or a list of them (the tendency of each day ahead).
+        let parts = match bulletin.get(key) {
+            Some(Value::Array(list)) => list.iter().collect(),
+            Some(part) => vec![part],
+            None => vec![],
+        };
+        let words =
+            |p: &&Value| ["highlights", "comment"].map(|k| p.get(k).and_then(Value::as_str).map(plain));
+        let text: Vec<String> = parts.iter().flat_map(words).flatten().filter(|t| !t.is_empty()).collect();
+        if !text.is_empty() {
+            out.insert(key.into(), text.join(" ").into());
+        }
+    }
+    Value::Object(out)
+}
+
+/// A bulletin's text without its HTML tags, on one line. A part runs to a few hundred words: the cut at
+/// 3,000 characters is for a broken file.
+fn plain(html: &str) -> String {
+    let mut text = String::with_capacity(html.len());
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => {
+                in_tag = false;
+                text.push(' ');
+            }
+            _ if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    let text = text.replace("&nbsp;", " ");
+    text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(3000).collect()
 }
 
 #[cfg(test)]
@@ -204,5 +281,32 @@ mod tests {
         assert!(askable(today, today) && askable(day(2026, 2, 22), today) && askable(day(2026, 3, 2), today));
         assert!(!askable(day(2026, 2, 21), today) && !askable(day(2026, 3, 3), today));
         assert!(!askable(day(1900, 1, 1), today));
+    }
+
+    #[test]
+    fn a_region_is_a_short_id_of_a_service_we_read() {
+        assert!(is_region("FR-01") && is_region("CH-4113") && is_region("AT-07-14-03"));
+        assert!(!is_region("XX-01") && !is_region("FR") && !is_region("FR-01/../x") && !is_region("FR-01 "));
+    }
+
+    #[test]
+    fn a_bulletin_is_told_with_its_levels_its_problems_and_its_words_as_plain_text() {
+        let bulletin = json!({
+            "bulletinID": "x",
+            "publicationTime": "2026-12-09T15:00:00Z",
+            "source": { "provider": { "name": "Météo-France", "website": "https://meteofrance.com" } },
+            "dangerRatings": [{ "mainValue": "considerable", "elevation": { "lowerBound": "2000" } }],
+            "avalancheProblems": [{ "problemType": "wind_slab", "aspects": ["N", "NE"] }],
+            "avalancheActivity": { "highlights": "Plaques <b>sensibles</b>", "comment": "<p>Au-dessus de 2000&nbsp;m.</p>" },
+            "snowpackStructure": { "comment": "" },
+            "tendency": [{ "comment": "Stable." }, { "highlights": "Redoux." }],
+        });
+        let told = said(&bulletin);
+        assert_eq!(told["service"], "Météo-France");
+        assert_eq!(told["dangerRatings"][0]["mainValue"], "considerable");
+        assert_eq!(told["avalancheProblems"][0]["aspects"], json!(["N", "NE"]));
+        assert_eq!(told["avalancheActivity"], "Plaques sensibles Au-dessus de 2000 m.");
+        assert_eq!(told["tendency"], "Stable. Redoux.");
+        assert!(told.get("snowpackStructure").is_none() && told.get("bulletinID").is_none());
     }
 }

@@ -1996,6 +1996,91 @@ pub async fn file_feedback(pool: &PgPool, id: i64, card: Option<i64>) -> sqlx::R
     Ok(filed.rows_affected() == 1)
 }
 
+// ---- What the language model answered ----
+
+/// An answer kept under `key`, while it is still good.
+pub async fn model_answer(pool: &PgPool, key: &str) -> sqlx::Result<Option<Value>> {
+    sqlx::query_scalar("SELECT answer FROM model_answers WHERE key = $1 AND good_until > now()")
+        .bind(key)
+        .fetch_optional(pool)
+        .await
+}
+
+/// Keeps an answer for `hours`, in place of the one kept before, and drops the answers no longer good.
+pub async fn keep_model_answer(pool: &PgPool, key: &str, answer: &Value, hours: i32) -> sqlx::Result<()> {
+    sqlx::query(
+        "WITH gone AS (DELETE FROM model_answers WHERE good_until < now())
+         INSERT INTO model_answers (key, answer, good_until) VALUES ($1, $2, now() + make_interval(hours => $3))
+         ON CONFLICT (key) DO UPDATE
+         SET answer = EXCLUDED.answer, made_at = now(), good_until = EXCLUDED.good_until",
+    )
+    .bind(key)
+    .bind(answer)
+    .bind(hours)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// What the model's calls cost since midnight (UTC), in millionths of a dollar.
+pub async fn model_spent_today(pool: &PgPool) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(micros), 0)::bigint FROM model_calls
+         WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// One call to the model, with the tokens it read and wrote and what they cost.
+pub async fn add_model_call(
+    pool: &PgPool,
+    feature: &str,
+    model: &str,
+    (input, output): (i64, i64),
+    micros: i64,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO model_calls (feature, model, input_tokens, output_tokens, micros) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(feature)
+    .bind(model)
+    .bind(input)
+    .bind(output)
+    .bind(micros)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The model's calls of the last 30 days, per day and feature: how many, and what they cost.
+pub async fn admin_model(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(d ORDER BY day DESC, feature), '[]'::json) FROM (
+            SELECT (at AT TIME ZONE 'UTC')::date AS day, feature, count(*) AS calls, sum(micros)::bigint AS micros
+            FROM model_calls WHERE at > now() - interval '30 days' GROUP BY 1, 2) d",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// The latest outings we hold on a route as the confidence reading is told them: when, the conditions its
+/// author rated, the snow. No text: an outing's words are its author's (CC BY-NC-ND).
+pub async fn outings_rated(pool: &PgPool, source: &str, route: i64, limit: i64) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(json_build_object('date', date_start, 'condition', condition,
+                    'snow_quality', ratings->>'snow_quality', 'snow_quantity', ratings->>'snow_quantity')
+                ORDER BY date_start DESC NULLS LAST, id DESC), '[]'::json)
+         FROM (SELECT * FROM docs WHERE source = $1 AND kind = 'outing' AND routes @> ARRAY[$2::bigint]
+               ORDER BY date_start DESC NULLS LAST, id DESC LIMIT $3) docs",
+    )
+    .bind(source)
+    .bind(route)
+    .bind(limit)
+    .fetch_one(pool)
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

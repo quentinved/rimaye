@@ -1,8 +1,9 @@
 //! HTTP API for the web app, plus the web app itself (static files). A handler checks what the request
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
+use crate::anthropic::{self, Ask, Model};
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{avalanche, brouter, c2c, climbingaway, geo, plan, store};
+use crate::{avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trust};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -29,6 +30,10 @@ use tracing::{error, info, warn};
 
 const STATS_KEPT: Duration = Duration::from_mins(5);
 const ADMIN_KEPT: Duration = Duration::from_mins(1);
+/// What the model may cost in a day (UTC), in millionths of a dollar: a month then stays under the $200 of
+/// credit the key is paid from, whatever one night brings.
+// shortcut: one budget for every visitor; give each a share of it when one of them empties it.
+const DAILY_BUDGET: i64 = 6_000_000;
 
 /// An answer kept a while, with when it was computed.
 type Kept = Arc<Mutex<Option<(Instant, Value)>>>;
@@ -44,6 +49,8 @@ struct App {
     started: chrono::DateTime<chrono::Utc>,
     /// What lets a request change the roadmap; None leaves it read only.
     owner: Option<Arc<str>>,
+    /// The language model; None leaves out what it writes.
+    model: Option<Arc<anthropic::Client>>,
 }
 
 pub async fn serve(
@@ -52,6 +59,7 @@ pub async fn serve(
     web: &std::path::Path,
     owner_token: Option<String>,
     c2c: c2c::Client,
+    model: Option<anthropic::Client>,
 ) -> anyhow::Result<()> {
     // Short enough to be guessed by trying: better a read-only roadmap.
     let owner = owner_token.filter(|t| {
@@ -73,7 +81,12 @@ pub async fn serve(
         admin: Kept::default(),
         started: chrono::Utc::now(),
         owner: owner.map(Arc::from),
+        model: model.map(Arc::new),
     };
+    // What waits for the model: its answer takes 5 to 40 s, past the patience the other routes are given.
+    let slow = Router::new()
+        .route("/api/doc/{source}/{kind}/{id}/trust", get(trust))
+        .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(60)));
     let router = Router::new()
         .route("/api/health", get(health))
         .route("/api/version", get(|| async { Json(json!({ "version": env!("CARGO_PKG_VERSION") })) }))
@@ -107,6 +120,9 @@ pub async fn serve(
         .route("/api/photos", get(photos))
         .route("/api/covers", get(covers))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
+        // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
+        .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
+        .merge(slow)
         .fallback_service(ServeDir::new(web))
         .layer(CompressionLayer::new().compress_when(compressible()))
         .layer(axum::middleware::from_fn(cache_assets))
@@ -123,8 +139,6 @@ pub async fn serve(
             header::X_FRAME_OPTIONS,
             HeaderValue::from_static("SAMEORIGIN"),
         ))
-        // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
-        .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
         .with_state(app);
     info!(%addr, web = %web.display(), "listening");
     axum::serve(TcpListener::bind(addr).await?, router).with_graceful_shutdown(stop_asked()).await?;
@@ -447,11 +461,12 @@ async fn admin(State(app): State<App>) -> Result<Json<Value>, ApiError> {
         return Ok(Json(v.clone()));
     }
     let p = &app.pool;
-    let (docs, latest, places, database) = tokio::try_join!(
+    let (docs, latest, places, database, model) = tokio::try_join!(
         store::admin_docs(p),
         store::admin_latest(p),
         store::admin_places(p),
         store::admin_database(p),
+        store::admin_model(p),
     )?;
     let v = json!({
         "at": chrono::Utc::now(),
@@ -460,6 +475,7 @@ async fn admin(State(app): State<App>) -> Result<Json<Value>, ApiError> {
         "latest": latest,
         "places": places,
         "database": database,
+        "model": { "on": app.model.is_some(), "daily_budget_micros": DAILY_BUDGET, "days": model },
     });
     *kept = Some((Instant::now(), v.clone()));
     Ok(Json(v))
@@ -772,6 +788,109 @@ async fn doc(
     doc["has_line"] = Value::Bool(!doc["line"].is_null());
     doc["parking"] = parking(&app, &trailheads, &doc["line"]).await;
     Ok(Json(doc))
+}
+
+/// A model's answer in `schema`, paid from the day's budget and counted. 503 when there is no model, when the
+/// day's budget is spent, or when the model gave no answer: the page then goes without.
+async fn ask_model(app: &App, feature: &str, ask: &Ask<'_>, schema: &Value) -> Result<Value, ApiError> {
+    let model = app.model.as_ref().ok_or_else(no_model)?;
+    if store::model_spent_today(&app.pool).await? >= DAILY_BUDGET {
+        warn!(feature, "the model's budget for today is spent");
+        return Err(no_model());
+    }
+    let (usage, answer) = model.json(ask, schema).await;
+    spent(app, feature, ask.model, usage).await;
+    answer.map_err(|e| {
+        error!(feature, error = %format!("{e:#}"), "the model gave no answer");
+        no_model()
+    })
+}
+
+/// Counts a call to the model, answered or not: its tokens were paid for.
+async fn spent(app: &App, feature: &str, model: Model, usage: anthropic::Usage) {
+    let cost = usage.micros(model);
+    if cost > 0
+        && let Err(e) =
+            store::add_model_call(&app.pool, feature, model.id(), (usage.input, usage.output), cost).await
+    {
+        error!(error = %e, "count a call to the model");
+    }
+}
+
+fn no_model() -> ApiError {
+    ApiError(StatusCode::SERVICE_UNAVAILABLE, "not available right now".into())
+}
+
+#[derive(Deserialize)]
+struct TrustQuery {
+    /// The avalanche warning region the itinerary is in, as the map names it ("FR-01"), when it has one.
+    region: Option<String>,
+    /// Have the model read the itinerary when no reading is kept. Without it only a kept reading is given.
+    #[serde(default)]
+    ask: bool,
+}
+
+/// The confidence reading of an itinerary for today and the two days after (`trust.rs`), with what it was
+/// read from; `null` when none is kept and none is asked for. One reading answers every visitor for six hours.
+// shortcut: two visitors asking at the same second for the same itinerary both pay; share the call when the
+// logs show it happening.
+async fn trust(
+    State(app): State<App>,
+    Path((source, kind, id)): Path<(String, String, i64)>,
+    Query(q): Query<TrustQuery>,
+) -> Result<Json<Value>, ApiError> {
+    if app.model.is_none() {
+        return Err(no_model());
+    }
+    let kind = Kind::parse(&kind).ok_or_else(|| bad("kind"))?;
+    let region = q.region.filter(|r| !r.is_empty());
+    if region.as_deref().is_some_and(|r| !avalanche::is_region(r)) {
+        return Err(bad("region: a warning region, like FR-01"));
+    }
+    let today = avalanche::today();
+    let key = trust::key(&source, kind.as_str(), id, region.as_deref(), today);
+    if let Some(kept) = store::model_answer(&app.pool, &key).await? {
+        return Ok(Json(kept));
+    }
+    if !q.ask {
+        return Ok(Json(Value::Null));
+    }
+    let (doc, _) = store::doc(&app.pool, &source, kind, id).await?.ok_or_else(not_found)?;
+    let (Some(lon), Some(lat)) = (doc["lon"].as_f64(), doc["lat"].as_f64()) else {
+        return Err(not_found());
+    };
+    let bulletins = async {
+        match &region {
+            Some(r) => avalanche::told(r).await,
+            None => Value::Null,
+        }
+    };
+    let (weather, bulletins) =
+        tokio::join!(open_meteo::forecast(lat, lon, doc["elevation_max"].as_i64()), bulletins);
+    let weather = logged(weather, "forecast for a reading").unwrap_or_default();
+    // An outing is its own latest report.
+    let outings = match kind {
+        Kind::Route => store::outings_rated(&app.pool, &source, id, 8).await?,
+        Kind::Outing => json!([{ "date": doc["date"], "condition": doc["condition"] }]),
+    };
+    let dossier = trust::dossier(&doc, &outings, &bulletins, &weather, today);
+    let told = [json!({ "role": "user", "content": dossier.to_string() })];
+    let ask = Ask {
+        model: Model::Opus,
+        effort: "medium",
+        max_tokens: 8000,
+        system: trust::SYSTEM,
+        messages: &told,
+    };
+    let answer = ask_model(&app, "trust", &ask, &trust::schema()).await?;
+    let Some(mut reading) = trust::checked(&answer, today) else {
+        error!(%answer, "a reading without its three days");
+        return Err(no_model());
+    };
+    reading["read_from"] = trust::sources(&dossier);
+    reading["made_at"] = json!(chrono::Utc::now());
+    store::keep_model_answer(&app.pool, &key, &reading, trust::KEPT_HOURS).await?;
+    Ok(Json(reading))
 }
 
 /// A document's line as a GPX file, for what follows a file and reads no JSON: a watch's own navigation opens
@@ -1480,6 +1599,7 @@ mod tests {
             admin: Kept::default(),
             started: chrono::Utc::now(),
             owner: Some(Arc::from(token.as_str())),
+            model: None,
         };
         let refused = |app: &App, h: &HeaderMap| owner(app, h).err().map(|ApiError(status, _)| status);
         let by_cookie = headers(&[("cookie", &format!("lang=fr; versant_owner={token}"))]);
