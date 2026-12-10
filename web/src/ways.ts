@@ -3,7 +3,7 @@
 // alone: the car parks it is climbed from. A car park alone: where its lines go. A way opens with its car park,
 // its arrival and its latest trip reports, and turns into a trip: the drive, the line, and what Versant draws
 // where the line stops (planner.ts). Where nobody wrote the line, Versant draws its own.
-import { driveLinks, haversine, formatDuration, lineParts } from './geo.ts';
+import { driveLinks, haversine, formatDuration } from './geo.ts';
 import type { Discipline, LngLat, ProfileSample } from './geo.ts';
 import { facts } from './difficulty.ts';
 import { placeSearch } from './place-search.ts';
@@ -12,6 +12,7 @@ import type { LegFigures } from './profile.ts';
 import { DISCIPLINES } from './routing.ts';
 import { driveBetween } from './sites/osrm.ts';
 import type { OsrmRoute } from './sites/osrm.ts';
+import { trackParts } from './track.ts';
 import { api, findWays } from './sites/versant.ts';
 import {
   $,
@@ -720,9 +721,11 @@ export function createWays(
     map.getSource<GeoJSONSource>('plan-found')?.setData({
       type: 'FeatureCollection',
       features: (active && !editing ? shown() : []).flatMap(([key, way]) => {
-        const geometry = lineOf(way);
+        const coordinates = trackParts(lineOf(way));
         const properties = { key, state: stateOf(key), color: colorOf(key) || WAY_COLORS[0] };
-        return geometry ? [{ type: 'Feature' as const, properties, geometry }] : [];
+        return coordinates.length
+          ? [{ type: 'Feature' as const, properties, geometry: { type: 'MultiLineString' as const, coordinates } }]
+          : [];
       }),
     });
     light();
@@ -813,7 +816,7 @@ export function createWays(
     const shown = opened ? [opened.way] : main ? (found?.[main] ?? []) : [];
     const points: LngLat[] = [
       ...(opened ? [] : [driveFrom() ? null : ends.from?.at, ends.to?.at].filter((p) => !!p)),
-      ...shown.flatMap((way) => [...lineParts(lineOf(way)).flat(), ...(way.starts_at ? [way.starts_at] : [])]),
+      ...shown.flatMap((way) => [...trackParts(lineOf(way)).flat(), ...(way.starts_at ? [way.starts_at] : [])]),
       ...((withRoad && roadOf(opened)?.geometry.coordinates) || []),
     ];
     const [one] = points;
@@ -862,7 +865,7 @@ export function createWays(
 
   /** The profile under the map, read from the car park up, and the figures it gives the sheet and its day. */
   async function showLine(mine: Opened): Promise<void> {
-    const parts = fromStart(lineParts(lineOf(mine.way)), startOf(mine.way));
+    const parts = fromStart(trackParts(lineOf(mine.way)), startOf(mine.way));
     if (!parts.length) return profile.hide();
     const activity = planner.discipline();
     const stats = await profile.show(parts, { activity, title: mine.way.docs[0]?.title });
@@ -955,7 +958,7 @@ export function createWays(
     if (!opened) return;
     const { key, way, pages } = opened;
     const [doc] = way.docs;
-    const parts = lineParts(lineOf(way));
+    const parts = trackParts(lineOf(way));
     if (!doc || !parts.length) return;
     const park = pages?.[0]?.parking?.[0] ?? way.parking;
     const from: PlanPoint | null =
