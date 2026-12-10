@@ -796,15 +796,18 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .legend-card > summary [data-icon] { width: 17px; height: 17px; color: var(--accent); }
 .legend-card > summary::after { content: "Show"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
 .legend-card[open] > summary::after { content: "Hide"; }
-/* A legend whose entries are pressed to keep only theirs on the map: with some pressed the others step back, and
-   a card folded away still says the map is filtered. */
+/* A legend whose entries switch theirs on and off on the map: a chip is lit while the map draws its colour, an
+   outline once it does not, and a card folded away still says the map is filtered. */
 .chips.picks { flex-wrap: wrap; overflow: visible; padding: 2px 0 6px; }
-.chips.picks button { display: inline-flex; align-items: center; }
+.chips.picks button { display: inline-flex; align-items: center; background: var(--fill); color: var(--ink); }
 .chips.picks .dot { flex: none; width: 10px; height: 10px; margin-right: 7px; }
-.chips.picks:has([aria-pressed="true"]) [aria-pressed="false"] { opacity: 0.55; }
-.legend-card:not([open]):has(.picks [aria-pressed="true"]) > summary::after { content: "Filtered · Show"; color: var(--accent); }
-.lines-fold:not([open]):has([aria-pressed="true"]) > summary::after { content: " · filtered"; color: var(--accent); }
-.hut-walk { display: flex; gap: 6px; margin: 8px 0 6px; }
+.chips.picks button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
+.chips.picks button[aria-pressed="false"] .dot { opacity: 0.3; }
+.legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtered · Show"; color: var(--accent); }
+.lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtered"; color: var(--accent); }
+/* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */
+.hut-walk, .hut-steps { display: flex; gap: 6px; }
+.hut-walk { flex-wrap: wrap; justify-content: flex-end; margin: 8px 0 6px; }
 .hut-walk button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-width: 34px; padding: 0;
   border: 0; border-radius: 999px; background: var(--fill); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer;
@@ -813,7 +816,7 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .hut-walk button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
 .hut-walk button:active:not(:disabled) { transform: scale(0.94); }
 .hut-walk button:disabled { opacity: 0.35; cursor: default; }
-.hut-walk [data-hut="near"], .hut-walk [data-hut="surprise"] { flex: 1; padding: 0 12px; white-space: nowrap; }
+.hut-walk [data-hut="near"], .hut-walk [data-hut="surprise"] { flex: 1; min-width: max-content; padding: 0 12px; white-space: nowrap; }
 .hut-walk [data-hut="near"] { background: var(--accent); color: #fff; }
 .hut-walk button[data-hut="near"]:hover { background: var(--accent); color: #fff; filter: brightness(1.1); }
 .hut-walk [data-icon], .hut-walk svg { width: 17px; height: 17px; display: block; }

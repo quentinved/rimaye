@@ -31,6 +31,7 @@ import {
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
+import { press } from './controls.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
   disciplineOf,
@@ -369,19 +370,19 @@ export function createCatalog(
     legendFor = acts;
     for (const el of $$('.lines-legend')) el.innerHTML = legend(acts.split(','), onlySteps, marks(acts));
   };
-  // A step pressed in the legend keeps only its lines, on the map and in Explore's lists; none pressed is all of
-  // them. Not kept from one visit to the next: lines missing with nothing in sight to say why would look broken.
+  // The steps the legend keeps, on the map and in Explore's lists; none is all of them, every chip lit (`press`).
+  // Not kept from one visit to the next: lines missing with nothing in sight to say why would look broken.
   // shortcut: sorted out here from what the server sent under its caps (1 500 lines on the map, 100 cards in a
   // list), so a crowded view can hold more of a step than it shows; a `diff` param on /api/map and /api/search
   // when that is felt.
-  const onlySteps = new Set<number>();
+  let onlySteps = new Set<number>();
   const inStep = (diff: number | undefined): boolean => !onlySteps.size || onlySteps.has(diff ?? 0);
   document.addEventListener('click', (e) => {
     const step = closest(e, '.lines-legend [data-diff]')?.dataset.diff;
     if (step === undefined) return;
-    if (!onlySteps.delete(+step)) onlySteps.add(+step);
+    onlySteps = press(onlySteps, +step, DIFFICULTY.length);
     for (const b of $$('.lines-legend [data-diff]'))
-      b.setAttribute('aria-pressed', String(onlySteps.has(Number(b.dataset.diff))));
+      b.setAttribute('aria-pressed', String(inStep(Number(b.dataset.diff))));
     void refreshMap();
     void refreshExplore();
   });

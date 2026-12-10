@@ -101,15 +101,16 @@ export const SCALES: { name: string; acts: string[]; steps: [string, string, str
   { name: 'Ferrata', acts: ['via_ferrata'], steps: ['K1', 'K2', 'K3', 'K4 +'] },
 ];
 
-// What the colours of the lines mean: a chip per step, pressed when the map keeps only its lines (`only`, indexes
-// into DIFFICULTY; none is all of them), then, folded, a small table (style.css .legend.grades) with one row per
-// grading scale of the activities shown and the grades that fall in each step, and `marks`, what else is drawn.
+// What the colours of the lines mean: a chip per step, lit while the map draws its lines (`only`, the steps it
+// keeps as indexes into DIFFICULTY; none is all of them), then, folded, a small table (style.css .legend.grades)
+// with one row per grading scale of the activities shown and the grades that fall in each step, and `marks`, what
+// else is drawn.
 export function legend(acts: string[] = [], only: ReadonlySet<number> = new Set(), marks = ''): string {
   const [none, ...steps] = DIFFICULTY;
   const chips = [...steps, none]
     .map((d) => {
       const i = DIFFICULTY.indexOf(d);
-      return `<button type="button" data-diff="${i}" aria-pressed="${only.has(i)}" title="Only these lines on the map"><i class="dot ring" style="background:${d.color}"></i>${d.label}</button>`;
+      return `<button type="button" data-diff="${i}" aria-pressed="${!only.size || only.has(i)}" title="Keep or drop these lines on the map"><i class="dot ring" style="background:${d.color}"></i>${d.label}</button>`;
     })
     .join('');
   const head = steps.map((d) => `<span><i style="background:${d.color}"></i>${d.label}</span>`).join('');
