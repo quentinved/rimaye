@@ -1,6 +1,6 @@
 // What a hike & fly page reads off a take-off and its landing (hikefly.ts): the way the slope faces, the winds it
 // takes in words, and the glide down to the landing.
-import { facing, haversine } from './geo.ts';
+import { aspectLabel, facing, haversine } from './geo.ts';
 import type { FeatureCollection, Geometry } from 'geojson';
 
 interface Spot {
@@ -23,9 +23,11 @@ export function facingOf(sectors: readonly string[] | undefined): number | null 
   return seen == null ? null : (seen + 180) % 360;
 }
 
-/** "SW, W and NW". */
+/** "SO, O et NO". */
 export const sectorList = (s: readonly string[]): string =>
-  s.length > 1 ? `${s.slice(0, -1).join(', ')} and ${s[s.length - 1]}` : (s[0] ?? '');
+  s.length > 1
+    ? `${s.slice(0, -1).map(aspectLabel).join(', ')} et ${aspectLabel(s.at(-1) ?? '')}`
+    : aspectLabel(s[0] ?? '');
 
 /** The walks with a point at each one's take-off (`lon`, `lat`), so the map can mark where every walk ends. */
 export function withTakeoffs<P extends { lon: number; lat: number }>(

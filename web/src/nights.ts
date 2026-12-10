@@ -7,12 +7,12 @@ import type { Checked } from './wish.ts';
 /** The night a place offers, as the map colours it. */
 export type Night = 'guarded' | 'open' | 'gite' | 'camp';
 
-/** Each night in the legend's order: its colour and its words. */
-export const NIGHTS: Record<Night, { color: string; word: string }> = {
-  guarded: { color: '#f08c2e', word: 'Guarded hut' },
-  open: { color: '#18b4a4', word: 'Unguarded, or open all year' },
-  gite: { color: '#8b7cf6', word: 'Gîte' },
-  camp: { color: '#e46fa8', word: 'Bivouac or camp' },
+/** Each night in the legend's order: its colour, its words, and the one word its legend chip has room for. */
+export const NIGHTS: Record<Night, { color: string; word: string; short: string }> = {
+  guarded: { color: '#f08c2e', word: 'Refuge gardé', short: 'Gardé' },
+  open: { color: '#18b4a4', word: 'Non gardé, ou ouvert toute l’année', short: 'Non gardé' },
+  gite: { color: '#8b7cf6', word: 'Gîte', short: 'Gîte' },
+  camp: { color: '#e46fa8', word: 'Bivouac ou camp', short: 'Bivouac' },
 };
 
 /** The night a place offers, from its kind and, for a hut, who keeps it (Camptocamp's `hut_category`). A hut
@@ -68,10 +68,12 @@ export function openOn(p: Keeping, day: number): Open {
   return room === false || p.kind === 'gite' ? 'closed' : 'unknown';
 }
 
-/** The periods in words: "15 June to 15 September", "all year"; one across the new year told as one. */
+/** The periods in words: "du 15 juin au 15 septembre", "toute l’année"; one across the new year told as one. */
 export function seasonWords(season: Periods): string {
   const date = (d: number): string =>
-    new Date(2024, Math.floor(d / 100) - 1, d % 100).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+    new Date(2024, Math.floor(d / 100) - 1, d % 100)
+      .toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+      .replace(/^1 /, '1er ');
   const list = season.map(([a, b]): [number, number] => [a, b]);
   const first = list[0];
   const last = list[list.length - 1];
@@ -79,8 +81,8 @@ export function seasonWords(season: Periods): string {
     list.shift();
     last[1] = first[1];
   }
-  if (list.length === 1 && list[0]?.[0] === 101 && list[0][1] === 1231) return 'all year';
-  return new Intl.ListFormat('en-GB').format(list.map(([a, b]) => `${date(a)} to ${date(b)}`));
+  if (list.length === 1 && list[0]?.[0] === 101 && list[0][1] === 1231) return 'toute l’année';
+  return new Intl.ListFormat('fr-FR').format(list.map(([a, b]) => `du ${date(a)} au ${date(b)}`));
 }
 
 // The words a hut's page or a contributor uses when a booking is a must, and when it is only wise.
@@ -120,10 +122,10 @@ export function pickHut<T extends Keeping>(
 
 /** A hut in words, by who keeps it. */
 export const HUT: Record<string, string | undefined> = {
-  wardened: 'Guarded hut',
-  always_accessible: 'Hut, open all year',
-  no_warden: 'Unguarded hut',
-  key_needed: 'Hut, key needed',
+  wardened: 'Refuge gardé',
+  always_accessible: 'Refuge, ouvert toute l’année',
+  no_warden: 'Refuge non gardé',
+  key_needed: 'Refuge, clé nécessaire',
 };
 
 // Words that say what kind of place it is, not which one: a photo of another refuge says "refuge" too.

@@ -12,6 +12,8 @@ export interface PanelOptions {
   reading: () => boolean;
   /** A finger moved the sheet: it showed `from` pixels of the screen and comes to rest at `to`, in `ms`. */
   onMove?: (from: number, to: number, ms: number) => void;
+  /** A finger sent the sheet below its tallest: what held it there (Explore's filters, open) lets go. */
+  onLower?: () => void;
 }
 
 export interface Panel {
@@ -27,6 +29,9 @@ export interface Panel {
 const SIDE = 'versant.side';
 const SIDE_MIN = 320;
 
+// What a keyboard comes up for.
+const TYPED = 'textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"])';
+
 /** Which of `stops` (pixels shown, lowest first) a sheet let go at `h` comes to rest at, moving at `speed` px/s
  *  (up is positive): the one nearest where it would coast to, half a second on as UIKit projects a flick at its
  *  normal deceleration, and never more than one past the stop nearest the finger. */
@@ -37,7 +42,7 @@ export function settle(stops: readonly number[], h: number, speed: number): numb
   return Math.max(at - 1, Math.min(at + 1, nearest(h + speed * 0.5)));
 }
 
-export function createPanel({ reading, onMove }: PanelOptions): Panel {
+export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
   const body = document.body;
   const sheetEl = $('.sheet');
   const grab = $('#sheet-grab');
@@ -55,7 +60,7 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     body.classList.toggle('sheet-collapsed', stop === 'peek');
     body.classList.toggle('sheet-full', stop === 'full');
     grab.setAttribute('aria-expanded', String(stop !== 'peek'));
-    grab.setAttribute('aria-label', stop === 'peek' ? 'Open the panel' : 'Fold the panel');
+    grab.setAttribute('aria-label', stop === 'peek' ? 'Ouvrir le panneau' : 'Replier le panneau');
     rest();
   }
   /** Folded, the sheet still shows its first line: in sight, out of reach of a finger and of a screen reader. */
@@ -67,6 +72,7 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
   /** Moves the sheet for a finger, and tells the map how far. */
   function moved(stop: Stop, ms: number): void {
     const from = sheetHeights().now;
+    if (stop !== 'full') onLower?.();
     sheet(stop);
     if (phone.matches) onMove?.(from, sheetHeights().now, ms);
   }
@@ -203,6 +209,21 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
   };
   sheetEl.addEventListener('touchend', done);
   sheetEl.addEventListener('touchcancel', done);
+
+  // A field of the sheet brings the keyboard up over the lower half of a phone: the sheet goes to its tallest and
+  // the field to the top of its list, where it and what it suggests stay in sight. The room to scroll that far
+  // (style.css) outlasts the field by a moment: a tap on a suggestion must find it where it was.
+  let typed: ReturnType<typeof setTimeout> | undefined;
+  sheetEl.addEventListener('focusin', (e) => {
+    if (!phone.matches || !(e.target instanceof HTMLElement) || !e.target.matches(TYPED)) return;
+    clearTimeout(typed);
+    body.classList.add('typing');
+    sheet('full');
+    e.target.scrollIntoView({ block: 'start' });
+  });
+  sheetEl.addEventListener('focusout', () => {
+    typed = setTimeout(() => body.classList.remove('typing'), 400);
+  });
   const sideEdge = $('#side-edge');
   function setSide(width: number | null): void {
     // Wider, the map would have no room left for its tool column and the cards they open beside it.
@@ -271,7 +292,7 @@ export function createPanel({ reading, onMove }: PanelOptions): Panel {
     if (on) expand();
     for (const b of $$('[data-full]')) {
       $('span', b).innerHTML = ICON[on ? 'shrink' : 'expand'];
-      $('b', b).textContent = on ? 'Exit full screen' : 'Full screen';
+      $('b', b).textContent = on ? 'Quitter le plein écran' : 'Plein écran';
     }
   }
   $$('[data-full]').forEach((b) =>

@@ -104,13 +104,13 @@ test('a route with no grade on the scale asked comes last and says so', () => {
   const picks = rankIdeas([ungraded, graded], ask());
   assert.equal(picks.at(-1)?.doc, ungraded);
   assert.equal(picks.at(-1)?.grade, '');
-  assert.match(thinNote(picks.at(-1)!), /no grade/);
+  assert.match(thinNote(picks.at(-1)!), /pas de cotation/);
 });
 
 test('a route nobody reported on and with no track is marked as little known', () => {
   const [pick] = rankIdeas([route('5c')], ask());
   assert.ok(pick);
-  assert.match(thinNote(pick), /little is known/);
+  assert.match(thinNote(pick), /on en sait peu/);
   const [known] = rankIdeas([route('5c', { reports: 2 })], ask());
   assert.equal(thinNote(known!), '');
 });
@@ -118,13 +118,13 @@ test('a route nobody reported on and with no track is marked as little known', (
 test('the grade is read from the part of the headline on the scale asked', () => {
   assert.equal(gradeOn({ activities: ['skitouring'], grade: '2.3 · PD+' }, activity('ski')), '2.3');
   assert.equal(gradeOn({ activities: ['mountain_climbing'], grade: '2.3 · PD+' }, activity('alpine')), 'PD+');
-  assert.equal(gradeOn({ activities: ['via_ferrata'], grade: 'K3' }, activity('ferrata')), 'Hard');
+  assert.equal(gradeOn({ activities: ['via_ferrata'], grade: 'K3' }, activity('ferrata')), 'Difficile');
   assert.equal(gradeOn({ activities: ['via_ferrata'], grade: null }, activity('ferrata')), '');
 });
 
 test('activities with no scale of their own are capped on the four steps', () => {
   const ferrata = (grade: string): IdeaDoc => route(grade, { activities: ['via_ferrata'] });
-  const picks = rankIdeas([ferrata('K2'), ferrata('K4')], ask({ activity: activity('ferrata'), cap: 'Moderate' }));
+  const picks = rankIdeas([ferrata('K2'), ferrata('K4')], ask({ activity: activity('ferrata'), cap: 'Moyen' }));
   assert.deepEqual(
     picks.map((p) => p.doc.grade),
     ['K2'],
@@ -132,24 +132,27 @@ test('activities with no scale of their own are capped on the four steps', () =>
 });
 
 test('the season note counts only what the trip reports say', () => {
-  assert.equal(seasonNote(route('5c'), 7), 'Nobody has reported on it yet on Camptocamp or Skitour.');
+  assert.equal(
+    seasonNote(route('5c'), 7),
+    'Personne n’y a encore raconté de sortie, ni sur Camptocamp ni sur Skitour.',
+  );
   assert.equal(
     seasonNote(route('5c', { reports: 8, in_season: 5 }), 7),
-    '5 of its 8 trip reports are from around July.',
+    '5 de ses 8 sorties racontées ont eu lieu vers juillet.',
   );
   assert.equal(
     seasonNote(route('5c', { reports: 4, in_season: 1 }), 7),
-    '1 of its 4 trip reports is from around July.',
+    '1 de ses 4 sorties racontées a eu lieu vers juillet.',
   );
   assert.equal(
     seasonNote(route('5c', { reports: 3, in_season: 3 }), 7),
-    'All 3 of its trip reports are from around July.',
+    'Ses 3 sorties racontées ont toutes eu lieu vers juillet.',
   );
   assert.equal(
     seasonNote(route('5c', { reports: 4, in_season: 0 }), 1),
-    'None of its 4 trip reports is from around January.',
+    'Aucune de ses 4 sorties racontées n’a eu lieu vers janvier.',
   );
-  assert.equal(seasonNote(route('5c', { reports: 4 }), null), '4 trip reports on record.');
+  assert.equal(seasonNote(route('5c', { reports: 4 }), null), '4 sorties racontées.');
 });
 
 test('the next pick is a kilometre from those on screen, else the next best', () => {
@@ -212,8 +215,8 @@ test('take-offs whose wind fits the longest come first, a closed one never', () 
     [3, 2, 1],
   );
   assert.equal(
-    whyTakeoff(ranked[0]!, 'tomorrow'),
-    'The forecast wind fits it tomorrow 10–16 h: 6 to 14 km/h, gusts 22.',
+    whyTakeoff(ranked[0]!, 'demain'),
+    'Le vent prévu lui convient demain 10–16 h\u00a0: 6 à 14 km/h, rafales à 22.',
   );
   assert.equal(
     takeoffOf({ suid: 9, flying_functions_text: 'décollage', status: 'interdit', latitude: 45, longitude: 6 }),

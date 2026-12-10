@@ -1478,6 +1478,46 @@ pub async fn ideas(
     .await
 }
 
+/// The routes of an area a trip of several days may follow: those with a line of their own that the filters
+/// keep, the best documented first, each as a card with the outings we hold on it, and its line at ~30 m.
+pub async fn trip_routes(
+    pool: &PgPool,
+    b: Bbox,
+    activities: Option<Vec<String>>,
+    x: Extra,
+) -> sqlx::Result<Vec<(Value, Value)>> {
+    sqlx::query_as(built(format!(
+        "SELECT {CARD}::jsonb || jsonb_build_object('rank', rank, 'reports', (
+                    SELECT count(*)::int4 FROM docs o
+                    WHERE o.source = docs.source AND o.kind = 'outing' AND o.routes @> ARRAY[docs.id])),
+                line_lo
+         FROM (SELECT * FROM docs
+               WHERE kind = 'route' AND line_lo IS NOT NULL AND bbox && box(point($1, $2), point($3, $4))
+                 AND ($5::text[] IS NULL OR activities && $5)
+                 {extra}
+               ORDER BY rank DESC, id LIMIT 800) docs",
+        extra = extra_sql(6)
+    )))
+    .bind(b[0])
+    .bind(b[1])
+    .bind(b[2])
+    .bind(b[3])
+    .bind(activities)
+    .bind(x.dmin)
+    .bind(x.dmax)
+    .bind(x.emin)
+    .bind(x.emax)
+    .bind(x.asp)
+    .bind(x.ski_max)
+    .bind(x.hike_max)
+    .bind(x.rock_max)
+    .bind(x.alp_max)
+    .bind(x.src)
+    .bind(x.line)
+    .fetch_all(pool)
+    .await
+}
+
 /// The latest outings we hold on a route, as cards, the newest first.
 pub async fn outings_on(pool: &PgPool, source: &str, route: i64, limit: i64) -> sqlx::Result<Value> {
     sqlx::query_scalar(built(format!(
@@ -1996,6 +2036,21 @@ pub async fn file_feedback(pool: &PgPool, id: i64, card: Option<i64>) -> sqlx::R
     Ok(filed.rows_affected() == 1)
 }
 
+/// Forgets what people wrote more than twelve months ago, as /about/ tells them it does. A message filed on
+/// a card keeps its row, emptied, so the card still counts it; the others go. Returns how many were forgotten.
+pub async fn forget_old_feedback(db: &mut PgConnection) -> Result<u64> {
+    let emptied = sqlx::query(
+        "UPDATE feedback SET message = '', email = NULL, page = NULL, agent = NULL
+         WHERE at < now() - interval '12 months' AND card IS NOT NULL AND message <> ''",
+    )
+    .execute(&mut *db)
+    .await?;
+    let gone = sqlx::query("DELETE FROM feedback WHERE at < now() - interval '12 months' AND card IS NULL")
+        .execute(&mut *db)
+        .await?;
+    Ok(emptied.rows_affected() + gone.rows_affected())
+}
+
 // ---- What the language model answered ----
 
 /// An answer kept under `key`, while it is still good.
@@ -2133,6 +2188,41 @@ mod tests {
     async fn local() -> PgPool {
         let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://localhost/versant".into());
         PgPool::connect(&url).await.unwrap()
+    }
+
+    /// In a transaction that is never committed: the local database keeps nothing of it.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn feedback_older_than_a_year_is_forgotten_and_its_card_still_counts_it() {
+        let mut tx = local().await.begin().await.unwrap();
+        let card: i64 = sqlx::query_scalar(
+            "INSERT INTO cards (lane, position, title) VALUES ('idea', 0, 'x') RETURNING id",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "INSERT INTO feedback (at, message, email, card) VALUES
+                 (now() - interval '13 months', 'old, on no card', 'a@b.ch', NULL),
+                 (now() - interval '13 months', 'old, on a card', 'a@b.ch', $1),
+                 (now() - interval '11 months', 'recent', 'a@b.ch', NULL)
+             RETURNING id",
+        )
+        .bind(card)
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert!(forget_old_feedback(&mut tx).await.unwrap() >= 2);
+        let left: Vec<(String, Option<String>, Option<i64>)> =
+            sqlx::query_as("SELECT message, email, card FROM feedback WHERE id = ANY($1) ORDER BY id")
+                .bind(&ids)
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(
+            left,
+            vec![(String::new(), None, Some(card)), ("recent".into(), Some("a@b.ch".into()), None)]
+        );
     }
 
     /// Both search statements, with words and without, still prepare and answer.

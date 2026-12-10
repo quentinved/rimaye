@@ -41,7 +41,7 @@ test('a take-off faces the way the winds it takes blow from', () => {
 });
 
 test('sectors read as a sentence', () => {
-  assert.equal(sectorList(['SW', 'W', 'NW']), 'SW, W and NW');
+  assert.equal(sectorList(['SW', 'W', 'NW']), 'SO, O et NO');
   assert.equal(sectorList(['S']), 'S');
 });
 

@@ -19,7 +19,7 @@ async function answer<T>(res: Response): Promise<T> {
     throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `HTTP ${res.status}`);
   if (res.status === 204) return undefined as T;
   // A static host (Cloudflare Pages) answers /api/* with the page itself: say so instead of a JSON parse error.
-  if (!res.headers.get('content-type')?.includes('json')) throw new Error('not connected on this address yet');
+  if (!res.headers.get('content-type')?.includes('json')) throw new Error('pas encore de serveur à cette adresse');
   return res.json() as Promise<T>;
 }
 

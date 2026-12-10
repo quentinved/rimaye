@@ -2,9 +2,10 @@
 // Camptocamp and Skitour list them (/api/stays). A marker opens the place's page: its beds and winter room,
 // the itineraries from there, the weather.
 import type { Map as MapLibreMap, Point, Popup } from 'maplibre-gl';
-import { $, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, tapBox, toast } from './ui.ts';
+import { $, $$, closest, escapeHtml, fitPadding, fmtKm, fmtM, onPhone, placeKind, tapBox, toast } from './ui.ts';
 import { api } from './sites/versant.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
+import { press } from './controls.ts';
 import { HUT, NIGHTS, dayOf, nightOf, openOn, pickHut } from './nights.ts';
 import type { Keeping, Night, Open } from './nights.ts';
 import { haversine } from './geo.ts';
@@ -32,6 +33,8 @@ interface StayCollection {
 export interface HutsOptions {
   /** Opens the place's page in the panel; `fly: false` when the camera is already on its way there. */
   open: (p: Place, options?: { fly?: boolean }) => void;
+  /** Closes the place page the walk opened. */
+  close: () => void;
   /** True while a click on the map belongs to the planner or to Fly. */
   busy: () => boolean;
   onToggle: () => void;
@@ -52,16 +55,16 @@ const NOT_AGAIN = 6;
 const key = (p: Place): string => `${p.source}/${p.id}`;
 // What a night there is today, in words.
 const TODAY: Record<Open, string> = {
-  kept: 'Warden in today',
-  room: 'Warden away today, a room stays open',
-  open: 'Open today, warden not known',
-  free: 'Open today, no warden',
-  key: 'Locked today, the key is in the valley',
-  closed: 'Closed today',
-  unknown: 'Opening not known, call first',
+  kept: 'Gardé aujourd’hui',
+  room: 'Non gardé aujourd’hui, un local reste ouvert',
+  open: 'Ouvert aujourd’hui, gardiennage non précisé',
+  free: 'Ouvert aujourd’hui, sans gardien',
+  key: 'Fermé à clé aujourd’hui, la clé est dans la vallée',
+  closed: 'Fermé aujourd’hui',
+  unknown: 'Ouverture non précisée, appelle avant',
 };
 
-export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptions): Huts {
+export function createHuts(map: MapLibreMap, { open, close, busy, onToggle }: HutsOptions): Huts {
   let on = false;
   let abort: AbortController | null = null;
   // Kept as the server sent them: the map hands back a feature's lists flattened to text.
@@ -80,9 +83,24 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
   });
 
   drawImages((id) => (id === 'night-hut' ? pictogram(HOUSE) : id === 'night-camp' ? pictogram(TENT) : null));
-  $('#huts-legend').innerHTML = Object.values(NIGHTS)
-    .map((n) => `<span><i style="background:${n.color}"></i>${escapeHtml(n.word)}</span>`)
+  // The nights the legend keeps, on the map and where the card's buttons fly to; none is all of them, every chip
+  // lit (`press`).
+  let only = new Set<string>();
+  const legend = $('#huts-legend');
+  legend.innerHTML = Object.entries(NIGHTS)
+    .map(
+      ([night, n]) =>
+        `<button type="button" data-night="${night}" aria-pressed="true" title="${escapeHtml(n.word)}"><i class="dot" style="background:${n.color}"></i>${escapeHtml(n.short)}</button>`,
+    )
     .join('');
+  legend.addEventListener('click', (e) => {
+    const night = closest(e, '[data-night]')?.dataset.night;
+    if (!night) return;
+    only = press(only, night, Object.keys(NIGHTS).length);
+    for (const b of $$('[data-night]', legend))
+      b.setAttribute('aria-pressed', String(!only.size || only.has(b.dataset.night ?? '')));
+    for (const id of LAYERS) map.setFilter(id, only.size ? ['in', ['get', 'night'], ['literal', [...only]]] : null);
+  });
 
   async function refresh(): Promise<void> {
     abort?.abort();
@@ -117,7 +135,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       .setLngLat([p.lon, p.lat])
       .setHTML(
         `<i class="tip-bar" style="background:${night ? NIGHTS[night].color : ''}"></i>
-        <small class="tip-kind">${escapeHtml(p.kind === 'hut' ? (HUT[p.warden ?? ''] ?? 'Hut') : placeKind(p.kind))}</small>
+        <small class="tip-kind">${escapeHtml(p.kind === 'hut' ? (HUT[p.warden ?? ''] ?? 'Refuge') : placeKind(p.kind))}</small>
         <b>${escapeHtml(p.name)}</b>
         <span class="facts">${p.elevation ? `<span>${fmtM(p.elevation)}</span>` : ''}<span>${escapeHtml(today(p))}</span></span>`,
       )
@@ -157,11 +175,11 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     // The panel follows the walk, whatever tab it was on: the hut's page, as a click on it would open.
     open(hut, { fly: false });
     const night = nightOf(hut.kind, hut.warden);
+    $('#huts-card .hut-pick').hidden = false;
     const now = $<HTMLButtonElement>('#huts-card [data-hut="open"]');
-    now.hidden = false;
     now.style.setProperty('--night', night ? NIGHTS[night].color : '');
     now.innerHTML = `<b>${escapeHtml(hut.name)}</b><small>${escapeHtml(
-      [hut.elevation && fmtM(hut.elevation), `${fmtKm(metres)} ${i ? 'from the last' : 'away'}`]
+      [hut.elevation && fmtM(hut.elevation), `à ${fmtKm(metres)}${i ? ' du précédent' : ''}`]
         .filter(Boolean)
         .join(' · '),
     )}</small><small class="hut-open" data-open="${openOn(hut, dayOf(new Date()))}">${escapeHtml(today(hut))}</small>`;
@@ -170,6 +188,16 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     said.textContent = note;
     $<HTMLButtonElement>('#huts-card [data-hut="back"]').disabled = i === 0;
     $<HTMLButtonElement>('#huts-card [data-hut="next"]').disabled = false;
+  }
+
+  // Unselect: the card, the map and the panel let go of the hut; Nearest or Next starts a new walk.
+  function clear(): void {
+    [walk, step] = [[], -1];
+    tip?.remove();
+    $('#huts-card .hut-pick').hidden = true;
+    $('#huts-card .hut-note').hidden = true;
+    $<HTMLButtonElement>('#huts-card [data-hut="back"]').disabled = true;
+    close();
   }
 
   // Nearest: the hut nearest the middle of the map, however far. Next: the nearest one not seen yet from the
@@ -195,22 +223,26 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       .finally(() => card.removeAttribute('aria-busy'));
     const seen = new Set(walk.slice(to === 'surprise' ? -NOT_AGAIN : 0).map((s) => key(s.hut)));
     const { hut, noWarden, closed } = pickHut(near, dayOf(new Date()), {
-      skip: (p) => seen.has(key(p)),
+      skip: (p) => seen.has(key(p)) || (only.size > 0 && !only.has(nightOf(p.kind, p.warden) ?? '')),
       random: to === 'surprise' ? Math.random : undefined,
     });
     if (!hut)
       return toast(
         closed
-          ? 'Every hut around here is closed today, and none keeps a room open: look further out.'
-          : near.length
-            ? 'Every hut around here has been seen.'
-            : 'No hut found.',
+          ? 'Tous les refuges autour sont fermés aujourd’hui, et aucun ne garde un local ouvert\u00a0: cherche plus loin.'
+          : only.size
+            ? 'Plus aucun hébergement des types affichés autour\u00a0: rallume les autres dans la légende des refuges.'
+            : near.length
+              ? 'Tous les refuges autour ont déjà été vus.'
+              : 'Aucun refuge trouvé.',
       );
-    const note = noWarden
-      ? 'No hut around here has its warden in today: these are winter rooms and huts nobody keeps.'
-      : closed
-        ? `${closed} hut${closed > 1 ? 's' : ''} closed today left out.`
-        : '';
+    // Asked for bivouacs alone, nobody expects a warden.
+    const note =
+      noWarden && (!only.size || only.has('guarded'))
+        ? 'Aucun refuge autour n’est gardé aujourd’hui\u00a0: ce sont des locaux d’hiver et des refuges non gardés.'
+        : closed
+          ? `${closed > 1 ? `${closed} refuges fermés aujourd’hui ont été laissés de côté` : 'Un refuge fermé aujourd’hui a été laissé de côté'}.`
+          : '';
     walk = [
       ...walk.slice(0, step + 1),
       { hut, metres: haversine(from ? [from.lon, from.lat] : [lng, lat], [hut.lon, hut.lat]), note },
@@ -223,7 +255,8 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
     if (to === 'open') {
       const hut = here();
       if (hut) open(hut);
-    } else if (to === 'near' || to === 'next' || to === 'back' || to === 'surprise') void go(to);
+    } else if (to === 'clear') clear();
+    else if (to === 'near' || to === 'next' || to === 'back' || to === 'surprise') void go(to);
   });
 
   // Before the itineraries' own click (app.ts creates this first): a hut on a line opens the hut.
@@ -246,7 +279,7 @@ export function createHuts(map: MapLibreMap, { open, busy, onToggle }: HutsOptio
       for (const id of LAYERS) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
       $('#huts-card').hidden = !on;
       if (!on) tip?.remove();
-      if (on && map.getZoom() < MIN_ZOOM) toast('Zoom in to see the huts.');
+      if (on && map.getZoom() < MIN_ZOOM) toast('Zoome pour voir les refuges.');
       void refresh();
       onToggle();
     },

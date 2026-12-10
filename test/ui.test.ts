@@ -42,8 +42,8 @@ test('distances read in metres under a kilometre, then in kilometres', () => {
 });
 
 test('a waypoint type the app has no word for is a place', () => {
-  assert.equal(placeKind('access'), 'Trailhead');
-  assert.equal(placeKind('virtual'), 'Place');
+  assert.equal(placeKind('access'), 'Départ');
+  assert.equal(placeKind('virtual'), 'Lieu');
 });
 
 test('lists taken in turn keep a shorter one near the top', () => {

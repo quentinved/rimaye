@@ -130,7 +130,7 @@ export function createDock(
   function setFold(open: boolean): void {
     dock.classList.toggle('folded', !open);
     fold.setAttribute('aria-expanded', String(open));
-    fold.innerHTML = open ? `${ICON.close}<b>Close</b>` : `${ICON.filter}<b>Tools</b>`;
+    fold.innerHTML = open ? `${ICON.close}<b>Fermer</b>` : `${ICON.filter}<b>Outils</b>`;
     // Folded, the button leads the row; open, it closes the grid from its last cell.
     if (open) dock.append(fold);
     else dock.prepend(fold);
@@ -141,14 +141,34 @@ export function createDock(
   dock.addEventListener('click', (e) => {
     if (closest(e, '[data-tool]') && !dock.classList.contains('folded')) setTimeout(() => setFold(false), 350);
   });
+  // On a touch screen a tap beside an open menu closes it and does no more: the click that follows is stopped
+  // before the map or the button under the finger hears it.
+  let beside = false;
+  addEventListener('pointerdown', () => (beside = false), true);
+  addEventListener(
+    'click',
+    (e) => {
+      if (!beside) return;
+      beside = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true,
+  );
+  const tappedBeside = (e: PointerEvent): void => {
+    beside = e.pointerType === 'touch';
+  };
   document.addEventListener('pointerdown', (e) => {
-    if (!dock.classList.contains('folded') && !closest(e, '.tool-dock')) setFold(false);
+    if (dock.classList.contains('folded') || closest(e, '.tool-dock')) return;
+    setFold(false);
+    tappedBeside(e);
   });
 
   const toggleLinesMenu = popover($('#lines-menu'), $('[data-tool="lines"]'));
   document.addEventListener('pointerdown', (e) => {
-    if (!$('#lines-menu').hidden && !closest(e, '#lines-menu, [data-tool="lines"], [data-lines]'))
-      toggleLinesMenu(false);
+    if ($('#lines-menu').hidden || closest(e, '#lines-menu, [data-tool="lines"], [data-lines]')) return;
+    toggleLinesMenu(false);
+    tappedBeside(e);
   });
   // The Explore list's activities are the map's: its button opens the same Lines menu.
   $('#explore-acts').addEventListener('click', () => toggleLinesMenu(undefined, $('#explore-acts')));
@@ -241,14 +261,14 @@ export function createDock(
       (c) =>
         `<span><i style="background:rgb(${c.rgb})"></i>${formatSlopeRange(c.min, c.max === 90 ? null : c.max)}</span>`,
     ).join('') +
-    '<small>Measured from laser scans in the Alps (a coarser 30 m grid elsewhere), in the colours of IGN’s slope map.</small>';
+    '<small>Mesurée sur les relevés laser dans les Alpes (une grille de 30 m, plus grossière, ailleurs), dans les couleurs de la carte des pentes de l’IGN.</small>';
 
   $('#rock').addEventListener('change', applyShade);
   for (const box of $$<HTMLInputElement>('[data-overlay]'))
     box.addEventListener('change', () => setVisible(map, OVERLAYS[box.dataset.overlay ?? ''] ?? [], box.checked));
   $('#relief').addEventListener('input', (e) => {
     const v = Number(valueOf(e));
-    $('#relief-value').textContent = v === 0 ? 'Flat' : v === 1 ? 'True heights' : `${v.toFixed(2)}×`;
+    $('#relief-value').textContent = v === 0 ? 'À plat' : v === 1 ? 'Hauteurs réelles' : `${v.toFixed(2)}×`;
   });
   // On release only: MapLibre builds the terrain again on each call, and through 0 it fetches every tile again.
   $('#relief').addEventListener('change', (e) => {
@@ -261,7 +281,15 @@ export function createDock(
   $('.maplibregl-ctrl-top-right').prepend($('#layers-ctrl')); // with the zoom buttons, on top of them
   $('#layers-button').addEventListener('click', () => toggleLayers());
   document.addEventListener('pointerdown', (e) => {
-    if (!$('#layers').hidden && !closest(e, '#layers, #layers-button')) toggleLayers(false);
+    if ($('#layers').hidden || closest(e, '#layers, #layers-button')) return;
+    toggleLayers(false);
+    tappedBeside(e);
+  });
+  // On a phone the two menus are sheets from the foot of the screen (style.css): each has a button that closes it.
+  $('.map-tools').addEventListener('click', (e) => {
+    if (!closest(e, '.popover [data-close]')) return;
+    toggleLayers(false);
+    toggleLinesMenu(false);
   });
 
   return {
@@ -291,7 +319,7 @@ export function createDock(
         setSlope(true);
       }
       setBase(prefs.base ?? (season === 'winter' ? 'winter' : 'satellite'), { remember: false });
-      $('#trails-label').textContent = season === 'winter' ? 'Pistes and lifts' : 'Trails';
+      $('#trails-label').textContent = season === 'winter' ? 'Pistes et remontées' : 'Sentiers';
       applyTrails();
       applyLines();
       if (!sun?.on) map.setSky(SKY[season]);

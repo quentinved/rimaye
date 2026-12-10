@@ -5,6 +5,7 @@
 // as its legs, from the drive to the last stop. Points drag, stops reorder, the line bends where it is
 // clicked, everything undoes. GPX in and out, saved on this device.
 import {
+  aspectLabel,
   toGPX,
   parseGPX,
   formatDuration,
@@ -36,6 +37,7 @@ import {
 } from './route.ts';
 import type { Drive, Followed, Route, Segment } from './route.ts';
 import { terrainAt } from './terrain.ts';
+import { tidyTrack } from './track.ts';
 import { flyAlong } from './flyover.ts';
 import { findPlaces } from './sites/versant.ts';
 import { driveBetween } from './sites/osrm.ts';
@@ -68,6 +70,7 @@ import {
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
 import { shareable } from './sites/phone.ts';
 import { createPrint } from './print.ts';
+import type { ProjectLine } from './project.ts';
 
 /** A route saved on this device (localStorage). */
 interface SavedRoute {
@@ -108,6 +111,10 @@ export interface PlannerOptions {
   onEdit: () => void;
   /** Another activity was picked. */
   onSport: () => void;
+  /** Where the line starts and ends, each time it is drawn again; null without two points. */
+  onEnds: (from: PlanPoint | null, to: PlanPoint | null) => void;
+  /** A saved line is put in the project of the Saved tab. */
+  toProject: (line: ProjectLine) => void;
 }
 
 /** A point of a plan by where it is and what it is called, when it has a name. */
@@ -129,8 +136,9 @@ export interface Planner {
   follow(parts: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void;
   /** Forgets the line. */
   clear(): void;
-  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box. */
-  setDriveFrom(point: PlanPoint): void;
+  /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box, unless
+   *  it is where the person is now (`keep` false). */
+  setDriveFrom(point: PlanPoint, keep?: boolean): void;
   /** Gives up the search in flight; true when there was one. */
   cancel(): boolean;
   /** An itinerary from a file or from the catalogue, to edit. */
@@ -148,13 +156,13 @@ const PREFS = 'versant.plan';
 const LIMITS = [30, 35, 40];
 // The Swiss hiking scale, what each grade asks: the hardest path a hike or a run may take.
 const SAC: Record<number, string> = {
-  2: 'T2, mountain hiking: a marked path, steep in places',
-  3: 'T3, demanding: exposed passages, sometimes a chain or a hand on the rock',
-  4: 'T4, alpine hiking: the path is not always there, hands needed, exposed',
-  5: 'T5, demanding alpine hiking: easy climbing, often no path',
-  6: 'T6, difficult alpine hiking: climbing to grade II, very exposed',
+  2: 'T2, randonnée en montagne\u00a0: un sentier balisé, raide par endroits',
+  3: 'T3, randonnée en montagne exigeante\u00a0: des passages exposés, parfois une chaîne ou une main sur le rocher',
+  4: 'T4, randonnée alpine\u00a0: le sentier n’est pas toujours là, il faut les mains, exposé',
+  5: 'T5, randonnée alpine exigeante\u00a0: de l’escalade facile, souvent sans sentier',
+  6: 'T6, randonnée alpine difficile\u00a0: de l’escalade jusqu’au II, très exposé',
 };
-const TAP = matchMedia('(hover: none)').matches ? 'Tap' : 'Click';
+const TAP = matchMedia('(hover: none)').matches ? 'Appuie' : 'Clique';
 const GRIP =
   '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 /** True for an activity the planner draws for: what a link, a file or the catalogue names may be another. */
@@ -163,7 +171,7 @@ const isDiscipline = (id: string | undefined): id is Discipline => id != null &&
 export function createPlanner(
   map: MapLibreMap,
   profile: Profile,
-  { defaultDiscipline, onOpenSaved, onEdit, onSport }: PlannerOptions,
+  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds, toProject }: PlannerOptions,
 ): Planner {
   let route: Route = { waypoints: [], names: [], segments: [] };
   let active = false;
@@ -353,23 +361,23 @@ export function createPlanner(
     el.hidden = !looking && (at < 0 || ways.length < 2);
     if (el.hidden) return;
     if (looking) {
-      el.innerHTML = '<p class="plan-note">Looking for other ways…</p>';
+      el.innerHTML = '<p class="plan-note">Recherche d’autres options…</p>';
       return;
     }
     const n = route.waypoints.length;
     const quickest = Math.min(...ways.map((w) => w.stats.hours));
-    const between = n > 2 ? ` from ${escapeHtml(pointName(at, n))} to ${escapeHtml(pointName(at + 1, n))}` : '';
+    const between = n > 2 ? `\u00a0: ${escapeHtml(pointName(at, n))} → ${escapeHtml(pointName(at + 1, n))}` : '';
     // On snow the line across the terrain and the summer paths are not the same kind of way: say which is which.
     const mixed = ways.some((w) => w.seg.mode !== ways[0]?.seg.mode);
     const kind = (w: Way): string =>
-      !mixed ? '' : w.seg.mode === 'terrain' ? ', across the terrain' : ', along paths';
-    el.innerHTML = `<h4>${ways.length} ways${between}</h4>${ways
+      !mixed ? '' : w.seg.mode === 'terrain' ? ', à travers le terrain' : ', par les sentiers';
+    el.innerHTML = `<h4>${ways.length} options${between}</h4>${ways
       .map(
         (
           w,
           i,
         ) => `<button type="button" data-way="${i}" aria-pressed="${i === chosen}"${i === chosen ? '' : ` style="--way:${wayColor(i)}"`}>
-        <b>Way ${i + 1}${kind(w)}${w.stats.hours === quickest ? ' <em>quickest</em>' : ''}</b>
+        <b>Option ${i + 1}${kind(w)}${w.stats.hours === quickest ? ' <em>la plus rapide</em>' : ''}</b>
         <span>${fmtKm(w.stats.distance)} · ↑ ${fmtM(w.stats.gain)} · ≈ ${formatDuration(w.stats.hours)}</span>
       </button>`,
       )
@@ -410,10 +418,10 @@ export function createPlanner(
   const pointName = (i: number, n: number): string =>
     route.names[i] ??
     (route.segments[i - 1]?.line
-      ? 'Where the line stops'
+      ? 'Là où s’arrête la ligne'
       : route.segments[i]?.line
-        ? 'Where the line starts'
-        : { start: 'Start', end: 'End', '': `Point ${i + 1}` }[role(i, n)]);
+        ? 'Là où commence la ligne'
+        : { start: 'Départ', end: 'Arrivée', '': `Point ${i + 1}` }[role(i, n)]);
 
   function renderMarkers(): void {
     markers.forEach((m) => m.remove());
@@ -426,7 +434,7 @@ export function createPlanner(
       const el = document.createElement('div');
       el.className = `plan-wp ${role(i, n)}`;
       el.textContent = label(i, n);
-      el.title = `${pointName(i, n)}: drag to move`;
+      el.title = `${pointName(i, n)}\u00a0: fais glisser pour déplacer`;
       el.addEventListener('click', (e) => e.stopPropagation());
       // Handles stay plain to see: MapLibre would fade one it believes is behind a ridge, and it is often wrong.
       const marker = new maplibregl.Marker({ element: el, draggable: true, opacityWhenCovered: '1' })
@@ -447,12 +455,12 @@ export function createPlanner(
     el.classList.toggle('busy', busy > 0);
     el.textContent =
       busy > 0
-        ? `Finding the way… ${TAP === 'Tap' ? 'tap here' : 'Esc'} to stop`
+        ? `Calcul du tracé… ${TAP === 'Appuie' ? 'appuie ici' : 'Échap'} pour arrêter`
         : n === 0
-          ? `${TAP} the map to set your start`
+          ? `${TAP} sur la carte pour placer ton départ`
           : n === 1
-            ? `${TAP} where you ${route.toward ? 'start from' : 'are going'}`
-            : `${TAP} to go further · drag a point to move it · ${TAP.toLowerCase()} the line to bend it`;
+            ? `${TAP} là où tu ${route.toward ? 'pars' : 'vas'}`
+            : `${TAP} pour aller plus loin · fais glisser un point pour le déplacer · ${TAP.toLowerCase()} sur la ligne pour la plier`;
   }
   $('#plan-banner').addEventListener('click', cancel); // clickable only while busy (plan.css)
 
@@ -503,7 +511,8 @@ export function createPlanner(
           `<button type="button" data-sac="${t}" aria-pressed="${Number(t) === prefs.sac}" title="${escapeHtml(what)}">T${t}</button>`,
       )
       .join('');
-    if (!$('#plan-sac-row').hidden) $('#plan-mode-hint').textContent += ` Paths up to ${SAC[prefs.sac] ?? SAC[3]}.`;
+    if (!$('#plan-sac-row').hidden)
+      $('#plan-mode-hint').textContent += ` Sentiers jusqu’à ${SAC[prefs.sac] ?? SAC[3]}.`;
   }
 
   const figuresText = (f: LegFigures): string =>
@@ -514,21 +523,21 @@ export function createPlanner(
     const numbers = figures ? `<span class="plan-leg-figures">${figuresText(figures)}</span>` : '';
     if (seg.line)
       return `<li class="plan-leg line" style="--leg:${seg.line.color}"><span class="plan-leg-line"></span>
-        <span class="plan-leg-body"><b>${escapeHtml(`Follow ${seg.line.title}`)}</b>
-          <small>${sourceBadge(seg.line.source, true)} The line its authors drew.</small>${numbers}
-          <button type="button" class="pill" data-leave="${i}">Let Rimaye draw it</button></span></li>`;
+        <span class="plan-leg-body"><b>${escapeHtml(`Suis ${seg.line.title}`)}</b>
+          <small>${sourceBadge(seg.line.source, true)} La ligne tracée par ses auteurs.</small>${numbers}
+          <button type="button" class="pill" data-leave="${i}">Laisser Rimaye la tracer</button></span></li>`;
     if (seg.fixed)
       return `<li class="plan-leg kept"><span class="plan-leg-line"></span>
-        <span class="plan-leg-body"><b>As your line has it</b><small>Kept as it came, from a file, a link or the catalogue.</small>${numbers}</span></li>`;
+        <span class="plan-leg-body"><b>Comme sur ta ligne</b><small>Gardée telle quelle, depuis un fichier, un lien ou le catalogue.</small>${numbers}</span></li>`;
     const how =
       seg.mode === 'straight'
-        ? 'A straight line, where you put it.'
+        ? 'Une ligne droite, là où tu l’as posée.'
         : seg.mode === 'terrain'
-          ? 'A guess across the terrain: nobody wrote this part.'
-          : 'A guess along the paths on the map: nobody wrote this part.';
+          ? 'Une estimation à travers le terrain\u00a0: personne n’a écrit cette partie.'
+          : 'Une estimation le long des sentiers de la carte\u00a0: personne n’a écrit cette partie.';
     return `<li class="plan-leg guess"><span class="plan-leg-line"></span>
-      <span class="plan-leg-body"><b>Rimaye draws this part</b><small>${how}</small>${numbers}
-        ${seg.was ? `<button type="button" class="pill" data-follow="${i}">Back on the documented line</button>` : ''}</span></li>`;
+      <span class="plan-leg-body"><b>Rimaye trace cette partie</b><small>${how}</small>${numbers}
+        ${seg.was ? `<button type="button" class="pill" data-follow="${i}">Revenir sur la ligne décrite</button>` : ''}</span></li>`;
   }
 
   /** The drive to the first stop, or the button that adds one. */
@@ -538,17 +547,17 @@ export function createPlanner(
     const start = route.waypoints[0];
     if (!start || route.toward) return '';
     if (!from || driveFailed === driveKey(from.at, start))
-      return `<li class="plan-leg drive add"><button type="button" data-drive-add>${ICON.car}<span>${from ? `No road found from ${escapeHtml(from.name ?? 'there')}: drive from somewhere else` : 'Add the drive there'}</span></button></li>`;
-    const place = escapeHtml(from.name ?? 'where you are');
+      return `<li class="plan-leg drive add"><button type="button" data-drive-add>${ICON.car}<span>${from ? `Aucune route trouvée depuis ${escapeHtml(from.name ?? 'cet endroit')}\u00a0: choisis un autre point de départ` : 'Ajouter la route pour y aller'}</span></button></li>`;
+    const place = escapeHtml(from.name ?? 'ta position');
     if (!d)
-      return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span><span class="plan-leg-body"><b>Finding the road from ${place}…</b></span></li>`;
+      return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span><span class="plan-leg-body"><b>Recherche de la route depuis ${place}…</b></span></li>`;
     const { google, apple, waze } = driveLinks(start, d.from);
     return `<li class="plan-leg drive"><span class="plan-leg-icon">${ICON.car}</span>
-      <span class="plan-leg-body"><b>Drive from ${place}</b>
-        <small>OpenStreetMap roads, without traffic.</small>
-        <span class="plan-leg-figures">${fmtKm(d.distance)} · ≈ ${formatDuration(d.duration / 3600)} by car</span>
-        <span class="plan-leg-links"><a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a><button type="button" data-drive-add>Another start</button></span></span>
-      <button type="button" class="icon-btn" data-drive-off aria-label="Leave the drive out">${ICON.close}</button></li>`;
+      <span class="plan-leg-body"><b>En voiture depuis ${place}</b>
+        <small>Routes d’OpenStreetMap, sans le trafic.</small>
+        <span class="plan-leg-figures">${fmtKm(d.distance)} · ≈ ${formatDuration(d.duration / 3600)} en voiture</span>
+        <span class="plan-leg-links"><a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Plans</a><button type="button" data-drive-add>Autre départ</button></span></span>
+      <button type="button" class="icon-btn" data-drive-off aria-label="Retirer la route">${ICON.close}</button></li>`;
   }
 
   function renderPoints(samples?: readonly ProfileSample[]): void {
@@ -563,24 +572,24 @@ export function createPlanner(
       : [];
     const stop = (p: LngLat, i: number): string => {
       const e = samples && nearestElevation(samples, p);
-      const facts = [e != null && Number.isFinite(e) && fmtM(e), i > 0 && `${fmtKm(along(i))} from the start`]
+      const facts = [e != null && Number.isFinite(e) && fmtM(e), i > 0 && `à ${fmtKm(along(i))} du départ`]
         .filter(Boolean)
         .join(' · ');
       const called = escapeHtml(pointName(i, n));
-      return `<li class="plan-stop">${n > 1 ? `<button type="button" class="plan-drag" data-drag="${i}" aria-label="Move ${called}: drag it, or use the arrow keys">${GRIP}</button>` : ''}
+      return `<li class="plan-stop">${n > 1 ? `<button type="button" class="plan-drag" data-drag="${i}" aria-label="Déplacer ${called}\u00a0: fais glisser, ou utilise les flèches du clavier">${GRIP}</button>` : ''}
           <i class="plan-wp ${role(i, n)}">${label(i, n)}</i>
           <span><b>${called}</b><small>${facts}</small></span>
-          <button type="button" class="icon-btn" data-remove="${i}" aria-label="Remove ${called}">${ICON.close}</button></li>`;
+          <button type="button" class="icon-btn" data-remove="${i}" aria-label="Retirer ${called}">${ICON.close}</button></li>`;
     };
     const walk = profile.stats;
     const drive = route.drive;
     const total =
       drive && walk && n > 1
-        ? `<li class="plan-total">Door to door ≈ ${formatDuration(walk.hours + drive.duration / 3600)}: ${formatDuration(drive.duration / 3600)} on the road, then ${formatDuration(walk.hours)} on foot.</li>`
+        ? `<li class="plan-total">Porte à porte ≈ ${formatDuration(walk.hours + drive.duration / 3600)}\u00a0: ${formatDuration(drive.duration / 3600)} de route, puis ${formatDuration(walk.hours)} sur la ligne.</li>`
         : '';
     $('#plan-points').innerHTML =
       n === 0
-        ? `<li class="plan-empty"><b>${TAP} the map</b> to set your start, or type a place just below. Then the next point, and the next: the line follows.</li>`
+        ? `<li class="plan-empty"><b>${TAP} sur la carte</b> pour placer ton départ, ou écris un lieu juste en dessous. Puis le point suivant, et le suivant\u00a0: la ligne suit.</li>`
         : driveRow() +
           route.waypoints
             .map((p, i) => stop(p, i) + (route.segments[i] ? legRow(route.segments[i], i, legs[i]) : ''))
@@ -588,10 +597,10 @@ export function createPlanner(
           total;
     $<HTMLInputElement>('#plan-search').placeholder =
       n === 0 || route.toward
-        ? 'Start from a summit, hut, village…'
+        ? 'Départ\u00a0: un sommet, un refuge, un village…'
         : n === 1
-          ? 'Add a summit, hut, village…'
-          : 'Add a stop: a hut, a pass, a summit…';
+          ? 'Ajoute un sommet, un refuge, un village…'
+          : 'Ajoute une étape\u00a0: un refuge, un col, un sommet…';
     // A tool shows once it can act: an empty plan is the map and one search box.
     $('#undo').hidden = !past.length;
     $('#redo').hidden = !future.length;
@@ -628,6 +637,12 @@ export function createPlanner(
     renderMarkers();
     renderWays();
     banner();
+    const [a, b] = [route.waypoints[0], route.waypoints.at(-1)];
+    const two = a && b && a !== b;
+    onEnds(
+      two ? { at: a, name: route.names[0] ?? null } : null,
+      two ? { at: b, name: route.names.at(-1) ?? null } : null,
+    );
     void findDrive();
     $('#plan-result').hidden = !p.length;
     if (!p.length) {
@@ -636,7 +651,7 @@ export function createPlanner(
       return;
     }
     const hadProfile = document.body.classList.contains('has-profile');
-    const stats = await profile.show(p, { activity: prefs.discipline, title: name.value.trim() || 'Your itinerary' });
+    const stats = await profile.show(p, { activity: prefs.discipline, title: name.value.trim() || 'Ton itinéraire' });
     renderPoints(profile.samples);
     // The profile comes up over the bottom of the map: slide the points it would cover back into view.
     if (active && !hadProfile && !onPhone()) {
@@ -654,29 +669,29 @@ export function createPlanner(
       // The three numbers a day is planned on; the rest is one tap away.
       $('#plan-stats').innerHTML = rows([
         ['Distance', fmtKm(stats.distance)],
-        ['Ascent', fmtM(stats.gain)],
-        ['Time', `≈ ${formatDuration(stats.hours)}`],
+        ['Dénivelé', fmtM(stats.gain)],
+        ['Horaire', `≈ ${formatDuration(stats.hours)}`],
       ]);
       $('#plan-more-stats').innerHTML = rows([
-        ['Descent', fmtM(stats.loss)],
-        ['Highest', fmtM(stats.max)],
-        ['Steepest slope', formatSlope(stats.steepest)],
-        offTrail > 50 && ['Off any path', fmtKm(offTrail)],
+        ['Dénivelé négatif', fmtM(stats.loss)],
+        ['Altitude max', fmtM(stats.max)],
+        ['Pente la plus raide', formatSlope(stats.steepest)],
+        offTrail > 50 && ['Hors sentier', fmtKm(offTrail)],
       ]);
       // On snow, what matters is how much of the line crosses terrain steeper than the limit chosen.
       const s = profile.samples;
       const over = sport().limit ? steepLength(s, prefs.limit) : 0;
       $('#plan-warning').hidden = over < 30;
       $('#plan-warning').textContent =
-        `${fmtKm(over)} of this line crosses slopes steeper than ${prefs.limit}°: they are coloured on the profile, and on the map with the Slope button.`;
+        `Sur ${fmtKm(over)}, cette ligne traverse des pentes à plus de ${prefs.limit}°\u00a0: elles sont colorées sur le profil, et sur la carte avec le bouton Pente.`;
       // And where: the steepest stretches, in the order they come, each a click away.
       steep = sport().limit ? cruxes(s, prefs.limit).sort((a, b) => a.from - b.from) : [];
       $('#plan-cruxes').hidden = !steep.length;
-      $('#plan-cruxes').innerHTML = `<h4>Steepest passages</h4>${steep
+      $('#plan-cruxes').innerHTML = `<h4>Passages les plus raides</h4>${steep
         .map(
           (c, i) => `<button type="button" data-crux="${i}">
         <b>${Math.round(c.slope)}°</b>
-        <span>${fmtKm(c.to - c.from)} at ${fmtM(c.e)}${c.aspect ? `, facing ${c.aspect}` : ''}<small>${fmtKm(c.from)} from the start · see it</small></span>
+        <span>${fmtKm(c.to - c.from)} à ${fmtM(c.e)} d’altitude${c.aspect ? `, orientation ${aspectLabel(c.aspect)}` : ''}<small>à ${fmtKm(c.from)} du départ · voir</small></span>
       </button>`,
         )
         .join('')}`;
@@ -684,7 +699,7 @@ export function createPlanner(
         $('#plan-safety'),
         { activities: [prefs.discipline], lat: s[0]?.lat, lon: s[0]?.lng },
         terrainOf(s, stats),
-        'Safety on this line',
+        'Sécurité sur cette ligne',
       );
     }
   }
@@ -739,7 +754,7 @@ export function createPlanner(
         if (!place || i < 0 || route.names[i]) return;
         const d = haversine(p, [place.lon, place.lat]);
         if (d > 400) return;
-        route.names[i] = d < 120 ? place.name : `Near ${place.name}`;
+        route.names[i] = d < 120 ? place.name : `${place.name} (tout près)`;
         renderPoints(profile.samples);
       })
       .catch(() => {});
@@ -833,7 +848,8 @@ export function createPlanner(
   function follow(p: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void {
     change(async () => {
       const coords = stretch(p, from?.at ?? null, to?.at ?? null);
-      if (coords.length < 2) throw new Error('This line does not go between these two points: try another one.');
+      if (coords.length < 2)
+        throw new Error('Cette ligne ne passe pas entre ces deux points\u00a0: choisis-en une autre.');
       const draft = followLine(coords, line, from, to);
       route = draft.route;
       name.value = line.title;
@@ -844,7 +860,7 @@ export function createPlanner(
   // The drone view of your own line, drawn or imported: the same fly-over as an itinerary of the catalogue.
   $('#fly-plan').addEventListener('click', () => {
     const line = parts().flat();
-    if (line.length < 2) return toast('Draw an itinerary first.');
+    if (line.length < 2) return toast('Trace d’abord un itinéraire.');
     document.body.classList.add('flying');
     flyAlong(map, line, {
       activity: prefs.discipline,
@@ -1045,13 +1061,15 @@ export function createPlanner(
     route.drive = undefined;
     void findDrive();
     renderPoints(profile.samples);
-    if (point) toast(`The drive starts from ${point.name ?? 'where you are'} from now on.`);
+    if (point) toast(`Désormais, la route part depuis ${point.name ?? 'ta position'}.`);
   };
-  function setDriveFrom(point: PlanPoint): void {
-    const same = !here && prefs.driveFrom?.at.join() === point.at.join();
-    here = null;
-    prefs.driveFrom = point;
-    savePrefs();
+  function setDriveFrom(point: PlanPoint, keep = true): void {
+    const same = (here ?? prefs.driveFrom)?.at.join() === point.at.join();
+    here = keep ? null : point;
+    if (keep) {
+      prefs.driveFrom = point;
+      savePrefs();
+    }
     driveFrom(same ? null : point); // told only when the start changes
   }
   placeSearch(
@@ -1066,7 +1084,7 @@ export function createPlanner(
         here = { at: [coords.longitude, coords.latitude], name: null };
         driveFrom(null);
       },
-      () => toast('Your position is not available: type where you drive from instead.'),
+      () => toast('Ta position n’est pas disponible\u00a0: écris plutôt d’où tu pars en voiture.'),
       { timeout: 10000, maximumAge: 600000 },
     ),
   );
@@ -1080,7 +1098,7 @@ export function createPlanner(
   }
 
   async function exportGpx(p: readonly (readonly Coord[])[], title: string): Promise<void> {
-    if (!p.length) return toast('Draw an itinerary first.');
+    if (!p.length) return toast('Trace d’abord un itinéraire.');
     const withEle = await Promise.all(
       p.map(async (part) => {
         const t = await terrainAt(part);
@@ -1094,20 +1112,20 @@ export function createPlanner(
   $('#share-plan').addEventListener('click', () => {
     if (!parts().length) return;
     const text = linkText(parts());
-    if (!text) return toast('This itinerary is too long for a link: export it as GPX instead.');
+    if (!text) return toast('Cet itinéraire est trop long pour un lien\u00a0: exporte-le plutôt en GPX.');
     const url = new URL(shareable(location.origin + location.pathname));
     url.searchParams.set('plan', `${prefs.discipline}.${text}`);
     if (name.value.trim()) url.searchParams.set('name', name.value.trim());
-    share(routeName(), url.href, 'Link copied: it opens this itinerary in any browser');
+    share(routeName(), url.href, 'Lien copié\u00a0: il ouvre cet itinéraire dans n’importe quel navigateur');
   });
   function openShared(param: string, title?: string | null): void {
     const dot = param.indexOf('.');
     const shared = decodeLine(param.slice(dot + 1));
-    if (!shared?.some((p) => p.length > 1)) return toast('This link does not hold an itinerary.');
+    if (!shared?.some((p) => p.length > 1)) return toast('Ce lien ne contient pas d’itinéraire.');
     load(shared, title ?? '', param.slice(0, dot));
   }
 
-  const routeName = (): string => name.value.trim() || `Itinerary ${new Date().toLocaleDateString()}`;
+  const routeName = (): string => name.value.trim() || `Itinéraire ${new Date().toLocaleDateString('fr-FR')}`;
   $('#export').addEventListener('click', () => exportGpx(parts(), routeName()));
 
   // ---- On paper ----
@@ -1116,7 +1134,7 @@ export function createPlanner(
     printer.open(p, title, disciplineOf(activity) ?? (isDiscipline(activity) ? activity : prefs.discipline));
   $('#export').insertAdjacentHTML(
     'afterend',
-    '<button type="button" id="print-plan" class="pill">Print a map</button>',
+    '<button type="button" id="print-plan" class="pill">Imprimer une carte</button>',
   );
   $('#print-plan').addEventListener('click', () => print(parts(), routeName(), prefs.discipline));
   $('#import-button').addEventListener('click', () => $('#import').click());
@@ -1126,7 +1144,7 @@ export function createPlanner(
     input.value = '';
     if (!file) return;
     const gpx = parseGPX(await file.text());
-    load([gpx.coords], gpx.name);
+    load(tidyTrack([gpx.coords]), gpx.name);
   });
 
   // ---- Saved itineraries (this device) ----
@@ -1135,7 +1153,7 @@ export function createPlanner(
 
   $('#save').addEventListener('click', () => {
     const stats = profile.stats;
-    if (!parts().length || !stats) return toast('Draw an itinerary first.');
+    if (!parts().length || !stats) return toast('Trace d’abord un itinéraire.');
     const item: SavedRoute = {
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       name: routeName(),
@@ -1145,8 +1163,9 @@ export function createPlanner(
       gain: stats.gain,
       savedAt: Date.now(),
     };
-    if (!writeSaved([item, ...readSaved()])) return toast('Could not save: browser storage is full or blocked.');
-    toast(`Saved “${item.name}”`);
+    if (!writeSaved([item, ...readSaved()]))
+      return toast('Impossible d’enregistrer\u00a0: le stockage du navigateur est plein ou bloqué.');
+    toast(`«\u00a0${item.name}\u00a0» enregistré`);
     renderSaved();
   });
 
@@ -1159,13 +1178,14 @@ export function createPlanner(
           <button type="button" class="card" data-open="${escapeHtml(it.id)}">
             <span class="card-bar" style="background:${DISCIPLINES[it.activity]?.color ?? '#ff6a3d'}"></span>
             <span class="card-body"><b>${escapeHtml(it.name)}</b>
-              <small>${[DISCIPLINES[it.activity]?.label, fmtKm(it.distance), `↑ ${fmtM(it.gain)}`, new Date(it.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></span>
+              <small>${[DISCIPLINES[it.activity]?.label, fmtKm(it.distance), `↑ ${fmtM(it.gain)}`, new Date(it.savedAt).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ')}</small></span>
           </button>
-          <button type="button" class="icon-btn" data-delete="${escapeHtml(it.id)}" aria-label="Delete ${escapeHtml(it.name)}">${ICON.trash}</button>
+          <button type="button" class="icon-btn" data-project="${escapeHtml(it.id)}" aria-label="Ajouter ${escapeHtml(it.name)} à ton projet" title="Ajouter à ton projet">+</button>
+          <button type="button" class="icon-btn" data-delete="${escapeHtml(it.id)}" aria-label="Supprimer ${escapeHtml(it.name)}">${ICON.trash}</button>
         </li>`,
           )
           .join('')
-      : '<li class="empty">Draw an itinerary in Plan and press Save: it appears here. It stays on this device.</li>';
+      : '<li class="empty">Trace un itinéraire dans Préparer et appuie sur Enregistrer\u00a0: il apparaît ici. Il reste sur cet appareil.</li>';
   }
 
   $('#saved-list').addEventListener('click', (e) => {
@@ -1174,6 +1194,14 @@ export function createPlanner(
       writeSaved(readSaved().filter((it) => it.id !== del));
       return renderSaved();
     }
+    const added = readSaved().find((x) => x.id === closest(e, '[data-project]')?.dataset.project);
+    if (added)
+      return toProject({
+        name: added.name,
+        activity: added.activity,
+        parts: routeParts({ names: [], ...added.route }),
+        gain: added.gain,
+      });
     const it = readSaved().find((x) => x.id === closest(e, '[data-open]')?.dataset.open);
     if (!it) return;
     if (DISCIPLINES[it.activity]) prefs.discipline = it.activity;
@@ -1191,7 +1219,7 @@ export function createPlanner(
   // shared link carries, so times and warnings are that sport's.
   function load(p: readonly (readonly Coord[])[], title?: string | null, activity?: string): void {
     const clean = p.map((part) => part.map(([lng, lat]): LngLat => [lng, lat])).filter((part) => part.length > 1);
-    if (!clean.length) return toast('This itinerary has no usable line.');
+    if (!clean.length) return toast('Cet itinéraire n’a pas de ligne utilisable.');
     onEdit();
     name.value = title ?? '';
     const sportOf = disciplineOf(activity) ?? (isDiscipline(activity) && activity);

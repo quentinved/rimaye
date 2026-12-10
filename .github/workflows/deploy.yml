@@ -42,7 +42,8 @@ jobs:
       - name: Build the server for the VM
         run: ./deploy/build-linux.sh
       - name: Deploy secrets from Whisper
-        uses: quentinved/whisper@main
+        # A commit, not the branch: this step holds the passphrase, and a branch can move under it.
+        uses: quentinved/whisper@ee251c63c53cc216e18f266ab3a3cbc3d619440b
         with:
           passphrase: ${{ secrets.WHISPER_PASSPHRASE }}
           working-directory: deploy

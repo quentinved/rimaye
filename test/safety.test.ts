@@ -31,7 +31,7 @@ test('level: the grade decides, and what makes it harder is said', () => {
   assert.equal(easy.rank, 0);
   const exposed = level({ activities: ['skitouring'], ratings: { ski_rating: '2.3', ski_exposition: 'E3' } });
   assert.equal(exposed.rank, 2);
-  assert.match(exposed.why.join(' '), /fatal/);
+  assert.match(exposed.why.join(' '), /mortelle/);
   assert.equal(level({ activities: ['hiking'], ratings: { hiking_rating: 'T2' } }).rank, 0);
   assert.equal(level({ activities: ['hiking'], ratings: { hiking_rating: 'T2' }, height_diff_up: 1500 }).rank, 1);
   assert.equal(level({ activities: ['hiking'], ratings: { hiking_rating: 'T4' } }).rank, 2);
@@ -43,7 +43,7 @@ test('level: the grade decides, and what makes it harder is said', () => {
   assert.equal(level({ activities: ['hike'] }).rank, null); // a drawn line: nothing grades it
   assert.match(
     level({ activities: ['mountain_biking'], ratings: { mtb_down_rating: 'V3' } }).why.join(' '),
-    /V3 on a scale of V1 to V5/,
+    /V3, sur une échelle de V1 à V5/,
   );
 });
 
@@ -51,7 +51,7 @@ test('a summer path under winter snow is no beginner terrain, whatever its grade
   const doc = { activities: ['hiking'], ratings: { hiking_rating: 'T2' }, elevation_max: 2500 };
   const cold = brief(doc, { date: winter }).level;
   assert.equal(cold.rank, 1);
-  assert.match(cold.why.join(' '), /winter route/);
+  assert.match(cold.why.join(' '), /itinéraire d’hiver/);
   assert.equal(brief(doc, { date: summer }).level.rank, 0);
 });
 
@@ -86,10 +86,13 @@ test('a line the terrain model gave nothing for says nothing about its slopes', 
   const stats = { steepest: 0, hours: 3, max: 0, gain: 0 };
   assert.equal(terrainOf([], stats), null);
   const b = brief({ activities: ['skitouring'], ratings: { ski_rating: '2.1' } }, { terrain: null, date: winter });
-  assert.ok(!b.cautions.some((c) => /stays under 30°/.test(c.text)));
+  assert.ok(!b.cautions.some((c) => /reste sous 30°/.test(c.text)));
   // When it did read the line, the brief says how closely.
   const read = brief({ activities: ['skitouring'] }, { terrain: flat(3), date: winter });
-  assert.match(read.cautions.find((c) => c.title === 'Slopes above the line')?.text ?? '', /every 20 m or so/);
+  assert.match(
+    read.cautions.find((c) => c.title === 'Des pentes au-dessus de la ligne')?.text ?? '',
+    /tous les 20 m environ/,
+  );
 });
 
 test('a ski tour: transceiver, shovel and probe first, avalanche terrain named', () => {
@@ -118,20 +121,20 @@ test('a ski tour: transceiver, shovel and probe first, avalanche terrain named',
   assert.equal(family(doc), 'snow');
   assert.deepEqual(
     b.kit.slice(0, 3).map((k) => k.name),
-    ['Avalanche transceiver (DVA)', 'Shovel', 'Probe'],
+    ['DVA (détecteur de victimes d’avalanche)', 'Pelle', 'Sonde'],
   );
   const [first] = b.cautions;
   assert.ok(first);
-  assert.equal(first.title, 'Avalanche terrain');
-  assert.match(first.text, /1\.2 km.*facing E.*steepest 36°/);
-  assert.ok(titles(b).includes('Read the avalanche bulletin'));
+  assert.equal(first.title, 'Terrain avalancheux');
+  assert.match(first.text, /1\.2 km.*orientées E.*36° au plus raide/);
+  assert.ok(titles(b).includes('Lis le bulletin d’avalanche'));
   // A helmet is not optional on skis or on a T4 hike; on snowshoes it is listed, for steep ground.
-  assert.ok(musts(b).includes('Helmet'));
+  assert.ok(musts(b).includes('Casque'));
   assert.ok(
-    musts(brief({ activities: ['hiking'], ratings: { hiking_rating: 'T4' } }, { date: summer })).includes('Helmet'),
+    musts(brief({ activities: ['hiking'], ratings: { hiking_rating: 'T4' } }, { date: summer })).includes('Casque'),
   );
   const shoes = brief({ activities: ['snowshoeing'], ratings: {} }, { date: winter });
-  assert.ok(shoes.kit.some((k) => k.name === 'Helmet') && !musts(shoes).includes('Helmet'));
+  assert.ok(shoes.kit.some((k) => k.name === 'Casque') && !musts(shoes).includes('Casque'));
   assert.equal(b.level.rank, 1);
   assert.ok(b.bulletin);
 });
@@ -147,10 +150,10 @@ test('a glacier and a steep ski route add their gear', () => {
     { date: winter },
   );
   assert.ok(titles(b).includes('Glacier'));
-  assert.ok(musts(b).some((n) => n.startsWith('Glacier kit')));
-  assert.ok(musts(b).includes('Ice axe and crampons'));
+  assert.ok(musts(b).some((n) => n.startsWith('Matériel de glacier')));
+  assert.ok(musts(b).includes('Piolet et crampons'));
   const unknown = brief({ activities: ['skitouring'], ratings: {}, elevation_max: 3400, live: {} }, { date: winter });
-  assert.ok(titles(unknown).includes('Possibly a glacier'));
+  assert.ok(titles(unknown).includes('Peut-être un glacier'));
   assert.ok(
     !titles(
       brief({ activities: ['skitouring'], elevation_max: 3400, live: { glacier_gear: 'no' } }, { date: winter }),
@@ -161,11 +164,11 @@ test('a glacier and a steep ski route add their gear', () => {
 test('a hike: winter kit when the path is under snow, thunderstorms in summer', () => {
   const doc = { activities: ['hiking'], ratings: { hiking_rating: 'T2' }, elevation_max: 2100 };
   const cold = brief(doc, { date: winter });
-  assert.equal(cold.cautions[0]?.title, 'Under snow at this time of year');
-  assert.ok(musts(cold).includes('Avalanche transceiver (DVA)'));
+  assert.equal(cold.cautions[0]?.title, 'Sous la neige à cette période');
+  assert.ok(musts(cold).includes('DVA (détecteur de victimes d’avalanche)'));
   const warm = brief(doc, { date: summer });
-  assert.ok(!musts(warm).includes('Avalanche transceiver (DVA)'));
-  assert.ok(titles(warm).includes('Afternoon thunderstorms'));
+  assert.ok(!musts(warm).includes('DVA (détecteur de victimes d’avalanche)'));
+  assert.ok(titles(warm).includes('Orages de l’après-midi'));
   assert.ok(!warm.bulletin);
 });
 
@@ -177,8 +180,8 @@ test('daylight: a line longer than the day says so, read from any time zone', ()
     for (const zone of ['Europe/Paris', 'America/Los_Angeles', 'Asia/Tokyo']) {
       process.env.TZ = zone;
       const day = new Date(2026, 0, 15, 12);
-      assert.ok(titles(brief(doc, { terrain: flat(9), date: day })).includes('Longer than today’s daylight'), zone);
-      assert.ok(!titles(brief(doc, { terrain: flat(2), date: day })).some((t) => /daylight|early/i.test(t)), zone);
+      assert.ok(titles(brief(doc, { terrain: flat(9), date: day })).includes('Plus long que le jour'), zone);
+      assert.ok(!titles(brief(doc, { terrain: flat(2), date: day })).some((t) => /jour|tôt/i.test(t)), zone);
     }
   } finally {
     if (tz === undefined) delete process.env.TZ;
@@ -202,7 +205,7 @@ test('weather: Open-Meteo days become warnings', () => {
   const w = weatherOf(meteo);
   assert.deepEqual(
     w.days.map((d) => d.name),
-    ['today', 'tomorrow', 'on Saturday'],
+    ['aujourd’hui', 'demain', 'samedi'],
   );
   assert.equal(w.recentSnow, 29); // two days past and today's forecast
   assert.equal(w.days[1]?.zero, 2800);
@@ -210,12 +213,15 @@ test('weather: Open-Meteo days become warnings', () => {
     { activities: ['skitouring'], ratings: { ski_rating: '2.1' }, elevation_max: 2500 },
     { weather: w, date: winter },
   );
-  for (const t of ['Thunderstorms', 'Fresh snow', 'Strong wind', 'Thaw to the top', 'Very cold'])
+  for (const t of ['Orages', 'Neige fraîche', 'Vent fort', 'Dégel jusqu’en haut', 'Très froid'])
     assert.ok(titles(b).includes(t), t);
-  assert.equal(b.cautions.find((c) => c.title === 'Strong wind')?.tone, 'danger');
-  assert.match(b.cautions.find((c) => c.title === 'Fresh snow')?.text ?? '', /29 cm .*today’s is forecast/);
-  assert.match(b.cautions.find((c) => c.title === 'Very cold')?.text ?? '', /^−18 °C at the top/);
-  assert.ok(b.cautions.findIndex((c) => c.tone === 'watch') > b.cautions.findIndex((c) => c.title === 'Fresh snow')); // danger first
+  assert.equal(b.cautions.find((c) => c.title === 'Vent fort')?.tone, 'danger');
+  assert.match(
+    b.cautions.find((c) => c.title === 'Neige fraîche')?.text ?? '',
+    /29 cm .*celle d’aujourd’hui est une prévision/,
+  );
+  assert.match(b.cautions.find((c) => c.title === 'Très froid')?.text ?? '', /^−18 °C au sommet/);
+  assert.ok(b.cautions.findIndex((c) => c.tone === 'watch') > b.cautions.findIndex((c) => c.title === 'Neige fraîche')); // danger first
   // A forecast that came back without its days adds nothing, and breaks nothing.
   assert.ok(brief({ activities: ['hiking'] }, { weather: { days: [], recentSnow: 0 }, date: summer }).kit.length > 0);
 });
@@ -241,23 +247,28 @@ test('today’s bulletin: its problems are set against the steep parts of the li
     bulletin: { avalancheProblems: [{ problemType: 'wind_slab', aspects, elevation: { lowerBound } }] },
   });
   const hit = dangerCaution(danger(3, ['E', 'SE', 'S'], '2200'), steep);
-  assert.equal(hit.title, 'Avalanche danger today: 3 Considerable');
+  assert.equal(hit.title, 'Risque d’avalanche aujourd’hui\u00a0: 3 Marqué');
   assert.equal(hit.tone, 'danger');
   assert.match(
     hit.text,
-    /Bulletin for Emosson: Wind slab above 2\s200 m facing E SE S\..*are where the bulletin puts the danger.*not a beginner day/,
+    /Bulletin pour Emosson\u00a0: Plaque à vent au-dessus de 2\s200 m en E SE S\..*sont là où le bulletin situe le danger.*pas une journée pour débuter/,
   );
-  assert.match(dangerCaution(danger(2, ['N', 'NW'], '2200'), steep).text, /outside the aspects and altitudes it names/); // other aspects
-  assert.match(dangerCaution(danger(2, ['SE'], '2600'), steep).text, /outside the aspects and altitudes it names/); // higher than the line
+  assert.match(
+    dangerCaution(danger(2, ['N', 'NW'], '2200'), steep).text,
+    /hors des orientations et altitudes qu’il cite/,
+  ); // other aspects
+  assert.match(dangerCaution(danger(2, ['SE'], '2600'), steep).text, /hors des orientations et altitudes qu’il cite/); // higher than the line
   assert.equal(dangerCaution(danger(2, ['SE'], 'treeline'), steep).tone, 'watch');
   // In the brief it takes the place of "read the bulletin"; a region with no snow or no rating keeps the reminder.
   const doc = { activities: ['skitouring'], ratings: { ski_rating: '2.3' }, elevation_max: 2553 };
   const known = titles(brief(doc, { terrain: steep, danger: danger(3, ['SE'], '2200'), date: winter }));
-  assert.ok(known.includes('Avalanche danger today: 3 Considerable') && !known.includes('Read the avalanche bulletin'));
+  assert.ok(
+    known.includes('Risque d’avalanche aujourd’hui\u00a0: 3 Marqué') && !known.includes('Lis le bulletin d’avalanche'),
+  );
   assert.ok(
     titles(
       brief(doc, { terrain: steep, danger: { id: 'x', region: 'x', level: 0, bulletin: null }, date: winter }),
-    ).includes('Read the avalanche bulletin'),
+    ).includes('Lis le bulletin d’avalanche'),
   );
 });
 
@@ -286,24 +297,26 @@ test('a steep aspect too small to name still meets the bulletin that warns of it
     },
   };
   const text = dangerCaution(slab, t).text;
-  assert.match(text, /\(facing NE, N, .*\) are where the bulletin puts the danger/);
-  assert.doesNotMatch(text, /outside the aspects/);
+  assert.match(text, /\(orientées NE, N, .*\) sont là où le bulletin situe le danger/);
+  assert.doesNotMatch(text, /hors des orientations/);
 });
 
 test('recent outings: a route nobody reported on lately says so', () => {
   const route = (recent_outings: { date: string; condition: string }[]): Brief =>
     brief({ activities: ['skitouring'], kind: 'route', recent_outings }, { date: winter });
-  assert.ok(titles(route([])).includes('No recent report'));
+  assert.ok(titles(route([])).includes('Pas de sortie récente'));
   assert.match(
-    route([{ date: '2025-03-08', condition: 'excellent' }]).cautions.find((c) => c.title === 'No recent report')
+    route([{ date: '2025-03-08', condition: 'excellent' }]).cautions.find((c) => c.title === 'Pas de sortie récente')
       ?.text ?? '',
-    /March 2025/,
+    /mars 2025/,
   );
-  assert.ok(titles(route([{ date: '2026-01-12', condition: 'poor' }])).includes('Poor conditions reported'));
-  assert.ok(!titles(route([{ date: '2026-01-12', condition: 'good' }])).some((t) => /report/i.test(t)));
+  assert.ok(titles(route([{ date: '2026-01-12', condition: 'poor' }])).includes('Mauvaises conditions signalées'));
+  assert.ok(
+    !titles(route([{ date: '2026-01-12', condition: 'good' }])).some((t) => /sortie récente|signalées/i.test(t)),
+  );
   assert.ok(
     !titles(brief({ activities: ['hiking'], kind: 'route', recent_outings: [] }, { date: summer })).includes(
-      'No recent report',
+      'Pas de sortie récente',
     ),
   ); // summer path
 });

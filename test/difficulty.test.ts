@@ -39,7 +39,7 @@ test('gradeNames: every grade with what it measures', () => {
     gradeNames({ ski_exposition: 'E1', ski_rating: '2.3', public_transportation_rating: 'good service' }),
     [
       ['Ski', '2.3'],
-      ['Exposure', 'E1'],
+      ['Exposition', 'E1'],
     ],
   );
   assert.deepEqual(gradeNames(null), []);

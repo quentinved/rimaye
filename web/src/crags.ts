@@ -2,6 +2,7 @@
 // would read as one among many. These rules fold the routes of a spot into one marker that says how many there
 // are and how hard.
 import { difficulty } from './difficulty.ts';
+import { aspectLabel } from './geo.ts';
 import type { LngLat } from './geo.ts';
 import type { CragFacts, MapCragFeature, MapDocFeature, MapDocProperties } from './types.ts';
 
@@ -58,7 +59,7 @@ export function crag(routes: MapDocProperties[]): Pick<MapDocProperties, 'n' | '
     n: routes.length,
     grades: grades.filter(Boolean).join(' · '),
     diff: diffs[Math.floor(diffs.length / 2)] ?? 0,
-    title: name ?? `${routes.length} climbing routes`,
+    title: name ?? `${routes.length} voies d’escalade`,
   };
 }
 
@@ -139,74 +140,78 @@ export interface Lent {
 
 // Camptocamp's words for a crag, which ClimbingAway's are turned into (climbingaway.rs), in ours.
 const STYLE: Record<string, string | undefined> = {
-  single: 'Single pitch',
-  multi: 'Multi-pitch',
-  bloc: 'Bouldering',
-  psicobloc: 'Deep water solo',
+  single: 'Couenne',
+  multi: 'Grande voie',
+  bloc: 'Bloc',
+  psicobloc: 'Psicobloc',
 };
 const ROCK: Record<string, string | undefined> = {
-  calcaire: 'Limestone',
-  granit: 'Granite',
-  gres: 'Sandstone',
+  calcaire: 'Calcaire',
+  granit: 'Granit',
+  gres: 'Grès',
   gneiss: 'Gneiss',
-  schiste: 'Schist',
-  basalte: 'Basalt',
-  conglomerat: 'Conglomerate',
-  pouding: 'Puddingstone',
+  schiste: 'Schiste',
+  basalte: 'Basalte',
+  conglomerat: 'Conglomérat',
+  pouding: 'Poudingue',
   quartzite: 'Quartzite',
   rhyolite: 'Rhyolite',
-  craie: 'Chalk',
+  craie: 'Craie',
   mollasse_calcaire: 'Molasse',
   trachyte: 'Trachyte',
   migmatite: 'Migmatite',
-  artificial: 'Artificial',
-};
-const WALK: Record<string, string | undefined> = {
-  'sur du plat': 'flat',
-  'en montée': 'uphill',
-  'en montée facile': 'gently uphill',
-  'en montée raide': 'steeply uphill',
-  'en descente': 'downhill',
-  'en descente raide': 'steeply downhill',
+  artificial: 'Artificiel',
 };
 const BASE: Record<string, string | undefined> = {
-  confortable: 'comfortable at the foot',
-  correct: 'fine at the foot',
-  accidenté: 'uneven at the foot',
-  dangereux: 'dangerous at the foot',
+  confortable: 'pied des voies confortable',
+  correct: 'pied des voies correct',
+  accidenté: 'pied des voies accidenté',
+  dangereux: 'pied des voies dangereux',
 };
 const KIDS: Record<string, string | undefined> = {
-  very_safe: 'Very safe at the foot',
-  safe: 'Safe at the foot',
-  dangerous: 'Unsafe at the foot',
-  very_dangerous: 'Dangerous at the foot',
+  very_safe: 'Pied des voies très sûr',
+  safe: 'Pied des voies sûr',
+  dangerous: 'Pied des voies peu sûr',
+  very_dangerous: 'Pied des voies dangereux',
 };
 const RAIN: Record<string, string | undefined> = {
-  exposed: 'Gets wet',
-  partly_protected: 'Partly sheltered',
-  protected: 'Sheltered',
-  inside: 'Under a roof',
+  exposed: 'Exposé à la pluie',
+  partly_protected: 'En partie abrité',
+  protected: 'Abrité',
+  inside: 'Sous un toit',
 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// The same months as people read them.
+const MONTH_NAMES = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
 
 const said = (words: Record<string, string | undefined>, list: readonly string[] | undefined): string =>
   (list ?? []).map((w) => words[w] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(' · ');
 
-/** "10–30 min on foot, flat, uneven at the foot". */
+/** "10–30 min à pied, sur du plat, pied des voies accidenté". */
 export function walkOf(f: CragFacts): string {
   const [lo, hi] = f.approach ?? [];
-  const time = lo == null ? '' : `${lo === hi || hi == null ? lo : `${lo}–${hi}`} min on foot`;
-  const how = [f.walk && (WALK[f.walk] ?? f.walk), f.base && (BASE[f.base] ?? f.base)].filter(Boolean);
+  const time = lo == null ? '' : `${lo === hi || hi == null ? lo : `${lo}–${hi}`} min à pied`;
+  const how = [f.walk, f.base && (BASE[f.base] ?? f.base)].filter(Boolean);
   return [time, ...how].filter(Boolean).join(', ');
 }
 
-/** The best months, in a row where they follow on: "Apr–Jun, Sep–Oct". */
+/** The best months, in a row where they follow on: "avril–juin, septembre–octobre". */
 export function monthsOf(months: readonly string[] | undefined): string {
   const at = MONTHS.map((m) => (months ?? []).includes(m));
-  const name = (i: number): string => {
-    const m = MONTHS[i] ?? '';
-    return m.charAt(0).toUpperCase() + m.slice(1);
-  };
+  const name = (i: number): string => MONTH_NAMES[i] ?? '';
   const runs: string[] = [];
   for (let i = 0; i < 12; i++) {
     if (!at[i] || at[i - 1]) continue;
@@ -221,12 +226,12 @@ export function monthsOf(months: readonly string[] | undefined): string {
 export function factRows(f: CragFacts): [label: string, text: string][] {
   const rows: [string, string][] = [
     ['Style', said(STYLE, f.styles)],
-    ['Rock', said(ROCK, f.rock)],
-    ['Faces', (f.faces ?? []).join(' ')],
-    ['Approach', walkOf(f)],
-    ['Children', f.kids ? (KIDS[f.kids] ?? f.kids) : ''],
-    ['Rain', f.rain ? (RAIN[f.rain] ?? f.rain) : ''],
-    ['Best months', monthsOf(f.months)],
+    ['Rocher', said(ROCK, f.rock)],
+    ['Orientation', (f.faces ?? []).map(aspectLabel).join(' ')],
+    ['Approche', walkOf(f)],
+    ['Enfants', f.kids ? (KIDS[f.kids] ?? f.kids) : ''],
+    ['Pluie', f.rain ? (RAIN[f.rain] ?? f.rain) : ''],
+    ['Meilleurs mois', monthsOf(f.months)],
   ];
   return rows.filter(([, text]) => text !== '');
 }

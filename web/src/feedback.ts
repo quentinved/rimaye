@@ -8,13 +8,13 @@ export function createFeedback(): void {
   dialog.className = 'feedback glass';
   dialog.setAttribute('aria-labelledby', 'feedback-title');
   dialog.innerHTML = `<form>
-    <header><h2 id="feedback-title">Send feedback</h2><button type="button" class="icon-btn" data-close aria-label="Close">${ICON.close}</button></header>
-    <p class="lead">Rimaye is in beta. Tell us what is broken, what is missing or what you like: every message is read. What we take up goes on the public roadmap in our own words; your message and email stay private.</p>
-    <label class="field"><span>Your message</span><textarea name="message" required maxlength="4000" rows="6" autofocus placeholder="What happened, or what would you like?"></textarea></label>
-    <label class="field"><span>Your email, if you would like an answer</span><input name="email" type="email" maxlength="254" autocomplete="email" placeholder="Optional"></label>
-    <p class="footnote">Sent with the address of what is on your screen, so we can open it too.</p>
+    <header><h2 id="feedback-title">Donne ton avis</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${ICON.close}</button></header>
+    <p class="lead">Rimaye est en bêta. Dis-nous ce qui est cassé, ce qui manque ou ce qui te plaît\u00a0: chaque message est lu. Ce que nous retenons va sur la feuille de route publique, avec nos mots\u202f; ton message et ton email restent privés.</p>
+    <label class="field"><span>Ton message</span><textarea name="message" required maxlength="4000" rows="6" autofocus placeholder="Que s’est-il passé, ou qu’aimerais-tu\u202f?"></textarea></label>
+    <label class="field"><span>Ton email, si tu veux une réponse</span><input name="email" type="email" maxlength="254" autocomplete="email" placeholder="Facultatif"></label>
+    <p class="footnote">Envoyé avec l’adresse de ce que tu as à l’écran, pour que nous puissions l’ouvrir aussi. Gardé 12 mois au plus : <a href="/about/fr/#legal" target="_blank" rel="noopener">ce que Rimaye garde</a>.</p>
     <p class="feedback-error" role="alert" hidden></p>
-    <div class="button-row"><button type="button" class="pill" data-close>Cancel</button><button class="pill primary">Send</button></div>
+    <div class="button-row"><button type="button" class="pill" data-close>Annuler</button><button class="pill primary">Envoyer</button></div>
   </form>`;
   document.body.append(dialog);
   const form = $<HTMLFormElement>('form', dialog);
@@ -46,10 +46,10 @@ export function createFeedback(): void {
       .then(() => {
         form.reset();
         dialog.close();
-        toast('Thank you: your message is sent');
+        toast('Merci\u00a0: ton message est envoyé');
       })
       .catch((err: unknown) => {
-        error.textContent = `Not sent: ${err instanceof Error ? err.message : String(err)}. Your message is still here, try again in a moment.`;
+        error.textContent = `Pas envoyé\u00a0: ${err instanceof Error ? err.message : String(err)}. Ton message est toujours là, réessaie dans un instant.`;
         error.hidden = false;
       })
       .finally(() => (send.disabled = false));

@@ -71,9 +71,9 @@ pub async fn hiking_profile(Query(q): Query<ProfileQuery>) -> Result<Json<Value>
     }
     let made = upload(q.sac).await.map_err(|e| {
         error!(error = %e, "brouter profile");
-        ApiError(StatusCode::BAD_GATEWAY, "BRouter did not answer".into())
+        ApiError(StatusCode::BAD_GATEWAY, "BRouter n’a pas répondu".into())
     })?;
-    let id = made.ok_or_else(|| ApiError(StatusCode::BAD_GATEWAY, "BRouter refused the profile".into()))?;
+    let id = made.ok_or_else(|| ApiError(StatusCode::BAD_GATEWAY, "BRouter a refusé le profil".into()))?;
     ids.insert(q.sac, (Instant::now(), id.clone()));
     Ok(Json(json!({ "profile": id })))
 }

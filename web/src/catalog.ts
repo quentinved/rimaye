@@ -2,6 +2,7 @@
 // the detail view.
 import {
   $,
+  $$,
   closest,
   escapeHtml,
   toast,
@@ -30,19 +31,22 @@ import {
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
+import { press } from './controls.ts';
+import type { ProjectLine } from './project.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
+  aspectLabel,
   disciplineOf,
   driveLinks,
   facing,
   formatDuration,
   frameRelief,
   lineLength,
-  lineParts,
   resample,
   viewBearing,
 } from './geo.ts';
 import { terrainAt } from './terrain.ts';
+import { trackParts } from './track.ts';
 import { waysUp } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
@@ -159,6 +163,8 @@ export interface CatalogFilters {
 export interface CatalogOptions {
   profile: Profile;
   planner: Planner;
+  /** The open itinerary is put in the project of the Saved tab. */
+  toProject: (line: ProjectLine) => void;
   places: Places;
   filters: () => CatalogFilters;
   navigate: Navigate;
@@ -193,7 +199,7 @@ const ref = (d: DocLink): string => `${d.source}/${d.kind}/${d.id}`;
 const link = ({ source, kind, id, title }: MapDocProperties): DocLink => ({ source, kind, id, title });
 const cragTip = (p: MapCragProperties, hint: string): string =>
   `<i class="tip-bar" style="background:${activityColor(p.activity)}"></i>
-  <small class="tip-kind" style="color:${activityColor(p.activity)}">${p.n ? `Crag · ${p.n} routes` : 'Crag'}${sourceBadge(p.source, true)}</small>
+  <small class="tip-kind" style="color:${activityColor(p.activity)}">${p.n ? `Site d’escalade · ${p.n} voies` : 'Site d’escalade'}${sourceBadge(p.source, true)}</small>
   <b>${escapeHtml(p.title)}</b>
   ${p.grades ? `<span class="facts"><span>${escapeHtml(p.grades)}</span></span>` : ''}
   <small class="tip-hint">${escapeHtml(hint)}</small>`;
@@ -212,12 +218,26 @@ const fromMap = (p: MapDocProperties): CardDoc => ({
 export const noLineText = (d: { source: string; kind: string }): string => {
   const site = d.source === 'skitour' ? 'Skitour' : 'Camptocamp';
   return d.kind === 'outing'
-    ? `No GPX for this one: its author did not add a GPS track on ${site}.`
-    : `No GPX for this one: nobody has drawn its line on ${site} yet.`;
+    ? `Pas de GPX pour celle-ci\u00a0: son auteur n’a pas ajouté de trace GPS sur ${site}.`
+    : `Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur ${site}.`;
 };
 
 // Camptocamp marks how complete a page is; from "medium" on, an outing's author wrote what they did.
 const WRITTEN = ['medium', 'fine', 'great'];
+// Camptocamp's marks for the snow as people read them: how good it is, then how much there is.
+const SNOW: Record<string, [quality: string, cover: string] | undefined> = {
+  excellent: ['excellente', 'excellent'],
+  good: ['bonne', 'bon'],
+  average: ['moyenne', 'moyen'],
+  poor: ['médiocre', 'médiocre'],
+  awful: ['exécrable', 'exécrable'],
+};
+const SIGNS: Record<string, string | undefined> = {
+  danger_sign: 'signes de danger',
+  recent_avalanche: 'avalanche récente',
+  natural_avalanche: 'avalanche naturelle',
+  accidental_avalanche: 'avalanche accidentelle',
+};
 
 // What a card's document holds, as quiet icons: its photos when the count is known (a thumbnail says it
 // otherwise), its line, a written report, the conditions its author rated. Only a missing line is said.
@@ -229,16 +249,16 @@ function holds(d: CardDoc): string {
   const has = (icon: string, said: string, shown = ''): string =>
     `<span class="has" title="${said}">${icon}<span class="sr-only">${said}</span>${shown && `<span aria-hidden="true">${shown}</span>`}</span>`;
   return [
-    n > 0 && has(ICON.photo, n === 1 ? 'One photo' : `${n} photos`, String(n)),
-    d.has_line && has(ICON.route, d.kind === 'outing' ? 'Has a GPX track' : 'Has a GPX line'),
-    written && has(ICON.report, 'Its author wrote a report'),
+    n > 0 && has(ICON.photo, n === 1 ? 'Une photo' : `${n} photos`, String(n)),
+    d.has_line && has(ICON.route, d.kind === 'outing' ? 'Avec une trace GPX' : 'Avec une ligne GPX'),
+    written && has(ICON.report, 'Son auteur a écrit un compte rendu'),
     cond &&
       has(
         `<i class="dot" style="background:${cond.color}"></i>`,
-        `${cond.label} conditions, as rated by the author of this outing`,
+        `Conditions ${cond.label.toLowerCase()}, d’après l’auteur de cette sortie`,
         cond.label,
       ),
-    d.has_line === false && '<span class="no-gpx">No GPX line</span>',
+    d.has_line === false && '<span class="no-gpx">Pas de ligne GPX</span>',
   ]
     .filter(Boolean)
     .join('');
@@ -248,7 +268,7 @@ export function card(d: CardDoc): string {
   const color = activityColor(d.activities?.[0]);
   const sub =
     d.kind === 'outing'
-      ? [relDays(d.date), d.author && `by ${escapeHtml(d.author)}`].filter(Boolean).join(' · ')
+      ? [relDays(d.date), d.author && `par ${escapeHtml(d.author)}`].filter(Boolean).join(' · ')
       : [escapeHtml(activityLabel(d.activities?.[0] ?? '')), escapeHtml(d.areas?.[0] ?? '')]
           .filter(Boolean)
           .join(' · ');
@@ -274,7 +294,19 @@ const plainSummary = (s: string | null | undefined): string =>
 
 export function createCatalog(
   map: MapLibreMap,
-  { profile, planner, places, filters, navigate, taken, photoAt, showPhotos, wish, flyingSites }: CatalogOptions,
+  {
+    profile,
+    planner,
+    toProject,
+    places,
+    filters,
+    navigate,
+    taken,
+    photoAt,
+    showPhotos,
+    wish,
+    flyingSites,
+  }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
   let tip: Popup | null = null;
@@ -330,10 +362,11 @@ export function createCatalog(
       for (const { properties: p } of [...data.features, ...(spots?.features ?? [])])
         p.diff = difficulty(p.activity ?? undefined, p.grade);
       if (spots) data.features = withoutCragRoutes(data.features, spots.features);
+      data.features = data.features.filter((f) => inStep(f.properties.diff));
       if (!overview) ({ features: data.features, routes: crags } = foldCrags(data.features));
       geojsonSource(map, overview ? 'catalog-overview' : 'catalog').setData({
         type: 'FeatureCollection',
-        features: [...data.features, ...(spots?.features ?? [])],
+        features: [...data.features, ...(spots?.features ?? []).filter((f) => inStep(f.properties.diff))],
       });
       geojsonSource(map, overview ? 'catalog' : 'catalog-overview').setData(EMPTY);
     } catch (err) {
@@ -351,14 +384,14 @@ export function createCatalog(
   // phones, where the map is too small for it.
   $('#explore-hint').insertAdjacentHTML(
     'beforebegin',
-    '<details class="lines-fold"><summary>What the line colours mean</summary><div class="lines-legend"></div></details>',
+    '<details class="lines-fold"><summary>Ce que disent les couleurs des lignes</summary><div class="lines-legend"></div></details>',
   );
   // Below it, what the round marks are: a white circle is a group seen from afar, a badge is a climbing spot.
   const crag = `<svg viewBox="0 0 24 24" aria-hidden="true">${CRAG_ICON.rock.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
   const marks = (acts: string): string =>
-    `<div class="legend marks"><span><i class="mark-cluster">12</i>Several itineraries close together: zoom in to see them</span>${
+    `<div class="legend marks"><span><i class="mark-cluster">12</i>Plusieurs itinéraires proches\u00a0: zoome pour les voir</span>${
       /climbing|snow_ice/.test(acts)
-        ? `<span><i class="mark-crag">${crag}</i>A crag: open it for its routes. Its colour is their middle grade</span>`
+        ? `<span><i class="mark-crag">${crag}</i>Un site d’escalade\u00a0: ouvre-le pour ses voies. Sa couleur est leur cotation médiane</span>`
         : ''
     }</div>`;
   // Drawn again only when the activities change: a map move must not close the grades someone opened.
@@ -366,8 +399,24 @@ export function createCatalog(
   const showLegend = (acts: string): void => {
     if (acts === legendFor) return;
     legendFor = acts;
-    document.querySelectorAll('.lines-legend').forEach((el) => (el.innerHTML = legend(acts.split(',')) + marks(acts)));
+    for (const el of $$('.lines-legend')) el.innerHTML = legend(acts.split(','), onlySteps, marks(acts));
   };
+  // The steps the legend keeps, on the map and in Explore's lists; none is all of them, every chip lit (`press`).
+  // Not kept from one visit to the next: lines missing with nothing in sight to say why would look broken.
+  // shortcut: sorted out here from what the server sent under its caps (1 500 lines on the map, 100 cards in a
+  // list), so a crowded view can hold more of a step than it shows; a `diff` param on /api/map and /api/search
+  // when that is felt.
+  let onlySteps = new Set<number>();
+  const inStep = (diff: number | undefined): boolean => !onlySteps.size || onlySteps.has(diff ?? 0);
+  document.addEventListener('click', (e) => {
+    const step = closest(e, '.lines-legend [data-diff]')?.dataset.diff;
+    if (step === undefined) return;
+    onlySteps = press(onlySteps, +step, DIFFICULTY.length);
+    for (const b of $$('.lines-legend [data-diff]'))
+      b.setAttribute('aria-pressed', String(inStep(Number(b.dataset.diff))));
+    void refreshMap();
+    void refreshExplore();
+  });
 
   // ---- Hover and click on the map ----
   const setHover = (id: string | number | null): void => {
@@ -405,9 +454,18 @@ export function createCatalog(
   function dimOthers(on: boolean): void {
     const keep: ExpressionSpecification =
       selected || !spotlit.length ? hovered : ['any', hovered, ['boolean', ['feature-state', 'spot'], false]];
+    // The open itinerary's line on the map, and the one it borrowed, are its track as stored: the tidied one
+    // is drawn in their place.
+    const from = selected?.line_from;
+    const mine = selected?.line
+      ? [selected, ...(from ? [{ source: selected.source, kind: from.kind, id: from.id }] : [])].map(featureId)
+      : [];
     for (const [layer, [prop, faint]] of Object.entries(DIM)) {
       lit[layer] ??= map.getPaintProperty(layer, prop);
-      const dim: ExpressionSpecification = ['case', keep, 1, faint];
+      const dim: ExpressionSpecification =
+        mine.length && prop === 'line-opacity'
+          ? ['case', ['in', ['id'], ['literal', mine]], 0, keep, 1, faint]
+          : ['case', keep, 1, faint];
       // A value that follows the zoom must keep following it: the tiles already drawn hold a zoom binder, and
       // MapLibre throws on every frame ("interpolationFactor is not a function") if it gets a flat one.
       const byZoom = JSON.stringify(lit[layer] ?? null).includes('["zoom"]');
@@ -429,7 +487,7 @@ export function createCatalog(
   function pick(
     lngLat: LngLatLike,
     hits: MapDocProperties[],
-    heading = `${hits.length} itineraries here, choose one`,
+    heading = `${hits.length} itinéraires ici, choisis-en un`,
   ): void {
     const html = `<small class="tip-kind">${escapeHtml(heading)}</small>${hits.map((p) => card(fromMap(p))).join('')}`;
     // Phones: the bottom sheet would cover a popup on the map, so the choices take the sheet (Back leaves them).
@@ -499,7 +557,7 @@ export function createCatalog(
     const p = f.properties;
     if (p.kind === 'crag') {
       lightCard(null);
-      return showTip(e.lngLat, cragTip(p, takes ?? 'Click for its page: grades, routes, topos'));
+      return showTip(e.lngLat, cragTip(p, takes ?? 'Clique pour sa page\u00a0: cotations, voies, topos'));
     }
     const cond = CONDITIONS[p.condition ?? ''];
     const crag = (p.n ?? 0) > 1;
@@ -507,24 +565,24 @@ export function createCatalog(
     const hint =
       takes ??
       (hits.length > 1
-        ? `${hits.length} itineraries here · click to choose`
+        ? `${hits.length} itinéraires ici · clique pour choisir`
         : crag
-          ? 'Click for the list of its routes, easiest first'
+          ? 'Clique pour la liste de ses voies, la plus facile d’abord'
           : selected && ref(selected) === ref(p)
-            ? 'Open now · click the map beside it to unselect'
+            ? 'Ouvert · clique sur la carte à côté pour désélectionner'
             : p.line
-              ? 'Click to open · line, profile, fly-over'
-              : 'Click to open');
+              ? 'Clique pour ouvrir · ligne, profil, survol'
+              : 'Clique pour ouvrir');
     const kind = crag
-      ? `${p.activity === 'rock_climbing' ? 'Crag' : 'Climbing spot'} · ${p.n} routes`
+      ? `${p.activity === 'rock_climbing' ? 'Site d’escalade' : 'Secteur de grimpe'} · ${p.n} voies`
       : p.kind === 'outing'
-        ? ['Outing', relDays(p.date), p.author && `by ${p.author}`].filter(Boolean).join(' · ')
-        : `${activityLabel(p.activity ?? '')} itinerary`;
+        ? ['Sortie', relDays(p.date), p.author && `par ${p.author}`].filter(Boolean).join(' · ')
+        : ['Itinéraire', activityLabel(p.activity ?? '')].filter(Boolean).join(' · ');
     const photo = crag ? null : covers.get(ref(p));
     const html = `${photo ? `<img class="tip-photo" src="${escapeHtml(photo)}" alt="">` : ''}<i class="tip-bar" style="background:${activityColor(p.activity)}"></i>
       <small class="tip-kind" style="color:${activityColor(p.activity)}">${escapeHtml(kind)}${sourceBadge(p.source, true)}</small>
       <b>${escapeHtml(p.title)}</b>
-      <span class="facts">${crag ? (p.grades ? `<span>${escapeHtml(p.grades)}</span>` : '') : facts(fromMap(p))}${cond ? `<span><i class="dot" style="background:${cond.color}"></i>Reported: ${cond.label}</span>` : ''}</span>
+      <span class="facts">${crag ? (p.grades ? `<span>${escapeHtml(p.grades)}</span>` : '') : facts(fromMap(p))}${cond ? `<span><i class="dot" style="background:${cond.color}"></i>Conditions\u00a0: ${cond.label.toLowerCase()}</span>` : ''}</span>
       ${crag || p.line ? '' : `<span class="tip-none">${noLineText(p)}</span>`}
       <small class="tip-hint">${escapeHtml(hint)}</small>`;
     showTip(e.lngLat, html);
@@ -572,7 +630,7 @@ export function createCatalog(
     if (place) return void places.open({ source: place.source, id: place.id }, { fly: false });
     if (hits.length > 1) {
       const c = found.length === 1 ? found[0]?.properties : null;
-      return pick(e.lngLat, hits, c ? `${c.title} · ${c.n} routes${c.grades ? ` · ${c.grades}` : ''}` : undefined);
+      return pick(e.lngLat, hits, c ? `${c.title} · ${c.n} voies${c.grades ? ` · ${c.grades}` : ''}` : undefined);
     }
     // Even a line already on screen gets the camera brought round to it: the view it was clicked in rarely shows it.
     const [hit] = hits;
@@ -681,20 +739,30 @@ export function createCatalog(
       [viewBbox(map, 1, 60, 60), 60],
       [viewBbox(map, 1, 150, 150), 150],
     ];
+    // A step picked in the legend is sorted out here: the most the API gives is asked for, to have enough left.
+    const most = (n: number): number => (onlySteps.size ? 100 : n);
     const outingsIn = (box: string, since?: string): Promise<DocCard[]> =>
       api<DocCard[]>(
         '/api/search',
-        { bbox: box, act: f.act, kind: 'outing', since, sort: 'date', limit: 12, ...f.doc },
+        { bbox: box, act: f.act, kind: 'outing', since, sort: 'date', limit: most(12), ...f.doc },
         abort.signal,
       );
     const skeleton = '<div class="card ghost"></div>'.repeat(3);
     if (!routesEl.children.length) routesEl.innerHTML = skeleton;
     if (!outingsEl.children.length) outingsEl.innerHTML = skeleton;
     try {
-      const [routes, recent] = await Promise.all([
-        api<DocCard[]>('/api/search', { bbox, act: f.act, kind: 'route', limit: routeLimit, ...f.doc }, abort.signal),
+      const [inView, recent] = await Promise.all([
+        api<DocCard[]>(
+          '/api/search',
+          { bbox, act: f.act, kind: 'route', limit: most(routeLimit), ...f.doc },
+          abort.signal,
+        ),
         outingsIn(around, f.recentSince),
       ]);
+      const kept = (d: DocCard): boolean => inStep(difficulty(d.activities?.[0], d.grade));
+      const matches = inView.filter(kept);
+      const routes = matches.slice(0, routeLimit);
+      const more = routeLimit < 100 && (onlySteps.size ? matches.length > routeLimit : inView.length === routeLimit);
       let outings = recent;
       let reach = 0;
       for (const [box, km] of recent.length ? [] : wider) {
@@ -704,7 +772,9 @@ export function createCatalog(
           break;
         }
       }
-      const filtered = Object.values(f.doc).some((v) => v != null && v !== '');
+      const found = outings.length;
+      outings = outings.filter(kept).slice(0, 12);
+      const filtered = onlySteps.size > 0 || Object.values(f.doc).some((v) => v != null && v !== '');
       const known = (d: DocCard): CardDoc => ({ ...d, photo: d.photo ?? covers.get(ref(d)) });
       shown.clear();
       for (const d of [...routes, ...outings]) {
@@ -713,21 +783,19 @@ export function createCatalog(
       }
       routesEl.innerHTML = routes.length
         ? routes.map((d) => card(known(d))).join('') +
-          (routes.length === routeLimit && routeLimit < 100
-            ? '<button type="button" class="pill more" data-more-routes>Show more itineraries</button>'
-            : '')
-        : `<p class="empty">No itineraries ${filtered ? 'match your filters' : 'for this activity'} in view.</p>`;
-      const matching = filtered ? 'matching your filters ' : '';
+          (more ? '<button type="button" class="pill more" data-more-routes>Voir plus d’itinéraires</button>' : '')
+        : `<p class="empty">Aucun itinéraire ${filtered ? 'dans tes filtres' : 'pour cette activité'} dans cette vue.</p>`;
+      const matching = filtered ? 'dans tes filtres ' : '';
       outingsEl.innerHTML = outings.length
         ? (reach
-            ? `<p class="empty">None ${matching}within 20 km in the last ${f.recentDays} days: the latest ${reach === 20 ? 'before that' : `within ${reach} km`}.</p>`
+            ? `<p class="empty">Aucune sortie ${matching}à moins de 20 km ces ${f.recentDays} derniers jours\u00a0: voici les dernières ${reach === 20 ? 'd’avant' : `à moins de ${reach} km`}.</p>`
             : '') + outings.map((d) => card(known(d))).join('')
-        : `<p class="empty">No outings ${matching}reported within 150 km.</p>`;
+        : `<p class="empty">${found ? 'Aucune des dernières sorties autour n’a la difficulté choisie.' : `Aucune sortie ${matching}à moins de 150 km.`}</p>`;
       peek(null); // its card was just replaced
       watchCovers();
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
-      routesEl.innerHTML = `<p class="empty">The itinerary catalogue is offline (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
+      routesEl.innerHTML = `<p class="empty">Le catalogue d’itinéraires est hors ligne (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
       outingsEl.innerHTML = '';
     }
   }
@@ -770,17 +838,17 @@ export function createCatalog(
       const wished = wish(q);
       // No answer is not the same as nothing found: the static copy of the site has no index to ask.
       const none = asked
-        ? 'Nothing by that name in the mountain index. Try a summit, a hut, a valley or a route name.'
-        : 'The mountain index cannot be reached from this address.';
+        ? 'Rien de ce nom dans l’index des montagnes. Essaie un sommet, un refuge, une vallée ou le nom d’un itinéraire.'
+        : 'L’index des montagnes est injoignable depuis cette adresse.';
       box.innerHTML = `
         ${wished}
-        ${found.length ? `<h3>Mountains and places</h3>${found.map(places.row).join('')}` : ''}
+        ${found.length ? `<h3>Montagnes et lieux</h3>${found.map(places.row).join('')}` : ''}
         ${flying}
-        ${routes.length ? `<h3>Itineraries</h3>${routes.map(card).join('')}` : ''}
-        ${outings.length ? `<h3>Outings</h3>${outings.map(card).join('')}` : ''}
+        ${routes.length ? `<h3>Itinéraires</h3>${routes.map(card).join('')}` : ''}
+        ${outings.length ? `<h3>Sorties</h3>${outings.map(card).join('')}` : ''}
         ${docs ? '' : '<div class="card ghost"></div><div class="card ghost"></div>'}
         ${!docs || docs.length || found.length || flying || wished ? '' : `<p class="empty">${none}</p>`}
-        <button type="button" class="place-row" data-place="${escapeHtml(q)}">${ICON.search}<span>Look for “${escapeHtml(q)}” on the world map (towns, streets: OpenStreetMap)</span></button>`;
+        <button type="button" class="place-row" data-place="${escapeHtml(q)}">${ICON.search}<span>Chercher «\u00a0${escapeHtml(q)}\u00a0» sur la carte du monde (villes, rues\u00a0: OpenStreetMap)</span></button>`;
       asOptions(box);
     };
     // Enter may open the first result as soon as places, or a wish, are there (app.ts reads data-q).
@@ -801,7 +869,7 @@ export function createCatalog(
   async function searchPlaces(q: string): Promise<void> {
     try {
       const [hit] = await searchPlace(q);
-      if (!hit) return toast(`No place named “${q}”`);
+      if (!hit) return toast(`Aucun lieu nommé «\u00a0${q}\u00a0»`);
       const [south, north, west, east] = hit.boundingbox;
       const [s, n, w, e] = [Number(south), Number(north), Number(west), Number(east)];
       if (Math.abs(n - s) > 0.05 || Math.abs(e - w) > 0.05)
@@ -815,7 +883,7 @@ export function createCatalog(
       else map.flyTo({ center: [Number(hit.lon), Number(hit.lat)], zoom: 13.5, pitch: 62, duration: 2500 });
       navigate('explore');
     } catch (err) {
-      toast(`Place search failed: ${err instanceof Error ? err.message : String(err)}`);
+      toast(`La recherche de lieux a échoué\u00a0: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -872,7 +940,7 @@ export function createCatalog(
   }
 
   function showSelected(doc: DocDetail, move = true): void {
-    const parts = lineParts(doc.line);
+    const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
       properties: {},
@@ -925,28 +993,34 @@ export function createCatalog(
     const cond = CONDITIONS[doc.condition ?? ''];
     const rows = [
       cond && ['Conditions', `<i class="dot" style="background:${cond.color}"></i>${cond.label}`],
-      live?.snow_quality && ['Snow quality', escapeHtml(live.snow_quality)],
-      live?.snow_quantity && ['Snow cover', escapeHtml(live.snow_quantity)],
-      live?.elevation_up_snow && ['Skis on from', fmtM(live.elevation_up_snow)],
-      live?.elevation_down_snow && ['Skis off at', fmtM(live.elevation_down_snow)],
+      live?.snow_quality && ['Qualité de la neige', escapeHtml(SNOW[live.snow_quality]?.[0] ?? live.snow_quality)],
+      live?.snow_quantity && ['Enneigement', escapeHtml(SNOW[live.snow_quantity]?.[1] ?? live.snow_quantity)],
+      live?.elevation_up_snow && ['Chaussage', fmtM(live.elevation_up_snow)],
+      live?.elevation_down_snow && ['Déchaussage', fmtM(live.elevation_down_snow)],
       live?.avalanche_signs?.length && [
-        'Avalanche signs',
-        escapeHtml(live.avalanche_signs.filter((s) => s !== 'no').join(', ') || 'none seen'),
+        'Signes d’avalanche',
+        escapeHtml(
+          live.avalanche_signs
+            .filter((s) => s !== 'no')
+            .map((s) => SIGNS[s] ?? s)
+            .join(', ') || 'aucun observé',
+        ),
       ],
     ].filter((row): row is string[] => Boolean(row));
     // The mark is the author's own (Camptocamp's condition_rating), so say whose it is and of which day.
+    const scale = Object.values(CONDITIONS).map((c) => c?.label.toLowerCase());
     const how = cond
-      ? `<p class="note">How we know: ${doc.author ? escapeHtml(doc.author) : 'the author of this outing'} rated the conditions <b>${cond.label.toLowerCase()}</b> in their Camptocamp report${doc.date ? ` of ${fmtDate(doc.date, { year: 'always' })}` : ''}, on a scale of ${Object.keys(CONDITIONS).join(', ')}. One person's view of one day, not a forecast.</p>`
+      ? `<p class="note">Comment on le sait\u00a0: ${doc.author ? escapeHtml(doc.author) : 'l’auteur de cette sortie'} a jugé les conditions <b>${cond.label.toLowerCase()}</b> dans son compte rendu Camptocamp${doc.date ? ` du ${fmtDate(doc.date, { year: 'always' })}` : ''}, sur l’échelle ${scale.join(', ')}. L’avis d’une personne, un jour donné\u00a0: pas une prévision.</p>`
       : '';
     return rows.length
-      ? `<section><h3>What they found</h3><dl class="kv">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${how}</section>`
+      ? `<section><h3>Ce qu’ils ont trouvé</h3><dl class="kv">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${how}</section>`
       : '';
   }
 
   function credit(doc: ShownDoc): string {
     const who = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
-    const by = doc.kind === 'outing' && doc.author ? `${escapeHtml(doc.author)} on ${who}` : `${who} contributors`;
-    return `<p class="credit">© ${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Always check conditions and the avalanche bulletin before you go.</p>`;
+    const by = doc.kind === 'outing' && doc.author ? `${escapeHtml(doc.author)} sur ${who}` : `contributeurs ${who}`;
+    return `<p class="credit">© ${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
 
   // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
@@ -955,8 +1029,8 @@ export function createCatalog(
     if (from) {
       const what =
         from.kind === 'route'
-          ? 'the line of its route'
-          : `the GPS track of an outing on ${doc.kind === 'route' ? 'it' : 'the same route'}`;
+          ? 'la ligne de son itinéraire'
+          : `la trace GPS d’une sortie sur ${doc.kind === 'route' ? 'cet itinéraire' : 'le même itinéraire'}`;
       const by = [
         from.kind === 'outing' && from.author,
         from.date && fmtDate(from.date, { year: 'always' }),
@@ -965,18 +1039,18 @@ export function createCatalog(
         .filter(Boolean)
         .map(escapeHtml)
         .join(' · ');
-      return `<p class="note">${doc.kind === 'route' ? 'Nobody has drawn this route’s own line' : 'This outing has no GPS track of its own'}, so the map shows ${what}: <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}"><b>${escapeHtml(from.title)}</b></button> (${by}). Check it against the description.</p>`;
+      return `<p class="note">${doc.kind === 'route' ? 'Personne n’a tracé la ligne de cet itinéraire' : 'Cette sortie n’a pas de trace GPS à elle'}, alors la carte montre ${what}\u00a0: <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}"><b>${escapeHtml(from.title)}</b></button> (${by}). Compare-la à la description.</p>`;
     }
     if (doc.line) return '';
-    if (loading) return '<p class="note">Loading the line…</p>';
+    if (loading) return '<p class="note">Chargement de la ligne…</p>';
     const n = doc.outings_checked;
-    const reports = n === 1 ? 'the one trip report' : `the ${n} latest trip reports`;
+    const reports = n === 1 ? 'La seule sortie' : `Aucune des ${n} dernières sorties`;
     const checked = !n
       ? ''
       : doc.kind === 'route'
-        ? ` None of ${reports} on it has a GPS track either.`
-        : ` None of ${reports} on its route has a GPS track either.`;
-    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} The marker shows where it is; the description says the way.</p>`;
+        ? ` ${reports} sur cet itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`
+        : ` ${reports} sur son itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`;
+    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>`;
   }
 
   // The numbers of an itinerary as labelled tiles, its difficulty first: the word, where it sits on the four
@@ -984,7 +1058,7 @@ export function createCatalog(
   function statTiles(doc: OpenDoc, stats?: ProfileStats): string {
     const d = difficulty(doc.activities?.[0], doc.grade);
     const grades = gradeNames(doc.ratings);
-    if (!grades.length && doc.grade) grades.push(['Grade', doc.grade]);
+    if (!grades.length && doc.grade) grades.push(['Cotation', doc.grade]);
     const up = doc.height_diff_up ?? stats?.gain;
     const top = doc.elevation_max ?? stats?.max;
     const km = stats?.distance ?? doc.live?.route_length;
@@ -992,28 +1066,28 @@ export function createCatalog(
     // Camptocamp's days out ("1", "2"... "10+"): how long, for a route without a line to time.
     const days = doc.live?.durations ?? [];
     const last = days.at(-1);
-    const out = days.length > 1 ? `${days[0]} to ${last} days` : last === '1' ? '1 day' : last && `${last} days`;
+    const out = days.length > 1 ? `${days[0]} à ${last} jours` : last === '1' ? '1 jour' : last && `${last} jours`;
     const tiles = [
-      ['Moving time', stats && `≈ ${formatDuration(stats.hours)}`],
-      ['Takes', !stats && out && escapeHtml(out)],
-      ['Ascent', up && fmtM(up)],
-      ['Highest point', top && fmtM(top)],
+      ['Horaire', stats && `≈ ${formatDuration(stats.hours)}`],
+      ['Durée', !stats && out && escapeHtml(out)],
+      ['Dénivelé', up && fmtM(up)],
+      ['Altitude max', top && fmtM(top)],
       ['Distance', km && fmtKm(km)],
-      ['Faces', doc.orientations?.length && escapeHtml(doc.orientations.join(' '))],
-      ['Steepest slope', stats && `${Math.round(stats.steepest)}°`],
+      ['Orientation', doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' '))],
+      ['Pente max', stats && `${Math.round(stats.steepest)}°`],
     ].filter(([, v]) => v);
     const steps = DIFFICULTY.slice(1)
       .map((s, i) => `<i${i < d ? ' class="on"' : ''} style="background:${s.color}"></i>`)
       .join('');
     return (
       (doc.activities
-        ? `<div class="difficulty"><dt>How hard</dt>
+        ? `<div class="difficulty"><dt>Difficulté</dt>
       <dd><span><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}</span><span class="steps" aria-hidden="true">${steps}</span></dd>
       ${grades.length ? `<dd class="grades">${grades.map(([k, v]) => `<span>${k} <b>${escapeHtml(v)}</b></span>`).join('')}</dd>` : ''}</div>`
         : '') +
       tiles.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') +
       (park
-        ? `<div class="wide"><dt>Starts from</dt><dd>${escapeHtml(park.name)}${park.elevation ? ` · ${fmtM(park.elevation)}` : ''}</dd></div>`
+        ? `<div class="wide"><dt>Départ</dt><dd>${escapeHtml(park.name)}${park.elevation ? ` · ${fmtM(park.elevation)}` : ''}</dd></div>`
         : '')
     );
   }
@@ -1021,13 +1095,13 @@ export function createCatalog(
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
   // else where the line starts (usually the car park, but a hut on a route that begins at one).
   function parkingBlock(doc: ShownDoc): string {
-    const start = lineParts(doc.line)[0]?.[0];
+    const start = trackParts(doc.line)[0]?.[0];
     const rows = doc.parking?.length
       ? doc.parking.map((p) => parkingRow(p.name, p.elevation ? fmtM(p.elevation) : '', [p.lon, p.lat]))
       : start
-        ? [parkingRow('Start of the line', 'No trailhead on record here', start, doc.title)]
+        ? [parkingRow('Début de la ligne', 'Aucun départ connu ici', start, doc.title)]
         : [];
-    return rows.length ? `<section><h3>Where to park</h3>${rows.join('')}</section>` : '';
+    return rows.length ? `<section><h3>Où se garer</h3>${rows.join('')}</section>` : '';
   }
 
   /** Where the car stops: the trailhead nearest the start of the line (the server sends them nearest first),
@@ -1035,10 +1109,10 @@ export function createCatalog(
   function carPark(doc: OpenDoc): { at: LngLat; name: string } | null {
     const [p] = doc.parking ?? [];
     if (p) return { at: [p.lon, p.lat], name: p.name };
-    const start = lineParts(doc.line)[0]?.[0];
-    if (start) return { at: start, name: 'the start of the line' };
+    const start = trackParts(doc.line)[0]?.[0];
+    if (start) return { at: start, name: 'le début de la ligne' };
     return doc.lon !== undefined && doc.lat !== undefined
-      ? { at: [doc.lon, doc.lat], name: doc.title ?? 'the itinerary' }
+      ? { at: [doc.lon, doc.lat], name: doc.title ?? 'l’itinéraire' }
       : null;
   }
 
@@ -1050,18 +1124,18 @@ export function createCatalog(
     if (!park || !box) return;
     const show = (title: string, sub: string, from?: LngLat): void => {
       const { google, apple, waze } = driveLinks(park.at, from);
-      box.innerHTML = `<section><h3>Drive</h3><div class="park"><span><b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small></span>
-        <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a></div></section>`;
+      box.innerHTML = `<section><h3>La route</h3><div class="park"><span><b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small></span>
+        <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Plans</a></div></section>`;
     };
-    show('Finding your position…', `To ${park.name}`);
+    show('Recherche de ta position…', `Vers ${park.name}`);
     const pos = await new Promise<GeolocationPosition | null>((done) =>
       navigator.geolocation.getCurrentPosition(done, () => done(null), { timeout: 10000, maximumAge: 600000 }),
     );
     if (selected !== doc) return;
     // Without a position the links still work: the maps app starts from wherever the phone is.
-    if (!pos) return show('Your position is not available', `The maps app starts from where you are, to ${park.name}`);
+    if (!pos) return show('Ta position n’est pas disponible', `L’app de cartes part de là où tu es, vers ${park.name}`);
     const you: LngLat = [pos.coords.longitude, pos.coords.latitude];
-    show('Finding the road…', `To ${park.name}`, you);
+    show('Recherche de la route…', `Vers ${park.name}`, you);
     try {
       const drive = await driveBetween(you, park.at);
       if (selected !== doc) return;
@@ -1072,14 +1146,14 @@ export function createCatalog(
         geometry: { type: 'LineString', coordinates: road },
       });
       show(
-        `${formatDuration(drive.duration / 3600)} · ${fmtKm(drive.distance)} by car`,
-        `From your position to ${park.name}, OpenStreetMap roads without traffic`,
+        `${formatDuration(drive.duration / 3600)} · ${fmtKm(drive.distance)} en voiture`,
+        `De ta position vers ${park.name}, routes OpenStreetMap, sans le trafic`,
         you,
       );
-      void frameLine([road, ...lineParts(doc.line)]);
+      void frameLine([road, ...trackParts(doc.line)]);
     } catch (err) {
       if (selected !== doc) return;
-      show(`No road found: ${err instanceof Error ? err.message : String(err)}`, `To ${park.name}`, you);
+      show(`Aucune route trouvée\u00a0: ${err instanceof Error ? err.message : String(err)}`, `Vers ${park.name}`, you);
     }
   }
 
@@ -1095,7 +1169,7 @@ export function createCatalog(
       .join('');
     // A Skitour outing is one text, given as its summary: it is the report.
     const lead = outing && doc.source === 'skitour' ? '' : renderText(live?.summary ?? doc.summary);
-    const by = outing && doc.author ? `Trip report by ${doc.author}` : '';
+    const by = outing && doc.author ? `Sortie racontée par ${doc.author}` : '';
     const save = doc.title
       ? saveButton({ source: doc.source, kind: doc.kind, id: doc.id, title: doc.title, ...(act && { activity: act }) })
       : '';
@@ -1107,18 +1181,18 @@ export function createCatalog(
           <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${outing ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
-          <div class="head-tools">${sourceBadge(doc.source, true)}${save}</div>
+          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${save}</span></div>
         </header>
         <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
         <div class="actions six">
-          <button type="button" class="action" data-action="drive" ${loading ? 'disabled' : ''}>${ICON.car}<span>Drive</span></button>
-          <button type="button" class="action" data-action="fly" ${doc.line ? '' : 'disabled'}>${ICON.fly}<span>Fly over</span></button>
-          <button type="button" class="action" data-action="plan" ${doc.line ? '' : 'disabled'}>${ICON.plan}<span>Plan</span></button>
+          <button type="button" class="action" data-action="drive" ${loading ? 'disabled' : ''}>${ICON.car}<span>Route</span></button>
+          <button type="button" class="action" data-action="fly" ${doc.line ? '' : 'disabled'}>${ICON.fly}<span>Survol</span></button>
+          <button type="button" class="action" data-action="plan" ${doc.line ? '' : 'disabled'}>${ICON.plan}<span>Préparer</span></button>
           <button type="button" class="action" data-action="gpx" ${doc.line ? '' : 'disabled'}>${ICON.download}<span>GPX</span></button>
-          <button type="button" class="action" data-action="share">${ICON.share}<span>Share</span></button>
+          <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
-        ${doc.line ? '<p class="print-row"><button type="button" class="link" data-action="print">Print a map of it at 1:25 000 or 1:50 000</button></p>' : ''}
+        ${doc.line ? '<p class="print-row"><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
         ${lineNote(doc, loading)}
         <div id="detail-drive"></div>
         ${conditionsBlock(doc, live)}
@@ -1126,18 +1200,18 @@ export function createCatalog(
         ${lead ? `<div class="text lead">${lead}</div>` : ''}
         ${
           outing
-            ? `${textFold('found', 'The conditions, in their words', live?.conditions)}
-        ${textFold('report', 'Their report', doc.source === 'skitour' ? doc.summary : live?.description)}
-        ${textFold('avalanches', 'Avalanches they saw', live?.avalanches)}
-        ${textFold('weather', 'The weather that day', live?.weather, false)}
-        ${textFold('timing', 'How long it took', live?.timing, false)}
-        ${textFold('access', 'Getting there', live?.access, false)}`
-            : `${textFold('route', 'The route, step by step', live?.description)}
-        ${textFold('remarks', 'Good to know', live?.remarks, false)}
-        ${textFold('gear', 'Gear for this route', live?.gear, false)}`
+            ? `${textFold('found', 'Les conditions, avec leurs mots', live?.conditions)}
+        ${textFold('report', 'Leur compte rendu', doc.source === 'skitour' ? doc.summary : live?.description)}
+        ${textFold('avalanches', 'Les avalanches qu’ils ont vues', live?.avalanches)}
+        ${textFold('weather', 'La météo ce jour-là', live?.weather, false)}
+        ${textFold('timing', 'Le temps qu’il a fallu', live?.timing, false)}
+        ${textFold('access', 'Accès', live?.access, false)}`
+            : `${textFold('route', 'L’itinéraire, pas à pas', live?.description)}
+        ${textFold('remarks', 'Bon à savoir', live?.remarks, false)}
+        ${textFold('gear', 'Le matériel pour cet itinéraire', live?.gear, false)}`
         }
-        ${fold('reports', `Latest trip reports on this route <small>${doc.recent_outings?.length ?? 0}</small>`, recent && `<div class="list">${recent}</div>`)}
-        ${fold('around', 'Other lines close by, drawn on the map', doc.around?.length ? `<div class="list">${doc.around.map(card).join('')}</div>` : '')}
+        ${fold('reports', `Dernières sorties sur cet itinéraire <small>${doc.recent_outings?.length ?? 0}</small>`, recent && `<div class="list">${recent}</div>`)}
+        ${fold('around', 'D’autres lignes tout près, tracées sur la carte', doc.around?.length ? `<div class="list">${doc.around.map(card).join('')}</div>` : '')}
         ${credit(doc)}
       </div>
       <aside class="page-side">
@@ -1175,7 +1249,7 @@ export function createCatalog(
     } catch (err) {
       if (selected !== mine) return;
       $('#detail').innerHTML =
-        `<p class="empty">Could not open this itinerary (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
+        `<p class="empty">Impossible d’ouvrir cet itinéraire (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
     }
   }
 
@@ -1219,7 +1293,7 @@ export function createCatalog(
     }
     const action = closest(e, '[data-action]')?.dataset.action;
     if (!action || !selected) return;
-    const parts = lineParts(selected.line);
+    const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
     if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
     if (action === 'fly') {
@@ -1241,6 +1315,15 @@ export function createCatalog(
       void driveThere(selected);
     } else if (action === 'gpx') {
       planner.exportGpx(parts, selected.title ?? '');
+    } else if (action === 'project') {
+      const activity = selected.activities?.[0];
+      toProject({
+        name: selected.title ?? '',
+        parts,
+        gain: selected.height_diff_up ?? null,
+        doc: { source: selected.source, kind: 'route', id: selected.id },
+        ...(activity && { activity }),
+      });
     } else if (action === 'print') {
       planner.print(parts, selected.title ?? '', selected.activities?.[0]);
     } else if (action === 'share') {
@@ -1278,7 +1361,7 @@ export function createCatalog(
       <b>${escapeHtml(d?.title ?? el.querySelector('b')?.textContent)}</b>
       ${none ? `<p class="peek-none">${none}</p>` : ''}
       ${summary ? `<p>${escapeHtml(summary)}${cut}</p>` : ''}
-      <small>${none ? 'Click to open: where it is, its description and its trip reports' : 'Click to open: the line, its profile, the fly-over'}</small>`;
+      <small>${none ? 'Clique pour ouvrir\u00a0: où c’est, sa description et ses sorties' : 'Clique pour ouvrir\u00a0: la ligne, son profil, le survol'}</small>`;
     peekEl.style.left = `${$('#sidebar').getBoundingClientRect().right + 12}px`;
     peekEl.hidden = false;
     const top = el.getBoundingClientRect().top;
