@@ -21,6 +21,7 @@ mod plan;
 mod season;
 mod skitour;
 mod store;
+mod trips;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -251,6 +252,7 @@ async fn run_job(
             if let Some(key) = skitour_key {
                 step("skitour", run_skitour(pool, key).await);
             }
+            step("feedback", run_feedback(pool).await);
         }
     }
     let n = store::link_tracks(pool).await?;
@@ -281,6 +283,12 @@ async fn run_crags(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
 async fn run_climbingaway(pool: &PgPool, minutes: u64) -> Result<()> {
     let n = climbingaway::sync(pool, Duration::from_secs(minutes * 60)).await?;
     info!(read = n, "climbingaway done");
+    Ok(())
+}
+
+async fn run_feedback(pool: &PgPool) -> Result<()> {
+    let forgotten = store::forget_old_feedback(&mut *pool.acquire().await?).await?;
+    info!(forgotten, "feedback older than a year forgotten");
     Ok(())
 }
 

@@ -32,9 +32,13 @@ import {
   toast,
   writeStored,
 } from './ui.ts';
-import type { DocCard, DocRef } from './types.ts';
+import type { DocCard, DocRef, Place } from './types.ts';
+import { dayOf } from './nights.ts';
+import type { Open } from './nights.ts';
+import { planTrips, stretch } from './trips.ts';
+import type { Trip, TripParts } from './trips.ts';
 import type { FilterSpecification, GeoJSONSource, Map as MapLibreMap, Marker } from 'maplibre-gl';
-import type { Feature, Polygon } from 'geojson';
+import type { Feature, LineString, Point, Polygon } from 'geojson';
 
 /** Something to do, as the form offers it. */
 export interface Activity {
@@ -143,6 +147,8 @@ export interface Ask {
   area: Area;
   /** YYYY-MM-DD. */
   today: string;
+  /** More than one: a trip with nights in huts. */
+  days?: number;
 }
 
 /** One place to go, and what put it where it is in the list. */
@@ -348,6 +354,8 @@ export interface IdeasOptions {
   planTo: (place: { name: string; lon: number; lat: number }) => void;
   /** Shows a take-off in Fly. */
   showFly: (at: LngLat) => void;
+  /** Opens a hut on its own page. */
+  openPlace: (p: Place) => void;
 }
 
 export interface Ideas {
@@ -363,6 +371,7 @@ interface Stored {
   act: string;
   caps: Record<string, string>;
   km: number;
+  days: number;
 }
 
 const STORE = 'versant.ideas';
@@ -370,6 +379,23 @@ const SHOWN = 5;
 const KM = [1, 50] as const;
 const REGIONS = 'ideas-regions';
 const AREA = 'ideas-area';
+const TRIP = 'ideas-trip';
+// The activities a trip with nights in huts is asked for, and its longest.
+const TRIPS = new Set(['ski', 'hiking', 'alpine', 'snowshoe']);
+const MAX_DAYS = 5;
+// A trip's days, one colour each, on the map and in its card.
+const DAY_COLORS = ['#3d7bff', '#f08c00', '#2f9e44', '#ae3ec9', '#e03131'];
+const dayColor = (i: number): string => DAY_COLORS[i % DAY_COLORS.length] ?? '#3d7bff';
+// What a night in a hut is in the month asked, after "En mars : ".
+const NIGHT_WORDS: Record<Open, string> = {
+  kept: 'gardé',
+  room: 'non gardé, un local reste ouvert',
+  open: 'ouvert, gardiennage non précisé',
+  free: 'ouvert, sans gardien',
+  key: 'fermé à clé, la clé est dans la vallée',
+  closed: 'fermé',
+  unknown: 'ouverture non précisée, appelle avant',
+};
 
 /** How far along its track a range input's thumb is, for the track's filled part. */
 function track(input: HTMLInputElement): void {
@@ -377,7 +403,7 @@ function track(input: HTMLInputElement): void {
   input.style.setProperty('--at', `${max > min ? ((v - min) / (max - min)) * 100 : 0}%`);
 }
 
-export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOptions): Ideas {
+export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace }: IdeasOptions): Ideas {
   const root = $('#ideas');
   const capInput = $<HTMLInputElement>('#ideas-cap');
   const monthSelect = $<HTMLSelectElement>('#ideas-month');
@@ -392,6 +418,11 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
   let where: Where = 'circle';
   let center: LngLat | null = null;
   let km = stored.km ? Math.min(KM[1], Math.max(KM[0], Math.round(stored.km))) : 0;
+  let days = Math.min(MAX_DAYS, Math.max(1, Math.round(stored.days ?? 1)));
+  const daysOf = (a: Activity): number => (TRIPS.has(a.id) ? days : 1);
+  // The trip drawn on the map: the one under the pointer, else the one last shown, else the first.
+  let hotKey: string | null = null;
+  let litTrip: string | null = null;
   // Most ascent in metres, '' for any.
   let up = '';
   let tomorrow = false;
@@ -403,8 +434,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
   let active = false;
   let asked = false;
   let asking: AbortController | undefined;
-  let ranked: (Idea | FlyIdea)[] = [];
-  let shown: (Idea | FlyIdea)[] = [];
+  let ranked: (Idea | FlyIdea | Trip)[] = [];
+  let shown: (Idea | FlyIdea | Trip)[] = [];
   const seen = new Set<string>();
   let lastAsk: Ask | null = null;
   let failed = '';
@@ -422,7 +453,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     return ACTIVITIES.find((a) => a.id === (winter ? 'ski' : 'hiking')) ?? ACTIVITIES[0];
   }
 
-  const save = (): void => void writeStored(STORE, { act: activity.id, caps, km } satisfies Stored);
+  const save = (): void => void writeStored(STORE, { act: activity.id, caps, km, days } satisfies Stored);
   const today = (): string => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -460,7 +491,11 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       : [
           `Jusqu’à ${$('#ideas-cap-value').textContent ?? ''}`,
           monthSelect.selectedOptions[0]?.textContent ?? '',
-          up ? `${up} m de dénivelé au plus` : 'dénivelé indifférent',
+          daysOf(activity) > 1
+            ? `${days} jours, nuits en refuge`
+            : up
+              ? `${up} m de dénivelé au plus`
+              : 'dénivelé indifférent',
           around,
         ];
     $('#ideas-summary').textContent = parts.join(' · ');
@@ -485,6 +520,10 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     capInput.value = String(grades.indexOf(capOf(activity)));
     showCap();
     $('#ideas-cap-row').hidden = $('#ideas-month-row').hidden = $('#ideas-up-row').hidden = !!activity.fly;
+    // A trip's days are each one route's share: the ascent asked of a day out does not apply.
+    if (daysOf(activity) > 1) $('#ideas-up-row').hidden = true;
+    $('#ideas-days-row').hidden = !TRIPS.has(activity.id);
+    press('[data-days]', (b) => b.dataset.days === String(days));
     $('#ideas-day-row').hidden = !activity.fly;
     press('[data-day]', (b) => b.dataset.day === (tomorrow ? '1' : '0'));
     press('[data-up]', (b) => b.dataset.up === up);
@@ -528,6 +567,37 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       type: 'line',
       source: AREA,
       paint: { 'line-color': accent(), 'line-width': 2, 'line-dasharray': [2, 1.5] },
+    });
+    map.addSource(TRIP, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const lines: FilterSpecification = ['==', ['geometry-type'], 'LineString'];
+    const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
+    map.addLayer({
+      id: `${TRIP}-casing`,
+      type: 'line',
+      source: TRIP,
+      filter: lines,
+      layout: round,
+      paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.8 },
+    });
+    map.addLayer({
+      id: `${TRIP}-line`,
+      type: 'line',
+      source: TRIP,
+      filter: lines,
+      layout: round,
+      paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
+    });
+    map.addLayer({
+      id: `${TRIP}-huts`,
+      type: 'circle',
+      source: TRIP,
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-radius': 6,
+        'circle-color': '#ffffff',
+        'circle-stroke-color': ['get', 'color'],
+        'circle-stroke-width': 3,
+      },
     });
     map.addSource(REGIONS, regionSource());
     // Regions change every autumn and the tiles keep the old ones: only those in force today.
@@ -715,6 +785,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       month: monthSelect.value ? Number(monthSelect.value) : null,
       area: a,
       today: today(),
+      days: daysOf(activity),
     };
   }
 
@@ -726,12 +797,17 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     shown = [];
     seen.clear();
     failed = '';
+    litTrip = null;
     if (!q) return render();
     const mine = (asking = new AbortController());
     asked = true;
     render(true);
     try {
-      ranked = q.activity.fly ? await takeoffsFor(q, mine.signal) : await routesFor(q, mine.signal);
+      ranked = q.activity.fly
+        ? await takeoffsFor(q, mine.signal)
+        : (q.days ?? 1) > 1
+          ? await tripsFor(q, mine.signal)
+          : await routesFor(q, mine.signal);
     } catch (err) {
       if (mine.signal.aborted) return;
       failed = err instanceof Error ? err.message : String(err);
@@ -762,6 +838,22 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       signal,
     );
     return rankIdeas(docs, q);
+  }
+
+  async function tripsFor(q: Ask, signal: AbortSignal): Promise<Trip[]> {
+    const s = q.activity.scale;
+    const parts = await api<TripParts>(
+      '/api/trips',
+      {
+        bbox: areaBox(q.area),
+        act: q.activity.acts.join(','),
+        ...(s ? { [s.param]: q.cap } : {}),
+      },
+      signal,
+    );
+    // The huts are judged in the middle of the month asked, or today.
+    const day = q.month ? q.month * 100 + 15 : dayOf(new Date());
+    return planTrips(parts, q.days ?? 2, day, (s) => inArea([s.lon, s.lat], q.area));
   }
 
   async function takeoffsFor(q: Ask, signal: AbortSignal): Promise<FlyIdea[]> {
@@ -889,7 +981,53 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     );
   }
 
+  const tripName = (t: Trip): string => {
+    const huts = t.nights.map((n) => n.stay.name).filter((name, i, all) => name !== all[i - 1]);
+    return huts.length === 1 && t.nights.length > 1 ? `${huts[0] ?? ''}, ${t.nights.length} nuits` : huts.join(' → ');
+  };
+
+  function tripCard(t: Trip, n: number, q: Ask): string {
+    const when = q.month ? `En ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'Aujourd’hui';
+    const rows = t.days.map((d, i) => {
+      const what =
+        d.leg === 'up'
+          ? `Montée vers ${d.to?.name ?? ''}`
+          : d.leg === 'over'
+            ? `Traversée vers ${d.to?.name ?? ''}`
+            : d.leg === 'around'
+              ? `Aller-retour depuis ${d.from?.name ?? ''}`
+              : 'Descente dans la vallée';
+      const night = t.nights[i];
+      const said = [
+        night?.stay.elevation ? fmtM(night.stay.elevation) : '',
+        night ? `${when}\u00a0: ${NIGHT_WORDS[night.open]}` : '',
+      ];
+      return `<li class="trip-day" style="--day:${dayColor(i)}"><button type="button" data-trip-day="${i}">
+          <small>Jour ${i + 1} · ${escapeHtml(what)}</small><b>${escapeHtml(d.route.title)}</b>
+          <span class="facts">${facts(d.route)}</span></button></li>${
+            night
+              ? `<li class="trip-night"><button type="button" data-trip-night="${i}" data-open="${night.open}">
+              <small>Nuit ${i + 1}</small><b>${escapeHtml(night.stay.name)}</b>
+              <span>${escapeHtml(said.filter(Boolean).join(' · '))}</span></button></li>`
+              : ''
+          }`;
+    });
+    return `<article class="ideas-pick trip${drawn.has(t.key) ? '' : ' fresh'}" data-key="${escapeHtml(t.key)}" style="--i:${n - 1}">
+      <button type="button" class="ideas-open" data-trip-show><i class="ideas-n">${n}</i><b>${escapeHtml(tripName(t))}</b>${ICON.chevronR}</button>
+      <ol class="trip-days">${rows.join('')}</ol>
+      <div class="ideas-actions">
+        <button type="button" data-trip-show>${ICON.route}Voir sur la carte</button>
+        <button type="button" data-another>${ICON.shuffle}Un autre</button>
+      </div>
+    </article>`;
+  }
+
   function howPicked(q: Ask): string {
+    if ((q.days ?? 1) > 1) {
+      const month = q.month ? `en ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'aujourd’hui';
+      const text = `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap} dont la ligne passe à moins de 250 m d’un refuge, d’un abri ou d’un bivouac\u00a0: le premier jour monte à l’un d’eux, les suivants mènent à un autre ou font un aller-retour depuis celui-ci, le dernier redescend dans la vallée. Les parcours de refuge en refuge viennent d’abord, puis ceux dont les itinéraires ont le plus de sorties racontées et les pages les mieux écrites. Un refuge fermé ${month} sans local ouvert est laissé de côté\u202f; s’il a de la place pour toi, seul le refuge peut le dire. Rien ici ne connaît la neige, la météo ni le risque d’avalanche de ces jours-là.`;
+      return `<details class="ideas-how"><summary>Comment ils sont choisis</summary><p>${escapeHtml(text)}</p></details>`;
+    }
     const text = q.activity.fly
       ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans l’onglet Vol\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
       : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''} Rien ici ne connaît la neige, le rocher ni la météo du jour.`;
@@ -909,6 +1047,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       picksEl.innerHTML = '<div class="skeleton ideas-ghost"></div>'.repeat(3);
     } else if (failed) {
       picksEl.innerHTML = `<p class="empty">Impossible de charger les idées\u00a0: ${escapeHtml(failed)}.</p>`;
+    } else if (!shown.length && (q.days ?? 1) > 1) {
+      picksEl.innerHTML = `<p class="empty">Aucun parcours de ${q.days ?? 2} jours avec nuits en refuge trouvé ici\u00a0: peu d’itinéraires de Camptocamp ou de Skitour passent par un refuge dans ce cercle. Essaie un cercle plus grand, moins de jours ou une cotation plus dure.</p>`;
     } else if (!shown.length) {
       picksEl.innerHTML = q.activity.fly
         ? '<p class="empty">Aucun décollage officiel ici dans la liste de la FFVL, qui ne couvre que la France. Essaie un cercle plus grand, ou une autre région.</p>'
@@ -916,20 +1056,67 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     } else {
       const title = q.activity.fly
         ? `Décollages pour ${dayWord()}`
-        : shown.length === 1
-          ? 'Une idée'
-          : `${shown.length} idées`;
+        : (q.days ?? 1) > 1
+          ? `${shown.length === 1 ? 'Un parcours' : `${shown.length} parcours`} de ${q.days ?? 2} jours`
+          : shown.length === 1
+            ? 'Une idée'
+            : `${shown.length} idées`;
       const around = q.area.name || `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
       picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)} <small>${escapeHtml(around)}</small></h3>
-        ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : flyCard(p, i + 1))).join('')}
+        ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : 'site' in p ? flyCard(p, i + 1) : tripCard(p, i + 1, q))).join('')}
         ${howPicked(q)}`;
       drawn = new Set(shown.map((p) => p.key));
     }
     drawPins();
+    drawTrip();
+  }
+
+  function drawTrip(): void {
+    const trips = active ? shown.filter((p): p is Trip => 'days' in p) : [];
+    const t = trips.find((p) => p.key === (hotKey ?? litTrip)) ?? trips.find((p) => p.key === litTrip) ?? trips[0];
+    const features: Feature<LineString | Point>[] = t
+      ? [
+          // The last day first: a day down a whole route would hide the earlier days on its way.
+          ...t.days
+            .map((d, i): Feature<LineString> => ({
+              type: 'Feature',
+              properties: { color: dayColor(i) },
+              geometry: { type: 'LineString', coordinates: stretch(d.route.line, d.span) },
+            }))
+            .reverse(),
+          ...t.nights.map((n, i): Feature<Point> => ({
+            type: 'Feature',
+            properties: { color: dayColor(i) },
+            geometry: { type: 'Point', coordinates: [n.stay.lon, n.stay.lat] },
+          })),
+        ]
+      : [];
+    map.getSource<GeoJSONSource>(TRIP)?.setData({ type: 'FeatureCollection', features });
+  }
+
+  /** The map on a trip's whole way, drawn. */
+  function showTrip(t: Trip): void {
+    litTrip = t.key;
+    drawTrip();
+    const points = t.days.flatMap((d) => stretch(d.route.line, d.span));
+    if (!points.length) return;
+    const lons = points.map((p) => p[0]);
+    const lats = points.map((p) => p[1]);
+    map.fitBounds(
+      [
+        [Math.min(...lons), Math.min(...lats)],
+        [Math.max(...lons), Math.max(...lats)],
+      ],
+      { padding: sheetPadding(), maxZoom: 14, duration: 1200, essential: true },
+    );
   }
 
   /** Lights a pick's pin while its card is under the pointer, and its card while its pin is. */
   function hot(key: string | null): void {
+    if (hotKey !== key) {
+      hotKey = key;
+      drawTrip();
+    }
     for (const pin of pins) pin.getElement().classList.toggle('hot', pin.getElement().dataset.key === key);
     for (const el of picksEl.querySelectorAll<HTMLElement>('.ideas-pick'))
       el.classList.toggle('hot', el.dataset.key === key);
@@ -943,7 +1130,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       const pin = marker('ideas-pin', `<b>${i + 1}</b>`, p.at);
       const el = pin.getElement();
       el.dataset.key = p.key;
-      el.title = 'doc' in p ? p.doc.title : p.site.name;
+      el.title = 'doc' in p ? p.doc.title : 'site' in p ? p.site.name : tripName(p);
       el.addEventListener('mouseenter', () => hot(p.key));
       el.addEventListener('mouseleave', () => hot(null));
       el.addEventListener('click', () => {
@@ -965,17 +1152,22 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
     ];
   }
 
-  /** The map on the area and what was found in it. */
-  function frame(): void {
-    const a = area();
-    if (!a) return;
+  /** The map's padding around what it fits. The phone's sheet stands higher than half the screen while Ideas is
+   *  open: above where it really is. */
+  function sheetPadding(): ReturnType<typeof fitPadding> {
     const padding = fitPadding();
-    // The phone's sheet stands higher than half the screen while Ideas is open: fit above where it really is.
     if (onPhone()) {
       const cover = window.innerHeight - $('.sheet').getBoundingClientRect().top;
       padding.bottom = Math.min(Math.max(padding.bottom, cover + 20), window.innerHeight - padding.top - 120);
     }
-    map.fitBounds(corners(a), { padding, maxZoom: 13, duration: 1200, essential: true });
+    return padding;
+  }
+
+  /** The map on the area and what was found in it. */
+  function frame(): void {
+    const a = area();
+    if (!a) return;
+    map.fitBounds(corners(a), { padding: sheetPadding(), maxZoom: 13, duration: 1200, essential: true });
   }
 
   // ---- What the person does ----
@@ -996,6 +1188,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       });
     const day = closest(e, '[data-day]')?.dataset.day;
     if (day) return choose(() => (tomorrow = day === '1'));
+    const n = closest(e, '[data-days]')?.dataset.days;
+    if (n) return choose(() => (days = Number(n)));
     const most = closest(e, '[data-up]')?.dataset.up;
     if (most !== undefined) return choose(() => (up = most));
     const w = closest(e, '[data-where]')?.dataset.where as Where | undefined;
@@ -1011,6 +1205,12 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       shown = shown.map((p) => (p === pick ? next : p));
       render();
       void askCovers();
+    } else if ('days' in pick) {
+      const day = pick.days[Number(closest(e, '[data-trip-day]')?.dataset.tripDay)];
+      const night = pick.nights[Number(closest(e, '[data-trip-night]')?.dataset.tripNight)];
+      if (day) open({ source: day.route.source, kind: 'route', id: day.route.id });
+      else if (night) openPlace(night.stay);
+      else showTrip(pick);
     } else if (closest(e, '[data-plan]')) {
       planTo({ name: 'doc' in pick ? pick.doc.title : pick.site.name, lon: pick.at[0], lat: pick.at[1] });
     } else if (closest(e, '[data-open]') && 'doc' in pick) {
@@ -1071,6 +1271,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly }: IdeasOp
       }
       drawArea();
       drawPins();
+      drawTrip();
     },
   };
 }

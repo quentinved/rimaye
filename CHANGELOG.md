@@ -9,6 +9,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
+  you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
+  whole. Press Project on an itinerary's page, or the + beside one of your own lines.
+- **Trips of several days in Ideas**: ask for 2 to 5 days of ski touring, hiking, mountaineering or snowshoeing
+  and Ideas answers with trips that sleep in huts: up to a hut, on to the next one or up the summit above it and
+  back, and down to the valley, each day on a route from Camptocamp or Skitour that passes by the hut. Each night
+  says whether the hut is kept in the month you chose, each day opens its route, and the trip is drawn on the map
+  a colour a day.
 - **A new Topo map**, our own: clean vector lines on paper in summer and on snow in winter, with contour lines
   traced from the laser terrain, sharp at every zoom and labelled, and the cliffs drawn as rock. It replaces
   OpenTopoMap's blurry tiles.
@@ -33,7 +41,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   beds, the winter room and what it holds; and what to bring. Where the hut's pages do not say, the page says
   so and asks you to call. The seasons are read from every hut's Camptocamp page, again each month.
 - **The Huts card skips huts closed today**, and says when no hut around has its warden in. **Surprise me**
-  flies to a hut picked at random around the middle of the map, a different one each time.
+  flies to a hut picked at random around the middle of the map, a different one each time. The cross beside
+  the hut it picked lets go of it: off the card, off the map and out of the panel.
 - **A summit's page in plain words**: what it is and how high, how many ways up for which activities, the
   easiest way up and where to park, then the ways up and the latest trip reports, with long lists folded. In
   full screen the weather, the car parks and the key numbers stay beside the text.
@@ -63,6 +72,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   around with tomorrow's wind.
 - **A page that shows what Rimaye does**, at /about/ and in French at /about/fr/: it opens on the live 3D map
   of the Mont Blanc massif, and its films of the fly-over and of the sun crossing the massif play as you scroll.
+- **Plan from where you are**: "Where I am" starts the day at your position. Say the mountain and Plan lists
+  its car parks and the Camptocamp and Skitour lines up it from each, with their trip reports. Your position is
+  never kept as your home.
+- **Your day, step by step**: a line opened from a start a drive away says the whole day: the drive to its car
+  park (distance and time, Google Maps or Waze one tap away), up the line to the top, the rest of the line,
+  each with its time, and door to door. **See the road** shows the drive on the map.
 
 ### Changed
 
@@ -71,6 +86,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
   and Surprise me fly only to the kinds of night kept. Both cards say less and take less of the map, and on a
   narrow screen the Huts card's buttons no longer run into each other.
+- **The drive is drawn as a road**, white edges, dark asphalt and a dashed centre line, where it was a blue
+  dashed line easy to take for a line on the mountain.
 - **A phone gets a layout of its own**: the search floats on the map, the sections are a bar along the foot of
   the screen, and the lists are a sheet you pull up over the map, folded to one line while you look at the map.
   The map's buttons stand in one column on the right (Tools counts the tools that are on), the Lines and base
@@ -128,6 +145,16 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **A line Rimaye drew from your home now points to the car parks.** Drag the start of a guessed line down to
+  your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
+  there, as if no line existed. The editor now says how many documented lines go to that place and from how
+  many car parks, a drive away, with one button to them: pick one and the trip is the drive, then the line.
+- **A line that reads as the way, not as the GPS wrote it.** Most lines are tracks someone recorded: at a belay
+  or under a wall the receiver scatters its fixes over tens of metres, and the walk back falls a few metres
+  beside the walk in. An open itinerary drew all of it, a scribble at the foot of the cliff and a path three
+  lines wide. It now draws the mean of what the receiver scattered, and the way back on the way out. The
+  distance, the profile, the fly-over, Plan and a GPX you import read the same line; a clean track and a line
+  drawn by hand are left as they are.
 - **Winter snow with a sharp edge.** The satellite sees snow 10 to 20 m at a time, so its snow ended in a white
   haze over the trees and veiled the rock faces, on a photo that shows half a metre. The pass still says how much
   of the ground is under snow; the photo under it now says which: the snow stops at the crowns and the rock, and

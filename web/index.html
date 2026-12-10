@@ -153,6 +153,13 @@
           <p>Choisis une activité&nbsp;: cinq endroits qui valent la journée, d’après les sorties que les gens y ont racontées.</p>
         </header>
         <div id="ideas-act" class="ideas-acts" role="group" aria-label="Activité"></div>
+        <div class="ideas-row ideas-days" id="ideas-days-row" hidden>
+          <span>Durée</span>
+          <div class="seg small" role="group" aria-label="Durée">
+            <button type="button" data-days="1" aria-pressed="true">Un jour</button><button type="button" data-days="2" aria-pressed="false">2 jours</button><button type="button" data-days="3" aria-pressed="false">3 jours</button><button type="button" data-days="4" aria-pressed="false">4 jours</button><button type="button" data-days="5" aria-pressed="false">5 jours</button>
+          </div>
+          <small>Deux jours ou plus&nbsp;: un parcours avec des nuits en refuge.</small>
+        </div>
         <!-- Folded, the settings read as one line, and the ideas stay in sight. -->
         <details class="ideas-ask">
           <summary><span data-icon="filter"></span><span id="ideas-summary"></span><b></b></summary>
@@ -208,6 +215,7 @@
               <label class="sr-only" for="ways-from">D’où tu pars</label>
               <input id="ways-from" type="search" placeholder="Départ&nbsp;: chez toi, une ville, un parking…" autocomplete="off" spellcheck="false">
               <b hidden></b>
+              <button type="button" class="pill" data-here><span data-icon="locate"></span>Là où je suis</button>
               <button type="button" class="icon-btn" data-clear aria-label="Effacer le départ" hidden><span data-icon="close"></span></button>
               <div class="plan-suggest" hidden></div>
             </div>
@@ -283,6 +291,15 @@
       </section>
 
       <section class="view" data-view="saved" hidden>
+        <h3 class="section-title">Ton projet <small>plusieurs sommets, vus ensemble</small></h3>
+        <div id="project" hidden>
+          <label class="field"><span>Nom</span><input id="project-name" type="text" placeholder="Mon projet" autocomplete="off"></label>
+          <p id="project-totals" class="project-totals"></p>
+          <ol id="project-stages" class="list"></ol>
+          <div class="button-row"><button type="button" class="pill" data-do="fit">Voir tout le projet</button></div>
+          <p class="footnote">Le dénivelé est celui que donne chaque fiche ou le planificateur. Les trajets entre les lignes sont trouvés sur OpenStreetMap par BRouter (vélo, à pied) et OSRM (voiture)&nbsp;: des temps sans pause, et rien sur l’état de la route ni la saison.</p>
+        </div>
+        <p id="project-empty" class="empty">Appuie sur «&nbsp;Projet&nbsp;» sur la fiche d’un itinéraire, ou sur le + à côté d’une de tes lignes ci-dessous&nbsp;: elles sont tracées ensemble sur la carte, dans l’ordre où tu les fais, et tu dis comment tu passes de l’une à l’autre. Tout reste sur cet appareil.</p>
         <h3 class="section-title">Pages enregistrées</h3>
         <ul id="saved-pages" class="list"></ul>
         <h3 class="section-title">Tes itinéraires <small>dessinés dans Préparer</small></h3>
@@ -387,7 +404,10 @@
           <span class="hut-steps"><button type="button" data-hut="back" aria-label="Refuge précédent" title="Retour au refuge précédent" disabled><span data-icon="chevronL"></span></button>
             <button type="button" data-hut="next" aria-label="Refuge suivant" title="Vers le refuge le plus proche pas encore vu, ouvert aujourd’hui"><span data-icon="chevronR"></span></button></span>
         </div>
-        <button type="button" class="hut-now" data-hut="open" aria-live="polite" hidden></button>
+        <div class="hut-pick" hidden>
+          <button type="button" class="hut-now" data-hut="open" aria-live="polite"></button>
+          <button type="button" class="hut-clear" data-hut="clear" aria-label="Désélectionner ce refuge" title="Désélectionner ce refuge"><span data-icon="close"></span></button>
+        </div>
         <p class="hut-note" hidden></p>
       </details>
     </div>

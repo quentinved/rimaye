@@ -38,6 +38,8 @@ many_single_char_names = "allow"
 [dev-dependencies]
 cucumber = "0.23.0"
 rstest = "0.29.1"
+# A test's clock that jumps to the next timer: a wait is tested without waiting.
+tokio = { version = "1.54", features = ["test-util"] }
 
 # The cucumber features run their own main (tests/features.rs), not the test harness.
 [[test]]

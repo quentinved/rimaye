@@ -3,11 +3,16 @@
 // alone: the car parks it is climbed from. A car park alone: where its lines go. A way opens with its car park,
 // its arrival and its latest trip reports, and turns into a trip: the drive, the line, and what Versant draws
 // where the line stops (planner.ts). Where nobody wrote the line, Versant draws its own.
-import { driveLinks, haversine, formatDuration, lineParts } from './geo.ts';
-import type { LngLat } from './geo.ts';
+import { driveLinks, haversine, formatDuration } from './geo.ts';
+import type { Discipline, LngLat, ProfileSample } from './geo.ts';
 import { facts } from './difficulty.ts';
 import { placeSearch } from './place-search.ts';
+import { legFigures } from './profile.ts';
+import type { LegFigures } from './profile.ts';
 import { DISCIPLINES } from './routing.ts';
+import { driveBetween } from './sites/osrm.ts';
+import type { OsrmRoute } from './sites/osrm.ts';
+import { trackParts } from './track.ts';
 import { api, findWays } from './sites/versant.ts';
 import {
   $,
@@ -26,6 +31,7 @@ import {
   renderText,
   sourceBadge,
   tapBox,
+  toast,
 } from './ui.ts';
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker, Point } from 'maplibre-gl';
 import type { Planner, PlanPoint } from './planner.ts';
@@ -42,6 +48,8 @@ export interface WaysOptions {
   spotlight: (docs: readonly DocRef[] | null) => void;
   /** The itinerary marker under this point of the screen, as an end of the day: where it stands and its name. */
   markAt: (pt: Point) => PlanPoint | null;
+  /** Folds the phone's sheet, so what is framed next has the map to itself. */
+  showMap: () => void;
 }
 
 /** Plan, as the app drives it. */
@@ -57,6 +65,8 @@ export interface WaysPlan {
   trip(from: PlanPoint | null, to: PlanPoint | null): void;
   /** The planner took a line to edit. */
   edit(): void;
+  /** Where the line in the editor starts and ends now; null without two points. */
+  drawn(from: PlanPoint | null, to: PlanPoint | null): void;
   /** Another activity: the ways are asked for again. */
   refresh(): void;
   /** One step back, from a way to the list; false when there is no step to take. */
@@ -133,6 +143,15 @@ export function drivesFirst(from: LngLat, found: Pick<Ways, 'joins' | 'to_goal'>
   return !found.joins.length && starts.length > 0 && starts.every((at) => haversine(from, at) > DRIVE_M);
 }
 
+/** What a line Rimaye drew is told when every line to its end starts a drive from its start: how many there
+ *  are, from how many car parks. Null while the guess is the answer. */
+export function driveAway(from: LngLat, found: Pick<Ways, 'joins' | 'to_goal'>, sport: string): string | null {
+  if (!drivesFirst(from, found)) return null;
+  const starts = byStart(found.to_goal).filter((start) => start.at);
+  const lines = starts.reduce((n, start) => n + start.ways.length, 0);
+  return `Aucune ligne de ${sport} ne part près de ton départ\u00a0: ${lines === 1 ? 'une y mène' : `${lines} y mènent`} depuis ${plural(starts.length, 'parking')}, à rejoindre en voiture.`;
+}
+
 /** A start in one line: how many lines leave it, how much they climb, how many people wrote about them. */
 export function startNotes(start: Start): string {
   const climbs = start.ways.flatMap((w) => w.docs[0]?.height_diff_up ?? []);
@@ -175,21 +194,59 @@ export function latestReports(way: Way, pages: readonly (DocDetail | null)[], ke
     .slice(0, keep);
 }
 
+/** A line's parts turned to begin at the end nearer `start` (its car park), so its profile reads from there. */
+export function fromStart(parts: LngLat[][], start: LngLat | null): LngLat[][] {
+  const first = parts[0]?.[0];
+  const last = parts.at(-1)?.at(-1);
+  if (!start || !first || !last || haversine(start, first) <= haversine(start, last)) return parts;
+  return parts.map((part) => [...part].reverse()).reverse();
+}
+
+/** A line's day, read off its profile from the car park: up to its highest point, then the rest of it, which is
+ *  null when the line stops at the top. `top` is the highest point's elevation. */
+export interface DayLegs {
+  up: LegFigures;
+  down: LegFigures | null;
+  top: number;
+}
+
+export function dayLegs(samples: readonly ProfileSample[], distance: number, activity: Discipline): DayLegs | null {
+  const top = samples.reduce<ProfileSample | null>((high, s) => (high && high.e >= s.e ? high : s), null);
+  if (!top) return null;
+  const [up, down] = legFigures(samples, [top.d, distance - top.d], activity);
+  return up ? { up, down: down && down.distance > TOLD_FROM_M ? down : null, top: top.e } : null;
+}
+
 type EndName = 'from' | 'to';
 type ListName = 'joins' | 'to_goal' | 'from_start';
 
-/** The way whose sheet is open: its pages come a moment after it, its figures once its profile is read. */
+/** The way whose sheet is open: its pages come a moment after it, its figures once its profile is read. `drive`
+ *  is the road from a start a drive away to its car park: null without one, then 'finding', then the road or
+ *  'none'. */
 interface Opened {
   key: string;
   way: Way;
   pages: (DocDetail | null)[] | null;
   stats: ProfileStats | null;
+  legs: DayLegs | null;
+  drive: OsrmRoute | 'finding' | 'none' | null;
 }
 
-export function createWays(map: MapLibreMap, { planner, profile, open, spotlight, markAt }: WaysOptions): WaysPlan {
+/** Where a way starts: its car park, else the first point of its line. */
+const startOf = (way: Way): LngLat | null => (way.parking ? [way.parking.lon, way.parking.lat] : way.starts_at);
+
+/** How the time out is spent, after the drive. */
+const OUT: Partial<Record<Discipline, string>> = { skitour: 'à ski', snowshoe: 'en raquettes', mtb: 'à vélo' };
+
+export function createWays(
+  map: MapLibreMap,
+  { planner, profile, open, spotlight, markAt, showMap }: WaysOptions,
+): WaysPlan {
   const ends: Record<EndName, PlanPoint | null> = { from: null, to: null };
   /** The end a tap on the map gives. */
   let next: EndName = 'from';
+  /** The start the browser's position gave: where the person is now, so never kept as a home. */
+  let here: PlanPoint | null = null;
   let found: Ways | null = null;
   let failed = '';
   let asking: AbortController | undefined;
@@ -201,12 +258,21 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
   let editing = false;
   let guessing = false;
   let following = false;
+  /** The ends of the line in the editor and, while it is a guess, what `driveAway` says of them. */
+  let drawn: { from: PlanPoint; to: PlanPoint } | null = null;
+  let away: string | null = null;
+  let checked = '';
   let pins: Marker[] = [];
+  /** Roads asked of OSRM, by their two ends: its terms want no repeated requests. */
+  const roads = new Map<string, OsrmRoute | 'none'>();
+  /** The open way's road is on the map's drive source, which Explore and the planner also draw on. */
+  let roadShown = false;
   /** The car parks the ways listed start from, on the map: each lights up while one of its ways is hovered or open. */
   let parks: { el: HTMLElement; keys: string[] }[] = [];
   /** The map's own lines are stepping back for the ways found. */
   let lit = false;
   const body = $('#ways-body');
+  const hereButton = $<HTMLButtonElement>('.ways-end [data-here]');
   const tap = (): string => (matchMedia('(hover: none)').matches ? 'Appuie' : 'Clique');
 
   // ---- What was found ----
@@ -265,6 +331,29 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     frame();
   }
 
+  // A guess dragged to a home, or kept for another sport, is asked of the catalogue again: it was only
+  // offered because a line started nearby. A loop back to its start has no place to drive to.
+  async function check(): Promise<void> {
+    const mine = guessing && drawn && haversine(drawn.from.at, drawn.to.at) > NEAR_M ? drawn : null;
+    const sport = DISCIPLINES[planner.discipline()];
+    const key = mine ? [mine.from.at, mine.to.at, sport.known].join() : '';
+    if (key === checked) return;
+    checked = key;
+    away = null;
+    const answer = mine && (await findWays({ from: mine.from.at, to: mine.to.at, act: sport.known }).catch(() => null));
+    if (key !== checked) return;
+    away = mine && answer ? driveAway(mine.from.at, answer, sport.label.toLowerCase().replace('vtt', 'VTT')) : null;
+    renderHead();
+  }
+
+  function trip(from: PlanPoint | null, to: PlanPoint | null): void {
+    if (editing) $('#plan-editor-back').click();
+    ends.from = from;
+    ends.to = to;
+    next = from ? 'to' : 'from';
+    void ask();
+  }
+
   function setEnd(which: EndName, point: PlanPoint | null): void {
     ends[which] = point;
     next = point ? (which === 'from' ? 'to' : 'from') : which;
@@ -312,7 +401,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     const { from, to } = ends;
     const sport = DISCIPLINES[planner.discipline()].label.toLowerCase().replace('vtt', 'VTT');
     if (!from && !to)
-      return `<p class="hint">Écris un lieu ou ${tap().toLowerCase()} sur la carte. <b>Départ et arrivée</b>\u00a0: les lignes qui les relient. <b>Un sommet seul</b>\u00a0: les parkings d’où on le gravit. <b>Un parking seul</b>\u00a0: où vont ses lignes. <b>Chez toi et un sommet</b>\u00a0: la route jusqu’à ses parkings, puis leurs lignes.</p>`;
+      return `<p class="hint">Écris un lieu ou ${tap().toLowerCase()} sur la carte. <b>Départ et arrivée</b>\u00a0: les lignes qui les relient. <b>Un sommet seul</b>\u00a0: les parkings d’où on le gravit. <b>Un parking seul</b>\u00a0: où vont ses lignes. <b>Chez toi, ou là où tu es, et un sommet</b>\u00a0: la route jusqu’à ses parkings, puis leurs lignes.</p>`;
     // Without the catalogue (the static preview, a phone offline) Versant can still draw its own line.
     if (failed)
       return `<p class="empty">Impossible de lire les lignes de Camptocamp et de Skitour\u00a0: ${escapeHtml(failed)}.</p>${from && to ? GUESS : ''}`;
@@ -327,7 +416,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       const home = driveFrom();
       if (home)
         return `${title(`${a} → ${b}`)}
-          <p class="plan-note">Aucune ligne ne part près de ton départ\u00a0: la journée commence par la route. Choisis un parking et une ligne\u202f; une fois la sortie préparée, la route est comptée avec.</p>
+          <p class="plan-note">Aucune ligne ne part près de ${escapeHtml(a)}\u00a0: la journée commence par la route. Ouvre une ligne pour voir ta journée\u00a0: la route jusqu’à son parking, la montée, le temps de chaque étape.</p>
           ${startsHtml(byStart(to_goal), home)}`;
       return `${title(`${a} → ${b}`)}
         ${joins.length ? cards('joins', { first: joins.length > 1 }) : `<p class="empty">Aucune ligne de ${sport} sur Camptocamp ou Skitour ne relie ces deux points.</p>`}
@@ -348,28 +437,23 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       : `<p class="empty">Aucune ligne de ${sport} sur Camptocamp ou Skitour ne part d’ici. Dis où tu vas\u00a0: depuis chez toi ou une ville, Rimaye trouve les parkings et la route jusqu’à chacun\u202f; en montagne, elle trace sa propre ligne.</p>`;
   }
 
-  /** The ways to the goal under their car parks: each one a start to take, or, when the day begins with a
-   *  drive from `home`, the road there in Google Maps or Waze. */
+  /** The ways to the goal under their car parks: each one a start to take, unless the day begins with a drive
+   *  from `home`; then a way opens on the whole day, the road included. */
   function startsHtml(starts: readonly Start[], home: PlanPoint | null): string {
     return starts
-      .map((start, i) => {
-        const road = home && start.at ? driveLinks(start.at, home.at) : null;
-        return `<section class="way-start">
+      .map(
+        (start, i) => `<section class="way-start">
           <header>
             <i class="plan-wp start">P</i>
             <span><b>${escapeHtml(start.parking?.name ?? (start.at ? 'Là où commence la ligne' : 'Départ inconnu'))}</b>
               <small>${[start.parking?.elevation && fmtM(start.parking.elevation), startNotes(start)].filter(Boolean).join(' · ')}</small></span>
             ${start.at && !home ? `<button type="button" class="pill" data-start="${i}">Partir d’ici</button>` : ''}
           </header>
-          ${road ? driveHtml(road) : ''}
           ${start.ways.map((w) => wayCard(w, keyOf('to_goal', w))).join('')}
-        </section>`;
-      })
+        </section>`,
+      )
       .join('');
   }
-
-  const driveHtml = ({ google, waze }: { google: string; waze: string }): string =>
-    `<p class="way-drive">La route\u00a0: <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a></p>`;
 
   function reportRow(o: Report): string {
     const cond = CONDITIONS[o.condition ?? ''];
@@ -416,36 +500,105 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
           .join('')
       : '';
 
-  /** The trip a way makes, leg by leg, before the planner draws it: the drive, the line, and where Versant draws
-   *  on at either end. */
-  function tripHtml(way: Way, key: string, park: Place | null): string {
+  /** A way's day, step by step, before the planner draws it: the drive from a start a drive away, the car
+   *  park, up the line to the top, the rest of the line, and where Rimaye draws on at either end. Its figures
+   *  come in as the road and the profile are read. */
+  function dayHtml({ key, way, pages, stats, legs, drive }: Opened): string {
+    const [doc] = way.docs;
+    if (!doc) return '';
     const head = (way.from_gap ?? 0) > TOLD_FROM_M ? (way.from_gap ?? 0) : 0;
     const tail = (way.to_gap ?? 0) > TOLD_FROM_M ? (way.to_gap ?? 0) : 0;
-    const on = site(way.docs[0]?.source ?? 'c2c');
+    const on = site(doc.source);
     const goal = way.to_gap != null ? ends.to?.name : null;
     const home = driveFrom();
-    const leg = (kind: string, what: string, how: string, color = ''): string =>
-      `<li class="trip-leg ${kind}"${color ? ` style="--leg:${color}"` : ''}><span class="trip-line"></span><span><b>${escapeHtml(what)}</b><small>${escapeHtml(how)}</small></span></li>`;
-    return `<section class="trip-preview">
-      <h3>Fais-en ta sortie</h3>
+    const park = pages?.[0]?.parking?.[0] ?? way.parking;
+    const parkAt = park ? ([park.lon, park.lat] as LngLat) : way.starts_at;
+    const parkName = park?.name ?? 'là où commence la ligne';
+    const road = typeof drive === 'object' ? drive : null;
+    const color = colorOf(key);
+    const line = '<span class="trip-line"></span>';
+    const step = (kind: string, mark: string, what: string, how: string, time = '', more = ''): string =>
+      `<li class="trip-leg ${kind}"${kind === 'doc' && color ? ` style="--leg:${color}"` : ''}>${mark}<span><b>${escapeHtml(what)}</b>${how ? `<small>${escapeHtml(how)}</small>` : ''}${more}</span>${time ? `<em class="trip-time">${escapeHtml(time)}</em>` : ''}</li>`;
+    const stop = (end: boolean, name: string, sub: string): string =>
+      `<li class="trip-stop"><i class="plan-wp ${end ? 'end' : 'start'}">${end ? '▲' : 'P'}</i><span><b>${escapeHtml(name)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span></li>`;
+    const about = (hours: number): string => `≈ ${formatDuration(hours)}`;
+
+    let driveStep = '';
+    // A start given by the car park needs no drive; a mountain alone has not said where the car leaves from.
+    if (parkAt && !home && !ends.from)
+      driveStep = step(
+        'drive',
+        ICON.car,
+        `Route jusqu’à ${parkName}`,
+        'Dis d’où tu pars, de chez toi ou de là où tu es, pour voir combien de temps prend la route.',
+      );
+    else if (parkAt && home) {
+      const { google, waze } = driveLinks(parkAt, home.at);
+      const links = `<span class="trip-links">${road ? '<button type="button" data-road>Voir la route</button>' : ''}<a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(waze)}" target="_blank" rel="noopener">Waze</a></span>`;
+      const from = home.name ?? 'ton départ';
+      driveStep = step(
+        'drive',
+        ICON.car,
+        `Route jusqu’à ${parkName}`,
+        road
+          ? `${fmtKm(road.distance)} depuis ${from}, par les routes d’OpenStreetMap, sans trafic`
+          : drive === 'none'
+            ? `Aucune route trouvée depuis ${from}\u00a0: Google Maps ou Waze en connaissent peut-être une.`
+            : `Recherche de la route depuis ${from}…`,
+        road ? formatDuration(road.duration / 3600) : '',
+        links,
+      );
+    }
+    const top = legs && legs.up.distance > TOLD_FROM_M ? legs : null;
+    const height = doc.elevation_max ?? legs?.top;
+    const out = OUT[planner.discipline()] ?? 'à pied';
+    return `<h3>Ta journée</h3>
       <ol class="trip-legs">
+        ${driveStep}
+        ${parkAt ? stop(false, park?.name ?? 'Là où commence la ligne', park?.elevation ? fmtM(park.elevation) : '') : ''}
+        ${head ? step('guess', line, `Rimaye trace les premiers ${fmtM(head)}`, `Depuis ${ends.from?.name ?? 'ton départ'} jusqu’au début de la ligne. Cette partie est une estimation.`) : ''}
         ${
-          park
-            ? `<li class="trip-leg drive">${ICON.car}<span><b>${escapeHtml(home ? `La route\u00a0: ${home.name ?? 'ton départ'} → ${park.name}` : `La route jusqu’au parking\u00a0: ${park.name}`)}</b>
-              <small>${home ? 'Une fois la sortie préparée, elle dit combien de temps prend la route.' : 'Dis ensuite d’où tu pars en voiture pour voir combien de temps prend la route.'}</small>
-              ${home ? driveHtml(driveLinks([park.lon, park.lat], home.at)) : ''}</span></li>`
-            : ''
+          top
+            ? step(
+                'doc',
+                line,
+                'Monte par la ligne jusqu’au sommet',
+                `${fmtKm(top.up.distance)} · ↑ ${fmtM(top.up.gain)}, telle qu’elle est tracée sur ${on}`,
+                about(top.up.hours),
+              )
+            : step(
+                'doc',
+                line,
+                'Suis cette ligne',
+                stats
+                  ? `${fmtKm(stats.distance)} · ↑ ${fmtM(stats.gain)}, telle qu’elle est tracée sur ${on}`
+                  : goal
+                    ? `Telle qu’elle est tracée sur ${on}, arrivée\u00a0: ${goal}.`
+                    : `Telle qu’elle est tracée sur ${on}, jusqu’au bout.`,
+                stats ? about(stats.hours) : '',
+              )
         }
-        ${head ? leg('guess', `Rimaye trace les premiers ${fmtM(head)}`, `Depuis ${ends.from?.name ?? 'ton départ'} jusqu’au début de la ligne. Cette partie est une estimation.`) : ''}
-        ${leg('doc', 'Suis cette ligne', goal ? `Telle qu’elle est tracée sur ${on}, arrivée\u00a0: ${goal}.` : `Telle qu’elle est tracée sur ${on}, jusqu’au bout.`, colorOf(key))}
-        ${tail ? leg('guess', `Rimaye trace les derniers ${fmtM(tail)}`, `Depuis la fin de la ligne, vers ${goal ?? 'ton arrivée'}. Cette partie est une estimation.`) : ''}
+        ${top ? stop(true, arrival(way), height ? fmtM(height) : '') : ''}
+        ${top?.down ? step('doc', line, 'Descends par la suite de la ligne', `${fmtKm(top.down.distance)} · ↓ ${fmtM(top.down.loss)}`, about(top.down.hours)) : ''}
+        ${tail ? step('guess', line, `Rimaye trace les derniers ${fmtM(tail)}`, `Depuis la fin de la ligne, vers ${goal ?? 'ton arrivée'}. Cette partie est une estimation.`) : ''}
       </ol>
+      ${
+        road && stats
+          ? `<p class="trip-total">Porte à porte ${about(road.duration / 3600 + stats.hours)}\u00a0: ${formatDuration(road.duration / 3600)} de route, puis ${formatDuration(stats.hours)} ${out}${top && !top.down ? ' à la montée\u202f; la descente n’est pas sur la ligne' : ''}. Le retour en voiture n’est pas compté.</p>`
+          : ''
+      }
       <button type="button" class="pill primary" data-trip>Préparer cette sortie</button>
-      <p class="plan-note">Ensuite, ajoute des étapes, laisse Rimaye tracer à la place la partie que tu veux, et garde toute la sortie\u00a0: son profil, un GPX, le tout enregistré sur cet appareil.</p>
-    </section>`;
+      <p class="plan-note">Les horaires sont estimés d’après la distance et le dénivelé, une aide à la lecture\u00a0: la neige, la météo et tes jambes décident. Prépare cette sortie pour ajouter des étapes, laisser Rimaye tracer la partie que tu veux, et la garder\u00a0: son profil, un GPX, le tout enregistré sur cet appareil.</p>`;
   }
 
-  function sheetHtml({ key, way, pages, stats }: Opened): string {
+  /** The open way's day, drawn again in place: a report open below it stays open. */
+  function renderDay(): void {
+    const day = body.querySelector('#way-day');
+    if (day && opened) day.innerHTML = dayHtml(opened);
+  }
+
+  function sheetHtml(sheet: Opened): string {
+    const { way, pages, stats } = sheet;
     const [doc] = way.docs;
     if (!doc) return '';
     const act = doc.activities[0];
@@ -463,7 +616,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       <dl class="stat-grid" id="way-stats">${statsHtml(stats)}</dl>
       ${!line && pages ? `<p class="note">${escapeHtml(noGpx(way) ?? '')} Sa page dit par où elle passe.</p>` : ''}
       ${gaps.length ? `<p class="note">${gaps.map(escapeHtml).join(' · ')}.</p>` : ''}
-      ${line ? tripHtml(way, key, park) : ''}
+      ${line ? `<section class="trip-preview" id="way-day">${dayHtml(sheet)}</section>` : ''}
       <section>
         <h3>Parking et arrivée</h3>
         ${
@@ -516,16 +669,22 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       $('[data-clear]', row).hidden = !end;
       row.classList.toggle('next', !end && next === which);
     }
+    hereButton.hidden = !!ends.from;
+  }
+
+  function renderHead(): void {
+    $('#plan-editor-head').innerHTML = guessing
+      ? `<h3 class="section-title">La ligne Rimaye</h3><p class="plan-note">Personne ne l’a écrite\u00a0: un ordinateur l’a tracée d’après les sentiers de la carte et l’angle des pentes, et il n’a jamais mis les pieds là-haut. Fais glisser un point pour le déplacer, ${tap().toLowerCase()} sur la ligne pour la plier.</p>
+        ${away ? `<p class="plan-note plan-away">${escapeHtml(away)}<button type="button" class="pill primary" data-parks>Voir les parkings et leurs lignes</button></p>` : ''}`
+      : following
+        ? `<h3 class="section-title">Ta sortie</h3><p class="plan-note">La ligne décrite garde la couleur de sa fiche. Les parties orange sont l’estimation de Rimaye, tracées d’après les sentiers de la carte et l’angle des pentes. ${tap()} sur la ligne là où tu veux la quitter, puis laisse Rimaye tracer la suite.</p>`
+        : '<h3 class="section-title">Ta ligne</h3>';
   }
 
   function render(): void {
     $('#ways').hidden = editing;
     $('#plan-editor').hidden = !editing;
-    $('#plan-editor-head').innerHTML = guessing
-      ? `<h3 class="section-title">La ligne Rimaye</h3><p class="plan-note">Personne ne l’a écrite\u00a0: un ordinateur l’a tracée d’après les sentiers de la carte et l’angle des pentes, et il n’a jamais mis les pieds là-haut. Fais glisser un point pour le déplacer, ${tap().toLowerCase()} sur la ligne pour la plier.</p>`
-      : following
-        ? `<h3 class="section-title">Ta sortie</h3><p class="plan-note">La ligne décrite garde la couleur de sa fiche. Les parties orange sont l’estimation de Rimaye, tracées d’après les sentiers de la carte et l’angle des pentes. ${tap()} sur la ligne là où tu veux la quitter, puis laisse Rimaye tracer la suite.</p>`
-        : '<h3 class="section-title">Ta ligne</h3>';
+    renderHead();
     renderEnds();
     body.innerHTML = opened ? sheetHtml(opened) : listHtml();
     draw();
@@ -564,9 +723,11 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     map.getSource<GeoJSONSource>('plan-found')?.setData({
       type: 'FeatureCollection',
       features: (active && !editing ? shown() : []).flatMap(([key, way]) => {
-        const geometry = lineOf(way);
+        const coordinates = trackParts(lineOf(way));
         const properties = { key, state: stateOf(key), color: colorOf(key) || WAY_COLORS[0] };
-        return geometry ? [{ type: 'Feature' as const, properties, geometry }] : [];
+        return coordinates.length
+          ? [{ type: 'Feature' as const, properties, geometry: { type: 'MultiLineString' as const, coordinates } }]
+          : [];
       }),
     });
     light();
@@ -620,11 +781,25 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       !active || (editing && !following) ? [] : opened ? [opened.way] : editing ? [] : shown().map(([, way]) => way);
     if (told.length || lit) spotlight(told.length ? told.flatMap((way) => way.docs) : null);
     lit = told.length > 0;
+    const road = active && !editing ? roadOf(opened) : null;
+    if (road || roadShown)
+      map.getSource<GeoJSONSource>('drive')?.setData(
+        road
+          ? {
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'LineString', coordinates: road.geometry.coordinates },
+            }
+          : { type: 'FeatureCollection', features: [] },
+      );
+    roadShown = !!road;
     if (active && !editing) {
       if (opened) {
         const { way, pages } = opened;
         const park = pages?.[0]?.parking?.[0] ?? way.parking;
         const start: LngLat | null = park ? [park.lon, park.lat] : way.starts_at;
+        const home = road && driveFrom();
+        if (home) pins.push(pin('start', home.at, home.name ?? 'Départ'));
         if (start) pins.push(pin('start', start, `P · ${park?.name ?? 'Là où commence la ligne'}`));
         pins.push(pin('end', way.ends_at, `▲ ${arrival(way)}`));
       } else {
@@ -637,34 +812,40 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     drawLines();
   }
 
-  /** The map on what was found: the ends and the lines of the main list. */
-  function frame(): void {
+  /** The map on what was found: the ends and the lines of the main list; with `withRoad`, the open way's road too. */
+  function frame(withRoad = false): void {
     const [main] = lists();
     const shown = opened ? [opened.way] : main ? (found?.[main] ?? []) : [];
     const points: LngLat[] = [
       ...(opened ? [] : [driveFrom() ? null : ends.from?.at, ends.to?.at].filter((p) => !!p)),
-      ...shown.flatMap((way) => [...lineParts(lineOf(way)).flat(), ...(way.starts_at ? [way.starts_at] : [])]),
+      ...shown.flatMap((way) => [...trackParts(lineOf(way)).flat(), ...(way.starts_at ? [way.starts_at] : [])]),
+      ...((withRoad && roadOf(opened)?.geometry.coordinates) || []),
     ];
     const [one] = points;
     if (!one) return;
     if (points.length === 1)
       return void map.flyTo({ center: one, zoom: Math.max(map.getZoom(), 12.5), duration: 1200, essential: true });
     const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(one, one));
-    map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 14.5, pitch: 50, duration: 1200, essential: true });
+    // A drive is read from above, as directions are; a tilted view of it would zoom far out on a phone.
+    const pitch = withRoad ? 0 : 50;
+    map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 14.5, pitch, duration: 1200, essential: true });
   }
 
   function startFrom(start: Start): void {
     if (!start.at) return;
     // From a drive away, the car park becomes the start and the car still leaves from where it was.
     const home = driveFrom();
-    if (home) planner.setDriveFrom(home);
+    if (home) planner.setDriveFrom(home, home !== here);
     setEnd('from', { at: start.at, name: start.parking?.name ?? null });
   }
 
   function openWay(key: string): void {
     const way = wayAt(key);
     if (!way) return;
-    const mine: Opened = (opened = { key, way, pages: null, stats: null });
+    const mine: Opened = (opened = { key, way, pages: null, stats: null, legs: null, drive: null });
+    const home = driveFrom();
+    const start = startOf(way);
+    if (home && start) void findRoad(mine, home.at, start);
     hover = '';
     render();
     $('.views').scrollTop = 0;
@@ -684,16 +865,35 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     });
   }
 
-  /** The profile under the map, and the figures it gives the sheet. */
+  /** The profile under the map, read from the car park up, and the figures it gives the sheet and its day. */
   async function showLine(mine: Opened): Promise<void> {
-    const parts = lineParts(lineOf(mine.way));
+    const parts = fromStart(trackParts(lineOf(mine.way)), startOf(mine.way));
     if (!parts.length) return profile.hide();
-    const stats = await profile.show(parts, { activity: planner.discipline(), title: mine.way.docs[0]?.title });
+    const activity = planner.discipline();
+    const stats = await profile.show(parts, { activity, title: mine.way.docs[0]?.title });
     if (opened !== mine || !stats) return;
     mine.stats = stats;
+    mine.legs = dayLegs(profile.samples, stats.distance, activity);
     // Only its own tiles: a report open below stays open.
     const tiles = body.querySelector('#way-stats');
     if (tiles) tiles.innerHTML = statsHtml(stats);
+    renderDay();
+  }
+
+  const roadOf = (sheet: Opened | null): OsrmRoute | null =>
+    sheet && typeof sheet.drive === 'object' ? sheet.drive : null;
+
+  /** The road from a start a drive away to the open way's car park, asked of OSRM once per pair of places. */
+  async function findRoad(mine: Opened, from: LngLat, to: LngLat): Promise<void> {
+    const key = `${from.join()}>${to.join()}`;
+    mine.drive = roads.get(key) ?? 'finding';
+    if (mine.drive !== 'finding') return;
+    const road = await driveBetween(from, to).catch((): 'none' => 'none');
+    roads.set(key, road);
+    if (opened !== mine) return;
+    mine.drive = road;
+    renderDay();
+    draw();
   }
 
   // ---- What the person does ----
@@ -714,6 +914,21 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     });
     $('[data-clear]', row).addEventListener('click', () => setEnd(which, null));
   }
+  hereButton.addEventListener('click', () => {
+    hereButton.disabled = true;
+    // As the planner's drive asks it: a position ten minutes old will do and comes at once.
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        hereButton.disabled = false;
+        setEnd('from', (here = { at: [coords.longitude, coords.latitude], name: 'ta position' }));
+      },
+      () => {
+        hereButton.disabled = false;
+        toast('Ta position n’est pas disponible\u00a0: écris plutôt d’où tu pars.');
+      },
+      { timeout: 10000, maximumAge: 600000 },
+    );
+  });
 
   body.addEventListener('click', (e) => {
     const way = closest(e, '[data-way]')?.dataset.way;
@@ -727,7 +942,10 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       const [source, kind, id] = page.split('/');
       if (source && (kind === 'route' || kind === 'outing')) open({ source, kind, id: Number(id) });
     } else if (closest(e, '[data-back]')) back();
-    else if (closest(e, '[data-trip]')) planTrip();
+    else if (closest(e, '[data-road]')) {
+      showMap();
+      frame(true);
+    } else if (closest(e, '[data-trip]')) planTrip();
     else if (closest(e, '[data-guess]') && ends.from && ends.to) {
       editing = guessing = true;
       render();
@@ -742,14 +960,14 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     if (!opened) return;
     const { key, way, pages } = opened;
     const [doc] = way.docs;
-    const parts = lineParts(lineOf(way));
+    const parts = trackParts(lineOf(way));
     if (!doc || !parts.length) return;
     const park = pages?.[0]?.parking?.[0] ?? way.parking;
     const from: PlanPoint | null =
       way.from_gap != null && ends.from ? ends.from : park && { at: [park.lon, park.lat], name: park.name };
     const to = way.to_gap != null && ends.to ? ends.to : null;
     const home = driveFrom();
-    if (home) planner.setDriveFrom(home);
+    if (home) planner.setDriveFrom(home, home !== here);
     editing = following = true;
     guessing = false;
     render();
@@ -846,6 +1064,10 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
     if (opened) void showLine(opened);
   });
 
+  $('#plan-editor-head').addEventListener('click', (e) => {
+    if (closest(e, '[data-parks]') && drawn) trip(drawn.from, drawn.to);
+  });
+
   render();
 
   return {
@@ -865,13 +1087,7 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       if (editing) $('#plan-editor-back').click();
       setEnd('to', { at: [place.lon, place.lat], name: place.name });
     },
-    trip(from, to): void {
-      if (editing) $('#plan-editor-back').click();
-      ends.from = from;
-      ends.to = to;
-      next = from ? 'to' : 'from';
-      void ask();
-    },
+    trip,
     edit(): void {
       editing = true;
       guessing = following = false;
@@ -880,7 +1096,12 @@ export function createWays(map: MapLibreMap, { planner, profile, open, spotlight
       planner.setActive(active);
     },
     refresh(): void {
-      if (!editing) void ask();
+      if (editing) void check();
+      else void ask();
+    },
+    drawn(from, to): void {
+      drawn = from && to ? { from, to } : null;
+      void check();
     },
     back,
   };

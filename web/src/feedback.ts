@@ -12,7 +12,7 @@ export function createFeedback(): void {
     <p class="lead">Rimaye est en bêta. Dis-nous ce qui est cassé, ce qui manque ou ce qui te plaît\u00a0: chaque message est lu. Ce que nous retenons va sur la feuille de route publique, avec nos mots\u202f; ton message et ton email restent privés.</p>
     <label class="field"><span>Ton message</span><textarea name="message" required maxlength="4000" rows="6" autofocus placeholder="Que s’est-il passé, ou qu’aimerais-tu\u202f?"></textarea></label>
     <label class="field"><span>Ton email, si tu veux une réponse</span><input name="email" type="email" maxlength="254" autocomplete="email" placeholder="Facultatif"></label>
-    <p class="footnote">Envoyé avec l’adresse de ce que tu as à l’écran, pour que nous puissions l’ouvrir aussi.</p>
+    <p class="footnote">Envoyé avec l’adresse de ce que tu as à l’écran, pour que nous puissions l’ouvrir aussi. Gardé 12 mois au plus : <a href="/about/fr/#legal" target="_blank" rel="noopener">ce que Rimaye garde</a>.</p>
     <p class="feedback-error" role="alert" hidden></p>
     <div class="button-row"><button type="button" class="pill" data-close>Annuler</button><button class="pill primary">Envoyer</button></div>
   </form>`;

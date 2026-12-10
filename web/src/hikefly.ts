@@ -14,11 +14,12 @@ import {
   parkingRow,
   renderText,
 } from './ui.ts';
-import { estimateHours, formatDuration, frameRelief, lineLength, lineParts, resample } from './geo.ts';
+import { estimateHours, formatDuration, frameRelief, lineLength, resample } from './geo.ts';
 import type { LngLat } from './geo.ts';
 import { facingOf, glide, sectorList, withTakeoffs } from './glide.ts';
 import { EMPTY, geojsonSource, viewBbox } from './map.ts';
 import { terrainAt } from './terrain.ts';
+import { trackParts } from './track.ts';
 import { card } from './catalog.ts';
 import { api } from './sites/versant.ts';
 import type { DocCard, DocGeometry, Navigate } from './types.ts';
@@ -276,7 +277,7 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
 
   /** Flies to the walk, the take-off and the landing, relief included, in the part of the map no panel covers. */
   async function fly(w: WalkDetail): Promise<void> {
-    const pts = lineParts(w.line).flatMap((p) => resample(p, 50).map((a): LngLat => [a.lng, a.lat]));
+    const pts = trackParts(w.line).flatMap((p) => resample(p, 50).map((a): LngLat => [a.lng, a.lat]));
     pts.push([w.lon, w.lat]);
     if (w.landing) pts.push([w.landing.lon, w.landing.lat]);
     const lift = map.getTerrain()?.exaggeration ?? 0;
@@ -320,7 +321,15 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
     geojsonSource(map, 'hikefly-open').setData({
       type: 'FeatureCollection',
       features: [
-        ...(w.line ? [{ type: 'Feature' as const, properties: { part: 'walk' }, geometry: w.line }] : []),
+        ...(w.line
+          ? [
+              {
+                type: 'Feature' as const,
+                properties: { part: 'walk' },
+                geometry: { type: 'MultiLineString' as const, coordinates: trackParts(w.line) },
+              },
+            ]
+          : []),
         ...glideLine,
       ],
     });
@@ -366,8 +375,8 @@ export function createHikeFly(map: MapLibreMap, { flying, navigate }: HikeFlyOpt
   }
 
   function walkBlock(w: WalkDetail): string {
-    const start = lineParts(w.line)[0]?.[0];
-    const metres = lineParts(w.line).reduce((sum, p) => sum + lineLength(p), 0);
+    const start = trackParts(w.line)[0]?.[0];
+    const metres = trackParts(w.line).reduce((sum, p) => sum + lineLength(p), 0);
     const pace =
       metres && w.up
         ? `<p>Environ ${formatDuration(estimateHours(metres, w.up, 0, 'hike'))} à pied pour ${fmtKm(metres)} et ${fmtM(w.up)} de dénivelé, au rythme d’un randonneur (DIN 33466). Avec une voile sur le dos, le tien sera différent.</p>`

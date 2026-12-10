@@ -32,6 +32,7 @@ import {
 import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
 import { press } from './controls.ts';
+import type { ProjectLine } from './project.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
 import {
   aspectLabel,
@@ -41,11 +42,11 @@ import {
   formatDuration,
   frameRelief,
   lineLength,
-  lineParts,
   resample,
   viewBearing,
 } from './geo.ts';
 import { terrainAt } from './terrain.ts';
+import { trackParts } from './track.ts';
 import { waysUp } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
@@ -161,6 +162,8 @@ export interface CatalogFilters {
 export interface CatalogOptions {
   profile: Profile;
   planner: Planner;
+  /** The open itinerary is put in the project of the Saved tab. */
+  toProject: (line: ProjectLine) => void;
   places: Places;
   filters: () => CatalogFilters;
   navigate: Navigate;
@@ -290,7 +293,19 @@ const plainSummary = (s: string | null | undefined): string =>
 
 export function createCatalog(
   map: MapLibreMap,
-  { profile, planner, places, filters, navigate, taken, photoAt, showPhotos, wish, flyingSites }: CatalogOptions,
+  {
+    profile,
+    planner,
+    toProject,
+    places,
+    filters,
+    navigate,
+    taken,
+    photoAt,
+    showPhotos,
+    wish,
+    flyingSites,
+  }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
   let tip: Popup | null = null;
@@ -438,9 +453,18 @@ export function createCatalog(
   function dimOthers(on: boolean): void {
     const keep: ExpressionSpecification =
       selected || !spotlit.length ? hovered : ['any', hovered, ['boolean', ['feature-state', 'spot'], false]];
+    // The open itinerary's line on the map, and the one it borrowed, are its track as stored: the tidied one
+    // is drawn in their place.
+    const from = selected?.line_from;
+    const mine = selected?.line
+      ? [selected, ...(from ? [{ source: selected.source, kind: from.kind, id: from.id }] : [])].map(featureId)
+      : [];
     for (const [layer, [prop, faint]] of Object.entries(DIM)) {
       lit[layer] ??= map.getPaintProperty(layer, prop);
-      const dim: ExpressionSpecification = ['case', keep, 1, faint];
+      const dim: ExpressionSpecification =
+        mine.length && prop === 'line-opacity'
+          ? ['case', ['in', ['id'], ['literal', mine]], 0, keep, 1, faint]
+          : ['case', keep, 1, faint];
       // A value that follows the zoom must keep following it: the tiles already drawn hold a zoom binder, and
       // MapLibre throws on every frame ("interpolationFactor is not a function") if it gets a flat one.
       const byZoom = JSON.stringify(lit[layer] ?? null).includes('["zoom"]');
@@ -915,7 +939,7 @@ export function createCatalog(
   }
 
   function showSelected(doc: DocDetail, move = true): void {
-    const parts = lineParts(doc.line);
+    const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
       properties: {},
@@ -1070,7 +1094,7 @@ export function createCatalog(
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
   // else where the line starts (usually the car park, but a hut on a route that begins at one).
   function parkingBlock(doc: ShownDoc): string {
-    const start = lineParts(doc.line)[0]?.[0];
+    const start = trackParts(doc.line)[0]?.[0];
     const rows = doc.parking?.length
       ? doc.parking.map((p) => parkingRow(p.name, p.elevation ? fmtM(p.elevation) : '', [p.lon, p.lat]))
       : start
@@ -1084,7 +1108,7 @@ export function createCatalog(
   function carPark(doc: OpenDoc): { at: LngLat; name: string } | null {
     const [p] = doc.parking ?? [];
     if (p) return { at: [p.lon, p.lat], name: p.name };
-    const start = lineParts(doc.line)[0]?.[0];
+    const start = trackParts(doc.line)[0]?.[0];
     if (start) return { at: start, name: 'le début de la ligne' };
     return doc.lon !== undefined && doc.lat !== undefined
       ? { at: [doc.lon, doc.lat], name: doc.title ?? 'l’itinéraire' }
@@ -1125,7 +1149,7 @@ export function createCatalog(
         `De ta position vers ${park.name}, routes OpenStreetMap, sans le trafic`,
         you,
       );
-      void frameLine([road, ...lineParts(doc.line)]);
+      void frameLine([road, ...trackParts(doc.line)]);
     } catch (err) {
       if (selected !== doc) return;
       show(`Aucune route trouvée\u00a0: ${err instanceof Error ? err.message : String(err)}`, `Vers ${park.name}`, you);
@@ -1156,7 +1180,7 @@ export function createCatalog(
           <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${outing ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
-          <div class="head-tools">${sourceBadge(doc.source, true)}${save}</div>
+          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${save}</span></div>
         </header>
         <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
         <div class="actions six">
@@ -1264,7 +1288,7 @@ export function createCatalog(
     }
     const action = closest(e, '[data-action]')?.dataset.action;
     if (!action || !selected) return;
-    const parts = lineParts(selected.line);
+    const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
     if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
     if (action === 'fly') {
@@ -1286,6 +1310,15 @@ export function createCatalog(
       void driveThere(selected);
     } else if (action === 'gpx') {
       planner.exportGpx(parts, selected.title ?? '');
+    } else if (action === 'project') {
+      const activity = selected.activities?.[0];
+      toProject({
+        name: selected.title ?? '',
+        parts,
+        gain: selected.height_diff_up ?? null,
+        doc: { source: selected.source, kind: 'route', id: selected.id },
+        ...(activity && { activity }),
+      });
     } else if (action === 'print') {
       planner.print(parts, selected.title ?? '', selected.activities?.[0]);
     } else if (action === 'share') {
