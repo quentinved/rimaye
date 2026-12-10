@@ -53,6 +53,7 @@
 /* An itinerary's or an outing's page (catalog.ts renderDetail) and a place's (places.ts): .page-main holds the
    title, the main facts and the text, .page-side the short facts to keep in sight. They stack in the panel. */
 .head-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.head-tools > span:last-child { display: flex; gap: 6px; }
 .save-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; padding-left: 10px; }
 .save-btn svg { width: 16px; height: 16px; }
 .save-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }

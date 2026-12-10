@@ -69,6 +69,7 @@ import {
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
 import { shareable } from './sites/phone.ts';
 import { createPrint } from './print.ts';
+import type { ProjectLine } from './project.ts';
 
 /** A route saved on this device (localStorage). */
 interface SavedRoute {
@@ -111,6 +112,8 @@ export interface PlannerOptions {
   onSport: () => void;
   /** Where the line starts and ends, each time it is drawn again; null without two points. */
   onEnds: (from: PlanPoint | null, to: PlanPoint | null) => void;
+  /** A saved line is put in the project of the Saved tab. */
+  toProject: (line: ProjectLine) => void;
 }
 
 /** A point of a plan by where it is and what it is called, when it has a name. */
@@ -167,7 +170,7 @@ const isDiscipline = (id: string | undefined): id is Discipline => id != null &&
 export function createPlanner(
   map: MapLibreMap,
   profile: Profile,
-  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds }: PlannerOptions,
+  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds, toProject }: PlannerOptions,
 ): Planner {
   let route: Route = { waypoints: [], names: [], segments: [] };
   let active = false;
@@ -1173,6 +1176,7 @@ export function createPlanner(
             <span class="card-body"><b>${escapeHtml(it.name)}</b>
               <small>${[DISCIPLINES[it.activity]?.label, fmtKm(it.distance), `↑ ${fmtM(it.gain)}`, new Date(it.savedAt).toLocaleDateString()].filter(Boolean).join(' · ')}</small></span>
           </button>
+          <button type="button" class="icon-btn" data-project="${escapeHtml(it.id)}" aria-label="Add ${escapeHtml(it.name)} to your project" title="Add to your project">+</button>
           <button type="button" class="icon-btn" data-delete="${escapeHtml(it.id)}" aria-label="Delete ${escapeHtml(it.name)}">${ICON.trash}</button>
         </li>`,
           )
@@ -1186,6 +1190,14 @@ export function createPlanner(
       writeSaved(readSaved().filter((it) => it.id !== del));
       return renderSaved();
     }
+    const added = readSaved().find((x) => x.id === closest(e, '[data-project]')?.dataset.project);
+    if (added)
+      return toProject({
+        name: added.name,
+        activity: added.activity,
+        parts: routeParts({ names: [], ...added.route }),
+        gain: added.gain,
+      });
     const it = readSaved().find((x) => x.id === closest(e, '[data-open]')?.dataset.open);
     if (!it) return;
     if (DISCIPLINES[it.activity]) prefs.discipline = it.activity;
