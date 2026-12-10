@@ -817,6 +817,11 @@ async fn doc(
             borrow_line(&app, kind, id, &mut doc, live.as_ref(), outings).await;
         }
         trailheads = live.as_ref().map(c2c::linked_trailheads).unwrap_or_default();
+        // The route an outing was on, so its page can say what the route is under what was done on it.
+        if kind == Kind::Outing {
+            doc["route_id"] =
+                live.as_ref().and_then(c2c::only_route).map_or(Value::Null, |(route, _)| json!(route));
+        }
         doc["live"] = live.as_ref().map_or(Value::Null, c2c::live_fields);
     } else if doc["line"].is_null() {
         stored_track(&app, &source, kind, id, &mut doc).await;

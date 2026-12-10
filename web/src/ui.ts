@@ -142,6 +142,22 @@ export function focusHeading(page: HTMLElement): void {
     page.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
 }
 
+/** Rewrites `el` with `html`, leaving each `<details data-keep>` the reader opened or shut as they left it: a block
+ *  drawn again when a forecast or the terrain comes in must not fold what was just opened. One the reader left alone
+ *  takes its new default, as a caution that became a danger opens. */
+export function redraw(el: HTMLElement, html: string): void {
+  const folds = (): HTMLDetailsElement[] => [...el.querySelectorAll<HTMLDetailsElement>('details[data-keep]')];
+  const kept = new Map(
+    folds().flatMap((d) => (d.open === (d.dataset.drawn === 'open') ? [] : [[d.dataset.keep, d.open]])),
+  );
+  el.innerHTML = html;
+  for (const d of folds()) {
+    d.dataset.drawn = d.open ? 'open' : '';
+    const open = kept.get(d.dataset.keep);
+    if (open !== undefined) d.open = open;
+  }
+}
+
 /** Makes the buttons of a result list its options, each with an id the search box can point at. */
 export function asOptions(list: HTMLElement): void {
   list.querySelectorAll('button').forEach((b, i) => {
@@ -314,6 +330,11 @@ export const ICON = {
     '<path d="M3 9h10.5a2.75 2.75 0 1 0-2.6-3.6M3 13h15a2.75 2.75 0 1 1-2.6 3.6M3 17h6.5a2.25 2.25 0 1 1-2.1 3"/>',
   ),
   search: path('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
+  clock: path('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  ascent: path('<path d="M4 18h5l4-6 3 2 4-8"/><path d="M16.5 6H20v3.5"/>'),
+  ruler: path('<path d="M3.5 15.5 15.5 3.5l5 5-12 12-5-5Z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>'),
+  compass: path('<circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-1.6 4-4 1.6 1.6-4 4-1.6Z"/>'),
+  calendar: path('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
   close: path('<path d="M6 6l12 12M18 6 6 18"/>'),
   back: path('<path d="M15 5l-7 7 7 7"/>'),
   swap: path('<path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/>'),

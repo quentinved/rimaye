@@ -34,12 +34,12 @@ test('difficulty: one scale of four steps for every activity', () => {
   for (const [activity, grade, want] of cases) assert.equal(difficulty(activity, grade), want, `${activity} ${grade}`);
 });
 
-test('gradeNames: every grade with what it measures', () => {
+test('gradeNames: every grade with what it measures, no two named alike', () => {
   assert.deepEqual(
     gradeNames({ ski_exposition: 'E1', ski_rating: '2.3', public_transportation_rating: 'good service' }),
     [
-      ['Ski', '2.3'],
-      ['Exposition', 'E1'],
+      ['Ski (technique)', '2.3'],
+      ['Exposition ski', 'E1'],
     ],
   );
   assert.deepEqual(gradeNames(null), []);

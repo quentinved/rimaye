@@ -17,6 +17,73 @@
 .stat-grid .difficulty .grades { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font: 400 12px/1.5 inherit; color: var(--ink-2); }
 .difficulty .grades b { color: var(--ink); font-weight: 650; }
 
+/* What an itinerary asks, at a glance (catalog.ts statTiles): one sheet of named rows, a thin grey icon before each
+   name, the value at the right; two columns once the panel has room. */
+.key-facts { margin: 12px 0; }
+.key-facts:empty { display: none; }
+.key-rows {
+  display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 22px; margin: 0; padding: 2px 12px;
+  border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.key-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding: 9px 0; border-top: 0.5px solid var(--hairline); }
+.key-rows > div:first-child { border-top: 0; }
+.key-rows dt { font-size: 13px; color: var(--ink-2); }
+.key-rows dt { display: inline-flex; align-items: center; gap: 7px; }
+.key-rows dt svg { width: 15px; height: 15px; flex: none; color: var(--ink-3); stroke-width: 1.6; }
+.key-rows dd { margin: 0; font-size: 14px; font-weight: 650; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.key-rows .level dd { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 10px; }
+.key-rows .level dd > span { display: inline-flex; align-items: center; gap: 6px; }
+.all-grades { flex-basis: 100%; font-size: 12.5px; font-weight: 500; text-align: right; }
+.all-grades summary { display: inline; color: var(--accent); cursor: pointer; list-style: none; }
+.all-grades summary::-webkit-details-marker { display: none; }
+.all-grades[open] summary { color: var(--ink-3); }
+.all-grades dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 8px 0 2px; text-align: left; }
+.all-grades dt { color: var(--ink-3); font-weight: 450; }
+.all-grades dd { margin: 0; font-weight: 650; color: var(--ink); }
+@container page (min-width: 340px) {
+  .key-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .key-rows > .level { grid-column: 1 / -1; }
+  .key-rows > div:nth-child(2):not(.level) { border-top: 0; }
+}
+
+/* The actions: small pills on one line, not a row of big round buttons. */
+.detail .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.detail .action {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px 6px 9px; border-radius: 999px;
+  background: var(--accent-soft); font-size: 12.5px; font-weight: 600;
+}
+.detail .action svg { width: 15px; height: 15px; padding: 0; border-radius: 0; background: none; }
+.detail .action:disabled { opacity: 0.4; }
+
+/* Each part of the page under its own title, a rule above it: the account, the way up, the route, parking. */
+.detail .story, .detail .route-of, .detail .page-main > .fold, .page-side > section:not(.safety) {
+  margin: 18px 0 8px; padding-top: 14px; border-top: 0.5px solid var(--hairline);
+}
+.detail .page-main > .fold { padding-top: 0; }
+/* Who wrote the account, as under a comment: their initial in a disc, the name, then what they are to the page. */
+.story .byline { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.story .byline .initial {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font: 650 14px/1 var(--display);
+}
+.story .byline > span:last-child { display: grid; min-width: 0; }
+.story .byline b { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.story .byline small { font-size: 12px; color: var(--ink-3); }
+.story .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 2px 0 6px; font-size: 15px; }
+.story .verdict small { flex-basis: 100%; min-width: 0; white-space: normal; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.story .found { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+.story .text { margin: 8px 2px; }
+.story .text p, .story .text li { font-size: 15px; line-height: 1.6; }
+.story .text h4 { margin: 16px 0 4px; font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+.story .text h4:first-child { margin-top: 0; }
+.route-of .card { margin-bottom: 4px; }
+
+/* Whose line and text it is, and the map to print: at the foot, small. */
+.small-print { margin-top: 22px; display: grid; gap: 8px; }
+.small-print p { margin: 0; }
+.small-print .credit { margin-top: 0; }
+.small-print .link { font-size: 12.5px; }
+
 /* A place's page (places.ts): a summit told in plain words, a place to sleep's first answer, the lists that fold. */
 .place-lead { font-size: 14px; line-height: 1.55; margin: 4px 2px 14px; }
 .stay-box { background: var(--card); border-radius: var(--radius-s, 10px); padding: 12px 14px 12px 16px; box-shadow: inset 3px 0 0 var(--open, var(--ink-3)); }
@@ -86,6 +153,20 @@
 .no-gpx { font-size: 12px; color: var(--ink-3); background: var(--fill-2); border-radius: 999px; padding: 1px 8px; }
 .tip-none, .peek .peek-none { font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 .note.no-gpx-note { margin: 0 0 12px; }
+
+/* The page follows the panel's width, which the reader drags: one column when narrow, the side beside the text
+   once there is room for both. */
+.view:has(> .detail) { container: page / inline-size; }
+@container page (min-width: 640px) {
+  .detail:has(> .page-side) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 34%); gap: 0 24px; align-items: start; }
+  .detail .page-main .hero { margin: 8px 0 0; border-radius: 12px; }
+  .detail .page-main .thumbs { margin-inline: 0; padding: 0; }
+  .page-side .park { flex-wrap: wrap; }
+}
+@container page (min-width: 900px) {
+  .detail .page-main .text, .detail .page-main .note { max-width: 70ch; }
+  .detail .page-main .hero { aspect-ratio: auto; height: min(44dvh, 420px); }
+}
 
 /* Full screen on a wide screen: a page that uses the window, the text kept to a line one can follow, the side
    sticky beside it and scrolling on its own. */

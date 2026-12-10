@@ -2,7 +2,7 @@
 // activity, its grades, the terrain under its line, the season and the forecast at its top; and the basics
 // for people who are starting (the guide). A reading aid: it knows neither today's snowpack nor the group.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, toast } from './ui.ts';
+import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, redraw, toast } from './ui.ts';
 import { aspectLabel, sunTimes, formatDuration } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { openMeteoForecast } from './sites/open-meteo.ts';
@@ -845,6 +845,59 @@ export function dangerCaution(danger: Danger, terrain: Terrain | null): Caution 
   };
 }
 
+/** How careful to be, on a scale of 1 to 4, and what put it there. */
+export interface Attention {
+  step: 1 | 2 | 3 | 4;
+  label: string;
+  said: string;
+  /** What set the step: the route first, then what today adds. */
+  why: string[];
+}
+
+export const ATTENTION = [
+  { label: 'Faible', color: '#4ade80', said: 'Rien de particulier signalé : la prudence de toute sortie.' },
+  {
+    label: 'Modérée',
+    color: '#facc15',
+    said: 'Demande un peu d’expérience : lis les points à surveiller avant de partir.',
+  },
+  {
+    label: 'Élevée',
+    color: '#fb923c',
+    said: 'Terrain exigeant ou conditions du jour défavorables : pour des gens expérimentés et bien équipés.',
+  },
+  {
+    label: 'Très élevée',
+    color: '#ef4444',
+    said: 'Un itinéraire exigeant et des dangers aujourd’hui : un autre jour ou un autre itinéraire serait plus sage.',
+  },
+] as const;
+
+// The route sets the step (its grades, length, altitude: `level`), from 1 to 3; today's dangers (the cautions
+// only today's forecast or bulletin brings: storms, gusts, fresh snow, avalanche risk 3) raise it one step and
+// to 3 at least; an avalanche risk of 4 or 5 makes it 4. A danger the route always has (a glacier, avalanche
+// terrain) is already in its step. `base` is the brief without today's forecast and bulletin.
+export function attention(full: Brief, base: Brief, danger: Danger | null): Attention {
+  const route = full.level.rank === null ? 1 : full.level.rank + 1;
+  const always = new Set(base.cautions.map((c) => c.title));
+  const todays = full.cautions.filter((c) => c.tone === 'danger' && !always.has(c.title));
+  const avalanche = full.bulletin && danger ? danger.level : 0;
+  let step = route;
+  if (todays.length) step = Math.max(step + 1, 3);
+  if (avalanche >= 4) step = 4;
+  const at = Math.min(step, 4) as Attention['step'];
+  const kind = ATTENTION[at - 1] ?? ATTENTION[0];
+  return {
+    step: at,
+    label: kind.label,
+    said: kind.said,
+    why: [
+      full.level.rank === null ? 'Itinéraire non coté' : `Itinéraire : ${full.level.label.toLowerCase()}`,
+      ...todays.map((c) => c.title),
+    ],
+  };
+}
+
 // ---- Rendering ----
 
 const EUROPE_BULLETINS = 'https://www.avalanches.org/';
@@ -859,10 +912,40 @@ const kitHtml = (kit: KitItem[]): string =>
   `<ul class="safety-kit">${kit.map((k) => `<li${k.must ? ' class="must"' : ''}><b>${escapeHtml(k.name)}</b>${k.why ? `<small>${escapeHtml(k.why)}</small>` : ''}</li>`).join('')}</ul>`;
 const celsius = (v: number): string => `${Math.round(v)} °C`.replace('-', '−');
 
+const dayHtml = (d: Day): string =>
+  `<b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
+
+// Today in one line; the next days behind a tap.
 function weatherHtml(weather: Weather | null, top: number): string {
-  if (!weather) return '';
-  return `<h4>Météo${top ? ` à ${fmtM(top)}` : ' au sommet'}</h4>
-    <dl class="safety-wx">${weather.days.map((d) => `<div><dt>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</dt><dd><b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}</dd></div>`).join('')}</dl>`;
+  const [today, ...next] = weather?.days ?? [];
+  if (!today) return '';
+  const head = `Météo${top ? ` à ${fmtM(top)}` : ' au sommet'} <small>${escapeHtml(today.name)}</small>`;
+  const days = next
+    .map((d) => `<div><dt>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</dt><dd>${dayHtml(d)}</dd></div>`)
+    .join('');
+  return days
+    ? `<details class="safety-fold" data-keep="wx"><summary><h4>${head}</h4><p class="safety-today">${dayHtml(today)}</p></summary><dl class="safety-wx">${days}</dl></details>`
+    : `<h4>${head}</h4><p class="safety-today">${dayHtml(today)}</p>`;
+}
+
+// A caution is its title, its text a tap away; one that says danger shows its text from the start.
+const cautionHtml = (c: Caution): string =>
+  `<li data-tone="${c.tone}"><details data-keep="${escapeHtml(c.title)}"${c.tone === 'danger' ? ' open' : ''}><summary>${escapeHtml(c.title)}</summary><span>${escapeHtml(c.text)}</span></details></li>`;
+const SHOWN_CAUTIONS = 3;
+
+// How careful to be, first and in colour: the step in a disc, its word, four segments lit up to it, what it means,
+// what set it, and what it was computed from.
+function attentionHtml(a: Attention, today: boolean): string {
+  const color = ATTENTION[a.step - 1]?.color ?? '';
+  const bar = ATTENTION.map((k, i) => `<i${i < a.step ? ' class="on"' : ''} style="background:${k.color}"></i>`).join(
+    '',
+  );
+  return `<div class="attention" style="--a:${color}">
+    <div class="attention-head"><span class="attention-step">${a.step}</span><span class="attention-word"><small>Niveau d’attention</small><b>${a.label}</b></span><span class="attention-bar" role="img" aria-label="Niveau ${a.step} sur 4">${bar}</span></div>
+    <p class="attention-said">${a.said}</p>
+    <ul class="attention-why">${a.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
+    <small class="attention-from">${today ? 'D’après l’itinéraire, la météo et le bulletin du jour.' : 'D’après l’itinéraire seul, en attendant la météo du jour.'}</small>
+  </div>`;
 }
 
 function briefHtml(
@@ -872,15 +955,27 @@ function briefHtml(
     weather = null,
     title = 'Sécurité sur cet itinéraire',
     tell = '',
-  }: { top?: number; weather?: Weather | null; title?: string; tell?: string } = {},
+    attn = null,
+    today = false,
+  }: {
+    top?: number;
+    weather?: Weather | null;
+    title?: string;
+    tell?: string;
+    attn?: Attention | null;
+    today?: boolean;
+  } = {},
 ): string {
   const must = b.kit.filter((k) => k.must).length;
+  const first = b.cautions.slice(0, SHOWN_CAUTIONS);
+  const more = b.cautions.slice(SHOWN_CAUTIONS);
+  const route = `<div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>`;
   return `<h3>${escapeHtml(title)}</h3>
-    <div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>
-    ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${b.cautions.map((c) => `<li data-tone="${c.tone}"><b>${escapeHtml(c.title)}</b><span>${escapeHtml(c.text)}</span></li>`).join('')}</ul>` : ''}
+    ${attn ? `${attentionHtml(attn, today)}<details class="safety-fold" data-keep="level"><summary><h4>Ce que demande l’itinéraire</h4></summary>${route}</details>` : route}
+    ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${first.map(cautionHtml).join('')}</ul>` : ''}
+    ${more.length ? `<details class="safety-fold" data-keep="more"><summary><h4>${more.length === 1 ? 'Un autre point' : `${more.length} autres points`} à surveiller</h4></summary><ul class="safety-cautions">${more.map(cautionHtml).join('')}</ul></details>` : ''}
     ${weatherHtml(weather, top)}
-    <h4>Quoi prendre${must ? ` <small>${must} à avoir absolument</small>` : ''}</h4>
-    ${kitHtml(b.kit)}
+    <details class="safety-fold" data-keep="kit"><summary><h4>Quoi prendre${must ? ` <small>${must} à avoir absolument</small>` : ''}</h4></summary>${kitHtml(b.kit)}</details>
     <div class="button-row">
       ${b.bulletin ? '<button type="button" class="pill" data-safety="avalanche">Risque d’avalanche du jour</button>' : ''}
       <button type="button" class="pill" data-safety="slope">Afficher les pentes sur la carte</button>
@@ -973,8 +1068,9 @@ export function showBrief(
   let danger: Danger | null = null;
   const render = (): Brief => {
     const b = brief(doc, { terrain, weather, danger });
+    const attn = attention(b, brief(doc, { terrain }), danger);
     el.hidden = false;
-    el.innerHTML = briefHtml(b, { top, weather, title, tell });
+    redraw(el, briefHtml(b, { top, weather, title, tell, attn, today: Boolean(weather || danger) }));
     return b;
   };
   const fresh = (): boolean => shown.get(el) === seq && el.isConnected;
