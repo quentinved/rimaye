@@ -4,8 +4,9 @@ name: Deploy
 # Actions tab, or `gh workflow run deploy.yml --ref main`. Never on a push: it restarts production
 # and the server applies new database migrations when it starts, which nothing undoes.
 #
-# Secret: WHISPER_PASSPHRASE. The VM's address, user and SSH key live in Whisper, named by deploy/.env.whisper
-# (deploy/README.md, "Updates from GitHub"); they reach the job only for the steps that copy to the VM.
+# Secret: WHISPER_PASSPHRASE. The ArcGIS key and the VM's address, user and SSH key live in Whisper, named by
+# deploy/.env.whisper (deploy/README.md, "Updates from GitHub"); the key reaches the job from the web build on,
+# the VM's from the steps that copy to it.
 # Before the first run, steps 1 and 2 of deploy/README.md are done once on the VM (database,
 # `versant` user, /opt/versant/.env). This workflow never touches that .env.
 on:
@@ -30,6 +31,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      # A commit, not the branch: this step holds the passphrase, and a branch can move under it.
+      - name: The ArcGIS key, for the satellite photo
+        uses: quentinved/whisper@ee251c63c53cc216e18f266ab3a3cbc3d619440b
+        with:
+          passphrase: ${{ secrets.WHISPER_PASSPHRASE }}
+          working-directory: deploy
+          names: ARCGIS_KEY
       - name: Web app (types, tests, bundle)
         run: npm ci && npm run build
       - name: Install Rust

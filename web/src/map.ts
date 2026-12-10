@@ -8,7 +8,7 @@ import { clearBeyond, clearBlankTile, clearWhitePixels, flatViewBox } from './ge
 import { getBitmap } from './sites/http.ts';
 import { toast } from './ui.ts';
 import { viaApp } from './sites/phone.ts';
-import { AUSTRIA, BASEMAP_AT, ESRI, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
+import { AUSTRIA, BASEMAP_AT, ESRI, ESRI_SOURCES, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -123,7 +123,7 @@ const terrain = (): RasterDEMSourceSpecification => ({
   attribution: 'Terrain <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 });
 const esri = (maxzoom: number): RasterSourceSpecification =>
-  raster(ESRI.tiles, 'Imagery © Esri, Maxar, Earthstar Geographics', maxzoom);
+  raster(ESRI.tiles, `Powered by <a href="https://www.esri.com">Esri</a> · Imagery: ${ESRI_SOURCES}`, maxzoom);
 const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
   raster(
     `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,

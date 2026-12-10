@@ -87,6 +87,7 @@ are TypeScript too, run by Node as they are (22.18 or later). The one JavaScript
 app injects into the page (`ios/Versant/Resources/MapPhone.js`).
 
 - `npm run dev`: rebuilds on every save under `web/`. It only strips the types (fast), it does not check them.
+  Esri's satellite photo needs an ArcGIS key: `ARCGIS_KEY=...` in a `.env` at the top of the repository.
 - `npm run typecheck`: `tsc` on `web/src`, `tsc -p tsconfig.node.json` on the tests and scripts, then
   `no-any.ts`, which refuses a written `any`, any JavaScript file, and a `fetch` outside `web/src/sites`
   (one file per outside site).
