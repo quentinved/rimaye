@@ -943,7 +943,9 @@ export function createCatalog(
     const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
-      properties: {},
+      // A GPS track keeps its points in the order they were walked, so the map can show which way it went
+      // (selected-arrows); a line drawn by hand on Camptocamp may run either way.
+      properties: { track: doc.line_from ? doc.line_from.kind === 'outing' : doc.kind === 'outing' },
       geometry: parts.length
         ? { type: 'MultiLineString', coordinates: parts }
         : { type: 'Point', coordinates: [doc.lon, doc.lat] },

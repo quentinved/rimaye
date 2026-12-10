@@ -1270,6 +1270,23 @@ function style(): StyleSpecification {
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#ff6a3d', 'line-width': 4.5 },
       },
+      // Which way a GPS track went: small chevrons along it, pointing the way it was walked.
+      {
+        id: 'selected-arrows',
+        type: 'symbol',
+        source: 'selected',
+        filter: ['all', ['!=', ['geometry-type'], 'Point'], ['==', ['get', 'track'], true]],
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 90,
+          'icon-image': 'line-arrow',
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'viewport',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-keep-upright': false,
+        },
+      },
       {
         id: 'selected-point',
         type: 'circle',
@@ -1623,6 +1640,21 @@ drawImages((id) => {
   g.stroke();
   g.fill();
   return g.getImageData(0, 0, 18, 18);
+});
+
+// The way a GPS track went (selected-arrows): a white chevron pointing right, which MapLibre turns along the
+// line, with a dark edge so it reads on snow as on the orange line.
+drawImages((id) => {
+  const g = id === 'line-arrow' ? document.createElement('canvas').getContext('2d') : null;
+  if (!g) return null;
+  g.canvas.width = g.canvas.height = 40;
+  Object.assign(g, { lineCap: 'round', lineJoin: 'round' });
+  const chevron = new Path2D('M14 8l13 12-13 12');
+  Object.assign(g, { strokeStyle: 'rgba(80, 30, 10, 0.75)', lineWidth: 10 });
+  g.stroke(chevron);
+  Object.assign(g, { strokeStyle: '#fff', lineWidth: 5 });
+  g.stroke(chevron);
+  return g.getImageData(0, 0, 40, 40);
 });
 
 // The car parks of OpenStreetMap that Plan shows close in (plan-parkings): a P on road-sign blue.
