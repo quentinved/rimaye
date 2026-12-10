@@ -64,11 +64,16 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **A page that shows what Rimaye does**, at /about/ and in French at /about/fr/: it opens on the live 3D map
   of the Mont Blanc massif, and its films of the fly-over and of the sun crossing the massif play as you scroll.
 - **Plan from where you are**: "Where I am" starts the day at your position. Say the mountain and Plan lists
-  its car parks, the Camptocamp and Skitour lines up it from each with their trip reports, and the drive to
-  each car park from where you stand. Your position is never kept as your home.
+  its car parks and the Camptocamp and Skitour lines up it from each, with their trip reports. Your position is
+  never kept as your home.
+- **Your day, step by step**: a line opened from a start a drive away says the whole day: the drive to its car
+  park (distance and time, Google Maps or Waze one tap away), up the line to the top, the rest of the line,
+  each with its time, and door to door. **See the road** shows the drive on the map.
 
 ### Changed
 
+- **The drive is drawn as a road**, white edges, dark asphalt and a dashed centre line, where it was a blue
+  dashed line easy to take for a line on the mountain.
 - **A phone gets a layout of its own**: the search floats on the map, the sections are a bar along the foot of
   the screen, and the lists are a sheet you pull up over the map, folded to one line while you look at the map.
   The map's buttons stand in one column on the right (Tools counts the tools that are on), the Lines and base

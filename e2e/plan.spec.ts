@@ -95,13 +95,22 @@ test('with the start still to place, a tap on a line drawn to the goal places th
   await expect(page.locator('[data-trip]')).toHaveCount(0);
 });
 
-test('from where the person is, a mountain a drive away gives its car parks and the road to each', async ({
+test('from where the person is, a way up a mountain a drive away opens on the day: the road first', async ({
   context,
   page,
 }) => {
   // Annecy, some 60 km from where seed.sql's line up Le Buet starts.
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ longitude: 6.129, latitude: 45.899 });
+  // OSRM as it answers a drive: 61 km in an hour and a quarter.
+  await context.route('https://routing.openstreetmap.de/**', (route) =>
+    route.fulfill({
+      json: {
+        code: 'Ok',
+        routes: [{ distance: 61000, duration: 4500, geometry: { coordinates: [[6.129, 45.899], [6.9195, 46.0188]] } }],
+      },
+    }),
+  );
   await page.goto('/');
   await page.locator('[data-tab="plan"]').click();
   await page.locator('[data-sport="skitour"]').click();
@@ -111,6 +120,10 @@ test('from where the person is, a mountain a drive away gives its car parks and 
   await page.locator('#ways-to ~ .plan-suggest button').first().click();
   const list = page.locator('#ways-body');
   await expect(list).toContainText('From where you are to Le Buet');
-  await expect(list.locator('.way-drive a').first()).toHaveAttribute('href', /origin=45\.89900,6\.12900/);
-  await expect(list.locator('.way', { hasText: 'Le Buet par le vallon de Bérard' })).toBeVisible();
+  await list.locator('.way', { hasText: 'Le Buet par le vallon de Bérard' }).click();
+  const drive = page.locator('#way-day .trip-leg.drive');
+  await expect(drive).toContainText('61 km from where you are');
+  await expect(drive.locator('.trip-time')).toHaveText('1 h 15');
+  await expect(drive.getByRole('link', { name: 'Google Maps' })).toHaveAttribute('href', /origin=45\.89900,6\.12900/);
+  await expect(page.locator('#way-day .trip-stop').first()).toContainText('Where the line starts');
 });

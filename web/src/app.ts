@@ -181,6 +181,7 @@ const ways = createWays(map, {
   open: (doc) => void catalog.open(doc),
   spotlight: (docs) => catalog.spotlight(docs),
   markAt: (pt) => catalog.markAt(pt),
+  showMap: () => panel.sheet('peek'),
 });
 const ideas = createIdeas(map, {
   open: (doc) => void catalog.open(doc),
