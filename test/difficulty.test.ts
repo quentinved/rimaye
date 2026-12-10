@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { difficulty, gradeNames, paintPitches, pitchStep } from '../web/src/difficulty.ts';
+import { difficulty, gradeNames, paintPitches, pitchRank } from '../web/src/difficulty.ts';
 
 test('difficulty: one scale of four steps for every activity', () => {
   const cases: [activity: string | undefined, grade: string | null, want: number][] = [
@@ -45,17 +45,32 @@ test('gradeNames: every grade with what it measures, no two named alike', () => 
   assert.deepEqual(gradeNames(null), []);
 });
 
-test('a pitch takes the step of its grade, read on the scale it is written in', () => {
-  const steps = (activity: string, grades: string[]): number[] => grades.map((g) => pitchStep(activity, g));
-  assert.deepEqual(steps('rock_climbing', ['4c', '5b', '6a+', '7a', 'A0', 'A2']), [1, 2, 3, 4, 1, 3]);
-  assert.deepEqual(steps('snow_ice_mixed', ['M2/M3', 'M4', 'M6', 'M8', 'WI3', '4+', '5c']), [1, 2, 3, 4, 2, 3, 2]);
-  assert.deepEqual(steps('rock_climbing', ['4', 'IV', '']), [1, 0, 0]);
+test('pitches sort by grade, read on the scale each is written in', () => {
+  const sorted = (activity: string, grades: string[]): string[] =>
+    [...grades].sort((a, b) => pitchRank(activity, a) - pitchRank(activity, b));
+  assert.deepEqual(sorted('rock_climbing', ['6a+', '5b', '6a', '4c', '7a', '5c+']), [
+    '4c',
+    '5b',
+    '5c+',
+    '6a',
+    '6a+',
+    '7a',
+  ]);
+  assert.deepEqual(sorted('snow_ice_mixed', ['M4', 'M2/M3', 'WI4', 'M6']), ['M2/M3', 'M4', 'WI4', 'M6']);
+  assert.equal(pitchRank('snow_ice_mixed', 'M2/M3'), pitchRank('snow_ice_mixed', 'M3'));
+  assert.deepEqual(
+    ['IV', '', '?'].map((g) => pitchRank('rock_climbing', g)),
+    [0, 0, 0],
+  );
 });
 
-test('a topo colours each graded pitch and leaves the others as they were', () => {
-  const html = '<tr>\n<td>L1</td>\n<td>M5</td>\n<td>40&nbsp;m</td></tr><tr><td>L2</td><td>?</td></tr>';
-  assert.equal(
-    paintPitches(html, 'snow_ice_mixed'),
-    '<tr data-d="2" style="--g:#2f6fec">\n<td>L1</td>\n<td>M5</td>\n<td>40&nbsp;m</td></tr><tr><td>L2</td><td>?</td></tr>',
-  );
+test('a topo colours its pitches against each other: the crux red, the easiest green', () => {
+  const row = (n: number, grade: string): string => `<tr><td>L${n}</td><td>${grade}</td></tr>`;
+  const colours = (grades: string[]): (string | undefined)[] =>
+    [
+      ...paintPitches(grades.map((g, i) => row(i + 1, g)).join(''), 'snow_ice_mixed').matchAll(/<tr( data-d="\d")?/g),
+    ].map((m) => m[1]?.slice(9, 10));
+  assert.deepEqual(colours(['M2', 'M3', 'M3', '?']), ['1', '3', '3', undefined]); // an M3 can be the crux
+  assert.deepEqual(colours(['M3', 'M5', 'M7']), ['1', '2', '3']);
+  assert.deepEqual(colours(['M4']), ['3']);
 });

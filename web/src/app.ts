@@ -417,23 +417,23 @@ document.addEventListener('keydown', (e) => {
 
 // ---- Season and activities ----
 
-// The disciplines of the season, in the Lines card on the map and in the Lines menu (the card is hidden on a
-// phone): their mark over their name, lit while the map draws them. Drawn again only when the season changes.
+// Every discipline, in the Lines card on the map and in the Lines menu (the card is hidden on a phone): their mark
+// over their name, lit while the map draws them. All of them, whatever the season: nobody should have to know it is
+// a winter discipline to find it.
 function renderLines(): void {
-  const html = CHIPS[prefs.season]
-    .slice(1)
-    .map(
-      (c) =>
-        `<button type="button" data-chip="${c.id}" style="--c:${activityColor(c.acts[0])}" title="Afficher ou masquer les lignes de ${escapeHtml(c.label.toLowerCase())}">${ICON[CHIP_ICON[c.id] ?? 'route']}<span>${escapeHtml(c.label)}</span></button>`,
-    )
-    .join('');
+  const html = SPORTS.map(
+    (c) =>
+      `<button type="button" data-chip="${c.id}" style="--c:${activityColor(c.acts[0])}" title="Afficher ou masquer les lignes de ${escapeHtml(c.label.toLowerCase())}">${ICON[CHIP_ICON[c.id] ?? 'route']}<span>${escapeHtml(c.label)}</span></button>`,
+  ).join('');
   for (const el of $$('.sports')) el.innerHTML = html;
   syncLines();
 }
 function syncLines(): void {
-  $$('.sports [data-chip]').forEach((b) =>
-    b.setAttribute('aria-pressed', String(!prefs.sports || prefs.sports.includes(b.dataset.chip ?? ''))),
-  );
+  const shown = new Set(CHIPS[prefs.season].map((c) => c.id));
+  $$('.sports [data-chip]').forEach((b) => {
+    const id = b.dataset.chip ?? '';
+    b.setAttribute('aria-pressed', String(shown.has(id) && (!prefs.sports || prefs.sports.includes(id))));
+  });
   $$('[data-sports-all]').forEach((b) => (b.hidden = !prefs.sports));
   const c = chip();
   $('#explore-acts').textContent = c.id === 'all' ? 'Toutes les activités' : c.label;
@@ -447,12 +447,17 @@ function setSports(ids: string[] | null): void {
   dock.drawLines();
   refresh();
 }
-// As the difficulty chips beside them: the first press keeps that discipline alone, the next add to it, and
+// As the difficulty chips below them: the first press keeps that discipline alone, the next add to it, and
 // all of them pressed is everything again.
 document.addEventListener('click', (e) => {
   if (closest(e, '[data-sports-all]')) return setSports(null);
   const id = closest(e, '.sports [data-chip]')?.dataset.chip;
   if (!id) return;
+  // A discipline of the other season brings that season (its snow, its avalanche maps), with that one alone.
+  if (!CHIPS[prefs.season].some((c) => c.id === id)) {
+    setSeason(otherSeason());
+    return setSports([id]);
+  }
   const on = press(new Set(prefs.sports ?? []), id, CHIPS[prefs.season].length - 1);
   setSports(on.size ? [...on] : null);
 });
