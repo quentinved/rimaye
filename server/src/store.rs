@@ -1478,6 +1478,46 @@ pub async fn ideas(
     .await
 }
 
+/// The routes of an area a trip of several days may follow: those with a line of their own that the filters
+/// keep, the best documented first, each as a card with the outings we hold on it, and its line at ~30 m.
+pub async fn trip_routes(
+    pool: &PgPool,
+    b: Bbox,
+    activities: Option<Vec<String>>,
+    x: Extra,
+) -> sqlx::Result<Vec<(Value, Value)>> {
+    sqlx::query_as(built(format!(
+        "SELECT {CARD}::jsonb || jsonb_build_object('rank', rank, 'reports', (
+                    SELECT count(*)::int4 FROM docs o
+                    WHERE o.source = docs.source AND o.kind = 'outing' AND o.routes @> ARRAY[docs.id])),
+                line_lo
+         FROM (SELECT * FROM docs
+               WHERE kind = 'route' AND line_lo IS NOT NULL AND bbox && box(point($1, $2), point($3, $4))
+                 AND ($5::text[] IS NULL OR activities && $5)
+                 {extra}
+               ORDER BY rank DESC, id LIMIT 800) docs",
+        extra = extra_sql(6)
+    )))
+    .bind(b[0])
+    .bind(b[1])
+    .bind(b[2])
+    .bind(b[3])
+    .bind(activities)
+    .bind(x.dmin)
+    .bind(x.dmax)
+    .bind(x.emin)
+    .bind(x.emax)
+    .bind(x.asp)
+    .bind(x.ski_max)
+    .bind(x.hike_max)
+    .bind(x.rock_max)
+    .bind(x.alp_max)
+    .bind(x.src)
+    .bind(x.line)
+    .fetch_all(pool)
+    .await
+}
+
 /// The latest outings we hold on a route, as cards, the newest first.
 pub async fn outings_on(pool: &PgPool, source: &str, route: i64, limit: i64) -> sqlx::Result<Value> {
     sqlx::query_scalar(built(format!(

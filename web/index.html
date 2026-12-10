@@ -153,6 +153,13 @@
           <p>Pick an activity: five places worth the day, from the trip reports people wrote there.</p>
         </header>
         <div id="ideas-act" class="ideas-acts" role="group" aria-label="Activity"></div>
+        <div class="ideas-row ideas-days" id="ideas-days-row" hidden>
+          <span>How long</span>
+          <div class="seg small" role="group" aria-label="How long">
+            <button type="button" data-days="1" aria-pressed="true">A day</button><button type="button" data-days="2" aria-pressed="false">2 days</button><button type="button" data-days="3" aria-pressed="false">3 days</button><button type="button" data-days="4" aria-pressed="false">4 days</button><button type="button" data-days="5" aria-pressed="false">5 days</button>
+          </div>
+          <small>Two days or more: a trip with nights in huts.</small>
+        </div>
         <!-- Folded, the settings read as one line, and the ideas stay in sight. -->
         <details class="ideas-ask">
           <summary><span data-icon="filter"></span><span id="ideas-summary"></span><b></b></summary>

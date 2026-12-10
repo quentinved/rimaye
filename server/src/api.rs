@@ -2,7 +2,7 @@
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
-use crate::{avalanche, brouter, c2c, climbingaway, geo, plan, store};
+use crate::{avalanche, brouter, c2c, climbingaway, geo, plan, store, trips};
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -90,6 +90,7 @@ pub async fn serve(
         .route("/api/places", get(places))
         .route("/api/crags", get(crags))
         .route("/api/ideas", get(ideas))
+        .route("/api/trips", get(trip_parts))
         .route("/api/review/climbingaway", get(review))
         .route("/api/stays", get(stays))
         .route("/api/hikefly", get(hikefly_map))
@@ -552,6 +553,43 @@ async fn crags(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<
 async fn ideas(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(store::ideas(&app.pool, b, f.activities()?, f.month_number()?, f.extra()?).await?))
+}
+
+/// What a trip of several days in an area is made of: its places to sleep, the routes the filters keep that pass
+/// by one, and where along each route each place is passed (`trips::touches`). The web strings them into days.
+/// Only what a trip can use goes back: a route that passes no place to sleep serves none.
+async fn trip_parts(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    let (routes, stays) = tokio::try_join!(
+        store::trip_routes(&app.pool, b, f.activities()?, f.extra()?),
+        store::stays(&app.pool, b)
+    )?;
+    let stays: Vec<&Value> =
+        stays["features"].as_array().into_iter().flatten().map(|s| &s["properties"]).collect();
+    let at: Vec<Point> = stays
+        .iter()
+        .map(|s| (s["lon"].as_f64().unwrap_or(f64::NAN), s["lat"].as_f64().unwrap_or(f64::NAN)))
+        .collect();
+    let lines: Vec<_> = routes.iter().map(|(_, line)| geo::parts(line).unwrap_or_default()).collect();
+    let found = trips::touches(&lines, &at);
+    let (mut route_ix, mut stay_ix) = (vec![None; routes.len()], vec![None; stays.len()]);
+    let (mut kept_routes, mut kept_stays) = (Vec::new(), Vec::new());
+    let mut list = Vec::with_capacity(found.len());
+    for t in &found {
+        let r = *route_ix[t.route].get_or_insert_with(|| {
+            let (card, line) = &routes[t.route];
+            let mut card = card.clone();
+            card["line"] = line.clone();
+            kept_routes.push(card);
+            kept_routes.len() - 1
+        });
+        let s = *stay_ix[t.stay].get_or_insert_with(|| {
+            kept_stays.push(stays[t.stay]);
+            kept_stays.len() - 1
+        });
+        list.push(json!([r, s, t.along.round(), t.length.round()]));
+    }
+    Ok(Json(json!({ "stays": kept_stays, "routes": kept_routes, "touches": list })))
 }
 
 /// What the ClimbingAway sync made of each crag of its list, for the review sheet.

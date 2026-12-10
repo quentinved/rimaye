@@ -9,6 +9,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Trips of several days in Ideas**: ask for 2 to 5 days of ski touring, hiking, mountaineering or snowshoeing
+  and Ideas answers with trips that sleep in huts: up to a hut, on to the next one or up the summit above it and
+  back, and down to the valley, each day on a route from Camptocamp or Skitour that passes by the hut. Each night
+  says whether the hut is kept in the month you chose, each day opens its route, and the trip is drawn on the map
+  a colour a day.
 - **A new Topo map**, our own: clean vector lines on paper in summer and on snow in winter, with contour lines
   traced from the laser terrain, sharp at every zoom and labelled, and the cliffs drawn as rock. It replaces
   OpenTopoMap's blurry tiles.

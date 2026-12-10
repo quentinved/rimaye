@@ -427,6 +427,22 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
 }
 .ideas-actions button:hover { background: var(--fill); color: var(--ink); }
 .ideas-actions svg { width: 15px; height: 15px; }
+/* A trip: its days and nights in order, each opening its route or its hut, above the card's own button. */
+.ideas-days { margin-top: 10px; }
+.trip-days { position: relative; z-index: 1; display: grid; gap: 2px; margin: 2px 0 0; padding: 0; list-style: none; }
+.trip-days button {
+  display: grid; gap: 1px; width: 100%; padding: 7px 10px 7px 12px; border: 0; border-radius: 10px; background: none;
+  color: var(--ink); text-align: left; font-size: 13px; line-height: 1.35; cursor: pointer;
+}
+.trip-days button:hover { background: var(--fill-2); }
+.trip-day button { box-shadow: inset 3px 0 0 var(--day); }
+.trip-days small { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.trip-days b { font-weight: 600; }
+.trip-days .facts { margin-top: 3px; }
+.trip-night button { padding-block: 5px; color: var(--ink-2); }
+.trip-night b { font-weight: 550; color: var(--ink); }
+.trip-night span { font-size: 12px; }
+.trip-night :is([data-open="closed"], [data-open="key"], [data-open="unknown"]) span { color: var(--warn, var(--ink-2)); }
 .ideas-how { margin: 4px 2px 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
 .ideas-how summary { padding: 6px 0; font-weight: 600; cursor: pointer; }
 .ideas-how p { margin: 2px 0 0; }

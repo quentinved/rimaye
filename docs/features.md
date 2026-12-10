@@ -159,7 +159,14 @@
   (it becomes where Plan goes) or Another sit on the card; a card under the pointer lights its pin on the map,
   and a pin its card. The routes come from `/api/ideas` and are ranked by a tested rule (`rankIdeas`) that weighs only
   what the data holds, said under the list. For paragliding the picks are FFVL's take-offs in the area with the
-  wind Open-Meteo forecasts for today or tomorrow, judged on wind alone as Fly does.
+  wind Open-Meteo forecasts for today or tomorrow, judged on wind alone as Fly does. For ski touring, hiking,
+  mountaineering and snowshoeing, **How long** asks for 2 to 5 days: the picks are then trips with nights in huts.
+  The server sends the area's huts and the routes whose line passes within 250 m of one, with where along each
+  (`/api/trips`, `server/src/trips.rs`); a tested rule strings them into days (`planTrips` in `web/src/trips.ts`):
+  up to a hut, on to the next or out to the summit above it and back, down to the valley. Hut to hut comes first,
+  then trip reports and well-written pages; a hut closed in the month asked with no room open is left out, and
+  each night says what is known of it then. Each day opens its route, each night its hut, and the trip is drawn
+  on the map a colour a day.
 - **Fly** (its own tab, and the Wind button on the map): for when the way down is a wing, built like a wind
   map. The forecast wind lies on the 3D relief: its strength (or its gusts) as colour, where it goes as streaks
   that drift with it, at ground level or at 2 000, 3 000 and 4 000 m (left out where the mountain stands above
