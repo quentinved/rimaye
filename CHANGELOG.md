@@ -9,6 +9,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
+  you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
+  whole. Press Project on an itinerary's page, or the + beside one of your own lines.
 - **A new Topo map**, our own: clean vector lines on paper in summer and on snow in winter, with contour lines
   traced from the laser terrain, sharp at every zoom and labelled, and the cliffs drawn as rock. It replaces
   OpenTopoMap's blurry tiles.

@@ -284,6 +284,15 @@
       </section>
 
       <section class="view" data-view="saved" hidden>
+        <h3 class="section-title">Your project <small>several mountains, seen together</small></h3>
+        <div id="project" hidden>
+          <label class="field"><span>Name</span><input id="project-name" type="text" placeholder="My project" autocomplete="off"></label>
+          <p id="project-totals" class="project-totals"></p>
+          <ol id="project-stages" class="list"></ol>
+          <div class="button-row"><button type="button" class="pill" data-do="fit">Zoom to the whole project</button></div>
+          <p class="footnote">Ascent is what each page or the planner says. The ways between lines are found on OpenStreetMap by BRouter (bike, on foot) and OSRM (car): times without a stop, and no word on the road's state or the season.</p>
+        </div>
+        <p id="project-empty" class="empty">Press “Project” on an itinerary's page, or the + beside one of your own lines below: they are drawn together on the map, in the order you do them, and you say how you go from one to the next. It stays on this device.</p>
         <h3 class="section-title">Pages you saved</h3>
         <ul id="saved-pages" class="list"></ul>
         <h3 class="section-title">Your itineraries <small>drawn in Plan</small></h3>
