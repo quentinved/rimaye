@@ -209,6 +209,14 @@ test('weather: Open-Meteo days become warnings', () => {
   );
   assert.equal(w.recentSnow, 29); // two days past and today's forecast
   assert.equal(w.days[1]?.zero, 2800);
+  assert.deepEqual(
+    w.days.map((d) => [d.sky, d.icon]),
+    [
+      ['couvert', '☁️'],
+      ['dégagé', '☀️'],
+      ['orages', '⛈️'],
+    ],
+  );
   const b = brief(
     { activities: ['skitouring'], ratings: { ski_rating: '2.1' }, elevation_max: 2500 },
     { weather: w, date: winter },

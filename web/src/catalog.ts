@@ -1184,15 +1184,17 @@ export function createCatalog(
           <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${save}</span></div>
         </header>
         <dl id="detail-stats" class="stat-grid">${statTiles(doc)}</dl>
-        <div class="actions six">
+        <div class="actions three">
           <button type="button" class="action" data-action="drive" ${loading ? 'disabled' : ''}>${ICON.car}<span>Route</span></button>
           <button type="button" class="action" data-action="fly" ${doc.line ? '' : 'disabled'}>${ICON.fly}<span>Survol</span></button>
           <button type="button" class="action" data-action="plan" ${doc.line ? '' : 'disabled'}>${ICON.plan}<span>Préparer</span></button>
-          <button type="button" class="action" data-action="gpx" ${doc.line ? '' : 'disabled'}>${ICON.download}<span>GPX</span></button>
-          <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
-          <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
-        ${doc.line ? '<p class="print-row"><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
+        <div class="actions-more">
+          <button type="button" class="pill" data-action="gpx" ${doc.line ? '' : 'disabled'}>GPX</button>
+          <button type="button" class="pill" data-action="share">Partager</button>
+          ${doc.line ? '<button type="button" class="pill" data-action="print" title="Sa carte au 1:25 000 ou au 1:50 000">Imprimer</button>' : ''}
+          <a class="pill" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${site}${ICON.external}</a>
+        </div>
         ${lineNote(doc, loading)}
         <div id="detail-drive"></div>
         ${conditionsBlock(doc, live)}

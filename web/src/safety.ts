@@ -87,6 +87,7 @@ export interface KitItem {
 export interface Day {
   name: string;
   sky: string;
+  icon: string;
   storm: boolean;
   tmin: number;
   tmax: number;
@@ -318,24 +319,19 @@ export function terrainOf(samples: Sample[], stats: LineStats): Terrain | null {
 // ---- Weather at the top (Open-Meteo, as Fly uses) ----
 
 const PAST = 2; // days before today in the answer: the snow that has not settled yet
-const sky = (c: number): string =>
-  c >= 95
-    ? 'orages'
-    : c >= 85
-      ? 'averses de neige'
-      : c >= 80
-        ? 'averses'
-        : c >= 71
-          ? 'neige'
-          : c >= 51
-            ? 'pluie'
-            : c >= 45
-              ? 'brouillard'
-              : c >= 3
-                ? 'couvert'
-                : c >= 1
-                  ? 'quelques nuages'
-                  : 'dégagé';
+// WMO weather codes, from the highest each sky starts at: its word, and its picture for a glance.
+const SKIES: readonly [number, string, string][] = [
+  [95, 'orages', '⛈️'],
+  [85, 'averses de neige', '🌨️'],
+  [80, 'averses', '🌦️'],
+  [71, 'neige', '❄️'],
+  [51, 'pluie', '🌧️'],
+  [45, 'brouillard', '🌫️'],
+  [3, 'couvert', '☁️'],
+  [1, 'quelques nuages', '⛅'],
+  [0, 'dégagé', '☀️'],
+];
+const skyOf = (c: number): readonly [number, string, string] => SKIES.find(([from]) => c >= from) ?? SKIES.at(-1)!;
 
 // Open-Meteo's answer as { days: today and the two after, recentSnow: the model's cm from the day before
 // yesterday to the end of today, today's forecast included }.
@@ -354,7 +350,8 @@ export function weatherOf(m: Meteo): Weather {
           : k === 1
             ? 'demain'
             : new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long' }),
-      sky: sky(code),
+      sky: skyOf(code)[1],
+      icon: skyOf(code)[2],
       storm: code >= 95,
       tmin: d.temperature_2m_min[i]!,
       tmax: d.temperature_2m_max[i]!,
@@ -861,8 +858,21 @@ const celsius = (v: number): string => `${Math.round(v)} °C`.replace('-', '−'
 
 function weatherHtml(weather: Weather | null, top: number): string {
   if (!weather) return '';
-  return `<h4>Météo${top ? ` à ${fmtM(top)}` : ' au sommet'}</h4>
-    <dl class="safety-wx">${weather.days.map((d) => `<div><dt>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</dt><dd><b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}</dd></div>`).join('')}</dl>`;
+  // A card a day, read at a glance; wind and snow take colour at the thresholds the cautions above use.
+  const day = (d: Day): string => {
+    const wind = d.gust >= 80 ? 'danger' : d.gust >= 50 ? 'watch' : '';
+    const snow = d.snow >= 20 ? 'watch' : '';
+    return `<li>
+      <b>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</b>
+      <i aria-hidden="true">${d.icon}</i>
+      <small>${d.sky}</small>
+      <span class="t"><b>${celsius(d.tmax)}</b> ${celsius(d.tmin)}</span>
+      <span class="chip" data-tone="${wind}" title="Rafales">💨 ${Math.round(d.gust)} km/h</span>
+      ${d.snow >= 1 ? `<span class="chip" data-tone="${snow}" title="Neige fraîche">❄️ ${Math.round(d.snow)} cm</span>` : ''}
+      ${d.zero != null ? `<span class="chip" title="Isotherme 0 °C">0° à ${fmtM(d.zero)}</span>` : ''}
+    </li>`;
+  };
+  return `<h4>Météo${top ? ` à ${fmtM(top)}` : ' au sommet'}</h4><ul class="safety-wx">${weather.days.map(day).join('')}</ul>`;
 }
 
 function briefHtml(
@@ -874,13 +884,16 @@ function briefHtml(
     tell = '',
   }: { top?: number; weather?: Weather | null; title?: string; tell?: string } = {},
 ): string {
-  const must = b.kit.filter((k) => k.must).length;
+  const must = b.kit.filter((k) => k.must);
+  const rest = b.kit.filter((k) => !k.must);
+  // Titles first, the why one tap away: the page is read on a phone, often at the car park.
   return `<h3>${escapeHtml(title)}</h3>
     <div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>
-    ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${b.cautions.map((c) => `<li data-tone="${c.tone}"><b>${escapeHtml(c.title)}</b><span>${escapeHtml(c.text)}</span></li>`).join('')}</ul>` : ''}
     ${weatherHtml(weather, top)}
-    <h4>Quoi prendre${must ? ` <small>${must} à avoir absolument</small>` : ''}</h4>
-    ${kitHtml(b.kit)}
+    ${b.cautions.length ? `<h4>À surveiller <small>touche pour lire</small></h4><ul class="safety-cautions">${b.cautions.map((c) => `<li data-tone="${c.tone}"><details><summary><b>${escapeHtml(c.title)}</b></summary><span>${escapeHtml(c.text)}</span></details></li>`).join('')}</ul>` : ''}
+    <h4>Quoi prendre${must.length ? ` <small>${must.length} à avoir absolument</small>` : ''}</h4>
+    ${kitHtml(must.length ? must : rest)}
+    ${must.length && rest.length ? `<details class="safety-more"><summary>+ ${rest.length} autres</summary>${kitHtml(rest)}</details>` : ''}
     <div class="button-row">
       ${b.bulletin ? '<button type="button" class="pill" data-safety="avalanche">Risque d’avalanche du jour</button>' : ''}
       <button type="button" class="pill" data-safety="slope">Afficher les pentes sur la carte</button>
