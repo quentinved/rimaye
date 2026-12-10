@@ -36,6 +36,7 @@ import {
 } from './route.ts';
 import type { Drive, Followed, Route, Segment } from './route.ts';
 import { terrainAt } from './terrain.ts';
+import { tidyTrack } from './track.ts';
 import { flyAlong } from './flyover.ts';
 import { findPlaces } from './sites/versant.ts';
 import { driveBetween } from './sites/osrm.ts';
@@ -1137,7 +1138,7 @@ export function createPlanner(
     input.value = '';
     if (!file) return;
     const gpx = parseGPX(await file.text());
-    load([gpx.coords], gpx.name);
+    load(tidyTrack([gpx.coords]), gpx.name);
   });
 
   // ---- Saved itineraries (this device) ----

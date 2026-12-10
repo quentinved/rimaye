@@ -40,11 +40,11 @@ import {
   formatDuration,
   frameRelief,
   lineLength,
-  lineParts,
   resample,
   viewBearing,
 } from './geo.ts';
 import { terrainAt } from './terrain.ts';
+import { trackParts } from './track.ts';
 import { waysUp } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
@@ -423,9 +423,18 @@ export function createCatalog(
   function dimOthers(on: boolean): void {
     const keep: ExpressionSpecification =
       selected || !spotlit.length ? hovered : ['any', hovered, ['boolean', ['feature-state', 'spot'], false]];
+    // The open itinerary's line on the map, and the one it borrowed, are its track as stored: the tidied one
+    // is drawn in their place.
+    const from = selected?.line_from;
+    const mine = selected?.line
+      ? [selected, ...(from ? [{ source: selected.source, kind: from.kind, id: from.id }] : [])].map(featureId)
+      : [];
     for (const [layer, [prop, faint]] of Object.entries(DIM)) {
       lit[layer] ??= map.getPaintProperty(layer, prop);
-      const dim: ExpressionSpecification = ['case', keep, 1, faint];
+      const dim: ExpressionSpecification =
+        mine.length && prop === 'line-opacity'
+          ? ['case', ['in', ['id'], ['literal', mine]], 0, keep, 1, faint]
+          : ['case', keep, 1, faint];
       // A value that follows the zoom must keep following it: the tiles already drawn hold a zoom binder, and
       // MapLibre throws on every frame ("interpolationFactor is not a function") if it gets a flat one.
       const byZoom = JSON.stringify(lit[layer] ?? null).includes('["zoom"]');
@@ -900,7 +909,7 @@ export function createCatalog(
   }
 
   function showSelected(doc: DocDetail, move = true): void {
-    const parts = lineParts(doc.line);
+    const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
       properties: {},
@@ -1049,7 +1058,7 @@ export function createCatalog(
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
   // else where the line starts (usually the car park, but a hut on a route that begins at one).
   function parkingBlock(doc: ShownDoc): string {
-    const start = lineParts(doc.line)[0]?.[0];
+    const start = trackParts(doc.line)[0]?.[0];
     const rows = doc.parking?.length
       ? doc.parking.map((p) => parkingRow(p.name, p.elevation ? fmtM(p.elevation) : '', [p.lon, p.lat]))
       : start
@@ -1063,7 +1072,7 @@ export function createCatalog(
   function carPark(doc: OpenDoc): { at: LngLat; name: string } | null {
     const [p] = doc.parking ?? [];
     if (p) return { at: [p.lon, p.lat], name: p.name };
-    const start = lineParts(doc.line)[0]?.[0];
+    const start = trackParts(doc.line)[0]?.[0];
     if (start) return { at: start, name: 'the start of the line' };
     return doc.lon !== undefined && doc.lat !== undefined
       ? { at: [doc.lon, doc.lat], name: doc.title ?? 'the itinerary' }
@@ -1104,7 +1113,7 @@ export function createCatalog(
         `From your position to ${park.name}, OpenStreetMap roads without traffic`,
         you,
       );
-      void frameLine([road, ...lineParts(doc.line)]);
+      void frameLine([road, ...trackParts(doc.line)]);
     } catch (err) {
       if (selected !== doc) return;
       show(`No road found: ${err instanceof Error ? err.message : String(err)}`, `To ${park.name}`, you);
@@ -1243,7 +1252,7 @@ export function createCatalog(
     }
     const action = closest(e, '[data-action]')?.dataset.action;
     if (!action || !selected) return;
-    const parts = lineParts(selected.line);
+    const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
     if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
     if (action === 'fly') {

@@ -141,6 +141,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
   there, as if no line existed. The editor now says how many documented lines go to that place and from how
   many car parks, a drive away, with one button to them: pick one and the trip is the drive, then the line.
+- **A line that reads as the way, not as the GPS wrote it.** Most lines are tracks someone recorded: at a belay
+  or under a wall the receiver scatters its fixes over tens of metres, and the walk back falls a few metres
+  beside the walk in. An open itinerary drew all of it, a scribble at the foot of the cliff and a path three
+  lines wide. It now draws the mean of what the receiver scattered, and the way back on the way out. The
+  distance, the profile, the fly-over, Plan and a GPX you import read the same line; a clean track and a line
+  drawn by hand are left as they are.
 - **Winter snow with a sharp edge.** The satellite sees snow 10 to 20 m at a time, so its snow ended in a white
   haze over the trees and veiled the rock faces, on a photo that shows half a metre. The pass still says how much
   of the ground is under snow; the photo under it now says which: the snow stops at the crowns and the rock, and
