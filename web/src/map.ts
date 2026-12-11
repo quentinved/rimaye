@@ -628,6 +628,12 @@ function style(): StyleSpecification {
         data: EMPTY,
         attribution: 'Photos © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a>',
       },
+      webcams: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution:
+          'Webcams <a href="https://www.foto-webcam.eu/">www.foto-webcam.eu</a> · liens de webcams © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      },
       huts: {
         type: 'geojson',
         data: EMPTY,
@@ -1172,6 +1178,38 @@ function style(): StyleSpecification {
           'circle-stroke-color': '#101218',
           'circle-stroke-width': 2,
         },
+      },
+      // Webcams (photos.ts): a disc, blue while its picture is fresh, grey when old or linked only, with a camera,
+      // and how old the picture is under it.
+      {
+        id: 'webcams-dots',
+        type: 'circle',
+        source: 'webcams',
+        layout: hidden,
+        paint: {
+          'circle-radius': 9,
+          'circle-color': ['case', ['get', 'fresh'], '#2f7bf5', '#6b7280'],
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 1.6,
+        },
+      },
+      {
+        id: 'webcams-icons',
+        type: 'symbol',
+        source: 'webcams',
+        layout: {
+          ...hidden,
+          'icon-image': 'webcam',
+          'icon-size': 0.75,
+          'icon-allow-overlap': true,
+          'text-field': ['get', 'age'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+          'text-anchor': 'top',
+          'text-offset': [0, 1.1],
+          'text-optional': true,
+        },
+        paint: halo,
       },
       // Places to sleep (huts.ts): a disc in the colour of the night it offers, with a house or a tent.
       {

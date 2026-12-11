@@ -4,7 +4,8 @@ use crate::anthropic::{self, Ask, Model};
 use crate::geo::{Bbox, Point};
 use crate::store::{Kind, Line};
 use crate::{
-    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, wish,
+    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, webcams,
+    wish,
 };
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
@@ -53,6 +54,8 @@ struct App {
     owner: Option<Arc<str>>,
     /// The language model; None leaves out what it writes.
     model: Option<Arc<anthropic::Client>>,
+    /// Windy's webcams key; None leaves them out.
+    windy: Option<Arc<str>>,
 }
 
 pub async fn serve(
@@ -62,6 +65,7 @@ pub async fn serve(
     owner_token: Option<String>,
     c2c: c2c::Client,
     model: Option<anthropic::Client>,
+    windy: Option<String>,
 ) -> anyhow::Result<()> {
     // Short enough to be guessed by trying: better a read-only roadmap.
     let owner = owner_token.filter(|t| {
@@ -84,6 +88,7 @@ pub async fn serve(
         started: chrono::Utc::now(),
         owner: owner.map(Arc::from),
         model: model.map(Arc::new),
+        windy: windy.map(Arc::from),
     };
     // What waits for the model: its answer takes 5 to 40 s, past the patience the other routes are given.
     let slow = Router::new()
@@ -125,6 +130,7 @@ pub async fn serve(
         .route("/api/photos", get(photos))
         .route("/api/covers", get(covers))
         .route("/api/latest", get(latest))
+        .route("/api/webcams", get(webcams_in_view))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
         .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
@@ -1273,6 +1279,12 @@ async fn photos(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json
     Ok(Json(json!({ "type": "FeatureCollection", "features": features })))
 }
 
+/// Webcams in view, as GeoJSON points (`webcams.rs`).
+async fn webcams_in_view(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(webcams::in_box(b, app.windy.as_deref()).await))
+}
+
 #[derive(Deserialize)]
 struct LatestQuery {
     /// Saved pages as the Saved tab names them, separated by commas: "c2c/route/123,c2c/place/45".
@@ -1853,6 +1865,7 @@ mod tests {
             started: chrono::Utc::now(),
             owner: Some(Arc::from(token.as_str())),
             model: None,
+            windy: None,
         };
         let refused = |app: &App, h: &HeaderMap| owner(app, h).err().map(|ApiError(status, _)| status);
         let by_cookie = headers(&[("cookie", &format!("lang=fr; versant_owner={token}"))]);
