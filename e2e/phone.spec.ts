@@ -114,7 +114,7 @@ test('a tool switched on folds the sheet, and its button counts it', async ({ pa
   await page.goto('/');
   await page.locator('#sheet-grab').tap();
   await page.locator('.dock-fold').tap();
-  await page.locator('.tool-dock [data-tool="terrain"]').tap();
+  await page.locator('.tool-dock [data-tool="relief"]').tap();
   await expect(page.locator('body')).toHaveClass(/sheet-collapsed/);
   await expect(page.locator('.dock-fold')).toHaveAttribute('data-on', '1');
 });
