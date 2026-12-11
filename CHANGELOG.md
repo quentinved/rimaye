@@ -98,6 +98,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
   Paragliding is an activity in the Lines menu: picked, it shows the take-offs, the wind and the stations in
   Explore's place, as the Fly tab and the Wind button did.
+- **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
+  card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
+  difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
@@ -165,6 +168,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
   Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
   now fetched from Camptocamp when it is not held yet.
+- **The season follows the calendar.** A season you picked held for good: someone who chose summer in July still
+  saw summer routes and photos in December. A choice now lasts until the next season begins (1 October for
+  winter, 1 April for summer); then the map turns to the calendar's season and says so, with Annuler to go back.
 - **A line Rimaye drew from your home now points to the car parks.** Drag the start of a guessed line down to
   your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
   there, as if no line existed. The editor now says how many documented lines go to that place and from how

@@ -1776,21 +1776,6 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     else step(Number(by));
   });
 
-  // A word's tip, under it, until the next tap anywhere.
-  const tipBubble = Object.assign(document.createElement('div'), { className: 'term-tip', hidden: true });
-  tipBubble.setAttribute('role', 'tooltip');
-  document.body.append(tipBubble);
-  let tipFor: Element | null = null;
-  document.addEventListener('click', (e) => {
-    const word = closest(e, '[data-tip]');
-    tipBubble.hidden = !word || word === tipFor;
-    tipFor = tipBubble.hidden ? null : word;
-    if (!word || tipBubble.hidden) return;
-    tipBubble.textContent = word.dataset.tip ?? '';
-    const r = word.getBoundingClientRect();
-    tipBubble.style.left = `${Math.max(8, Math.min(r.left, innerWidth - tipBubble.offsetWidth - 8))}px`;
-    tipBubble.style.top = `${r.bottom + 6}px`;
-  });
   $('#fly-back').addEventListener('click', back);
 
   return {
