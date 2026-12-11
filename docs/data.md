@@ -29,7 +29,7 @@ A new site gets its row here, a file of its own in `web/src/sites/` (or the serv
 | Protected areas and wildlife zones | France: national parks, national and regional nature reserves, biotope protection orders, wildlife reserves (INPN / PatriNat on the Géoplateforme WMS). Switzerland: wildlife quiet zones, game reserves, the national park (FOEN on wms.geo.admin.ch), no key | France: Licence Ouverte, credit INPN. Switzerland: free with credit "BAFU" |
 | Drone restrictions | France: DGAC's map on the Géoplateforme. Switzerland: FOCA's (`ch.bazl.einschraenkungen-drohnen`), no key | Licence Ouverte / free with credit. Both are information, not the rules themselves: the tooltip sends pilots to the official map |
 | Terrain: the 3D map, slope angles, line of sight, the planner's terrain legs | Mapterhorn (Terrarium tiles, 512 px): the best open LiDAR per country (IGN, swisstopo, Austria, Italy...), Copernicus 30 m elsewhere | Open data, each country's source listed at mapterhorn.com/attribution; credit "© Mapterhorn" (on the map) |
-| Satellite outside France, Switzerland and Austria | Esri World Imagery | **Not licensed for a public launch**: to be replaced by a licensed key or national photos before Versant leaves beta |
+| Satellite outside France, Switzerland and Austria | Esri World Imagery, with an ArcGIS Location Platform key (`ARCGIS_KEY`, put in by the build) | Free up to 2 million tiles a month; never kept offline. Credit "Powered by Esri" and the service's list of sources, on the map |
 | Photos of a place when Camptocamp has none | Wikimedia Commons, asked from the browser, no key | Each photo's own licence and author, credited with the picture |
 | Towns, streets and addresses in search (the map search; Plan's boxes on request, such as a home to drive from) | Nominatim (OpenStreetMap), asked from the browser, never as one types | ODbL; a community server with a fair-use policy: self-host before real traffic |
 | Trail routing in Plan; the way by bike or on foot between two lines of a project (Saved) | BRouter (brouter.de), asked from the browser and, for Plan's hiking profile, through our server; a project asks once per link and keeps the answer | OpenStreetMap ODbL; a community server: self-host before real traffic |
@@ -46,4 +46,5 @@ A new site gets its row here, a file of its own in `web/src/sites/` (or the serv
 | Thermal spots on the map (where pilots found thermals) | thermal.kk7.ch tiles (all months, all hours), no key | CC BY-NC-SA 4.0: no ads, subscription or paid feature without an agreement; credit "thermal.kk7.ch" linked to the licence (on the map); `?src=<host>` on every tile, a Referer, tiles for the view only, no bulk prefetching |
 
 The sync is polite: one request at a time, at most 2.5 per second, backing off on errors, and the hourly
-job only fetches what changed (Camptocamp's change feed) plus missing lines for 30 minutes.
+job only fetches what changed (Camptocamp's change feed) plus missing lines for 30 minutes, then asks again for
+5 minutes about the documents heard of longest ago, to take off those deleted at the source.

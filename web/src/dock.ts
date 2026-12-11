@@ -4,6 +4,7 @@ import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
 import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
 import { createPhotos } from './photos.ts';
@@ -14,6 +15,7 @@ import { createTerrainFilter } from './terrain-filter.ts';
 import { climbingOnly } from './activities.ts';
 import type { Chip } from './activities.ts';
 import { checked, input, popover, valueOf } from './controls.ts';
+import { keepOffline } from './sites/phone.ts';
 import type { Season } from './types.ts';
 
 /** The base map: aerial photos, the winter satellite imagery, the topographic map, or each country's own map. */
@@ -35,12 +37,11 @@ export interface DockOptions {
   chip: () => Chip;
   /** True while drawing a line. */
   planning: () => boolean;
-  /** True in a tab that draws no itineraries (Ideas, Fly): there a tap on the map is the tab's, and a marker that
-   *  cannot answer it is not drawn. */
+  /** True in a view that draws no itineraries (Ideas, paragliding): there a tap on the map is the view's, and a
+   *  marker that cannot answer it is not drawn. */
   noLines: () => boolean;
   /** A tool was switched on: what it shows needs the map in sight. */
   toolOn: () => void;
-  fly: Tool;
   huts: Tool;
   avalanche: Tool;
 }
@@ -62,6 +63,9 @@ export interface Dock {
   close(): boolean;
 }
 
+// The three ways the Relief tool reads the mountain, each a button of its card.
+const RELIEF = ['sun', 'avalanche', 'terrain'];
+
 // Nothing ticked is the bare mountain, to read a face; climbing alone shows its dots and names from further out.
 const LINE_LAYERS = [
   'catalog-casing',
@@ -77,7 +81,7 @@ const LINE_LAYERS = [
 
 export function createDock(
   map: MapLibreMap,
-  { prefs, save, chip, planning, noLines, toolOn, fly, huts, avalanche }: DockOptions,
+  { prefs, save, chip, planning, noLines, toolOn, huts, avalanche }: DockOptions,
 ): Dock {
   let winter: WinterImagery | null = null;
   let sun: Sun | null = null;
@@ -89,35 +93,43 @@ export function createDock(
   // the tools fold into one button (style.css); open, they are a grid of named tools that folds again once one
   // is picked.
   const dock = $('.tool-dock');
+  // Inside the iPhone app, the area in sight can be kept on the phone; a browser has nowhere to keep it.
+  $('[data-tool="offline"]', dock).hidden = !keepOffline;
   const fold = document.createElement('button');
   fold.type = 'button';
   fold.className = 'dock-fold';
   let slopeOn = false; // the shading alone, without the winter avalanche danger
   let trailsOn = false;
+  // The Relief card stays open from its button to its button, whichever of its three parts are on meanwhile.
+  let reliefOpen = false;
   function syncDock(): void {
     $('[data-tool="terrain"]').setAttribute('aria-pressed', String(terrain.on));
     $('[data-tool="lines"]').setAttribute('aria-pressed', String(linesOn()));
     $('[data-tool="sun"]').setAttribute('aria-pressed', String(!!sun?.on));
-    $('[data-tool="wind"]').setAttribute('aria-pressed', String(fly.on));
     $('[data-tool="avalanche"]').setAttribute('aria-pressed', String(avalanche.on || slopeOn));
     $('[data-tool="photos"]').setAttribute('aria-pressed', String(!!photos?.on));
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
-    // One activity ticked: only what it uses. A tool still on stays until it is turned off, the tab open stays.
+    reliefOpen ||= $$('.relief-parts [aria-pressed="true"]').length > 0;
+    $('[data-tool="relief"]').setAttribute('aria-pressed', String(reliefOpen));
+    $('#relief-card').hidden = !reliefOpen;
+    // One activity ticked: only what it uses. A tool still on stays until it is turned off.
     const uses = chip().uses;
-    for (const b of $$('.tool-dock [data-tool], [data-tab="fly"]')) {
-      const on = b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'page';
-      b.hidden = !!uses && !uses.includes(b.dataset.tool ?? b.dataset.tab ?? '') && !on;
+    for (const b of $$('[data-tool]:not([data-tool="offline"])')) {
+      const tool = b.dataset.tool ?? '';
+      const used = tool === 'relief' ? RELIEF.some((t) => uses?.includes(t)) : uses?.includes(tool);
+      b.hidden = !!uses && !used && b.getAttribute('aria-pressed') !== 'true';
     }
     // A phone folds the tools into one button: it says how many are on. Lines keeps its own button there.
     fold.dataset.on = String($$('[data-tool][aria-pressed="true"]:not([data-tool="lines"])', dock).length);
   }
-  $('.tool-dock').addEventListener('click', (e) => {
+  function useTool(e: MouseEvent): void {
     const b = closest(e, '[data-tool]');
     const tool = b?.dataset.tool;
     if (!b || !tool) return;
+    if (tool === 'offline') return keepOffline?.();
     if (tool !== 'lines' && b.getAttribute('aria-pressed') !== 'true') toolOn();
+    if (tool === 'relief') return setRelief(!reliefOpen);
     if (tool === 'sun') return sun?.toggle();
-    if (tool === 'wind') return fly.toggle();
     // Slope: with the day's avalanche danger in winter; the shading alone in summer, or when it was on already.
     if (tool === 'avalanche')
       return avalanche.on || (prefs.season === 'winter' && !slopeOn) ? avalanche.toggle() : setSlope(!slopeOn);
@@ -125,7 +137,21 @@ export function createDock(
     if (tool === 'huts') return huts.toggle();
     if (tool === 'terrain') return terrain.toggle();
     if (tool === 'lines') toggleLinesMenu();
-  });
+  }
+  $('.tool-dock').addEventListener('click', useTool);
+  $('#relief-card').addEventListener('click', useTool);
+  // Relief off: its three parts go with it.
+  function setRelief(open: boolean): void {
+    if (!open) {
+      if (sun?.on) sun.toggle();
+      if (avalanche.on) avalanche.toggle();
+      if (terrain.on) terrain.toggle();
+      slopeOn = false;
+      syncSlope();
+    }
+    reliefOpen = open;
+    syncDock();
+  }
 
   function setFold(open: boolean): void {
     dock.classList.toggle('folded', !open);
@@ -170,8 +196,11 @@ export function createDock(
     toggleLinesMenu(false);
     tappedBeside(e);
   });
-  // The Explore list's activities are the map's: its button opens the same Lines menu.
-  $('#explore-acts').addEventListener('click', () => toggleLinesMenu(undefined, $('#explore-acts')));
+  // The lists' activity buttons (Explore, paragliding) are the map's: they open the same Lines menu.
+  document.addEventListener('click', (e) => {
+    const b = closest(e, '[data-lines]');
+    if (b) toggleLinesMenu(undefined, b);
+  });
   $('#trails').addEventListener('change', (e) => {
     trailsOn = checked(e);
     applyTrails();
@@ -225,6 +254,11 @@ export function createDock(
     $$('[data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === base)));
   }
   $$('[data-base]').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base as Base)));
+  // Esri's picture needs the key, which lives in one place; the other thumbnails are plain addresses in the page.
+  $<HTMLImageElement>('[data-base="satellite"] img').src = ESRI.tiles
+    .replace('{z}', '12')
+    .replace('{y}', '1459')
+    .replace('{x}', '2126');
 
   // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
   // The sun dial brings its own light.
@@ -318,6 +352,8 @@ export function createDock(
         avalanche.toggle();
         setSlope(true);
       }
+      $('#relief-slope-note').textContent =
+        season === 'winter' ? 'L’angle et le risque d’avalanche' : 'L’angle du terrain';
       setBase(prefs.base ?? (season === 'winter' ? 'winter' : 'satellite'), { remember: false });
       $('#trails-label').textContent = season === 'winter' ? 'Pistes et remontées' : 'Sentiers';
       applyTrails();

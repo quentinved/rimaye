@@ -25,7 +25,14 @@ const HASHED = /-[A-Z0-9]{8}\.(js|css)(\.map)?$/;
 const MAPLIBRE_REF = 'assets/maplibre-gl/';
 const maplibre = `assets/maplibre-gl-${(JSON.parse(readFileSync('node_modules/maplibre-gl/package.json', 'utf8')) as { version: string }).version}/`;
 
+// The ArcGIS key for Esri's satellite photo (sites/aerial.ts): from the environment (Whisper, in the deploy) or a
+// local .env, never from git. Without it the photo outside France, Switzerland and Austria stays blank.
+if (existsSync('.env')) process.loadEnvFile('.env');
+const arcgisKey = process.env.ARCGIS_KEY ?? '';
+if (!arcgisKey) console.warn('ARCGIS_KEY is not set: Esri’s satellite photo will stay blank.');
+
 const options: BuildOptions = {
+  define: { ARCGIS_KEY: JSON.stringify(arcgisKey) },
   bundle: true,
   minify: true,
   sourcemap: true,
@@ -37,7 +44,7 @@ const options: BuildOptions = {
 };
 /** Builds one entry and gives the name of the file it wrote (with its hash). */
 const emit = async (extra: BuildOptions): Promise<string> => {
-  const { metafile } = await build({ ...options, ...extra });
+  const { metafile } = await build({ ...options, ...extra, define: { ...options.define, ...extra.define } });
   const file = Object.keys(metafile?.outputs ?? {}).find((f) => !f.endsWith('.map'));
   if (!file) throw new Error('esbuild wrote no file');
   return basename(file);

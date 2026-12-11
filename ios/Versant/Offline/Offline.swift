@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import UIKit
 import VersantKit
 
 /// An area whose map is on the phone: the 3D map with its itineraries and huts, the Relief map and the peak finder
@@ -29,6 +30,7 @@ final class Offline {
     @ObservationIgnored private let monitor = NWPathMonitor()
     @ObservationIgnored private let server: URL
     @ObservationIgnored private var catalog: OfflineCatalog?
+    @ObservationIgnored private var stopping = false
     private static let list = TerrainStore.folder.appending(path: "areas.json")
     /// Each area's itineraries and huts, as `/api/area` gave them.
     private nonisolated static let packs = URL.applicationSupportDirectory.appending(path: "Areas")
@@ -68,7 +70,11 @@ final class Offline {
             return
         }
         failure = nil
+        stopping = false
         progress = 0
+        // A locked phone stops the download: the screen stays on until it is done.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
         // The names' TileJSON says where this week's tiles are: asked fresh, kept for the page to read offline.
         if let (data, response) = await Tiles.fetch(Self.planet), response.statusCode == 200, let file = Tiles.file(Self.planet) {
             Tiles.store(data, at: file)
@@ -81,22 +87,23 @@ final class Offline {
         for (urls, parallel) in [(tiles.filter { !isPhoto($0) }, Tiles.parallel), (tiles.filter(isPhoto), 8)] {
             await withTaskGroup(of: Bool.self) { group in
                 var waiting = urls[...]
-                for _ in 0..<parallel { if let url = waiting.popFirst() { group.addTask { await Tiles.keep(url) } } }
+                for _ in 0..<parallel { if !stopping, let url = waiting.popFirst() { group.addTask { await Tiles.keep(url) } } }
                 for await kept in group {
                     done += 1
                     if !kept { missing += 1 }
                     progress = Double(done) / Double(tiles.count + 1) // the last step is the itineraries
-                    if let url = waiting.popFirst() { group.addTask { await Tiles.keep(url) } }
+                    if !stopping, let url = waiting.popFirst() { group.addTask { await Tiles.keep(url) } }
                 }
             }
         }
         let id = UUID()
-        let routes = await keepItineraries(of: bounds, as: id)
+        let routes = stopping ? nil : await keepItineraries(of: bounds, as: id)
         progress = nil
-        guard missing == 0, names != nil else {
+        guard missing == 0, names != nil, !stopping else {
             try? FileManager.default.removeItem(at: Self.pack(id))
             measure()
-            failure = String(localized: "The download stopped before the end. What arrived is kept: try again to finish it.")
+            failure = stopping ? String(localized: "Stopped. What arrived is kept: keep the area again to finish it.")
+                : String(localized: "The download stopped before the end. What arrived is kept: try again to finish it.")
             return
         }
         for old in areas where old.bounds == bounds { try? FileManager.default.removeItem(at: Self.pack(old.id)) }
@@ -110,6 +117,9 @@ final class Offline {
             failure = String(localized: "The map of this area is kept, but not its itineraries: our server could not be reached. Keep the area again later.")
         }
     }
+
+    /// Stops the download under way once the tiles already asked for arrive.
+    func stop() { stopping = true }
 
     /// Takes an area off the phone, except what another area still needs.
     func remove(_ area: OfflineArea) {

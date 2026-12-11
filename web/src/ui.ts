@@ -364,6 +364,23 @@ export const ICON = {
     '<path d="M3 9h10.5a2.75 2.75 0 1 0-2.6-3.6M3 13h15a2.75 2.75 0 1 1-2.6 3.6M3 17h6.5a2.25 2.25 0 1 1-2.1 3"/>',
   ),
   search: path('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
+  // The disciplines, as the Lines card names them.
+  hike: path(
+    '<circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l3 2.5 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3 1M11 9.5 7.5 12M18.5 11v10"/>',
+  ),
+  mtb: path(
+    '<circle cx="6" cy="16.5" r="3.5"/><circle cx="18" cy="16.5" r="3.5"/><path d="m6 16.5 4-7h6l2 7M10 9.5l3 7H6M15 6h2.5L16 9.5"/>',
+  ),
+  alpine: path('<path d="m2.5 20.5 6.5-11 3 4.5 3.5-6.5 6 13h-19Z"/><path d="M15.5 7.5V3l3.5 1.25-3.5 1.25"/>'),
+  rock: path(
+    '<rect x="6.5" y="3" width="10" height="18" rx="5" transform="rotate(12 11.5 12)"/><path d="m10.5 7.5-1.5 7"/>',
+  ),
+  ferrata: path(
+    '<path d="M7 3v18M17 3v18M7 7.5h10M7 12h10M7 16.5h10"/><path d="M3 5.5c3 1 5 1 8 0s5-1 10 .5" stroke-dasharray="0.1 2.6"/>',
+  ),
+  ski: path('<path d="M5.5 3.5 19 20.5M18.5 3.5 5 20.5"/><path d="M4 5l1.5-1.5L7 4.5M20 5l-1.5-1.5L17 4.5M9 14.5h6"/>'),
+  snowshoe: path('<ellipse cx="12" cy="12" rx="5.5" ry="9"/><path d="M8.5 8.5h7M7 12.5h10M8.5 16.5h7M12 3v18"/>'),
+  ice: path('<path d="M3 4h18"/><path d="m5.5 4 1.5 9 1.5-9M10.5 4l1.5 14 1.5-14M15.5 4l1.5 7 1.5-7"/>'),
   clock: path('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   ascent: path('<path d="M4 18h5l4-6 3 2 4-8"/><path d="M16.5 6H20v3.5"/>'),
   ruler: path('<path d="M3.5 15.5 15.5 3.5l5 5-12 12-5-5Z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>'),
@@ -516,6 +533,10 @@ function sanitizeHtml(html: string): string {
             : clean(n);
           continue;
         }
+        if (tag === 'table') {
+          out += `<table${isPitches(n) ? ' class="pitches"' : ''}>${clean(n)}</table>`;
+          continue;
+        }
         // A pitch table spans a row across its columns ("traverse the ledges..."): without colspan the text
         // lands in the first column and widens it. Written back as a number, never as the source's text.
         const span = tag === 'td' || tag === 'th' ? Number(n.getAttribute('colspan')) : 0;
@@ -525,6 +546,14 @@ function sanitizeHtml(html: string): string {
     return out;
   };
   return clean(doc.body);
+}
+
+// A climb's pitches: every row opens on its number ("L3"), or is one cell across them all ("traverse the
+// ledges..."). Drawn as a topo (style.css .pitches), not as a grid of columns.
+function isPitches(table: Element): boolean {
+  const rows = [...table.querySelectorAll('tr')];
+  const numbered = rows.filter((r) => /^L\d+$/.test(r.cells[0]?.textContent.trim() ?? ''));
+  return numbered.length >= 2 && rows.every((r) => numbered.includes(r) || r.cells.length === 1);
 }
 
 export const renderText = (src: string | null | undefined): string =>
@@ -544,24 +573,40 @@ export function renderMarkdown(src: string | null | undefined): string {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  const out: (string | string[])[] = [];
+  const out: (string | string[] | { pitches: string[] })[] = [];
   let list: string[] | null = null;
+  let pitches: { pitches: string[] } | null = null; // the L# lines in a row, as one topo
   for (const raw of s.split(/\n/)) {
     const line = raw.trimEnd();
     const item = /^\s*[-*]\s+(.*)/.exec(line)?.[1];
     const pitch = /^\s*L#\s*\|?\s*(.*)/.exec(line)?.[1]; // a pitch of a climb: "L# | 5c | 30 m"
     const head = /^#{1,6}\s*(.*)/.exec(line)?.[1];
-    const entry = item ?? pitch?.replace(/\s*\|\s*/g, ' · ');
-    if (entry !== undefined) {
+    if (pitch !== undefined) {
+      if (!pitches) out.push((pitches = { pitches: [] }));
+      const cells = pitch.split(/\s*\|\s*/).map((c) => `<td>${c}</td>`);
+      pitches.pitches.push(`<tr><td>L${pitches.pitches.length + 1}</td>${cells.join('')}</tr>`);
+      list = null;
+      continue;
+    }
+    pitches = null;
+    if (item !== undefined) {
       if (!list) out.push((list = []));
-      list.push(entry);
+      list.push(item);
       continue;
     }
     list = null;
     if (head !== undefined) out.push(`<h4>${head}</h4>`);
     else if (line.trim()) out.push(`<p>${line}</p>`);
   }
-  return out.map((b) => (Array.isArray(b) ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>` : b)).join('');
+  return out
+    .map((b) =>
+      typeof b === 'string'
+        ? b
+        : Array.isArray(b)
+          ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>`
+          : `<table class="pitches"><tbody>${b.pitches.join('')}</tbody></table>`,
+    )
+    .join('');
 }
 
 // Where an itinerary comes from, as the source's own icon (their licences ask for visible credit).

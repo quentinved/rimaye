@@ -37,7 +37,7 @@ export function createWelcome(sports: readonly Sport[]): void {
     <details class="welcome-how"><summary>Comment marche la carte</summary><ol class="welcome-steps">
       <li>${ICON.search}<div><b>Trouver un lieu</b>Tape un sommet, un refuge ou un village dans la recherche, ou déplace la carte\u00a0: ${move}.</div></li>
       <li>${ICON.route}<div><b>Ouvrir une ligne</b>Chaque ligne de couleur est un itinéraire\u00a0: vert facile, bleu moyen, rouge difficile, noir très difficile. ${tap} une ligne pour lire sa cotation, son dénivelé et ses dernières sorties.</div></li>
-      <li>${ICON.layers}<div><b>En voir plus sur la carte</b>Les boutons au bord de la carte ajoutent la raideur des pentes, le soleil à toute heure, les refuges, le vent et le reste. Chacun affiche une petite fiche qui dit ce que ses couleurs veulent dire.</div></li>
+      <li>${ICON.layers}<div><b>En voir plus sur la carte</b>Les boutons au bord de la carte ajoutent le relief (le soleil à toute heure, la raideur des pentes), les photos, les refuges et le reste. Chacun affiche une petite fiche qui dit ce que ses couleurs veulent dire.</div></li>
       <li>${ICON.plan}<div><b>Préparer ta sortie</b>Dans l’onglet Préparer, ${tap.toLowerCase()} la carte là où tu pars et là où tu vas\u00a0: Rimaye suit les sentiers et donne la distance, le dénivelé et l’horaire.</div></li>
     </ol></details>
     <p class="welcome-safety">${ICON.shield}<span>Rimaye t’aide à lire la montagne, elle ne te dit pas qu’elle est sûre. Elle ne voit ni la neige ni la météo du jour\u00a0: vérifie-les, avec le bulletin d’avalanche, avant de partir.</span></p>

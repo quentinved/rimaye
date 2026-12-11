@@ -9,6 +9,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Keep the area the 3D map shows, or the whole itinerary open on it, from the map itself** in the iPhone app:
+  Tools, then Offline. The download
+  keeps the screen on so a locked phone does not cut it, and can be stopped; an area kept opens on the 3D map, or
+  is updated with the latest itineraries, from its row.
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.
@@ -89,6 +93,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
+  Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
+  to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
+  Paragliding is an activity in the Lines menu: picked, it shows the take-offs, the wind and the stations in
+  Explore's place, as the Fly tab and the Wind button did.
 - **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
   card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
   difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
@@ -156,6 +165,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
+  Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
+  now fetched from Camptocamp when it is not held yet.
 - **The season follows the calendar.** A season you picked held for good: someone who chose summer in July still
   saw summer routes and photos in December. A choice now lasts until the next season begins (1 October for
   winter, 1 April for summer); then the map turns to the calendar's season and says so, with Annuler to go back.

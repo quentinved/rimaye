@@ -794,7 +794,16 @@ async fn doc(
     Path((source, kind, id)): Path<(String, String, i64)>,
 ) -> Result<Json<Value>, ApiError> {
     let kind = Kind::parse(&kind).ok_or_else(|| bad("kind"))?;
-    let (mut doc, line_pending) = store::doc(&app.pool, &source, kind, id).await?.ok_or_else(not_found)?;
+    let mut held = store::doc(&app.pool, &source, kind, id).await?;
+    // Posted since the last sync (a route's page lists its outings live): fetch it now, as the sync would.
+    if held.is_none()
+        && source == "c2c"
+        && let Some(d) = app.c2c.doc(kind, id).await
+    {
+        logged(store::upsert(&app.pool, &d).await, "store a document not synced yet");
+        held = store::doc(&app.pool, &source, kind, id).await?;
+    }
+    let (mut doc, line_pending) = held.ok_or_else(not_found)?;
 
     let mut trailheads = Vec::new();
     if source == "c2c" {
