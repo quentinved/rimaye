@@ -169,11 +169,15 @@ export function gradeTip(activity: string | undefined, grade: string | null | un
   const scale = LETTERED[letter];
   if (scale) return says(scale, at(WORDS, +figure - 1));
   const alpine = /^(F|PD|AD|D|TD|ED)/.exec(g)?.[1];
-  if (alpine)
+  if (alpine) {
+    // The letters are words ("D", difficile) on six degrees, while the map's step for D is its hardest: the tip
+    // gives the letter's name and how high it sits, not a second verdict.
+    const i = [...ALPINE, 'D', 'TD', 'ED'].indexOf(alpine);
     return says(
       'Cotation globale d’alpinisme, de F à ED\u00a0: la longueur, l’engagement et le passage le plus dur ensemble',
-      at(WORDS, [...ALPINE, 'D', 'TD', 'ED'].indexOf(alpine)),
+      `${alpine} veut dire «\u00a0${at(WORDS, i)}\u00a0», le ${i ? `${i + 1}e` : '1er'} des 6 degrés`,
     );
+  }
   const n = Number(/^(\d)/.exec(g)?.[1]);
   if (!n) return '';
   return activity === 'ice_climbing'
