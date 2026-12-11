@@ -1,6 +1,7 @@
 // The guide for a first visit: what Versant is, what you are going for, and the four things to know to find your way
 // in it. It opens by itself once, asking the activity first, and again from the ? button at the top of the panel.
-import { $, ICON, closeOnBackdrop, closest, escapeHtml, readStored, writeStored } from './ui.ts';
+import { $, ICON, chooseUnits, closeOnBackdrop, closest, escapeHtml, readStored, writeStored } from './ui.ts';
+import { units } from './units.ts';
 
 const SEEN = 'versant.welcome.seen';
 
@@ -25,6 +26,8 @@ export function createWelcome(sports: readonly Sport[]): void {
   const pick = (id: string, label: string, color?: string): string =>
     `<button type="button" class="pill" data-close data-pick="${escapeHtml(id)}">${color ? `<i class="dot" style="background:${escapeHtml(color)}"></i>` : ''}${escapeHtml(label)}</button>`;
   const picks = [...sports.map((s) => pick(s.id, s.label, s.color)), pick('fly', 'Parapente'), pick('all', 'Tout')];
+  const unitButton = (u: string, label: string): string =>
+    `<button type="button" data-units="${u}" aria-pressed="${u === units()}">${label}</button>`;
   const dialog = document.createElement('dialog');
   dialog.className = 'welcome glass';
   dialog.setAttribute('aria-labelledby', 'welcome-title');
@@ -42,12 +45,15 @@ export function createWelcome(sports: readonly Sport[]): void {
     </ol></details>
     <p class="welcome-safety">${ICON.shield}<span>Rimaye t’aide à lire la montagne, elle ne te dit pas qu’elle est sûre. Elle ne voit ni la neige ni la météo du jour\u00a0: vérifie-les, avec le bulletin d’avalanche, avant de partir.</span></p>
     <div class="button-row"><button type="button" class="pill" data-close data-safety="guide">Les bases de la sécurité</button>${nearMe}</div>
+    <div class="welcome-units"><span id="welcome-units">Unités</span><div class="seg small" role="group" aria-labelledby="welcome-units">${unitButton('metric', 'Mètres, km/h, °C')}${unitButton('imperial', 'Pieds, miles, mph, °F')}</div></div>
     <p class="footnote">Le bouton ? en haut du panneau rouvre ce guide.</p>`;
   document.body.append(dialog);
   dialog.addEventListener('keydown', (e) => e.stopPropagation()); // Esc closes the guide, not what is open under it
   closeOnBackdrop(dialog);
   dialog.addEventListener('click', (e) => {
     if (closest(e, '[data-close]')) dialog.close();
+    const u = closest(e, '[data-units]')?.dataset.units;
+    if ((u === 'metric' || u === 'imperial') && u !== units()) chooseUnits(u);
   });
   // A first visit asks one thing; the ? button is someone asking how it works.
   const open = (how: boolean): void => {
