@@ -4,6 +4,7 @@ import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
 import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
 import { createPhotos } from './photos.ts';
@@ -14,6 +15,7 @@ import { createTerrainFilter } from './terrain-filter.ts';
 import { climbingOnly } from './activities.ts';
 import type { Chip } from './activities.ts';
 import { checked, input, popover, valueOf } from './controls.ts';
+import { keepOffline } from './sites/phone.ts';
 import type { Season } from './types.ts';
 
 /** The base map: aerial photos, the winter satellite imagery, the topographic map, or each country's own map. */
@@ -89,6 +91,8 @@ export function createDock(
   // the tools fold into one button (style.css); open, they are a grid of named tools that folds again once one
   // is picked.
   const dock = $('.tool-dock');
+  // Inside the iPhone app, the area in sight can be kept on the phone; a browser has nowhere to keep it.
+  $('[data-tool="offline"]', dock).hidden = !keepOffline;
   const fold = document.createElement('button');
   fold.type = 'button';
   fold.className = 'dock-fold';
@@ -104,7 +108,7 @@ export function createDock(
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
     // One activity ticked: only what it uses. A tool still on stays until it is turned off, the tab open stays.
     const uses = chip().uses;
-    for (const b of $$('.tool-dock [data-tool], [data-tab="fly"]')) {
+    for (const b of $$('.tool-dock [data-tool]:not([data-tool="offline"]), [data-tab="fly"]')) {
       const on = b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'page';
       b.hidden = !!uses && !uses.includes(b.dataset.tool ?? b.dataset.tab ?? '') && !on;
     }
@@ -115,6 +119,7 @@ export function createDock(
     const b = closest(e, '[data-tool]');
     const tool = b?.dataset.tool;
     if (!b || !tool) return;
+    if (tool === 'offline') return keepOffline?.();
     if (tool !== 'lines' && b.getAttribute('aria-pressed') !== 'true') toolOn();
     if (tool === 'sun') return sun?.toggle();
     if (tool === 'wind') return fly.toggle();
@@ -225,6 +230,11 @@ export function createDock(
     $$('[data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === base)));
   }
   $$('[data-base]').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base as Base)));
+  // Esri's picture needs the key, which lives in one place; the other thumbnails are plain addresses in the page.
+  $<HTMLImageElement>('[data-base="satellite"] img').src = ESRI.tiles
+    .replace('{z}', '12')
+    .replace('{y}', '1459')
+    .replace('{x}', '2126');
 
   // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
   // The sun dial brings its own light.

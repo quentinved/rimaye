@@ -15,6 +15,14 @@ export function viaApp(url: string): string {
   return KEPT.has(new URL(url).host) ? `${APP}/net/${url.slice('https://'.length)}` : url;
 }
 
+// The app's Offline sheet (ios/Versant/MapScreen.swift); an app build from before it has no such handler.
+type Handler = { postMessage(message: string): void };
+const offlineSheet = (globalThis as { webkit?: { messageHandlers?: { offline?: Handler } } }).webkit?.messageHandlers
+  ?.offline;
+
+/** Opens the app's Offline sheet, to keep the area the map shows for the days without network; null outside it. */
+export const keepOffline: (() => void) | null = offlineSheet ? () => offlineSheet.postMessage('open') : null;
+
 /** An address of this page as anyone can open it; inside the app the page's own is versant://map/... */
 export const shareable = (href: string = location.href): string =>
   inApp && href.startsWith(APP) ? PUBLIC + href.slice(APP.length) : href;

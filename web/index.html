@@ -332,6 +332,7 @@
       <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Les lignes que la carte dessine&nbsp;: les itinéraires par activité, les sentiers et les pistes"><span data-icon="route"></span><b>Lignes</b></button>
       <button type="button" data-tool="huts" aria-pressed="false" title="Où passer la nuit&nbsp;: refuges gardés ou non, gîtes, abris et emplacements de bivouac"><span data-icon="hut"></span><b>Refuges</b></button>
       <button type="button" data-tool="wind" aria-pressed="false" title="Balises de vent en direct et sites de vol"><span data-icon="wind"></span><b>Vent</b></button>
+      <button type="button" data-tool="offline" hidden title="Garde la carte de cette zone sur le téléphone, pour t’en servir sans réseau"><span data-icon="download"></span><b>Hors ligne</b></button>
     </div>
     <!-- Moved by app.ts to the top of the map's own control column, above the zoom buttons. -->
     <div id="layers-ctrl" class="maplibregl-ctrl maplibregl-ctrl-group">
@@ -341,7 +342,7 @@
       <h4>Carte</h4>
       <div class="bases" role="group" aria-label="Fond de carte">
         <button type="button" data-base="satellite" aria-pressed="true">
-          <img alt="" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1459/2126"><span>Satellite</span></button>
+          <img alt=""><span>Satellite</span></button>
         <button type="button" data-base="winter" aria-pressed="false">
           <img alt="" src="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;REQUEST=GetMap&amp;VERSION=1.3.0&amp;LAYERS=HLS_S30_Nadir_BRDF_Adjusted_Reflectance&amp;STYLES=&amp;CRS=EPSG:3857&amp;BBOX=754000,5744000,774000,5764000&amp;WIDTH=128&amp;HEIGHT=128&amp;FORMAT=image/jpeg&amp;TIME=2026-03-04"><span>Hiver</span></button>
         <button type="button" data-base="topo" aria-pressed="false">
@@ -363,7 +364,7 @@
     </div>
     <div id="lines-menu" class="popover glass" hidden>
       <h4>Itinéraires</h4>
-      <div id="sports" role="group" aria-label="Activités sur la carte"></div>
+      <div class="sports" role="group" aria-label="Disciplines sur la carte"></div>
       <h4>Chemins</h4>
       <label class="row-toggle"><span id="trails-label">Sentiers</span><input type="checkbox" class="switch" id="trails"></label>
       <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
@@ -397,7 +398,10 @@
         <div class="legend" id="tf-legend"></div>
       </details>
       <details id="lines-card" class="legend-card glass" open>
-        <summary><span data-icon="route"></span>Couleurs des lignes</summary>
+        <summary><span data-icon="route"></span>Lignes</summary>
+        <p class="pick-label">Activités<button type="button" class="pick-reset" data-sports-all hidden>Tout afficher</button></p>
+        <div class="sports" role="group" aria-label="Disciplines sur la carte"></div>
+        <p class="pick-label">Difficulté</p>
         <div class="lines-legend"></div>
       </details>
       <details id="huts-card" class="legend-card glass" open hidden>

@@ -9,6 +9,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Keep the area the 3D map shows, or the whole itinerary open on it, from the map itself** in the iPhone app:
+  Tools, then Offline. The download
+  keeps the screen on so a locked phone does not cut it, and can be stopped; an area kept opens on the 3D map, or
+  is updated with the latest itineraries, from its row.
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.
@@ -153,6 +157,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
+  Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
+  now fetched from Camptocamp when it is not held yet.
 - **A line Rimaye drew from your home now points to the car parks.** Drag the start of a guessed line down to
   your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
   there, as if no line existed. The editor now says how many documented lines go to that place and from how
