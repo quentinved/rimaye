@@ -119,6 +119,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The wind is a card like the others**: Paragliding's panel on the map is a Wind card half as wide, with the
+  hour first, the altitude, and a chip for each thing the map draws (wind, stations, take-offs, launch slopes,
+  thermals) that turns it on or off. Colour, streaks and model are under Settings, and Hide folds the card to one
+  line that still says the hour and the wind.
 - **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
   Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
   to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.

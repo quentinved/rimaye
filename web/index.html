@@ -412,7 +412,11 @@
         <div class="legend" id="tf-legend"></div>
       </details>
       </details>
-      <div id="wind-bar" class="wind-bar glass" hidden></div>
+      <!-- Paragliding's card: the hour and what the map shows; folded, its title still says the hour and the wind. -->
+      <details id="wind-card" class="legend-card wind-card glass" open hidden>
+        <summary><span data-icon="wind"></span>Vent<small id="wind-sum"></small></summary>
+        <div id="wind-bar" class="wind-bar"></div>
+      </details>
       <details id="lines-card" class="legend-card glass" open>
         <summary><span data-icon="route"></span>Lignes</summary>
         <p class="pick-label">Activités<button type="button" class="pick-reset" data-sports-all hidden>Tout afficher</button></p>

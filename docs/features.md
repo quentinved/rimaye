@@ -197,7 +197,9 @@
 - **Fly** (Paragliding in the Lines menu, or in Ideas; it takes Explore's place until another activity is picked): for when the way down is a wing, built like a wind
   map. The forecast wind lies on the 3D relief: its strength (or its gusts) as colour, where it goes as streaks
   that drift with it, at ground level or at 2 000, 3 000 and 4 000 m (left out where the mountain stands above
-  the level), with a time bar (yesterday to three days ahead, play to watch it turn) and, under the pointer, the
+  the level), in a Wind card (the hour from yesterday to three days ahead, play to watch it turn; chips for what the map
+  shows: wind, stations, take-offs, launch slopes, thermals; it folds to one line that still says the hour and the
+  wind) and, under the pointer, the
   wind at that spot. The model is yours to pick (Auto, AROME, ICON-D2, ICON-CH, IFS, UKMO, GFS; the launch card
   follows it). Its mesh is 1 km at best, so the ground wind is steered by the relief it smooths away
   (`web/src/flow.ts`, tested): a valley's walls hold back the wind that crosses them and what is left runs along
