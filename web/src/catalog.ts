@@ -69,6 +69,8 @@ import type {
   Popup,
 } from 'maplibre-gl';
 import type { LngLat } from './geo.ts';
+import { nowAround, nowStrip } from './webcams.ts';
+import type { Now } from './webcams.ts';
 import type { Profile, ProfileStats } from './profile.ts';
 import type { Planner, PlanPoint } from './planner.ts';
 import type { Places } from './places.ts';
@@ -313,6 +315,7 @@ export function createCatalog(
   let hoverId: string | number | null = null;
   let selected: OpenDoc | null = null; // the doc open in the detail view
   let gallery: readonly HeroImage[] = []; // its photos
+  let now: Now = { cams: [], photos: [] }; // its "En ce moment" strip
   let stopFlight: (() => void) | null = null;
   let flightEndedAt = 0;
   let framing = 0; // the latest frameLine: one still waiting for the terrain must not move the camera after it
@@ -1252,6 +1255,7 @@ export function createCatalog(
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
         <div id="detail-drive"></div>
+        <div id="detail-now"></div>
         ${
           outing
             ? `${storyBlock(doc, loading)}
@@ -1281,6 +1285,16 @@ export function createCatalog(
     }
   }
 
+  // The webcams nearest the itinerary's point and the latest photos around it, once the page is drawn.
+  async function showNow(doc: OpenDoc): Promise<void> {
+    if (doc.lon === undefined || doc.lat === undefined) return;
+    const at: LngLat = [doc.lon, doc.lat];
+    const found = await nowAround(at, doc.elevation_max ?? null);
+    if (selected !== doc) return;
+    now = found;
+    $('#detail-now').innerHTML = nowStrip(now, at);
+  }
+
   async function open(d: DocLink, { fly = true }: { fly?: boolean } = {}): Promise<void> {
     picker?.remove();
     if (selected?.url && ref(selected) === ref(d)) return navigate('detail'); // already open and loaded: nothing to reload
@@ -1298,6 +1312,7 @@ export function createCatalog(
       if (selected !== mine) return;
       selected = mine = doc;
       renderDetail(doc, false);
+      void showNow(doc);
       void showRouteOf(doc);
       showSelected(doc, fly);
       // Said over the map too, where people look for the line.
@@ -1342,6 +1357,8 @@ export function createCatalog(
 
   $('#detail').addEventListener('click', (e) => {
     if (closest(e, '[data-zoom]')) return showPhotos(gallery, heroIndex($('#detail'), gallery));
+    const nowAt = closest(e, '[data-now]')?.dataset.now;
+    if (nowAt) return showPhotos(now.photos, Number(nowAt));
     const large = closest(e, '[data-large]')?.dataset.large;
     if (large) {
       $<HTMLImageElement>('#detail .hero img').src = large;
