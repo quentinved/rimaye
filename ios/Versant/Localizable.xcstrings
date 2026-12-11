@@ -141,6 +141,16 @@
         }
       }
     },
+    "Along this itinerary" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le long de l'itinéraire"
+          }
+        }
+      }
+    },
     "Altitude" : {
       "localizations" : {
         "fr" : {

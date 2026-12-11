@@ -11,6 +11,8 @@ struct OfflineSheet: View {
     let visible: Bounds?
     /// Opened from the 3D map's tools, not the Record map.
     var fromMap = false
+    /// The itinerary open on the 3D map, with its line, when the sheet opens from there.
+    @State private var itinerary: Guide?
     @State private var confirmingRemoval = false
 
     var body: some View {
@@ -37,12 +39,16 @@ struct OfflineSheet: View {
                         if fromMap {
                             choice("What the 3D map shows", Text(visible.map(across) ?? ""), "map.fill", visible)
                         }
+                        if let itinerary, itinerary.ref != recorder.guide?.ref {
+                            choice("Along this itinerary", Text(verbatim: itinerary.title), "point.topleft.down.to.point.bottomright.curvepath.fill",
+                                   along(itinerary), name: itinerary.title)
+                        }
                         if let here = recorder.latest?.point {
                             choice("Around me", Text("15 km each way"), "location.fill", Bounds(around: [here])?.grown(by: 15000))
                         }
                         if let guide = recorder.guide {
                             choice("Along the line", Text(verbatim: guide.title), "point.topleft.down.to.point.bottomright.curvepath.fill",
-                                   Bounds(around: guide.line.flatMap { $0 })?.grown(by: 3000), name: guide.title)
+                                   along(guide), name: guide.title)
                         }
                         if !fromMap {
                             choice("What the map shows", Text("Move the Record map to the place first"), "map.fill", visible)
@@ -87,6 +93,11 @@ struct OfflineSheet: View {
                 }
             }
             .navigationTitle("Offline")
+            .task {
+                // Only an itinerary with a line has one to keep along: a summit's or a hut's page has none.
+                guard fromMap, offline.online, let doc = app.web.openDoc else { return }
+                itinerary = try? await VersantAPI.guide(doc, server: app.options.server)
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .confirmationDialog("Remove all the maps kept on this phone?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
@@ -128,6 +139,11 @@ struct OfflineSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The whole line, and 3 km on each side of it.
+    private func along(_ guide: Guide) -> Bounds? {
+        Bounds(around: guide.line.flatMap { $0 })?.grown(by: 3000)
     }
 
     /// "About 18 km across".

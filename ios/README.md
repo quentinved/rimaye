@@ -56,7 +56,8 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
 - **Offline**: an area is kept in one tap from the Offline sheet: the map page's Tools, then Offline (only inside
   the app: `keepOffline` in `web/src/sites/phone.ts` posts to the app), keeps what the 3D map shows, read from its
   `#zoom/lat/lon/bearing/pitch` (`MapView` in VersantKit); the Record tab's Offline button keeps what the Record
-  map shows; both offer around the position and along the line followed. The screen stays on while an area
+  map shows; both offer around the position and along the line followed, and from the map, along the itinerary
+  open on it (its line from `/api/doc/`, 3 km on each side). The screen stays on while an area
   downloads, which can be stopped; a kept area's row opens it on the 3D map, updates it (fresh itineraries; the
   tiles already there are kept) or removes it. The Map tab then works there with no network: the 3D map with
   its terrain, IGN's photos in France and swisstopo's in Switzerland (down to zoom 16, coarser for a larger area,
