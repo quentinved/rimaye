@@ -153,6 +153,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
+  Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
+  now fetched from Camptocamp when it is not held yet.
 - **A line Rimaye drew from your home now points to the car parks.** Drag the start of a guessed line down to
   your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
   there, as if no line existed. The editor now says how many documented lines go to that place and from how
