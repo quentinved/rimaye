@@ -25,7 +25,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700|unbounded:700&display=swap">
-  <link rel="preload" as="image" href="media/sun-morning.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="media/day.webp" fetchpriority="high">
   <link rel="stylesheet" href="about.css">
 </head>
 <body>
@@ -50,27 +50,49 @@
 
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-media film" data-from="06:30" data-to="11:00">
-        <video muted loop playsinline preload="auto" poster="media/sun-morning.webp" aria-hidden="true">
-          <source src="media/sun-morning-tall.mp4" type="video/mp4" media="(max-aspect-ratio: 4/5)">
-          <source src="media/sun-morning-720.mp4" type="video/mp4" media="(max-width: 760px)">
-          <source src="media/sun-morning-hevc.mp4" type='video/mp4; codecs="hvc1"'>
-          <source src="media/sun-morning.mp4" type="video/mp4">
-        </video>
-      </div>
-      <div class="hero-text">
-        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Free 3D mountain map · in beta</p>
-        <h1 id="hero-title">All the mountains in <em>one place.</em></h1>
-        <p class="lede">The routes, last week’s outings, the slope, the sun, the snow, the avalanche bulletin and the wind. On a 3D map, free, with no account.</p>
-        <div class="actions">
-          <a class="button" href="/">Open the map</a>
-          <a class="button quiet" href="#story">See how it works</a>
+      <div class="hero-track">
+        <div class="hero-stage">
+          <div class="hero-media film" data-from="06:20" data-to="21:10">
+            <video muted loop playsinline preload="auto" poster="media/day.webp" aria-hidden="true">
+              <source src="media/day-tall.mp4" type="video/mp4" media="(max-aspect-ratio: 4/5)">
+              <source src="media/day-720.mp4" type="video/mp4" media="(max-width: 760px)">
+              <source src="media/day-hevc.mp4" type='video/mp4; codecs="hvc1"'>
+              <source src="media/day.mp4" type="video/mp4">
+            </video>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="media/skin-ign-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="media/skin-ign-tall.webp"><source type="image/avif" srcset="media/skin-ign.avif"><img src="media/skin-ign.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="media/skin-slope-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="media/skin-slope-tall.webp"><source type="image/avif" srcset="media/skin-slope.avif"><img src="media/skin-slope.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="media/skin-snow-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="media/skin-snow-tall.webp"><source type="image/avif" srcset="media/skin-snow.avif"><img src="media/skin-snow.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="media/skin-routes-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="media/skin-routes-tall.webp"><source type="image/avif" srcset="media/skin-routes.avif"><img src="media/skin-routes.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <span class="edge" aria-hidden="true"></span>
+          </div>
+          <div class="hero-text">
+            <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Free 3D mountain map · in beta</p>
+            <h1 id="hero-title">All the mountains in <em>one place.</em></h1>
+            <p class="lede">The routes, last week’s outings, the slope, the sun, the snow, the avalanche bulletin and the wind. On a 3D map, free, with no account.</p>
+            <div class="actions">
+              <a class="button" href="/">Open the map</a>
+              <a class="button quiet" href="#story">See how it works</a>
+            </div>
+          </div>
+          <ol class="rail" aria-label="The map’s layers">
+            <li>Relief</li>
+            <li>IGN map</li>
+            <li>Slope</li>
+            <li>Snow</li>
+            <li>Routes</li>
+          </ol>
+          <ul class="said">
+            <li><b>The IGN map, on the relief</b> Each country’s own map laid on the 3D mountain: IGN’s here, swisstopo’s, the USGS’s or the country’s own elsewhere.</li>
+            <li><b>The slope, colour by colour</b> Each slope by its angle, in the colours of IGN’s slope map: yellow from 30°, orange from 35°, red from 40°, pink past 45°.</li>
+            <li><b>Snow seen from space</b> The real snow Sentinel-2 saw, clouds left out. Here, the same view in the middle of winter.</li>
+            <li><b>Every route</b> Camptocamp’s and Skitour’s, each in the colour of its grade. Here, those of the Mont Blanc massif.</li>
+          </ul>
+          <div class="hero-foot">
+            <p class="readout"><output class="clock" aria-hidden="true">20:25</output><b>Mont Blanc massif, a day in July</b> The sun crosses the map itself, dawn to dusk.</p>
+            <input type="checkbox" id="turn-toggle" class="sr-only">
+            <label for="turn-toggle" class="chip"><span class="say-pause">Pause</span><span class="say-play">Play</span></label>
+          </div>
         </div>
-      </div>
-      <div class="hero-foot">
-        <p class="readout"><output class="clock" aria-hidden="true">06:30</output><b>Mont Blanc massif, a July morning</b> The sun rises on the map itself.</p>
-        <input type="checkbox" id="turn-toggle" class="sr-only">
-        <label for="turn-toggle" class="chip"><span class="say-pause">Pause</span><span class="say-play">Play</span></label>
       </div>
     </section>
 

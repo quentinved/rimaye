@@ -1,11 +1,8 @@
-// The showcase page's motion as arithmetic: the hour a film shows, how far the fly-over has come, a number counting. No DOM here, so the
+// The showcase page's motion as arithmetic: the hour a film shows, how far the hero's layers and the fly-over have
+// come, a number counting. No DOM here, so the
 // tests run it in Node.
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-
-/** How far through its day a film that plays its hours forward then back again (so its loop has no jump) is, at
- *  `played` (0 to 1) of its length. */
-export const thereAndBack = (played: number): number => 1 - Math.abs(1 - 2 * clamp01(played));
 
 const minutes = (hhmm: string): number => {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
@@ -17,6 +14,20 @@ export function clockAt(progress: number, from: string, to: string): string {
   const start = minutes(from);
   const at = start + Math.floor((clamp01(progress) * (minutes(to) - start)) / 5) * 5;
   return `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
+}
+
+/** The hero's layers, from its track's place on the screen (as `track` takes it) and how many skins lie over the
+ *  film: how far each skin is wiped in from the left (0 to 1), which layer shows (0 the film, 1 the first skin...),
+ *  and how far the words have gone (0 to 1). The first stretch of the track is the film and the words alone. */
+export function layers(
+  top: number,
+  height: number,
+  vh: number,
+  skins: number,
+): { wiped: number[]; shown: number; gone: number } {
+  const s = clamp01(-top / Math.max(1, height - vh)) * (skins + 1);
+  const wiped = Array.from({ length: skins }, (_, i) => clamp01(s - 1 - i));
+  return { wiped, shown: wiped.filter((w) => w >= 0.5).length, gone: clamp01((s - 0.35) / 0.5) };
 }
 
 /** The fly-over's stage, from its track's place on the screen (`top` and `height` as the browser gives them, `vh`

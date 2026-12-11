@@ -133,10 +133,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   legal notice fold at the end. The page is 15 screens long on a laptop, down from 26.
 - **The About page tells a mountain day**: the sun rising over the Mont Blanc massif is the first thing you see,
   then the page follows a trip from the evening before: find where to go, plan it, read the slope and the snow, fly
+- **The About page tells a mountain day**: a whole July day passes over the Mont Blanc massif on the first screen,
+  and as you scroll the same mountain turns into each layer of the map, IGN's map, the slopes, the snow, every route,
+  edge to edge on the same view. Then the page follows a trip from the evening before: find where to go, plan it, read the slope and the snow, fly
   over the line, take it in your pocket. The fly-over is shot in 4K on the map itself and keeps the whole Vallée
   Blanche in sight; it stays on screen while three short lines go by. The French is plain French, the iPhone app
   takes emails for its waiting list instead of pointing to TestFlight, and the credits and the legal notice fold at
-  the end. The page is about 15 screens long on a laptop, down from 26.
+  the end. The page is about 18 screens long on a laptop, down from 27.
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest

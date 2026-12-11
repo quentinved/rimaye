@@ -1,14 +1,14 @@
 // The showcase page's own script (/about/ and its translations): the films play while they are in sight, the page
 // follows the reader through its story, and the waiting list sends its email. Without it, with reduced motion or
 // with data saved, the page reads the same, still, its films behind play buttons.
-import { clockAt, countUp, thereAndBack, track } from './about-motion.ts';
+import { clockAt, countUp, layers, track } from './about-motion.ts';
 import { sendFeedback } from './sites/versant.ts';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /** The `.film` films play, muted and looped, while they are in sight, and pause once out of it. A `data-from` and
- *  `data-to` hour runs the clock of its section alongside: the sun film plays its morning forward then back. The
+ *  `data-to` hour runs the clock of its section alongside: the hero's film plays a day from dawn to dusk. The
  *  hero's chip pauses its film and plays it again; with motion unwelcome the hero waits on that chip. */
 function playFilms(): void {
   for (const film of document.querySelectorAll<HTMLElement>('.film')) {
@@ -52,18 +52,26 @@ function playFilms(): void {
     if (!clock || !film.dataset.from) continue;
     const tick = (): void => {
       const played = video.duration ? video.currentTime / video.duration : 0;
-      clock.textContent = clockAt(thereAndBack(played), film.dataset.from ?? '00:00', film.dataset.to ?? '00:00');
+      clock.textContent = clockAt(played, film.dataset.from ?? '00:00', film.dataset.to ?? '00:00');
       if (!video.paused) requestAnimationFrame(tick);
     };
     video.addEventListener('play', () => requestAnimationFrame(tick));
   }
 }
 
-/** What the scroll drives, read once a frame: the statement lights up word by word as it crosses the screen, and
- *  the fly-over's stage opens to the full width, then shows its three beats one after the other while it stays. */
+/** What the scroll drives, read once a frame. The hero stays while the same mountain is wiped, skin after skin, into
+ *  each of the map's layers: this moves only with the reader's own scroll, so it runs with motion unwelcome too.
+ *  With motion welcome, the hero also draws a little closer as it goes, the statement lights up word by word as it
+ *  crosses the screen, and the fly-over's stage opens to the full width, then shows its three beats while it stays. */
 function followScroll(): void {
-  const statement = document.querySelector<HTMLElement>('.statement p');
-  const trackEl = document.querySelector<HTMLElement>('.pin .track');
+  const hero = document.querySelector<HTMLElement>('.hero');
+  const heroTrack = hero?.querySelector<HTMLElement>('.hero-track');
+  const skins = [...(hero?.querySelectorAll<HTMLElement>('.skin') ?? [])];
+  const edge = hero?.querySelector<HTMLElement>('.edge');
+  const rail = [...(hero?.querySelectorAll('.rail li') ?? [])];
+  hero?.classList.add('layered');
+  const statement = calm ? null : document.querySelector<HTMLElement>('.statement p');
+  const trackEl = calm ? null : document.querySelector<HTMLElement>('.pin .track');
   const stage = trackEl?.querySelector<HTMLElement>('.stage');
   trackEl?.closest('.pin')?.classList.add('pinned');
   if (statement) {
@@ -77,6 +85,23 @@ function followScroll(): void {
   const frame = (): void => {
     queued = false;
     const vh = innerHeight;
+    if (hero && heroTrack) {
+      const box = heroTrack.getBoundingClientRect();
+      const { wiped, shown, gone } = layers(box.top, box.height, vh, skins.length);
+      skins.forEach((skin, i) => skin.style.setProperty('--r', (wiped[i] ?? 0).toFixed(4)));
+      // The edge rides the skin being wiped in, and hides between two.
+      const moving = wiped.findIndex((w) => w > 0 && w < 1);
+      edge?.style.setProperty('--at', moving < 0 ? '0' : (wiped[moving] ?? 0).toFixed(4));
+      edge?.classList.toggle('on', moving >= 0);
+      hero.dataset.shown = String(shown);
+      hero.style.setProperty('--gone', gone.toFixed(3));
+      hero.classList.toggle('past', gone > 0.95);
+      rail.forEach((li, i) =>
+        i === shown ? li.setAttribute('aria-current', 'true') : li.removeAttribute('aria-current'),
+      );
+      if (!calm)
+        hero.style.setProperty('--near', Math.min(1, -Math.min(0, box.top) / Math.max(1, box.height - vh)).toFixed(4));
+    }
     if (statement) {
       const box = statement.getBoundingClientRect();
       // From its first line at the foot of the screen to its last line at two fifths of it.
@@ -243,7 +268,5 @@ openFolded();
 waitingList();
 markChapter();
 playFilms();
-if (!calm) {
-  followScroll();
-  countNumbers();
-}
+followScroll();
+if (!calm) countNumbers();

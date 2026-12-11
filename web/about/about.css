@@ -99,16 +99,28 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .note { color: var(--ink-3); font-size: 15px; margin: 28px 0 0; max-width: 720px; }
 
 /* ---------- Hero ---------- */
-.hero {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: grid; align-content: end;
-  min-height: max(640px, 100svh);
-  padding: 120px var(--pad) 32px;
+/* The hero stays on screen while its track goes by: the same mountain, wiped skin after skin into each of the map's
+   layers by about-page.ts. Without the script it is the film and the words alone. */
+.hero { --screen: max(640px, 100svh); position: relative; }
+.hero-track { height: var(--screen); }
+.hero.layered .hero-track { height: calc(var(--screen) + 5 * 55svh); }
+.hero-stage {
+  position: sticky; top: 0; height: var(--screen); isolation: isolate; overflow: hidden;
+  display: grid; align-content: end; padding: 120px var(--pad) 32px;
 }
-.hero-media { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--bg-deep); }
-.hero-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero-media { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--bg-deep); transform-origin: 50% 62%; scale: calc(1 + var(--near, 0) * 0.06); }
+.hero-media video, .skin, .skin img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.skin { clip-path: inset(0 calc(100% - var(--r, 0) * 100%) 0 0); }
+.hero:not(.layered) .skin { display: none; }
+/* The line between two layers, a little light where one map gives way to the next. */
+.edge {
+  position: absolute; top: 0; bottom: 0; left: calc(var(--at, 0) * 100%); width: 2px; margin-left: -1px; opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 16%, #fff 84%, rgba(255, 255, 255, 0));
+  box-shadow: 0 0 26px 6px rgba(157, 187, 255, 0.5); transition: opacity 0.3s;
+}
+.edge.on { opacity: 1; }
 .hero-media::after {
-  pointer-events: none;
+  pointer-events: none; transition: opacity 0.6s;
   content: ""; position: absolute; inset: 0;
   background:
     linear-gradient(180deg, rgba(11, 13, 18, 0.6) 0%, rgba(11, 13, 18, 0) 18%, rgba(11, 13, 18, 0.08) 36%, rgba(11, 13, 18, 0.82) 72%, var(--bg) 100%),
@@ -117,6 +129,31 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 /* The film is snow and rock: the words keep a soft shadow, whatever passes behind them. The gradient words take it
    as a filter, as a text shadow would show through their transparent fill. */
+.hero:not([data-shown="0"]) .hero-media::after { opacity: 0.45; }
+/* The words give way to the layers as the reader scrolls. */
+.hero-text, .hero-foot .readout { opacity: calc(1 - var(--gone, 0)); }
+.hero-text { translate: 0 calc(var(--gone, 0) * -40px); }
+.hero.past .hero-text, .hero.past .hero-foot .readout { visibility: hidden; }
+.rail, .said { display: none; }
+.hero.layered .rail {
+  display: flex; flex-direction: column; gap: 2px; position: absolute; top: 88px; right: var(--pad);
+  margin: 0; padding: 8px; list-style: none; border-radius: 16px;
+}
+.rail li { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border-radius: 10px; font: 600 13px/1 var(--display); color: var(--ink-3); transition: color 0.3s, background 0.3s; }
+.rail li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.rail li[aria-current] { color: var(--ink); background: rgba(255, 255, 255, 0.1); }
+.rail li[aria-current]::before { background: var(--accent); opacity: 1; box-shadow: 0 0 10px var(--accent); }
+.hero.layered .said {
+  display: grid; position: absolute; left: var(--pad); bottom: 32px; width: min(480px, calc(100% - 2 * var(--pad)));
+  margin: 0; padding: 0; list-style: none; pointer-events: none;
+}
+.said li {
+  grid-area: 1 / 1; align-self: end; padding: 18px 22px 20px; border-radius: 20px; opacity: 0; translate: 0 14px;
+  color: var(--ink-2); font-size: 15.5px; line-height: 1.5; transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.said b { display: block; margin-bottom: 6px; color: var(--ink); font: 700 clamp(22px, 2.2vw, 30px)/1.1 var(--display); letter-spacing: -0.02em; }
+.hero[data-shown="1"] .said li:nth-child(1), .hero[data-shown="2"] .said li:nth-child(2),
+.hero[data-shown="3"] .said li:nth-child(3), .hero[data-shown="4"] .said li:nth-child(4) { opacity: 1; translate: 0 0; }
 .hero-text { max-width: 980px; text-shadow: 0 1px 2px rgba(7, 9, 13, 0.35), 0 4px 28px rgba(7, 9, 13, 0.55); }
 .hero-text .button { text-shadow: none; }
 .hero h1 em { text-shadow: none; filter: drop-shadow(0 4px 22px rgba(7, 9, 13, 0.6)); }
@@ -128,7 +165,7 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 .hero .lede { color: #d5d7de; max-width: 640px; margin-bottom: 34px; }
 .hero-foot { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-top: clamp(40px, 7vh, 80px); }
-.readout, .chip {
+.readout, .chip, .rail, .said li {
   background: rgba(16, 18, 24, 0.66);
   -webkit-backdrop-filter: saturate(170%) blur(18px);
   backdrop-filter: saturate(170%) blur(18px);
@@ -425,7 +462,11 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
   /* No room beside the logo and the button: the other language waits in the footer. */
   .top .lang { display: none; }
   .top .button { margin-left: auto; }
-  .hero { padding-bottom: 22px; }
+  .hero-stage { padding-bottom: 22px; }
+  .hero.layered .rail { top: 76px; left: var(--pad); flex-direction: row; overflow-x: auto; scrollbar-width: none; padding: 5px; }
+  .rail li { padding: 7px 9px; white-space: nowrap; font-size: 12.5px; }
+  .rail li::before { display: none; }
+  .hero.layered .said { bottom: 84px; }
   .hero-media::after { background: linear-gradient(180deg, rgba(11, 13, 18, 0.55) 0%, rgba(11, 13, 18, 0.1) 16%, rgba(11, 13, 18, 0.72) 42%, rgba(11, 13, 18, 0.9) 70%, var(--bg) 100%); }
   .hero .lede { font-size: 17px; }
   .hero-foot .readout { display: none; }
@@ -452,8 +493,6 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
   /* Run by the scroll itself where the browser can: the hero's film draws back into a card as it is left, and each
      picture tilts up into place as it comes in, like a print lifted off the table. */
   @supports (animation-timeline: view()) {
-    .hero-media { animation: draw-back linear both; animation-timeline: scroll(root); animation-range: 0 100svh; }
-    @keyframes draw-back { to { scale: 0.92; border-radius: 40px; opacity: 0.4; } }
     .section .shot picture { transform-origin: 50% 100%; animation: tilt-in linear both; animation-timeline: view(); animation-range: entry 0% cover 32%; }
     @keyframes tilt-in { from { transform: perspective(1400px) rotateX(16deg) translateY(56px) scale(0.94); opacity: 0.3; } }
   }
@@ -483,7 +522,8 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
   /* A sheet picked up still eases into place: a short move the reader asked for, not one that snaps. */
   .hand li { transition: transform 0.25s ease; }
   /* Fades only. */
-  .reveal, .deal:not(.in) li { translate: none; rotate: none; }
+  .reveal, .deal:not(.in) li, .said li { translate: none; rotate: none; }
+  .hero-text { translate: none; }
   .deal li { transition: opacity 0.9s ease, transform 0.25s ease; }
   .contour path { transition: none; stroke-dashoffset: 0; }
 }

@@ -26,7 +26,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700|unbounded:700&display=swap">
-  <link rel="preload" as="image" href="../media/sun-morning.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="../media/day.webp" fetchpriority="high">
   <link rel="stylesheet" href="../about.css">
 </head>
 <body>
@@ -51,27 +51,49 @@
 
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-media film" data-from="06:30" data-to="11:00">
-        <video muted loop playsinline preload="auto" poster="../media/sun-morning.webp" aria-hidden="true">
-          <source src="../media/sun-morning-tall.mp4" type="video/mp4" media="(max-aspect-ratio: 4/5)">
-          <source src="../media/sun-morning-720.mp4" type="video/mp4" media="(max-width: 760px)">
-          <source src="../media/sun-morning-hevc.mp4" type='video/mp4; codecs="hvc1"'>
-          <source src="../media/sun-morning.mp4" type="video/mp4">
-        </video>
-      </div>
-      <div class="hero-text">
-        <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Carte 3D gratuite · en bêta</p>
-        <h1 id="hero-title">Toutes les montagnes en <em>un seul endroit.</em></h1>
-        <p class="lede">Les itinéraires, les sorties de la semaine, la pente, le soleil, la neige, le bulletin et le vent. Sur une carte en 3D, gratuite et sans compte.</p>
-        <div class="actions">
-          <a class="button" href="/">Ouvrir la carte</a>
-          <a class="button quiet" href="#story">Voir comment ça marche</a>
+      <div class="hero-track">
+        <div class="hero-stage">
+          <div class="hero-media film" data-from="06:20" data-to="21:10">
+            <video muted loop playsinline preload="auto" poster="../media/day.webp" aria-hidden="true">
+              <source src="../media/day-tall.mp4" type="video/mp4" media="(max-aspect-ratio: 4/5)">
+              <source src="../media/day-720.mp4" type="video/mp4" media="(max-width: 760px)">
+              <source src="../media/day-hevc.mp4" type='video/mp4; codecs="hvc1"'>
+              <source src="../media/day.mp4" type="video/mp4">
+            </video>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-ign-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-ign-tall.webp"><source type="image/avif" srcset="../media/skin-ign.avif"><img src="../media/skin-ign.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-slope-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-slope-tall.webp"><source type="image/avif" srcset="../media/skin-slope.avif"><img src="../media/skin-slope.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-snow-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-snow-tall.webp"><source type="image/avif" srcset="../media/skin-snow.avif"><img src="../media/skin-snow.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <picture class="skin"><source type="image/avif" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-routes-tall.avif"><source type="image/webp" media="(max-aspect-ratio: 4/5)" srcset="../media/skin-routes-tall.webp"><source type="image/avif" srcset="../media/skin-routes.avif"><img src="../media/skin-routes.webp" alt="" decoding="async" fetchpriority="low"></picture>
+            <span class="edge" aria-hidden="true"></span>
+          </div>
+          <div class="hero-text">
+            <p class="eyebrow"><svg class="zig" viewBox="0 0 48 12" aria-hidden="true"><polyline points="1,5 7,8 12,3 18,9 24,3 29,8 36,4"/></svg>Carte 3D gratuite · en bêta</p>
+            <h1 id="hero-title">Toutes les montagnes en <em>un seul endroit.</em></h1>
+            <p class="lede">Les itinéraires, les sorties de la semaine, la pente, le soleil, la neige, le bulletin et le vent. Sur une carte en 3D, gratuite et sans compte.</p>
+            <div class="actions">
+              <a class="button" href="/">Ouvrir la carte</a>
+              <a class="button quiet" href="#story">Voir comment ça marche</a>
+            </div>
+          </div>
+          <ol class="rail" aria-label="Les couches de la carte">
+            <li>Relief</li>
+            <li>Carte IGN</li>
+            <li>Pente</li>
+            <li>Neige</li>
+            <li>Itinéraires</li>
+          </ol>
+          <ul class="said">
+            <li><b>La carte IGN, sur le relief</b> La carte de chaque pays posée sur la montagne en 3D : ici le Plan IGN, ailleurs swisstopo, l’USGS ou la carte du pays.</li>
+            <li><b>La pente, couleur par couleur</b> Chaque pente selon son angle, avec les couleurs de la carte des pentes de l’IGN : jaune dès 30°, orange dès 35°, rouge dès 40°, rose au-delà de 45°.</li>
+            <li><b>La neige vue du satellite</b> La vraie neige vue par Sentinel-2, sans les nuages. Ici, la même vue en plein hiver.</li>
+            <li><b>Tous les itinéraires</b> Ceux de Camptocamp et de Skitour, chacun de la couleur de sa difficulté. Ici, ceux du massif du Mont-Blanc.</li>
+          </ul>
+          <div class="hero-foot">
+            <p class="readout"><output class="clock" aria-hidden="true">20:25</output><b>Massif du Mont-Blanc, un jour de juillet</b> Le soleil passe sur la carte elle-même, de l’aube au soir.</p>
+            <input type="checkbox" id="turn-toggle" class="sr-only">
+            <label for="turn-toggle" class="chip"><span class="say-pause">Pause</span><span class="say-play">Lire</span></label>
+          </div>
         </div>
-      </div>
-      <div class="hero-foot">
-        <p class="readout"><output class="clock" aria-hidden="true">06:30</output><b>Massif du Mont-Blanc, un matin de juillet</b> Le soleil se lève sur la carte elle-même.</p>
-        <input type="checkbox" id="turn-toggle" class="sr-only">
-        <label for="turn-toggle" class="chip"><span class="say-pause">Pause</span><span class="say-play">Lire</span></label>
       </div>
     </section>
 
