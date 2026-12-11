@@ -9,6 +9,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Webcams in the Photos tool**: the cameras in view stand beside the photos, each a camera with how old its
+  picture is. Its card shows the latest image, when it was taken, its altitude and which way it looks, and opens
+  the webcam's own page. foto-webcam.eu's cameras in the Eastern Alps and Windy's (once a key is set) show their
+  image; the webcams OpenStreetMap lists are linked only.
+- **"En ce moment" on a place's and an itinerary's page**: one row with the nearest webcams (within 10 km, those
+  looking toward it and not far below it first) and the latest Camptocamp photos around it.
+
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.

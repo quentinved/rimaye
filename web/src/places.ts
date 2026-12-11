@@ -48,6 +48,8 @@ import type { LngLat } from './geo.ts';
 import type { Chip } from './activities.ts';
 import type { CragFacts, DocCard, NearCrag, Navigate, Parking, Place, PlaceDetail, PlaceLive, Stay } from './types.ts';
 import type { Photo } from './photos.ts';
+import { nowAround, nowStrip } from './webcams.ts';
+import type { Now } from './webcams.ts';
 import { shareable } from './sites/phone.ts';
 
 /** What names a place: enough to ask the index for it again. */
@@ -92,6 +94,8 @@ interface PlaceMore {
   next: Place[];
   /** Who keeps a place to sleep and when, from its page now when Camptocamp answered, else as last read. */
   keeping: Keeping;
+  /** The webcams nearest the place and the latest photos around it. */
+  now: Now | null;
 }
 
 /** What the mountain index needs from the rest of the app. */
@@ -867,6 +871,7 @@ export function createPlaces(
         <button type="button" class="action" data-place-action="share">${ICON.share}<span>Partager</span></button>
         ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${SOURCE_NAME[p.source] ?? 'Camptocamp'}</span></a>` : ''}
       </div>
+      ${nowStrip(more?.now, [p.lon, p.lat])}
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
       ${stay ? night : more && p.kind !== 'climbing_outdoor' && p.source !== 'at' ? lead(p, more) : ''}
       ${crag(p, live, more?.crag, more)}
@@ -904,7 +909,7 @@ export function createPlaces(
     // From a hut the day often ends on a summit further out than from a summit's foot.
     const near = (src: string): Promise<DocCard[]> =>
       quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', src, limit: 12 }), []);
-    const [full, c2cAround, skitourAround, outings, days, pictures, next] = await Promise.all([
+    const [full, c2cAround, skitourAround, outings, days, pictures, next, now] = await Promise.all([
       quiet<
         Pick<
           PlaceDetail,
@@ -932,6 +937,7 @@ export function createPlaces(
       STAY.test(p.kind)
         ? quiet(api<Place[]>('/api/stays/near', { lon: p.lon.toFixed(5), lat: p.lat.toFixed(5), limit: 4 }), [])
         : [],
+      quiet(nowAround([p.lon, p.lat], p.elevation ?? null), null),
     ]);
     const named = full.linked ?? [];
     // By source too: a Skitour itinerary may carry the number of a Camptocamp one.
@@ -963,6 +969,7 @@ export function createPlaces(
         winter_room:
           custody === 'always_accessible' ? true : custody === 'accessible_when_wardened' ? false : full.winter_room,
       },
+      now,
     };
   }
 
@@ -1084,6 +1091,8 @@ export function createPlaces(
     if (hit) return open(hit);
     const topo = closest(e, '#place [data-topo]')?.dataset.topo;
     if (topo) return showPhotos(topos, Number(topo));
+    const nowAt = closest(e, '#place [data-now]')?.dataset.now;
+    if (nowAt && shown?.now) return showPhotos(shown.now.photos, Number(nowAt));
     if (closest(e, '#place [data-zoom]')) return showPhotos(gallery, heroIndex($('#place'), gallery));
     const thumb = closest(e, '#place [data-large]');
     if (thumb?.dataset.large) {

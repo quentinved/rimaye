@@ -377,6 +377,7 @@ export const ICON = {
   photo: path(
     '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/>',
   ),
+  camera: path('<path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.2"/>'),
   pen: path('<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20Z"/><path d="m14.5 6 3 3"/>'),
   report: path('<path d="M6 3.5h8.5L18 7v13.5H6v-17Z"/><path d="M9 11h6M9 14.5h6M9 18h3.5"/>'),
   message: path(
