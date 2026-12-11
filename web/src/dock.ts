@@ -4,6 +4,7 @@ import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
 import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
 import { createPhotos } from './photos.ts';
@@ -229,6 +230,11 @@ export function createDock(
     $$('[data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === base)));
   }
   $$('[data-base]').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base as Base)));
+  // Esri's picture needs the key, which lives in one place; the other thumbnails are plain addresses in the page.
+  $<HTMLImageElement>('[data-base="satellite"] img').src = ESRI.tiles
+    .replace('{z}', '12')
+    .replace('{y}', '1459')
+    .replace('{x}', '2126');
 
   // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
   // The sun dial brings its own light.
