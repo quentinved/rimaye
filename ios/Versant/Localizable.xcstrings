@@ -71,6 +71,16 @@
         }
       }
     },
+    "About %lld km across" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Environ %lld km de côté"
+          }
+        }
+      }
+    },
     "Above you" : {
       "localizations" : {
         "fr" : {
@@ -127,6 +137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le long du tracé"
+          }
+        }
+      }
+    },
+    "Along this itinerary" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le long de l'itinéraire"
           }
         }
       }
@@ -781,12 +801,12 @@
         }
       }
     },
-    "No network. The areas kept from the Offline sheet (Record tab) work without it." : {
+    "No network. The areas kept from Offline (in the map's Tools, or on the Record tab) work without it." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pas de réseau. Les zones gardées depuis la fiche Hors ligne (onglet Enregistrer) fonctionnent sans."
+            "value" : "Pas de réseau. Les zones gardées depuis Hors ligne (dans les outils de la carte, ou l'onglet Enregistrer) fonctionnent sans."
           }
         }
       }
@@ -1081,6 +1101,16 @@
         }
       }
     },
+    "Remove it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La supprimer"
+          }
+        }
+      }
+    },
     "Rename" : {
       "localizations" : {
         "fr" : {
@@ -1137,6 +1167,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’enregistrer dans Activités"
+          }
+        }
+      }
+    },
+    "See it on the 3D map" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La voir sur la carte 3D"
           }
         }
       }
@@ -1281,12 +1321,32 @@
         }
       }
     },
+    "Stop" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter"
+          }
+        }
+      }
+    },
     "Stop following" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne plus suivre"
+          }
+        }
+      }
+    },
+    "Stopped. What arrived is kept: keep the area again to finish it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêté. Ce qui est arrivé est gardé : gardez la zone de nouveau pour la terminer."
           }
         }
       }
@@ -1531,6 +1591,16 @@
         }
       }
     },
+    "Update it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La mettre à jour"
+          }
+        }
+      }
+    },
     "Walk it the other way" : {
       "localizations" : {
         "fr" : {
@@ -1547,6 +1617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Semaine"
+          }
+        }
+      }
+    },
+    "What the 3D map shows" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que montre la carte 3D"
           }
         }
       }

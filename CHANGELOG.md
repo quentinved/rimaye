@@ -9,6 +9,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Keep the area the 3D map shows, or the whole itinerary open on it, from the map itself** in the iPhone app:
+  Tools, then Offline. The download
+  keeps the screen on so a locked phone does not cut it, and can be stopped; an area kept opens on the 3D map, or
+  is updated with the latest itineraries, from its row.
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.
