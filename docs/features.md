@@ -5,7 +5,7 @@
   Faces are shaded by their angle to the sun; ridges do not cast shadows across valleys yet.
 - **Tools on the map**: Relief, Photos, Lines and Huts sit in a dock at the top right, the base maps under the
   Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
-  winter) and Terrain. Lines chooses what the map draws: a switch per activity of the season, paragliding, and
+  winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, paragliding, and
   trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
   %) and aspect under the pointer show at the top of the map. Hovering an itinerary
   line shows a card (activity, title, grade, ascent, top altitude, aspect).
@@ -233,6 +233,6 @@
 
 ## Not built yet
 
-Offline maps in the browser (the iPhone app has them), accounts and sync between devices, dark mode, a native 3D map on iOS (MapLibre Native still has no
-3D terrain), sharper national LiDAR terrain, a French interface, webcams, OpenStreetMap's small summits and
+Accounts and sync between devices, dark mode, a native 3D map on iOS (MapLibre Native still has no
+3D terrain), sharper national LiDAR terrain, OpenStreetMap's small summits and
 ski-tour pistes in the index and the routing. `deploy/README.md` lists what is left before a public launch.

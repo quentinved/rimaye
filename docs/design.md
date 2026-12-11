@@ -23,11 +23,11 @@ CSS on the tokens below; no design system is added.
 Each part of the screen has one place, taken from the map apps that do it best:
 
 - **The panel is part of the window** (Apple Maps, Gaia): flush with the left edge, full height, `--panel`, not a
-  card floating on the map. From the top: the name with help and safety, the sections (Explore, Plan, Draw,
-  Saved, Fly) named in a row so nobody misses them (Mapy, Apple Maps), the search, then Filters and the season on
+  card floating on the map. From the top: the name with help and safety, the sections (Explore, Ideas, Plan,
+  Saved) named in a row so nobody misses them (Mapy, Apple Maps), the search, then Filters and the season on
   one row, since both change what the lists and the map show.
-- **The map's tools stand in one labelled column at the right edge** (Windy): Sun, Slope, Terrain, Photos, Lines,
-  Huts, Wind. The card a tool opens sits beside the column, at its top; the Lines menu opens there too.
+- **The map's tools stand in one labelled column at the right edge** (Windy): Relief (Sun, Slope, Terrain), Photos,
+  Lines, Huts. The card a tool opens sits beside the column, at its top; the Lines menu opens there too.
 - **Moving the map** (base map, zoom, north, where I am) is a column at the foot of the same edge (Komoot, Gaia).
 - **Time and the snow imagery** sit along the bottom of the map; the elevation profile above them.
 - On a phone the panel is a sheet, the sections a bar at its foot (at its top in the iPhone app), the tools a row

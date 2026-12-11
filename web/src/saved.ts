@@ -102,7 +102,9 @@ export function createSaved({ open }: { open: (page: SavedPage) => void }): Save
 
   /** The forecast, danger and latest outing of the saved routes and places, in three calls for them all. */
   async function lookUp(list: readonly SavedPage[]): Promise<void> {
-    const pages = list.filter((p) => p.kind === 'route' || p.kind === 'place');
+    // shortcut: the server compares 60 pages at a time, so a longer list compares its first 60; ask in batches
+    // if people keep more.
+    const pages = list.filter((p) => p.kind === 'route' || p.kind === 'place').slice(0, 60);
     const key = `${when}|${pages.map(ref).join(',')}`;
     // Only while the Saved tab is on screen, and once for the same pages and day.
     if (!pages.length || key === asked || document.body.dataset.view !== 'saved') return;
