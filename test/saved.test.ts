@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSaved, toggled, withPage, withoutPage } from '../web/src/saved.ts';
+import { isSaved, sortedPages, toggled, withPage, withoutPage } from '../web/src/saved.ts';
 import type { SavedPage } from '../web/src/saved.ts';
 
 const page = (source: string, kind: string, id: number, saved = 1): SavedPage => ({
@@ -46,5 +46,22 @@ test('removing a page leaves the others in their order', () => {
   assert.deepEqual(
     withoutPage(list, { source: 'c2c', kind: 'route', id: 1 }).map((p) => `${p.source}/${p.id}`),
     ['skitour/1', 'c2c/4'],
+  );
+});
+
+test('sorted by conditions, the best looking day comes first and pages with nothing known last', () => {
+  const list = [page('c2c', 'route', 1), page('c2c', 'place', 2), page('c2c', 'outing', 3), page('c2c', 'route', 4)];
+  const scores = new Map([
+    ['c2c/route/1', -2],
+    ['c2c/place/2', 3],
+    ['c2c/route/4', 1],
+  ]);
+  assert.deepEqual(
+    sortedPages(list, scores, true).map((p) => p.id),
+    [2, 4, 1, 3],
+  );
+  assert.deepEqual(
+    sortedPages(list, scores, false).map((p) => p.id),
+    [1, 2, 3, 4],
   );
 });

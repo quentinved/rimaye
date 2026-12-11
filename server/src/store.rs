@@ -1521,6 +1521,43 @@ pub async fn ideas(
     .await
 }
 
+/// Where each route (`routes`, by source and id) and place (`places`) is, how high it goes, and the latest outing
+/// we hold on it: on the route, or for a place one whose extent comes within about a kilometre of it. Keyed as
+/// the Saved tab names them, `{ "c2c/route/123": { lon, lat, top, last_report, last_condition } }`; the ones we
+/// do not hold are left out.
+pub async fn latest(
+    pool: &PgPool,
+    routes: (&[String], &[i64]),
+    places: (&[String], &[i64]),
+) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_object_agg(k, json_build_object('lon', lon, 'lat', lat, 'top', top,
+                    'last_report', last_report, 'last_condition', last_condition)), '{}'::json)
+         FROM (SELECT d.source || '/route/' || d.id AS k, d.lon, d.lat, d.elevation_max AS top, o.*
+               FROM unnest($1::text[], $2::bigint[]) w(source, id)
+               JOIN docs d ON d.source = w.source AND d.kind = 'route' AND d.id = w.id
+               LEFT JOIN LATERAL (
+                   SELECT date_start AS last_report, condition AS last_condition FROM docs o
+                   WHERE o.source = d.source AND o.kind = 'outing' AND o.routes @> ARRAY[d.id]
+                   ORDER BY date_start DESC NULLS LAST LIMIT 1) o ON true
+               UNION ALL
+               SELECT p.source || '/place/' || p.id, p.lon, p.lat, p.elevation, o.*
+               FROM unnest($3::text[], $4::bigint[]) w(source, id)
+               JOIN places p ON p.source = w.source AND p.id = w.id
+               LEFT JOIN LATERAL (
+                   SELECT date_start AS last_report, condition AS last_condition FROM docs o
+                   WHERE o.kind = 'outing'
+                     AND o.bbox && box(point(p.lon - 0.013, p.lat - 0.009), point(p.lon + 0.013, p.lat + 0.009))
+                   ORDER BY date_start DESC NULLS LAST LIMIT 1) o ON true) s",
+    )
+    .bind(routes.0)
+    .bind(routes.1)
+    .bind(places.0)
+    .bind(places.1)
+    .fetch_one(pool)
+    .await
+}
+
 /// The routes of an area a trip of several days may follow: those with a line of their own that the filters
 /// keep, the best documented first, each as a card with the outings we hold on it, and its line at ~30 m.
 pub async fn trip_routes(
