@@ -118,7 +118,7 @@ test('the line says what the day was judged on, in a few words', () => {
   const s = signals({ danger: 2, outing: { ago: 3, condition: 'good', near: false } });
   assert.equal(
     outlookLine(s),
-    'Samedi : dégagé, 6 °C, rafales 20 km/h · danger 2 aujourd’hui · sortie il y a 3 jours, conditions bonnes',
+    'Samedi : dégagé, 6 °C, rafales 20 km/h · danger 2 aujourd’hui · sortie il y a 3 jours, conditions bonnes',
   );
   assert.equal(
     outlookLine(signals({ day: null, outing: { ago: 400, condition: null, near: true } })),

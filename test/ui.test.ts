@@ -17,9 +17,18 @@ test('text from a source keeps its paragraphs, lists and links, and none of its 
     '<h4>Approach</h4><p>From the <strong>hut</strong>, <em>north</em>.</p>' +
       '<ul><li>rope</li><li>&lt;script&gt;alert(1)&lt;/script&gt;</li></ul>',
   );
-  assert.equal(renderMarkdown('L# | 5c | 30 m'), '<ul><li>5c · 30 m</li></ul>');
   assert.equal(renderMarkdown('[img=123 right]A photo[/img]Above the col.'), '<p>Above the col.</p>');
   assert.equal(renderMarkdown(null), '');
+});
+
+test('the pitches of a climb read as one topo, numbered in order, between the lists around them', () => {
+  assert.equal(
+    renderMarkdown('- rope\nL# | 5c | 30 m\nL# | 6a | Up the crack\n- nuts'),
+    '<ul><li>rope</li></ul>' +
+      '<table class="pitches"><tbody><tr><td>L1</td><td>5c</td><td>30 m</td></tr>' +
+      '<tr><td>L2</td><td>6a</td><td>Up the crack</td></tr></tbody></table>' +
+      '<ul><li>nuts</li></ul>',
+  );
 });
 
 test('a link in a source text opens only what starts with http, and cannot break out of its attribute', () => {

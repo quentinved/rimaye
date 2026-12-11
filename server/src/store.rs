@@ -7,7 +7,7 @@ use anyhow::Result;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 
 /// What a document is: an itinerary as it is described, or one day somebody spent on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -456,6 +456,36 @@ pub async fn mark_line_gone(pool: &PgPool, source: &str, kind: Kind, id: i64) ->
     Ok(())
 }
 
+/// Takes off a source's documents of one kind that its whole list, `listed`, no longer holds. Refuses when that
+/// would be more than one in twenty: a list cut short or misread, not authors deleting. Returns how many went.
+pub async fn drop_unlisted(db: &mut PgConnection, source: &str, kind: Kind, listed: &[i64]) -> Result<u64> {
+    let mut tx = db.begin().await?;
+    let gone = sqlx::query(
+        "DELETE FROM docs d WHERE source = $1 AND kind = $2
+           AND NOT EXISTS (SELECT 1 FROM unnest($3::bigint[]) AS l(id) WHERE l.id = d.id)",
+    )
+    .bind(source)
+    .bind(kind.as_str())
+    .bind(listed)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM docs WHERE source = $1 AND kind = $2")
+        .bind(source)
+        .bind(kind.as_str())
+        .fetch_one(&mut *tx)
+        .await?;
+    let stored = gone + u64::try_from(left)?;
+    if gone * 20 > stored {
+        anyhow::bail!(
+            "{gone} of {stored} {source} {}s are no longer listed: kept, the list looks cut short",
+            kind.as_str()
+        );
+    }
+    tx.commit().await?;
+    Ok(gone)
+}
+
 pub async fn delete(pool: &PgPool, source: &str, kind: Kind, id: i64) -> Result<()> {
     sqlx::query("DELETE FROM docs WHERE source = $1 AND kind = $2 AND id = $3")
         .bind(source)
@@ -522,6 +552,19 @@ pub async fn c2c_lines_to_fetch(pool: &PgPool, priority: &[&str]) -> Result<Vec<
          LIMIT 100",
     )
     .bind(priority)
+    .fetch_all(pool)
+    .await?;
+    Ok(with_kinds(rows))
+}
+
+/// The Camptocamp documents heard of longest ago, as (kind, id): stored (`updated_at`), or refused
+/// (`line_checked_at`, which `mark_line_gone` sets), the longest time back. Each answer moves its document to
+/// the end, so `c2c::recheck` never asks one twice in a row. A thousand, more than one run asks: the query reads
+/// the whole table (about a second), once an hour.
+pub async fn c2c_heard_of_longest_ago(pool: &PgPool) -> Result<Vec<(Kind, i64)>> {
+    let rows = sqlx::query_as(
+        "SELECT kind, id FROM docs WHERE source = 'c2c' ORDER BY greatest(updated_at, line_checked_at) LIMIT 1000",
+    )
     .fetch_all(pool)
     .await?;
     Ok(with_kinds(rows))
@@ -2227,6 +2270,30 @@ mod tests {
         PgPool::connect(&url).await.unwrap()
     }
 
+    /// In a transaction that is never committed, with a source of its own.
+    #[tokio::test]
+    #[ignore = "needs the local database"]
+    async fn documents_no_longer_listed_go_unless_too_many_seem_to() {
+        let mut tx = local().await.begin().await.unwrap();
+        let ids: Vec<i64> = (1..=40).collect();
+        sqlx::query(
+            "INSERT INTO docs (source, kind, id, title, lon, lat, bbox, license, url, search)
+             SELECT 'no such source', 'outing', id, 'x', 0, 0, box(point(0, 0), point(0, 0)), 'x', 'x', 'x'
+             FROM unnest($1::bigint[]) AS id",
+        )
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        assert!(drop_unlisted(&mut tx, "no such source", Kind::Outing, &ids[..30]).await.is_err());
+        assert_eq!(drop_unlisted(&mut tx, "no such source", Kind::Outing, &ids[..39]).await.unwrap(), 1);
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM docs WHERE source = 'no such source'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(left, 39);
+    }
+
     /// In a transaction that is never committed: the local database keeps nothing of it.
     #[tokio::test]
     #[ignore = "needs the local database"]
@@ -2330,6 +2397,7 @@ mod tests {
         let pool = local().await;
         assert!(!exists(&pool, "skitour", Kind::Route, -1).await.unwrap());
         c2c_lines_to_fetch(&pool, &["skitouring"]).await.unwrap();
+        c2c_heard_of_longest_ago(&pool).await.unwrap();
         skitour_lines_to_fetch(&pool).await.unwrap();
         set_line(&pool, "skitour", Kind::Route, -1, Some((serde_json::json!({}), [0.0; 4])), None)
             .await

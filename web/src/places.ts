@@ -28,6 +28,7 @@ import {
   tapBox,
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
+import { heightOf, heightUnit, speedOf, speedUnit, temperatureOf } from './units.ts';
 import { api, findPlaces } from './sites/versant.ts';
 import { photosNear } from './sites/commons.ts';
 import { forecast } from './safety.ts';
@@ -512,7 +513,9 @@ export function createPlaces(
       : span(own?.grade_min, own?.grade_max);
     const routes = live?.routes_quantity ?? own?.routes;
     const filled = (!liveGrades && grades !== '') || (live?.routes_quantity == null && own?.routes != null);
-    const height = span(live?.height_min, live?.height_max);
+    const tall = (v: string | number | null | undefined): number | null | undefined =>
+      v == null ? v : Math.round(heightOf(Number(v)));
+    const height = span(tall(live?.height_min), tall(live?.height_max));
     const median = live?.climbing_rating_median;
     const topo = p.areas?.includes('Haute-Savoie') && `https://www.escalade-74.com/?s=${encodeURIComponent(p.name)}`;
     const books = [
@@ -526,7 +529,7 @@ export function createPlaces(
     const rows = [
       routes && ['Voies', escapeHtml(routes)],
       grades && ['Cotations', `${escapeHtml(grades)}${median ? ` <small>médiane ${escapeHtml(median)}</small>` : ''}`],
-      height && ['Hauteur', `${escapeHtml(height)} m`],
+      height && ['Hauteur', `${escapeHtml(height)} ${heightUnit()}`],
       live?.orientations?.length && ['Orientation', escapeHtml(live.orientations.map(aspectLabel).join(' '))],
       ...factRows(live?.orientations?.length ? { ...facts, faces: [] } : facts).map(([label, text]) => [
         label,
@@ -554,7 +557,7 @@ export function createPlaces(
       return `<button type="button" class="place-hit" data-place-id="${escapeHtml(ref(c))}">${KIND_ICON[c.kind] ?? ICON.pin}
         <span><b>${escapeHtml(c.name)}</b><small>${escapeHtml(sub.join(' · '))}</small></span></button>`;
     });
-    return `<section><h3>Sites d’escalade à proximité <small>à moins de 15 km</small></h3><div class="list">${rows.join('')}</div></section>`;
+    return `<section><h3>Sites d’escalade à proximité <small>à moins de ${fmtKm(15000)}</small></h3><div class="list">${rows.join('')}</div></section>`;
   }
 
   // What Skitour says of a refuge: on its own page, or beside the Camptocamp hut it is, under its own name so
@@ -702,14 +705,15 @@ export function createPlaces(
   function weather(days: Day[] | null | undefined, p: Spot): string {
     if (!days?.length) return '';
     const n = (v: number | null): number | string => (v !== null && Number.isFinite(v) ? Math.round(v) : '–');
+    const deg = (v: number | null): string => (v !== null && Number.isFinite(v) ? temperatureOf(v) : '–');
     const upper = (s: string): string => s.replace(/^./, (c) => c.toUpperCase());
     return `<section><h3>Météo${p.elevation ? ` à ${fmtM(p.elevation)}` : ''}</h3><div class="place-days">${days
       .map(
         (d) => `<div>
         <b>${escapeHtml(upper(d.name))}</b><span>${escapeHtml(upper(d.sky))}</span>
-        <span>${n(d.tmin)}° à ${n(d.tmax)}°</span>
+        <span>${deg(d.tmin)}° à ${deg(d.tmax)}°</span>
         <span>${d.snow >= 0.5 ? `${n(d.snow)} cm de neige` : 'Pas de neige'}</span>
-        <span>Rafales ${n(d.gust)} km/h</span>
+        <span>Rafales ${n(d.gust === null ? null : speedOf(d.gust))} ${speedUnit()}</span>
         <span>Isotherme 0\u00a0°C à ${d.zero !== null && Number.isFinite(d.zero) ? fmtM(Math.round(d.zero / 50) * 50) : '–'}</span>
       </div>`,
       )

@@ -162,7 +162,7 @@ test('launchCheck: a good hour reads good on every line', () => {
     ['dir', 'speed', 'gust', 'aloft', 'slope', 'sun', 'cloud', 'rain', 'cold'],
   );
   assert.match(row(r, 'dir')?.text ?? '', /Secteur NO\u00a0: dans l’axe de la pente/);
-  assert.match(row(r, 'cold')?.text ?? '', /-2 °C au décollage, isotherme 0 °C à 2\s100 m/);
+  assert.match(row(r, 'cold')?.text ?? '', /−2 °C au décollage, isotherme 0 °C à 2\s100 m/);
 });
 
 test('launchCheck: the worst line names the hour', () => {

@@ -5,6 +5,7 @@ import { haversine } from './geo.ts';
 import type { LngLat } from './geo.ts';
 import type { Day, Weather } from './safety.ts';
 import { CONDITIONS } from './ui.ts';
+import { speed, temperature } from './units.ts';
 
 /** The day asked: today, tomorrow, the coming weekend. */
 export type When = 'today' | 'tomorrow' | 'weekend';
@@ -162,7 +163,7 @@ const ago = (days: number): string =>
 export function outlookLine(s: Signals): string {
   const d = s.day;
   const weather = d
-    ? `${d.name.charAt(0).toUpperCase()}${d.name.slice(1)} : ${d.storm ? 'orages' : d.sky}, ${Math.round(d.tmax)} °C, rafales ${Math.round(d.gust)} km/h`
+    ? `${d.name.charAt(0).toUpperCase()}${d.name.slice(1)} : ${d.storm ? 'orages' : d.sky}, ${temperature(d.tmax)}, rafales ${speed(d.gust)}`
     : '';
   const danger = s.danger != null && s.danger >= 1 ? `danger ${s.danger} aujourd’hui` : '';
   const said = s.outing ? CONDITIONS[s.outing.condition ?? '']?.label.toLowerCase() : undefined;

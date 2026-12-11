@@ -101,11 +101,20 @@ test('a field of the sheet goes up with it, clear of the keyboard', async ({ pag
     .toBeLessThan(SCREEN.height / 2 - 60);
 });
 
+test('a list item brought into view under the folded sheet moves the list, not the screen', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveClass(/sheet-collapsed/);
+  // What a line tapped on the map does to its card (catalog.ts): the browser scrolls every box above it.
+  await page.locator('.view[data-view="explore"] > :last-child').evaluate((el) => el.scrollIntoView());
+  const tabs = await page.locator('.tabbar').boundingBox();
+  expect(tabs && Math.round(tabs.y + tabs.height)).toBe(SCREEN.height);
+});
+
 test('a tool switched on folds the sheet, and its button counts it', async ({ page }) => {
   await page.goto('/');
   await page.locator('#sheet-grab').tap();
   await page.locator('.dock-fold').tap();
-  await page.locator('.tool-dock [data-tool="terrain"]').tap();
+  await page.locator('.tool-dock [data-tool="relief"]').tap();
   await expect(page.locator('body')).toHaveClass(/sheet-collapsed/);
   await expect(page.locator('.dock-fold')).toHaveAttribute('data-on', '1');
 });

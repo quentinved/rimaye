@@ -35,6 +35,7 @@ import {
   toast,
   writeStored,
 } from './ui.ts';
+import { speed, speedOf } from './units.ts';
 import type { DocCard, DocRef, Place } from './types.ts';
 import type { Weather } from './safety.ts';
 import { dayOf } from './nights.ts';
@@ -391,7 +392,7 @@ export function rankTakeoffs(
 export function whyTakeoff(p: FlyIdea, when: string): string {
   const d = p.day;
   if (!d) return `Il ne reste aucune heure de prévision ${when} entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h.`;
-  const wind = `${Math.round(d.min)} à ${Math.round(d.max)} km/h, rafales à ${Math.round(d.gust)}`;
+  const wind = `${speedOf(d.min)} à ${speed(d.max)}, rafales à ${speedOf(d.gust)}`;
   if (d.level === 'good')
     return `Le vent prévu lui convient ${when} ${d.flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}\u00a0: ${wind}.`;
   if (d.level === 'ok') return `Le vent prévu est limite ici ${when} (${d.label.toLowerCase()})\u00a0: ${wind}.`;
@@ -463,6 +464,10 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   const monthSelect = $<HTMLSelectElement>('#ideas-month');
   const radiusInput = $<HTMLInputElement>('#ideas-km');
   const picksEl = $('#ideas-picks');
+  // shortcut: the climb chips and the radius keep their metric steps, written in feet and miles for imperial
+  // readers (1 640 ft, 31 mi), round imperial steps if those readers find them odd.
+  for (const b of root.querySelectorAll<HTMLElement>('[data-up]'))
+    if (b.dataset.up) b.textContent = fmtM(+b.dataset.up);
 
   const stored = readStored<Partial<Stored>>(STORE, {});
   const caps: Record<string, string> = { ...stored.caps };
@@ -540,7 +545,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         ? region
           ? (region.name ?? '')
           : 'choisis une région'
-        : `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
+        : `à moins de ${fmtKm(km * 1000)}${where === 'me' ? ' de toi' : ''}`;
     const parts = activity.fly
       ? [around]
       : [
@@ -549,7 +554,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
           daysOf(activity) > 1
             ? `${days} jours, nuits en refuge`
             : up
-              ? `${up} m de dénivelé au plus`
+              ? `${fmtM(Number(up))} de dénivelé au plus`
               : 'dénivelé indifférent',
           around,
         ];
@@ -563,7 +568,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   }
 
   function showKm(): void {
-    $('#ideas-km-value').textContent = `${km} km`;
+    $('#ideas-km-value').textContent = fmtKm(km * 1000);
     track(radiusInput);
     summarize();
   }
@@ -756,7 +761,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     // While it is dragged the handle stays under the finger; it snaps onto the circle once let go.
     if (!sizing) handle?.setLngLat(handleAt(center));
     const label = handle?.getElement().querySelector('b');
-    if (label) label.textContent = `${km} km`;
+    if (label) label.textContent = fmtKm(km * 1000);
   }
 
   /** A first circle fits the map: about a third of the way to its edge. */
@@ -1111,7 +1116,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       return `<details class="ideas-how"><summary>Comment ils sont choisis</summary><p>${escapeHtml(text)}</p></details>`;
     }
     const text = q.activity.fly
-      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans l’onglet Vol\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
+      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans la vue Parapente\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
       : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''}${
           q.dates?.length
             ? ` Les ${POOL} premiers sont ensuite départagés par le jour demandé\u00a0: la météo prévue à leur sommet (ciel, pluie, neige, orages, rafales${q.activity.ground === 'rock' ? ', froid' : ''}${q.activity.ground === 'snow' ? '' : ', neige tombée juste avant'}),${q.activity.ground === 'snow' ? ' le niveau de danger d’avalanche du jour dans leur massif,' : ''} et la dernière sortie racontée dessus ou tout près depuis moins de ${FRESH} jours, avec ses conditions. Le mois compte moins. Une lecture, jamais un feu vert\u00a0: la neige et le rocher, c’est sur place qu’on les juge.`
@@ -1150,7 +1155,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
           : shown.length === 1
             ? 'Une idée'
             : `${shown.length} idées`;
-      const around = q.area.name || `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
+      const around = q.area.name || `à moins de ${fmtKm(km * 1000)}${where === 'me' ? ' de toi' : ''}`;
       picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)} <small>${escapeHtml(around)}</small></h3>
         ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : 'site' in p ? flyCard(p, i + 1) : tripCard(p, i + 1, q))).join('')}
         ${howPicked(q)}`;
