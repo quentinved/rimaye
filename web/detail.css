@@ -1,10 +1,11 @@
 /* An itinerary's numbers and its difficulty (src/difficulty.ts, catalog.ts statTiles, profile.ts). Same language
    as style.css; its own file while several people edit style.css. */
 
-/* A grade in its difficulty's colour. The white ring is what the white casing is to a line on the map: it keeps
-   "very hard" (black) readable on the dark panels. */
-.facts .grade[data-d]:not([data-d="0"]) { color: #fff; }
-.facts .grade[data-d="4"], .dot.ring, .legend.ringed i { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+/* A grade, then its difficulty in words by a dot of its colour. The white ring is what the white casing is to a
+   line on the map: it keeps "very hard" (black) readable on the dark panels. */
+.dot.ring, .legend.ringed i { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.facts .grade-level { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+.facts .grade-level .dot { margin: 0 -2px 0 0; }
 
 .detail .stat-grid { margin: 12px 0 6px; }
 .stat-grid:empty { display: none; }
