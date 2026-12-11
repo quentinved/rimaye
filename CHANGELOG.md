@@ -131,6 +131,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   both shot on the map itself without the app around them, play while they are in sight instead of following the
   scroll. The pictures of the app are today's, one hand of national maps replaces four, and the credits and the
   legal notice fold at the end. The page is 15 screens long on a laptop, down from 26.
+- **The About page tells a mountain day**: the sun rising over the Mont Blanc massif is the first thing you see,
+  then the page follows a trip from the evening before: find where to go, plan it, read the slope and the snow, fly
+  over the line, take it in your pocket. The fly-over is shot in 4K on the map itself and keeps the whole Vallée
+  Blanche in sight; it stays on screen while three short lines go by. The French is plain French, the iPhone app
+  takes emails for its waiting list instead of pointing to TestFlight, and the credits and the legal notice fold at
+  the end. The page is about 15 screens long on a laptop, down from 26.
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest

@@ -1729,7 +1729,7 @@ export function pictogram(paths: readonly string[]): ImageData | null {
   return g.getImageData(0, 0, S, S);
 }
 
-/** The map with every source and layer. `showcase`: a picture that moves by itself (the /about/ page's hero), which
+/** The map with every source and layer. `showcase`: a picture that moves by itself (the /about/ page's films are filmed on it), which
  *  takes no touch, keeps no address and has no controls but its credits. */
 export function createMap(
   container: string | HTMLElement,
