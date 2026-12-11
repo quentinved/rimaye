@@ -58,9 +58,7 @@
       <button type="button" data-tab="explore" aria-current="page"><span data-icon="explore"></span>Explorer</button>
       <button type="button" data-tab="ideas" title="Tu ne sais pas où aller&#8239;? Cinq endroits qui valent la journée"><span data-icon="sparkle"></span>Idées</button>
       <button type="button" data-tab="plan"><span data-icon="plan"></span>Préparer</button>
-      <button type="button" id="topo-button" data-topo-open aria-haspopup="dialog" title="Un topo&nbsp;: dessine ta ligne sur une photo de la face, marque les relais, partage l’image"><span data-icon="pen"></span>Topo</button>
       <button type="button" data-tab="saved"><span data-icon="saved"></span>Enregistrés</button>
-      <button type="button" data-tab="fly"><span data-icon="fly"></span>Vol</button>
     </nav>
 
     <div class="search">
@@ -288,8 +286,11 @@
             <button type="button" id="plan-safety-more" class="plan-unfold" aria-expanded="false" aria-controls="plan-safety"><span>Météo, quoi prendre et plus</span><span>Voir moins</span></button>
           </div>
         </div>
-        <div class="button-row">
-          <button type="button" id="import-button" class="pill">Importer un fichier GPX</button>
+        <div class="plan-draw" role="group" aria-labelledby="plan-draw-title">
+          <h3 class="section-title" id="plan-draw-title">Ou trace ta propre ligne</h3>
+          <button type="button" class="pill" data-draw title="Touche la carte point par point&nbsp;: Rimaye suit les sentiers entre eux et donne la distance, le dénivelé et l’horaire"><span data-icon="route"></span>Sur la carte</button>
+          <button type="button" class="pill" id="topo-button" data-topo-open aria-haspopup="dialog" title="Un topo&nbsp;: dessine ta ligne sur une photo de la face, marque les relais, partage l’image"><span data-icon="pen"></span>Sur une photo</button>
+          <button type="button" id="import-button" class="pill" title="Une trace GPX de ta montre, de ton téléphone ou d’un autre site">Importer un GPX</button>
           <input id="import" type="file" accept=".gpx,application/gpx+xml" hidden>
         </div>
         <p class="footnote">Une ligne que Rimaye dessine est une suggestion tirée des cartes et du relief, pas un itinéraire vérifié&nbsp;: elle ne connaît ni la neige du jour, ni la glace, ni les chutes de pierres, ni les sentiers fermés. Le terrain et le bulletin d’avalanche, c’est toi qui les lis.</p>
@@ -325,13 +326,10 @@
 
   <div class="map-tools">
     <div class="tool-dock glass" role="toolbar" aria-label="Outils de la carte">
-      <button type="button" data-tool="sun" aria-pressed="false" title="Éclaire la montagne à l’heure de ton choix"><span data-icon="sun"></span><b>Soleil</b></button>
-      <button type="button" data-tool="avalanche" aria-pressed="false" title="L’angle des pentes, en degrés et en pourcentage&#8239;; en Hiver, avec le risque d’avalanche du jour et le bulletin de chaque région"><span data-icon="slope"></span><b>Pente</b></button>
-      <button type="button" data-tool="terrain" aria-pressed="false" title="Colore le terrain selon la pente, l’orientation et l’altitude"><span data-icon="terrain"></span><b>Terrain</b></button>
+      <button type="button" data-tool="relief" aria-pressed="false" aria-controls="relief-card" title="Lire la montagne&nbsp;: le soleil à toute heure, l’angle des pentes (et le risque d’avalanche en Hiver), le terrain qui correspond à tes réglages"><span data-icon="slope"></span><b>Relief</b></button>
       <button type="button" data-tool="photos" aria-pressed="false" title="De vraies photos prises ici, de Camptocamp"><span data-icon="photo"></span><b>Photos</b></button>
       <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Les lignes que la carte dessine&nbsp;: les itinéraires par activité, les sentiers et les pistes"><span data-icon="route"></span><b>Lignes</b></button>
       <button type="button" data-tool="huts" aria-pressed="false" title="Où passer la nuit&nbsp;: refuges gardés ou non, gîtes, abris et emplacements de bivouac"><span data-icon="hut"></span><b>Refuges</b></button>
-      <button type="button" data-tool="wind" aria-pressed="false" title="Balises de vent en direct et sites de vol"><span data-icon="wind"></span><b>Vent</b></button>
     </div>
     <!-- Moved by app.ts to the top of the map's own control column, above the zoom buttons. -->
     <div id="layers-ctrl" class="maplibregl-ctrl maplibregl-ctrl-group">
@@ -358,7 +356,7 @@
       <label class="row-toggle" title="Le cadastre des avalanches de Bavière et les zones d’avalanche de Catalogne&nbsp;: là où des avalanches sont déjà descendues, pas là où il y en aura"><span>Couloirs d’avalanche connus</span><input type="checkbox" class="switch" data-overlay="avalanche-paths"></label>
       <label class="row-toggle" title="France&nbsp;: parcs nationaux, réserves naturelles, arrêtés de biotope, réserves de faune. Suisse&nbsp;: zones de tranquillité de la faune, districts francs, le parc national"><span>Espaces protégés et zones de faune</span><input type="checkbox" class="switch" data-overlay="protected"></label>
       <label class="row-toggle" title="France et Suisse, à titre indicatif&nbsp;: vérifie la carte officielle avant de voler"><span>Restrictions pour les drones</span><input type="checkbox" class="switch" data-overlay="drones"></label>
-      <p class="footnote">La pente, le terrain, les sentiers, les refuges et le reste sont les boutons au bord de la carte.</p>
+      <p class="footnote">Le relief (soleil, pente, terrain), les photos, les lignes et les sentiers, les refuges sont les boutons au bord de la carte.</p>
       <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
     </div>
     <div id="lines-menu" class="popover glass" hidden>
@@ -376,8 +374,15 @@
     <div id="plan-banner" class="plan-banner glass" role="status" aria-live="polite"></div>
     <!-- One card per map tool that is on, titled like its button; folded cards stay folded (app.ts). -->
     <div class="tray">
+      <!-- The Relief tool: three ways to read the mountain, each with its own card under the three buttons (dock.ts). -->
+      <details id="relief-card" class="legend-card relief-card glass" open hidden>
+        <summary><span data-icon="slope"></span>Relief</summary>
+        <div class="relief-parts" role="group" aria-label="Lire le relief">
+          <button type="button" data-tool="sun" aria-pressed="false" title="Éclaire la montagne à l’heure de ton choix"><span data-icon="sun"></span><b>Soleil</b><small>L’ombre à toute heure</small></button>
+          <button type="button" data-tool="avalanche" aria-pressed="false" title="L’angle des pentes, en degrés et en pourcentage&#8239;; en Hiver, avec le risque d’avalanche du jour et le bulletin de chaque région"><span data-icon="slope"></span><b>Pente</b><small id="relief-slope-note">L’angle du terrain</small></button>
+          <button type="button" data-tool="terrain" aria-pressed="false" title="Colore le terrain selon la pente, l’orientation et l’altitude"><span data-icon="terrain"></span><b>Terrain</b><small>Pente, orientation, altitude</small></button>
+        </div>
       <div id="sun-bar" class="sun-bar glass" hidden></div>
-      <div id="wind-bar" class="wind-bar glass" hidden></div>
       <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
         <summary><span data-icon="slope"></span>Risque d’avalanche</summary>
         <div id="avalanche-body" class="av-body"></div>
@@ -396,6 +401,8 @@
         <div class="slider"><span>Altitude <output id="tf-ele-value">Indifférent</output></span><div class="range" id="tf-ele"><input type="range" min="0" max="4800" step="100" value="0" aria-label="Altitude, au moins"><input type="range" min="0" max="4800" step="100" value="4800" aria-label="Altitude, au plus"></div></div>
         <div class="legend" id="tf-legend"></div>
       </details>
+      </details>
+      <div id="wind-bar" class="wind-bar glass" hidden></div>
       <details id="lines-card" class="legend-card glass" open>
         <summary><span data-icon="route"></span>Couleurs des lignes</summary>
         <div class="lines-legend"></div>
