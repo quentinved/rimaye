@@ -112,12 +112,46 @@ export function setUrlParams(change: Record<string, string | null>): void {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 // The toast is a live region that stays in the page, empty when it has nothing to say: a region shown and filled
-// at once is often not read out.
-export function toast(message: string): void {
+// at once is often not read out. An `action` (Annuler...) adds a button and leaves more time to reach it.
+export function toast(message: string, action?: { label: string; run: () => void }): void {
   const el = $('#toast');
   el.textContent = message;
+  if (action) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: action.label });
+    b.addEventListener('click', () => {
+      el.textContent = '';
+      action.run();
+    });
+    el.append(' ', b);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.textContent = ''), 3800);
+  toastTimer = setTimeout(() => (el.textContent = ''), action ? 8000 : 3800);
+}
+
+/** Shows the `data-tip` of what is tapped (a word of Fly, a grade on a card) under it, until the next tap anywhere.
+ *  The tap is the tip's only: a grade's tip opens no card. Once per page. */
+export function tapTips(): void {
+  const bubble = Object.assign(document.createElement('div'), { className: 'term-tip', hidden: true });
+  bubble.setAttribute('role', 'tooltip');
+  document.body.append(bubble);
+  let tipFor: Element | null = null;
+  document.addEventListener(
+    'click',
+    (e) => {
+      const word = closest(e, '[data-tip]');
+      bubble.hidden = !word || word === tipFor;
+      tipFor = bubble.hidden ? null : word;
+      if (!word) return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (bubble.hidden) return;
+      bubble.textContent = word.dataset.tip ?? '';
+      const r = word.getBoundingClientRect();
+      bubble.style.left = `${Math.max(8, Math.min(r.left, innerWidth - bubble.offsetWidth - 8))}px`;
+      bubble.style.top = `${r.bottom + 6}px`;
+    },
+    { capture: true },
+  );
 }
 
 /** Closes a modal dialog on a click on its backdrop: pressed and released outside its box. A click in its own

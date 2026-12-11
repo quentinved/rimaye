@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { difficulty, gradeNames } from '../web/src/difficulty.ts';
+import { difficulty, gradeChip, gradeNames, gradeTip } from '../web/src/difficulty.ts';
 
 test('difficulty: one scale of four steps for every activity', () => {
   const cases: [activity: string | undefined, grade: string | null, want: number][] = [
@@ -43,4 +43,38 @@ test('gradeNames: every grade with what it measures, no two named alike', () => 
     ],
   );
   assert.deepEqual(gradeNames(null), []);
+});
+
+test('a grade is explained by its scale and what it asks', () => {
+  const cases: [activity: string | undefined, grade: string, scale: RegExp, asks: RegExp][] = [
+    ['skitouring', '3.2 · AD', /^Cotation ski/, /3\.2 : de longues pentes à 35°/],
+    ['hiking', 'T2', /^Échelle suisse de randonnée/, /T2 : un sentier de montagne/],
+    ['snowshoeing', 'R3', /^Cotation raquettes, de R1 à R5/, /R3 : assez difficile/],
+    ['via_ferrata', 'K5', /^Cotation via ferrata/, /K5 : très difficile/],
+    ['mountain_biking', 'V2', /^Cotation VTT en descente/, /V2 : peu difficile/],
+    ['mountain_climbing', 'D+', /^Cotation globale d’alpinisme/, /D\+ : difficile\.$/],
+    ['mountain_climbing', 'ED4', /^Cotation globale d’alpinisme/, /ED4 : extrêmement difficile/],
+    ['rock_climbing', '6a+', /^Cotation française d’escalade/, /6a\+ : pour grimpeurs réguliers/],
+    ['rock_climbing', '3c', /^Cotation française d’escalade/, /accessible en débutant/],
+    ['rock_climbing', '9a', /^Cotation française d’escalade/, /les plus durs/],
+    ['ice_climbing', '4+', /^Cotation glace/, /4\+ : des longueurs soutenues/],
+  ];
+  for (const [activity, grade, scale, asks] of cases) {
+    const tip = gradeTip(activity, grade);
+    assert.match(tip, scale, grade);
+    assert.match(tip, asks, grade);
+  }
+});
+
+test('a grade not read has no explanation', () => {
+  assert.equal(gradeTip('hiking', '?'), '');
+  assert.equal(gradeTip('hiking', null), '');
+});
+
+test('a card says a grade with its difficulty in words and keeps the explanation for a tap', () => {
+  const chip = gradeChip('hiking', 'T3');
+  assert.match(chip, /<span class="grade">T3<\/span><i class="dot ring" style="background:#e0344c"><\/i>Difficile/);
+  assert.match(chip, /data-tip="Échelle suisse de randonnée/);
+  assert.equal(gradeChip('hiking', null), '');
+  assert.doesNotMatch(gradeChip(undefined, '?'), /dot|data-tip/);
 });

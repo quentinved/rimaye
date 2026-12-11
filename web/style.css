@@ -468,6 +468,7 @@ body.flying .sidebar { transform: translateX(-24px); }
   background: #f4f4f5; color: #101218; font-weight: 550; padding: 10px 16px; border-radius: 12px; font-size: 13px;
   box-shadow: var(--shadow); max-width: min(90vw, 460px);
 }
+.toast button { border: 0; background: none; padding: 0 0 0 6px; font: inherit; font-weight: 700; color: #2f6fec; cursor: pointer; }
 /* Live regions stay in the page to be read out when their text changes: empty, they are only out of sight. */
 .toast:empty, .plan-banner:empty { opacity: 0; pointer-events: none; }
 

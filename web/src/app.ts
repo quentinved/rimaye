@@ -9,6 +9,7 @@ import {
   onPhone,
   readStored,
   setUrlParams,
+  tapTips,
   toast,
   writeStored,
 } from './ui.ts';
@@ -49,10 +50,13 @@ import { fits, hardestWithin, readWish } from './wish.ts';
 import type { Limits, Wish } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import type { CatalogStats, DocCard, Season, View } from './types.ts';
+import { calendarSeason, periodOf, seasonStart, seasonToShow } from './season.ts';
 
 /** What the app remembers on this device (localStorage). */
 interface Prefs {
   season: Season;
+  /** When the season was chosen (season.ts periodOf): a choice holds until the calendar's season turns. */
+  seasonSince?: string;
   /** The activities ticked in the Lines menu, as chip ids of the season; null is all of them. */
   sports: string[] | null;
   /** null: follows the season. */
@@ -93,11 +97,11 @@ const CHIPS: Record<Season, [Chip, ...Chip[]]> = {
 };
 
 const PREFS = 'versant.prefs';
-const month = new Date().getMonth();
+const today = new Date();
 // `chip`, where prefs hold it, is one activity ticked alone.
 const { chip: oldChip, ...stored } = readStored<Partial<Prefs> & { chip?: string }>(PREFS, {});
 const prefs: Prefs = {
-  season: month >= 10 || month <= 3 ? 'winter' : 'summer',
+  season: calendarSeason(today),
   sports: oldChip && oldChip !== 'all' ? [oldChip] : null,
   base: null, // follows the season unless chosen
   routes: true,
@@ -109,15 +113,17 @@ const prefs: Prefs = {
 const savePrefs = (): void => {
   writeStored(PREFS, prefs);
 };
+// A season chosen last winter is not this summer's: a new season brings the calendar's back, with a way to undo.
+const seasonBefore = prefs.season;
+prefs.season = seasonToShow(prefs.season, prefs.seasonSince, today);
+prefs.seasonSince = periodOf(today);
+if (prefs.season !== seasonBefore) {
+  prefs.sports = null;
+  prefs.base = null;
+}
+savePrefs();
 
 const isoDaysAgo = (n: number): string => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-function seasonStart(): string {
-  const now = new Date();
-  // Winter season from 1 October, summer from 1 April.
-  const startMonth = prefs.season === 'winter' ? 9 : 3;
-  const year = now.getMonth() >= startMonth ? now.getFullYear() : now.getFullYear() - 1;
-  return `${year}-${String(startMonth + 1).padStart(2, '0')}-01`;
-}
 
 const chip = (): Chip => ticked(CHIPS[prefs.season], prefs.sports);
 const otherSeason = (): Season => (prefs.season === 'winter' ? 'summer' : 'winter');
@@ -249,7 +255,8 @@ const catalog = createCatalog(map, {
     routes: prefs.routes,
     outings: prefs.outings,
     tracks: climbing(),
-    since: prefs.period === '30' ? isoDaysAgo(30) : prefs.period === 'season' ? seasonStart() : '',
+    since:
+      prefs.period === '30' ? isoDaysAgo(30) : prefs.period === 'season' ? seasonStart(prefs.season, new Date()) : '',
     recentSince: isoDaysAgo(30),
     recentDays: 30,
     doc: docQuery(prefs.filters, scale()),
@@ -454,6 +461,7 @@ function setSeason(season: Season, { initial = false }: { initial?: boolean } = 
     prefs.base = null;
   }
   prefs.season = season;
+  if (!initial) prefs.seasonSince = periodOf(new Date());
   savePrefs();
   document.body.dataset.season = season;
   $$('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === season)));
@@ -634,6 +642,7 @@ searchBox.addEventListener('focus', () => {
 // ---- Start ----
 
 // The panel does not wait for the map (tiles can be slow): chips, lists and stats come up at once.
+tapTips();
 document.body.dataset.season = prefs.season;
 $$('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === prefs.season)));
 renderLines();
@@ -654,6 +663,13 @@ const start = (): void => {
   document.body.dataset.ready = 'true';
   dock.start();
   setSeason(prefs.season, { initial: true });
+  if (prefs.season !== seasonBefore)
+    toast(
+      prefs.season === 'winter'
+        ? 'C’est l’hiver\u00a0: la carte passe en Hiver.'
+        : 'C’est l’été\u00a0: la carte passe en Été.',
+      { label: 'Annuler', run: () => setSeason(seasonBefore) },
+    );
   fly.start();
   catalog.refreshMap();
   const doc = linked.get('doc');
