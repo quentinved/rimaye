@@ -121,6 +121,31 @@ async function run(): Promise<string[]> {
     writeFileSync(`${out}/${page}`, html.replace(ABOUT_REF, `src="/assets/${about}"`));
   }
 
+  // The service worker of the offline areas (web/src/sw.ts): at the root, so it may answer for the whole site, and
+  // not hashed, since browsers look for it at the same address. A classic script, which every browser runs as a
+  // service worker. It keeps the page and what it loads at start, so the page opens with no network.
+  const shell = [
+    '/',
+    `/assets/${app}`,
+    `/assets/${worker}`,
+    `/assets/${css}`,
+    `/${maplibre}maplibre-gl.mjs`,
+    `/${maplibre}maplibre-gl-worker.mjs`,
+    ...[...html.matchAll(/(?:src|href)="((?:favicon|apple-touch-icon)[^"]*)"/g)].map(([, f]) => `/${f}`),
+    ...readdirSync(`${src}/img`).map((f) => `/img/${f}`),
+  ];
+  await build({
+    entryPoints: [`${src}/src/sw.ts`],
+    outfile: `${out}/sw.js`,
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    logLevel: 'warning',
+    define: { SHELL: JSON.stringify(shell), BUILD: JSON.stringify(app) },
+  });
+  for (const file of shell.slice(1))
+    assert(existsSync(`${out}${file.split('?')[0]}`), `sw.js keeps a missing file: ${file}`);
+
   // Self-check: the pages only point at files that exist, and the app starts the worker that was built.
   for (const page of ['index.html', 'admin/index.html', ...aboutPages]) {
     for (const [, ref] of readFileSync(`${out}/${page}`, 'utf8').matchAll(

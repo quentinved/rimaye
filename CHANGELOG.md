@@ -33,6 +33,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **"En ce moment" on a place's and an itinerary's page**: one row with the nearest webcams (within 10 km, those
   looking toward it and not far below it first) and the latest Camptocamp photos around it.
 
+- **Offline areas in the browser**: Hors ligne, among the map's tools or in the Saved tab, keeps the area the map
+  shows on this device, with its size told before the download, a Stop that keeps what arrived and a Resume.
+  With no network the page still opens there, with its relief, IGN's and swisstopo's photos, the names and paths,
+  its itineraries and huts, and the pages saved. Esri's photos and the other maps cannot be kept and stay blank, as
+  in the iPhone app. Safari on an iPhone wipes a site's data after a few weeks unused unless it is on the Home
+  Screen.
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.

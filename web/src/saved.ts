@@ -44,6 +44,9 @@ const read = (): SavedPage[] =>
       typeof (p as SavedPage).title === 'string',
   );
 
+/** The pages saved on this device, the last saved first. */
+export const savedPages = (): SavedPage[] => read();
+
 const label = (saved: boolean): string => `${ICON.saved}<span>${saved ? 'Enregistré' : 'Enregistrer'}</span>`;
 
 /** The Save button of a page, pressed when it is already saved. createSaved handles its clicks. */

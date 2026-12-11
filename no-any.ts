@@ -2,7 +2,8 @@
 // - no `any`. tsc's strict mode already refuses the implicit ones; this refuses the written ones
 //   (`: any`, `as any`, `any[]`, `<any>`, `<T = any>`), comments aside;
 // - no JavaScript: the app, its tests and its scripts are TypeScript;
-// - no `fetch(` outside web/src/sites: each outside site, and our own API, is called from its own file there.
+// - no `fetch(` outside web/src/sites: each outside site, and our own API, is called from its own file there. The
+//   service worker (web/src/sw.ts) is the exception: it passes the page's own requests on.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -11,7 +12,7 @@ const JAVASCRIPT = /\.(js|mjs|cjs|jsx)$/;
 
 /** What breaks the rules in one TypeScript file, `file` being its path from the project's root. */
 export function problems(file: string, text: string): string[] {
-  const noFetch = file.startsWith('web/src/') && !file.startsWith('web/src/sites/');
+  const noFetch = file.startsWith('web/src/') && !file.startsWith('web/src/sites/') && file !== 'web/src/sw.ts';
   return text.split('\n').flatMap((line, i) => {
     // A `//` after a colon is a URL in a string, not a comment.
     const code = line.replace(/(^|[^:])\/\/.*$/, '$1').replace(/^\s*\*.*$/, '');

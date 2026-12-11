@@ -32,9 +32,11 @@ export interface Aerial {
 }
 
 // Put in by the build (build.ts) from ARCGIS_KEY: the page that shows the map carries it, git never does.
-declare const ARCGIS_KEY: string;
+// The service worker and the tests are built without it, and only need the other sites here.
+declare const ARCGIS_KEY: string | undefined;
+const arcgisKey = typeof ARCGIS_KEY === 'string' ? ARCGIS_KEY : '';
 export const ESRI: Aerial = {
-  tiles: `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${ARCGIS_KEY}`,
+  tiles: `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${arcgisKey}`,
   maxzoom: 19,
 };
 /** The service's own credit line (its copyrightText, December 2026). */
