@@ -94,7 +94,7 @@ final class PageServer: NSObject, WKURLSchemeHandler {
         }
         if let data = await offline.answer(url) { return Answer(type: "application/json", data: data) }
         let error = offline.online ? VersantAPI.Failure.notOnline.localizedDescription
-            : String(localized: "No network. The areas kept from the Offline sheet (Record tab) work without it.")
+            : String(localized: "No network. The areas kept from Offline (in the map's Tools, or on the Record tab) work without it.")
         return Answer(status: 503, type: "application/json", data: (try? JSONEncoder().encode(["error": error])) ?? Data())
     }
 

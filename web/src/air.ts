@@ -3,6 +3,7 @@
 import { aspectLabel } from './geo.ts';
 import { angleBetween, cloudBase, compass } from './wind.ts';
 import type { Level, Wind } from './wind.ts';
+import { height, speed, speedOf, units } from './units.ts';
 
 /** A pressure level at one hour: its height above the sea (m), temperature (°C) and wind (km/h, `dir` from). */
 export interface Layer {
@@ -122,7 +123,7 @@ export function airDay(hours: readonly AirHour[]): AirDay {
   };
 }
 
-const round100 = (m: number): string => (Math.round(m / 100) * 100).toLocaleString('fr-FR');
+const round100 = (m: number): string => height(m, units(), 100);
 
 /**
  * The day in a few sentences, from the hours the launch check passes (`flyable`, as daySummary gives them) and
@@ -143,15 +144,15 @@ export function airLine(
     said.push('Presque pas de thermiques\u00a0: air stable, un vol calme jusqu’en bas.');
   else if (t && t.cumulus)
     said.push(
-      `Thermiques d’environ ${t.lift.toFixed(1)} m/s à ${t.h} h, jusqu’à la base des cumulus vers ${round100(t.base)} m.`,
+      `Thermiques d’environ ${t.lift.toFixed(1)} m/s à ${t.h} h, jusqu’à la base des cumulus vers ${round100(t.base)}.`,
     );
   else if (t)
     said.push(
-      `Thermiques d’environ ${t.lift.toFixed(1)} m/s à ${t.h} h, jusqu’à ${round100(t.top)} m environ, sans cumulus pour les signaler.`,
+      `Thermiques d’environ ${t.lift.toFixed(1)} m/s à ${t.h} h, jusqu’à ${round100(t.top)} environ, sans cumulus pour les signaler.`,
     );
   if (day.windAloft > 30)
     said.push(
-      `Le vent atteint ${Math.round(day.windAloft)} km/h dans les thermiques\u00a0: ils dérivent, et l’air est turbulent.`,
+      `Le vent atteint ${speed(day.windAloft)} dans les thermiques\u00a0: ils dérivent, et l’air est turbulent.`,
     );
   if (day.storms) said.push('Air instable\u00a0: averses ou orages possibles l’après-midi.');
   else if (day.rain) said.push('Pluie ou neige l’après-midi.');
@@ -213,9 +214,9 @@ export function agreement(says: readonly ModelSays[]): string[] {
   const out = [
     agree
       ? lo === hi
-        ? `Les modèles s’accordent sur le vent de l’après-midi\u00a0: environ ${hi} km/h.`
-        : `Les modèles s’accordent sur le vent de l’après-midi\u00a0: ${lo} à ${hi} km/h.`
-      : `Les modèles divergent sur le vent de l’après-midi\u00a0: ${lo} à ${hi} km/h.`,
+        ? `Les modèles s’accordent sur le vent de l’après-midi\u00a0: environ ${speed(hi)}.`
+        : `Les modèles s’accordent sur le vent de l’après-midi\u00a0: ${speedOf(lo)} à ${speed(hi)}.`
+      : `Les modèles divergent sur le vent de l’après-midi\u00a0: ${speedOf(lo)} à ${speed(hi)}.`,
   ];
   const dirs = says.filter((s): s is ModelSays & { dir: number } => s.dir !== null);
   const apart = dirs.some((a) => dirs.some((b) => angleBetween(a.dir, b.dir) > 60));

@@ -6,9 +6,10 @@ import { DIFFICULTY } from './difficulty.ts';
 import { winterSource } from './winter.ts';
 import { clearBeyond, clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
 import { getBitmap } from './sites/http.ts';
-import { toast } from './ui.ts';
+import { chooseUnits, toast } from './ui.ts';
+import { heightUnit, units } from './units.ts';
 import { viaApp } from './sites/phone.ts';
-import { AUSTRIA, BASEMAP_AT, ESRI, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
+import { AUSTRIA, BASEMAP_AT, ESRI, ESRI_SOURCES, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -123,7 +124,7 @@ const terrain = (): RasterDEMSourceSpecification => ({
   attribution: 'Relief <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 });
 const esri = (maxzoom: number): RasterSourceSpecification =>
-  raster(ESRI.tiles, 'Imagerie © Esri, Maxar, Earthstar Geographics', maxzoom);
+  raster(ESRI.tiles, `Powered by <a href="https://www.esri.com">Esri</a> · Imagerie : ${ESRI_SOURCES}`, maxzoom);
 const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
   raster(
     `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,
@@ -332,6 +333,12 @@ const growBy = (classes: string[], [wide11, wide16]: number[], [else11, else16]:
 
 /** Our topographic map, bottom to top: the land, the relief, the contours, the ways. Drawn from OpenStreetMap
  *  (OpenFreeMap's tiles) and the terrain, it stays sharp at any zoom and on any screen. */
+/** A feature's height (`ele`, metres) as the map writes it, in the visitor's units. */
+const eleText = (): ExpressionSpecification =>
+  units() === 'imperial'
+    ? ['to-string', ['round', ['*', ['to-number', ['get', 'ele']], 3.28084]]]
+    : ['to-string', ['get', 'ele']];
+
 function topoLayers(ink: TopoInk): LayerSpecification[] {
   const land = (id: string, cls: string, color: string): LayerSpecification => ({
     id,
@@ -494,7 +501,7 @@ function topoLayers(ink: TopoInk): LayerSpecification[] {
       layout: {
         ...hidden,
         'symbol-placement': 'line',
-        'text-field': ['to-string', ['get', 'ele']],
+        'text-field': eleText(),
         'text-font': ['Noto Sans Regular'],
         'text-size': 9.5,
         'symbol-spacing': 320,
@@ -1575,15 +1582,7 @@ function style(): StyleSpecification {
           'text-field': [
             'case',
             ['has', 'ele'],
-            [
-              'format',
-              nameField,
-              {},
-              '\n',
-              {},
-              ['concat', ['to-string', ['get', 'ele']], ' m'],
-              { 'font-scale': 0.85 },
-            ],
+            ['format', nameField, {}, '\n', {}, ['concat', eleText(), ` ${heightUnit()}`], { 'font-scale': 0.85 }],
             nameField,
           ],
           'text-font': ['Noto Sans Regular'],
@@ -1604,7 +1603,7 @@ function style(): StyleSpecification {
         minzoom: 12,
         filter: ['==', ['get', 'class'], 'saddle'],
         layout: {
-          'text-field': ['case', ['has', 'ele'], ['concat', nameField, '\n', ['to-string', ['get', 'ele']]], nameField],
+          'text-field': ['case', ['has', 'ele'], ['concat', nameField, '\n', eleText()], nameField],
           'text-font': ['Noto Sans Italic'],
           'text-size': 10.5,
           'text-max-width': 8,
@@ -1802,7 +1801,19 @@ export function createMap(
       const group = e.target instanceof Element ? e.target.closest('.maplibregl-ctrl-group') : null;
       if (group?.querySelector('.maplibregl-ctrl-geolocate:disabled')) toast(blocked);
     });
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: units() }), 'bottom-right');
+    // The scale is where one looks for the units, so a click on it switches them, as the guide's setting does.
+    const scale = map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-scale');
+    const other = units() === 'metric' ? 'imperial' : 'metric';
+    if (scale) {
+      scale.setAttribute('role', 'button');
+      scale.tabIndex = 0;
+      scale.title = other === 'imperial' ? 'Passer en pieds et miles' : 'Passer en mètres et kilomètres';
+      scale.addEventListener('click', () => chooseUnits(other));
+      scale.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') chooseUnits(other);
+      });
+    }
   }
   map.setMissingStyleImageResolver((id) => {
     for (const make of imageMakers) {

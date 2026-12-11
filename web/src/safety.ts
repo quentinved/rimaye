@@ -3,6 +3,7 @@
 // for people who are starting (the guide). A reading aid: it knows neither today's snowpack nor the group.
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, redraw, toast } from './ui.ts';
+import { height, speed, temperature, units } from './units.ts';
 import { aspectLabel, sunTimes, formatDuration } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { openMeteoForecast } from './sites/open-meteo.ts';
@@ -396,6 +397,51 @@ export function forecast(lat: number, lon: number, alt: number | null): Promise<
   return asked;
 }
 
+/** A point to forecast: its top in metres, null for the model's own ground there. */
+export interface Top {
+  lat: number;
+  lon: number;
+  alt: number | null;
+}
+
+/** The forecast at many points, today and the six days after (a whole weekend ahead), in one Open-Meteo call for
+ *  those not asked in the last hour; null where it did not answer. */
+export function forecastsAt(points: readonly Top[]): Promise<(Weather | null)[]> {
+  const keyOf = (p: Top): string => `${p.lat.toFixed(2)},${p.lon.toFixed(2)},${Math.round((p.alt ?? 0) / 100)}/week`;
+  const todo = points.filter((p, i) => {
+    const kept = forecasts.get(keyOf(p));
+    return (!kept || Date.now() - kept.at >= 3600e3) && points.findIndex((q) => keyOf(q) === keyOf(p)) === i;
+  });
+  if (todo.length) {
+    const asked = openMeteoForecast<Meteo | Meteo[]>(
+      {
+        latitude: todo.map((p) => p.lat.toFixed(2)).join(','),
+        longitude: todo.map((p) => p.lon.toFixed(2)).join(','),
+        // "nan": the model's ground where the top is not known.
+        elevation: todo.map((p) => (p.alt ? Math.round(p.alt / 100) * 100 : 'nan')).join(','),
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,snowfall_sum,rain_sum',
+        hourly: 'freezing_level_height',
+        past_days: PAST,
+        forecast_days: 7,
+      },
+      15000,
+    ).then((a) => (Array.isArray(a) ? a : [a]));
+    todo.forEach((p, i) => {
+      const key = keyOf(p);
+      const one = asked.then((all) => {
+        const m = all[i];
+        if (!m) throw new Error('no forecast');
+        return weatherOf(m);
+      });
+      one.catch(() => {
+        if (forecasts.get(key)?.asked === one) forecasts.delete(key);
+      });
+      forecasts.set(key, { at: Date.now(), asked: one });
+    });
+  }
+  return Promise.all(points.map((p) => forecasts.get(keyOf(p))?.asked.catch(() => null) ?? null));
+}
+
 // ---- What to bring ----
 
 const item = (name: string, why = '', must = false): KitItem => ({ name, why, must });
@@ -531,7 +577,7 @@ export function brief(
   if (underSnow)
     add(
       'Sous la neige à cette période',
-      `Au-dessus de 1\u202f500 m environ, les sentiers sont enneigés de novembre à avril\u00a0: aujourd’hui, c’est un itinéraire d’hiver, avec du terrain avalancheux, de la glace et des journées courtes. Prends le matériel d’hiver ci-dessous ou choisis plus bas.`,
+      `Au-dessus de ${height(1500, units(), 100)} environ, les sentiers sont enneigés de novembre à avril\u00a0: aujourd’hui, c’est un itinéraire d’hiver, avec du terrain avalancheux, de la glace et des journées courtes. Prends le matériel d’hiver ci-dessous ou choisis plus bas.`,
       'danger',
     );
   if (onSnow) {
@@ -678,7 +724,7 @@ export function brief(
   if (top >= 3000)
     add(
       'Altitude',
-      'Au-dessus de 3\u202f000 m, on avance moins vite et il fait bien plus froid. Mal de tête, nausée ou fatigue inhabituelle\u00a0: arrête de monter\u202f; si ça ne passe pas, redescends.',
+      `Au-dessus de ${height(3000, units(), 100)}, on avance moins vite et il fait bien plus froid. Mal de tête, nausée ou fatigue inhabituelle\u00a0: arrête de monter\u202f; si ça ne passe pas, redescends.`,
     );
 
   // Daylight against the time the line takes, the hours said on the browser's clock. Not for climbing: the time
@@ -737,7 +783,7 @@ export function brief(
     if (windy.gust >= 50)
       add(
         'Vent fort',
-        `Rafales à ${Math.round(windy.gust)} km/h ${windy.name} au sommet${onSnow ? '\u00a0: froid ressenti, et le vent charge les pentes sous le vent en plaques' : '\u00a0: froid ressenti, et difficile de tenir debout sur une arête'}.`,
+        `Rafales à ${speed(windy.gust)} ${windy.name} au sommet${onSnow ? '\u00a0: froid ressenti, et le vent charge les pentes sous le vent en plaques' : '\u00a0: froid ressenti, et difficile de tenir debout sur une arête'}.`,
         windy.gust >= 80 ? 'danger' : 'watch',
       );
     const warm = days.slice(0, 2).find((d) => top > 0 && (d.zero ?? 0) >= top);
@@ -750,13 +796,13 @@ export function brief(
     if (cold.tmin <= -15)
       add(
         'Très froid',
-        `${celsius(cold.tmin)} au sommet ${cold.name}, sans compter le vent\u00a0: gelures aux doigts, aux orteils et au visage. Gants de rechange, et batteries au chaud.`,
+        `${temperature(cold.tmin)} au sommet ${cold.name}, sans compter le vent\u00a0: gelures aux doigts, aux orteils et au visage. Gants de rechange, et batteries au chaud.`,
       );
     const hot = worst((d) => d.tmax);
     if (hot.tmax >= 25 && !onSnow)
       add(
         'Chaleur',
-        `${Math.round(hot.tmax)} °C au sommet ${hot.name}, plus dans la vallée\u00a0: pars à l’aube, au moins 3 litres d’eau par personne.`,
+        `${temperature(hot.tmax)} au sommet ${hot.name}, plus dans la vallée\u00a0: pars à l’aube, au moins 3 litres d’eau par personne.`,
       );
     const wet = worst((d) => d.rain);
     if (wet.rain >= 10 && ['hike', 'rock', 'ferrata', 'mtb'].includes(fam))
@@ -910,10 +956,9 @@ const BULLETINS: [string, string][] = [
 ];
 const kitHtml = (kit: KitItem[]): string =>
   `<ul class="safety-kit">${kit.map((k) => `<li${k.must ? ' class="must"' : ''}><b>${escapeHtml(k.name)}</b>${k.why ? `<small>${escapeHtml(k.why)}</small>` : ''}</li>`).join('')}</ul>`;
-const celsius = (v: number): string => `${Math.round(v)} °C`.replace('-', '−');
 
 const dayHtml = (d: Day): string =>
-  `<b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
+  `<b>${d.sky}</b> ${temperature(d.tmin)} / ${temperature(d.tmax)} · rafales ${speed(d.gust)}${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
 
 // Today in one line; the next days behind a tap.
 function weatherHtml(weather: Weather | null, top: number): string {
@@ -993,6 +1038,34 @@ let day: Promise<Ratings> | null = null;
 let dayAt = 0;
 let regionNames: Promise<Record<string, string>> | null = null;
 
+const regionUnder = (m: MapLibreMap, at: [number, number], rated: Record<string, number>): string | null =>
+  m
+    .queryRenderedFeatures(m.project(at), { layers: [REGION_LAYER] })
+    .map((f) => f.id)
+    .find((v): v is string => typeof v === 'string' && v in rated) ?? null;
+
+/** Today's danger level (1 to 5; 0 no snow, -1 not rated) of the warning region under each point, null where
+ *  none is known. */
+// shortcut: read off the map as dangerAt does, so only points in the map's view get a level; ask the server for
+// EAWS's region outlines if lists of places far from the view need it.
+export async function levelsAt(points: readonly [number, number][]): Promise<(number | null)[]> {
+  const m = map;
+  if (!m) return points.map(() => null);
+  const { ratings } = await ratingsToday(m);
+  if (!m.isSourceLoaded(REGION_LAYER))
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 8000);
+      m.once('idle', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  return points.map((p) => {
+    const id = regionUnder(m, p, ratings);
+    return id ? (ratings[id] ?? null) : null;
+  });
+}
+
 // The warning region under a point, asked of an invisible layer of EAWS's regions once its tiles are in and
 // the point is on screen. Regions no longer in force have no level today: that is how they are left out.
 function regionAt(m: MapLibreMap, lon: number, lat: number, rated: Record<string, number>): Promise<string | null> {
@@ -1004,11 +1077,8 @@ function regionAt(m: MapLibreMap, lon: number, lat: number, rated: Record<string
       resolve(id);
     };
     const look = (): void => {
-      const id = m
-        .queryRenderedFeatures(m.project([lon, lat]), { layers: [REGION_LAYER] })
-        .map((f) => f.id)
-        .find((v): v is string => typeof v === 'string' && v in rated);
-      if (id || ++tries >= 6) done(id ?? null);
+      const id = regionUnder(m, [lon, lat], rated);
+      if (id || ++tries >= 6) done(id);
     };
     // A map that stays still never goes idle again: give up rather than keep a listener per brief.
     const timer = setTimeout(() => done(null), 20000);
@@ -1017,11 +1087,8 @@ function regionAt(m: MapLibreMap, lon: number, lat: number, rated: Record<string
   });
 }
 
-/** Today's level and bulletin of the warning region under a point; null outside every region, or before
- *  createSafety has given the map. */
-export async function dangerAt(lon: number, lat: number): Promise<Danger | null> {
-  const m = map;
-  if (!m) return null;
+/** Today's ratings, asked again after half an hour, and the invisible layer of regions they are read on. */
+function ratingsToday(m: MapLibreMap): Promise<Ratings> {
   if (!day || Date.now() - dayAt > 30 * 60000) {
     // bulletins are rewritten through the day; the server keeps them 30 minutes
     dayAt = Date.now();
@@ -1030,7 +1097,6 @@ export async function dangerAt(lon: number, lat: number): Promise<Danger | null>
       if (day === asked) day = null;
     });
   }
-  const { date, ratings } = await day;
   if (!m.getSource(REGION_LAYER)) {
     m.addSource(REGION_LAYER, regionSource());
     m.addLayer({
@@ -1041,6 +1107,15 @@ export async function dangerAt(lon: number, lat: number): Promise<Danger | null>
       paint: { 'fill-opacity': 0 },
     });
   }
+  return day;
+}
+
+/** Today's level and bulletin of the warning region under a point; null outside every region, or before
+ *  createSafety has given the map. */
+export async function dangerAt(lon: number, lat: number): Promise<Danger | null> {
+  const m = map;
+  if (!m) return null;
+  const { date, ratings } = await ratingsToday(m);
   const id = await regionAt(m, lon, lat, ratings);
   if (!id) return null;
   regionNames ??= fetchRegionNames().catch(() => ({}));
@@ -1220,7 +1295,7 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
   document.addEventListener('click', (e) => {
     const b = closest(e, '[data-safety]');
     if (!b) return;
-    // "slope" turns on the slope shading alone, "avalanche" the dock button, if not on already.
+    // "slope" turns on the slope shading alone, "avalanche" the Relief card's Slope button, if not on already.
     if (b.dataset.safety === 'slope') return showSlope();
     // The plan, for the person who stays home: the share sheet, or the clipboard where there is none.
     if (b.dataset.safety === 'tell') {
@@ -1250,7 +1325,7 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
       return;
     }
     if (b.dataset.safety !== 'guide') {
-      const tool = document.querySelector<HTMLElement>(`.tool-dock [data-tool="${b.dataset.safety}"]`);
+      const tool = document.querySelector<HTMLElement>(`[data-tool="${b.dataset.safety}"]`);
       if (!tool) window.open(EUROPE_BULLETINS, '_blank', 'noopener');
       else if (tool.getAttribute('aria-pressed') !== 'true') tool.click();
       return;

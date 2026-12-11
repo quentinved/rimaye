@@ -9,6 +9,23 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Keep the area the 3D map shows, or the whole itinerary open on it, from the map itself** in the iPhone app:
+  Tools, then Offline. The download
+  keeps the screen on so a locked phone does not cut it, and can be stopped; an area kept opens on the 3D map, or
+  is updated with the latest itineraries, from its row.
+- **Miles and feet**: heights, distances, wind and temperatures in metres, km, km/h and °C, or in feet, miles,
+  mph and °F. A browser set to American English starts in feet and miles; switch in the guide (the ? button) or
+  with a click on the map's scale, and the page remembers.
+- **This weekend in Ideas**: say when, today, tomorrow or this weekend, and the places are ranked for that day:
+  the forecast at each one's top (sky, rain and snow, thunderstorms, gusts, the cold on rock, snow just fallen),
+  today's avalanche danger of its region for snow activities, and the latest outing on it or nearby within two
+  weeks with its conditions. Each card says in one line what it was judged on ("Samedi : dégagé, 6 °C, rafales
+  20 km/h · danger 2 aujourd’hui · sortie il y a 3 jours, conditions bonnes"); the month still counts, less.
+  Flying takes the weekend too, and a trip of several days starts on the day chosen. "Un autre mois" plans ahead
+  as before.
+- **Saved lines compared**: in the Saved tab each saved itinerary and place has one line for today, tomorrow or
+  this weekend (the weather at its top, today's avalanche danger, the latest outing), and a sort by the best
+  conditions.
 - **Webcams in the Photos tool**: the cameras in view stand beside the photos, each a camera with how old its
   picture is. Its card shows the latest image, when it was taken, its altitude and which way it looks, and opens
   the webcam's own page. foto-webcam.eu's cameras in the Eastern Alps and Windy's (once a key is set) show their
@@ -96,6 +113,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
+  Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
+  to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
+  Paragliding is an activity in the Lines menu: picked, it shows the take-offs, the wind and the stations in
+  Explore's place, as the Fly tab and the Wind button did.
+- **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
+  card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
+  difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
@@ -160,6 +185,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
+  Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
+  now fetched from Camptocamp when it is not held yet.
+- **The season follows the calendar.** A season you picked held for good: someone who chose summer in July still
+  saw summer routes and photos in December. A choice now lasts until the next season begins (1 October for
+  winter, 1 April for summer); then the map turns to the calendar's season and says so, with Annuler to go back.
 - **A line Rimaye drew from your home now points to the car parks.** Drag the start of a guessed line down to
   your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
   there, as if no line existed. The editor now says how many documented lines go to that place and from how
