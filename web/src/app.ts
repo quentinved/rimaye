@@ -25,6 +25,7 @@ import { createIdeas } from './ideas.ts';
 import { createPlaces } from './places.ts';
 import { card, createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
+import { createOfflineAreas } from './offline-areas.ts';
 import { createProject } from './project.ts';
 import { api } from './sites/versant.ts';
 import { createFly } from './fly.ts';
@@ -259,6 +260,12 @@ const catalog = createCatalog(map, {
 const saved = createSaved({
   open: (p) => void (p.kind === 'place' ? places.open({ source: p.source, id: p.id }) : catalog.open(p)),
 });
+const offline = createOfflineAreas(map, {
+  show: () => {
+    navigate('saved');
+    panel.expand();
+  },
+});
 const project = createProject(map, {
   open: (doc) => void catalog.open(doc),
   onShown: () => dock.drawLines(),
@@ -311,6 +318,7 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   }
   if (next === 'saved') {
     saved.render();
+    offline.render();
     planner.renderSaved();
   }
   if (next !== 'plan' && next !== 'detail') profile.hide();

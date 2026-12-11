@@ -1,7 +1,12 @@
 // The iPhone app (ios/), when this page runs inside it: the app serves it at versant://map/ with its API, and keeps
 // the tiles of the areas people download for the days without network. The sites below are asked through the app,
 // which answers from those areas first; their terms allow keeping their tiles (ios/Versant/Offline/Tiles.swift).
-const KEPT = new Set(['tiles.mapterhorn.com', 'data.geopf.fr', 'wmts.geo.admin.ch', 'tiles.openfreemap.org']);
+export const KEPT: ReadonlySet<string> = new Set([
+  'tiles.mapterhorn.com',
+  'data.geopf.fr',
+  'wmts.geo.admin.ch',
+  'tiles.openfreemap.org',
+]);
 const APP = 'versant://map';
 // The address people know the map by: a link shared from inside the app opens there.
 const PUBLIC = 'https://versant.quentinvedrenne.com';

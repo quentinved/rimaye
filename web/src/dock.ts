@@ -104,7 +104,7 @@ export function createDock(
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
     // One activity ticked: only what it uses. A tool still on stays until it is turned off, the tab open stays.
     const uses = chip().uses;
-    for (const b of $$('.tool-dock [data-tool], [data-tab="fly"]')) {
+    for (const b of $$('.tool-dock [data-tool]:not([data-tool="offline"]), [data-tab="fly"]')) {
       const on = b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'page';
       b.hidden = !!uses && !uses.includes(b.dataset.tool ?? b.dataset.tab ?? '') && !on;
     }
@@ -114,7 +114,8 @@ export function createDock(
   $('.tool-dock').addEventListener('click', (e) => {
     const b = closest(e, '[data-tool]');
     const tool = b?.dataset.tool;
-    if (!b || !tool) return;
+    // Offline opens its section in the Saved tab (offline-areas.ts).
+    if (!b || !tool || tool === 'offline') return;
     if (tool !== 'lines' && b.getAttribute('aria-pressed') !== 'true') toolOn();
     if (tool === 'sun') return sun?.toggle();
     if (tool === 'wind') return fly.toggle();
