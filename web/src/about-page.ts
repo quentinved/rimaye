@@ -1,7 +1,7 @@
-// The showcase page's own script (/about/ and its translations): the hero goes live when it can, and the films follow
-// the scroll. Without it, with reduced motion or with data saved, the page reads the same, still, its films behind
-// play buttons.
-import { clockAt, scrubProgress } from './about-motion.ts';
+// The showcase page's own script (/about/ and its translations): the hero goes live when it can, and the films play
+// while they are in sight. Without it, with reduced motion or with data saved, the page reads the same, still, its
+// films behind play buttons.
+import { clockAt, thereAndBack } from './about-motion.ts';
 
 // Filled by build.ts: the hashed live-hero script and MapLibre's folder, as absolute paths.
 declare const HERO_SCRIPT: string;
@@ -29,65 +29,57 @@ async function goLive(): Promise<void> {
   await import(HERO_SCRIPT);
 }
 
-/** The films in a `.scrub` block play with the scroll: the block holds the film in view (about.css) while the scroll
- *  runs it from its first frame to its last. A `data-from` and `data-to` hour runs the block's clock alongside. */
-function scrubFilms(): void {
-  const films = [...document.querySelectorAll<HTMLElement>('.scrub')].flatMap((block) => {
-    const video = block.querySelector('video');
-    const figure = block.querySelector<HTMLElement>('.shot');
-    if (!video || !figure) return [];
-    block.classList.add('on');
+/** The `.film` films play, muted and looped, while they are in sight, and pause once out of it. A `data-from` and
+ *  `data-to` hour runs the film's clock alongside: the sun film plays its morning forward then back. */
+function playFilms(): void {
+  for (const figure of document.querySelectorAll<HTMLElement>('.film')) {
+    const video = figure.querySelector('video');
+    if (!video) continue;
+    figure.classList.add('on');
     video.controls = false;
-    video.loop = false;
-    // Loaded half a screen ahead, so the first screen pays for the hero alone; a muted inline film played for an
-    // instant is one Safari on iPhone will then seek.
+    // Fetched half a screen ahead, so it starts at once; the first screen pays for the hero alone.
     new IntersectionObserver(
-      ([entry], seen) => {
+      ([entry], near) => {
         if (!entry?.isIntersecting) return;
-        seen.disconnect();
+        near.disconnect();
         video.preload = 'auto';
-        video.load(); // a film chosen with preload="none" waits for this to fetch anything
-        video.play().then(
-          () => video.pause(),
-          // A browser that will not play it (iPhone's Low Power Mode) gets the film back as it was, with its controls.
-          () => {
-            block.classList.remove('on');
-            video.controls = true;
-            video.loop = true;
-          },
-        );
       },
       { rootMargin: '50% 0px' },
-    ).observe(block);
-    return [{ block, video, figure, clock: block.querySelector('.clock') }];
-  });
-  if (!films.length) return;
-  let queued = false;
-  const draw = (): void => {
-    queued = false;
-    for (const { block, video, figure, clock } of films) {
-      if (!block.classList.contains('on')) continue;
-      const rect = block.getBoundingClientRect();
-      // From the moment the film sticks to the moment it lets go.
-      const stuck = parseFloat(getComputedStyle(figure).top) || 0;
-      const progress = scrubProgress(rect.top - stuck, rect.height, stuck + figure.offsetHeight);
-      if (clock) clock.textContent = clockAt(progress, block.dataset.from ?? '00:00', block.dataset.to ?? '00:00');
-      // One seek at a time: the next frame asks again where the scroll has gone meanwhile.
-      const at = progress * (video.duration || 0);
-      if (video.duration && !video.seeking && Math.abs(video.currentTime - at) > 0.02) video.currentTime = at;
-    }
-  };
-  const ask = (): void => {
-    if (!queued) requestAnimationFrame(draw);
-    queued = true;
-  };
-  addEventListener('scroll', ask, { passive: true });
-  addEventListener('resize', ask);
-  for (const { video } of films) {
-    video.addEventListener('loadedmetadata', ask);
-    video.addEventListener('seeked', ask);
+    ).observe(figure);
+    new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return video.pause();
+        // A browser that will not play it (iPhone's Low Power Mode) gets the film back with its controls.
+        video.play().catch(() => {
+          figure.classList.remove('on');
+          video.controls = true;
+        });
+      },
+      { threshold: 0.3 },
+    ).observe(figure);
+    const clock = figure.querySelector('.clock');
+    if (!clock) continue;
+    const tick = (): void => {
+      const played = video.duration ? video.currentTime / video.duration : 0;
+      clock.textContent = clockAt(thereAndBack(played), figure.dataset.from ?? '00:00', figure.dataset.to ?? '00:00');
+      if (!video.paused) requestAnimationFrame(tick);
+    };
+    video.addEventListener('play', () => requestAnimationFrame(tick));
   }
-  ask();
+}
+
+/** The credits and the legal notice are folded: a link to one of them opens it. */
+function openFolded(): void {
+  const open = (hash: string): void => {
+    const target = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+    if (target instanceof HTMLDetailsElement) target.open = true;
+  };
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
+    a.addEventListener('click', () => open(a.hash));
+  }
+  open(location.hash);
+  // Opened only now, the target was not there for the browser to scroll to.
+  if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 
 // A contour line, as a map draws one across a gentle slope.
@@ -114,18 +106,34 @@ function comeIn(): void {
     item.classList.add('reveal');
     seen.observe(item);
   }
+  // The maps are dealt once their prints are ready: a picture decoded mid-flight makes the whole hand stutter.
+  const dealt = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        dealt.unobserve(entry.target);
+        const prints = [...entry.target.querySelectorAll('img')].map((img) => {
+          img.loading = 'eager';
+          return img.decode().catch(() => undefined);
+        });
+        void Promise.all(prints).then(() => seen.observe(entry.target));
+      }
+    },
+    { rootMargin: '60% 0px' },
+  );
   for (const hand of document.querySelectorAll('.hand')) {
     [...hand.children].forEach((card, n) => {
       if (card instanceof HTMLElement) card.style.setProperty('--n', String(n));
     });
     hand.classList.add('deal');
-    seen.observe(hand);
+    dealt.observe(hand);
   }
 }
 
 comeIn();
-// Played by the scroll, a film is fetched whole: with data saved, it waits behind its play button.
-if (!calm && !saveData) scrubFilms();
+openFolded();
+// With data saved, or motion unwelcome, a film waits behind its play button.
+if (!calm && !saveData) playFilms();
 
 if (heroCanGoLive()) {
   const start = (): void => void goLive().catch((e: unknown) => console.error(e));

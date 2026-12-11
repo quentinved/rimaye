@@ -127,6 +127,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
   card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
   difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
+- **The About page is shorter, and its films play smoothly**: a new film of the Vallée Blanche and a new sun film,
+  both shot on the map itself without the app around them, play while they are in sight instead of following the
+  scroll. The pictures of the app are today's, one hand of national maps replaces four, and the credits and the
+  legal notice fold at the end. The page is 15 screens long on a laptop, down from 26.
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest

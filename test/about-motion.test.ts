@@ -1,17 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockAt, heroCamera, scrubProgress } from '../web/src/about-motion.ts';
+import { clockAt, heroCamera, thereAndBack } from '../web/src/about-motion.ts';
 
-test('a pinned film has not started before its block reaches the top', () => {
-  assert.equal(scrubProgress(300, 3000, 800), 0);
-});
-
-test('a pinned film is half way when half its scroll is done', () => {
-  assert.equal(scrubProgress(-1100, 3000, 800), 0.5);
-});
-
-test('a pinned film stays on its last frame once scrolled past', () => {
-  assert.equal(scrubProgress(-5000, 3000, 800), 1);
+test('a film played there and back reaches its last hour half way, and its first again at the end', () => {
+  assert.equal(thereAndBack(0), 0);
+  assert.equal(thereAndBack(0.25), 0.5);
+  assert.equal(thereAndBack(0.5), 1);
+  assert.equal(thereAndBack(1), 0);
 });
 
 test('the sun film clock reads its first and last hours at the ends', () => {
