@@ -103,7 +103,7 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
    layers by about-page.ts. Without the script it is the film and the words alone. */
 .hero { --screen: max(640px, 100svh); position: relative; }
 .hero-track { height: var(--screen); }
-.hero.layered .hero-track { height: calc(var(--screen) + 5 * 55svh); }
+.hero.layered .hero-track { height: calc(var(--screen) + 5 * 42svh); }
 .hero-stage {
   position: sticky; top: 0; height: var(--screen); isolation: isolate; overflow: hidden;
   display: grid; align-content: end; padding: 120px var(--pad) 32px;
