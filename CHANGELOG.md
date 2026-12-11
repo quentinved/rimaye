@@ -9,6 +9,16 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **This weekend in Ideas**: say when, today, tomorrow or this weekend, and the places are ranked for that day:
+  the forecast at each one's top (sky, rain and snow, thunderstorms, gusts, the cold on rock, snow just fallen),
+  today's avalanche danger of its region for snow activities, and the latest outing on it or nearby within two
+  weeks with its conditions. Each card says in one line what it was judged on ("Samedi : dégagé, 6 °C, rafales
+  20 km/h · danger 2 aujourd’hui · sortie il y a 3 jours, conditions bonnes"); the month still counts, less.
+  Flying takes the weekend too, and a trip of several days starts on the day chosen. "Un autre mois" plans ahead
+  as before.
+- **Saved lines compared**: in the Saved tab each saved itinerary and place has one line for today, tomorrow or
+  this weekend (the weather at its top, today's avalanche danger, the latest outing), and a sort by the best
+  conditions.
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.

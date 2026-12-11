@@ -14,7 +14,9 @@ import {
   thinNote,
   whyTakeoff,
   windHours,
+  withOutlook,
 } from '../web/src/ideas.ts';
+import type { Day, Weather } from '../web/src/safety.ts';
 import type { Activity, Area, Ask, IdeaDoc, Takeoff } from '../web/src/ideas.ts';
 import type { DaySummary } from '../web/src/wind.ts';
 import { haversine } from '../web/src/geo.ts';
@@ -254,4 +256,32 @@ test('the wind hours of a day are those worth flying, from the hour given on', (
   );
   const [next] = windHours(hourly, '2026-07-11');
   assert.ok(next && Number.isNaN(next.gust));
+});
+
+test('for the weekend, a route in the sun with a good outing this week goes before a better known one in a storm', () => {
+  const known = route('5c', { reports: 30, in_season: 10, last_report: '2026-07-01', has_line: true });
+  const sunny = route('5c', { reports: 2, in_season: 1, last_report: '2026-12-08', last_condition: 'good' });
+  const q = ask({ month: 12, today: '2026-12-11', dates: ['2026-12-12', '2026-12-13'] });
+  const ranked = rankIdeas([known, sunny], q);
+  assert.equal(ranked[0]?.doc, known);
+  const sky = (sky: string): Weather => ({
+    recentSnow: 0,
+    days: ['aujourd’hui', 'demain', 'dimanche'].map((name): Day => ({
+      name,
+      sky,
+      storm: sky === 'orages',
+      tmin: 2,
+      tmax: 9,
+      gust: 20,
+      snow: 0,
+      rain: 0,
+      zero: 3000,
+    })),
+  });
+  const weather = ranked.map((p) => sky(p.doc === sunny ? 'dégagé' : 'orages'));
+  const judged = withOutlook(ranked, [known, sunny], q, weather, []);
+  assert.equal(judged[0]?.doc, sunny);
+  assert.equal(judged[0]?.outlook?.outing?.ago, 3);
+  // Asked for a month, nothing changes.
+  assert.deepEqual(withOutlook(ranked, [known, sunny], ask(), weather, []), ranked);
 });

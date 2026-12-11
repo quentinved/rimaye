@@ -438,6 +438,12 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
 }
 .ideas-actions button:hover { background: var(--fill); color: var(--ink); }
 .ideas-actions svg { width: 15px; height: 15px; }
+/* Saved: the day compared and the sort, on one line above the list. */
+.saved-when { border-top: 0; padding-top: 0; }
+.saved-when > .seg { grid-column: auto; }
+.saved-when > .pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.saved-when > .pill { justify-self: start; padding: 5px 12px; font-size: 12.5px; }
+.card-body small.saved-outlook { color: var(--ink); white-space: normal; }
 /* A trip: its days and nights in order, each opening its route or its hut, above the card's own button. */
 .ideas-days { margin-top: 10px; }
 .trip-days { position: relative; z-index: 1; display: grid; gap: 2px; margin: 2px 0 0; padding: 0; list-style: none; }
