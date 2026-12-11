@@ -45,6 +45,7 @@ import {
   wallClock,
   siteKind,
   siteNamed,
+  aroundScore,
 } from './wind.ts';
 import type {
   AirLevel,
@@ -79,6 +80,8 @@ const FIELD_LEVELS: readonly [FieldLevel, ...FieldLevel[]] = [
 const levelName = (l: FieldLevel): string => (l.alt ? fmtM(l.alt) : 'Sol');
 const levelWhere = (l: FieldLevel): string => (l.alt ? `à ${fmtM(l.alt)}` : 'au sol');
 const DAY = [8, 19] as const; // the hours worth reading for a flight
+// The take-offs nearest you that the list asks a forecast for, in one Open-Meteo call that counts as this many.
+const AROUND = 40;
 const AFTERNOON = [12, 17] as const; // when the models are compared: the hours that make or spoil a flight
 // The heights a launch card reads the air at, as pressure levels; a model leaves out the ones it lacks.
 const AIR_LEVELS = [900, 850, 800, 750, 700, 650, 600, 500] as const;
@@ -225,6 +228,11 @@ const dayWind = (s: DaySummary): string =>
 const chip = (v: Verdict): string =>
   `<span class="verdict" style="--v:${COLOR[v.level]}">${escapeHtml(v.label)}</span>`;
 const titleCase = (s: string): string => s.toLowerCase().replace(/(^|[\s\-'’(/])\p{L}/gu, (m) => m.toUpperCase());
+
+const hourOptions = (from: number, to: number, picked: number): string =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i)
+    .map((h) => `<option value="${h}"${h === picked ? ' selected' : ''}>${h} h</option>`)
+    .join('');
 
 // The hours a forecast covers, by name. Open-Meteo's lists are typed by what the caller asked for: `time` is text.
 const timesOf = (h: Series): string[] => h.time?.filter((t): t is string => typeof t === 'string') ?? [];
@@ -653,6 +661,14 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     /** The ground under each arrow of the field, for the lattice named by `key` (`wanted`: the one being read). */
     terrain: { key: string; pts: TerrainPoint[] } | null;
     wanted: string;
+    /** Where you are, once the browser has said; null while asking, or when it cannot. */
+    me: { lon: number; lat: number } | null;
+    locating: boolean;
+    /** The nearest take-offs to `from` (you, or the map's centre) with their own ground wind. */
+    around: { key: string; at: number; from: { lon: number; lat: number }; spots: { site: Site; h: Series }[] } | null;
+    aroundAsked: string;
+    /** The hours of the day the list reads, both included. */
+    span: [from: number, to: number];
   } = {
     on: false,
     stations: [],
@@ -674,6 +690,11 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     timer: undefined,
     terrain: null,
     wanted: '',
+    me: null,
+    locating: false,
+    around: null,
+    aroundAsked: '',
+    span: [DAY[0], DAY[1]],
   };
   let sitesLoading: Promise<void> | null = null;
   // What was last asked to open wins, whatever order the answers come back in.
@@ -685,10 +706,15 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   $('#fly-home').innerHTML = `
     <h3 class="section-title">Parapente <button type="button" class="acts-button" data-lines aria-controls="lines-menu" title="Choisis une autre activité&nbsp;: les mêmes interrupteurs que Lignes sur la carte">Changer d’activité</button></h3>
     <p class="hint"><b>Touche une pente sur la carte</b> pour voir si tu pourrais y décoller, et quand. Le panneau Vent, sur la carte, fait défiler le vent prévu heure par heure, d’hier à dans trois jours.</p>
-    <p id="fly-hint" class="hint" hidden>Zoome sur une vallée ou un massif pour voir ses décollages et ses balises.</p>
-    <h3 class="section-title">Où voler <small id="fly-when">aujourd’hui</small></h3>
+    <h3 class="section-title">Où voler autour de toi <small id="fly-when">aujourd’hui</small></h3>
+    <div class="fly-pick">
+      <div class="seg small" id="fly-days" role="group" aria-label="Jour"></div>
+      <label>de <select id="fly-from" aria-label="À partir de">${hourOptions(5, 21, state.span[0])}</select></label>
+      <label>à <select id="fly-to" aria-label="Jusqu’à">${hourOptions(6, 22, state.span[1] + 1)}</select></label>
+    </div>
     <div id="fly-sites" class="list"></div>
     <h3 class="section-title">Balises <small>en direct</small></h3>
+    <p id="fly-hint" class="hint" hidden>Zoome sur une vallée ou un massif pour voir ses balises.</p>
     <div id="fly-stations" class="list"></div>
     <p class="footnote">Sites officiels\u00a0: données ouvertes de la FFVL (France). Vent en direct de la FFVL, d’OpenWindMap, de Holfuy, de MétéoSuisse et d’autres réseaux, via winds.mobi. Données météo par Open-Meteo.com\u202f; sur la carte, son vent au sol est guidé par le relief, une estimation. Une indication, jamais un feu vert\u00a0: c’est toi qui décides au décollage.</p>`;
   const sheet = $('#fly-sheet');
@@ -714,7 +740,25 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   const timeLabel = (): string =>
     state.time ? `${dayName(wall(state.time), wall(nowKey()))} · ${wall(state.time).slice(11, 16)}` : '';
   // The flying hours of the chosen day, which the list of take-offs reads.
-  const dayLabel = (): string => `${state.time ? dayName(wall(state.time), wall(nowKey())) : 'Aujourd’hui'}, de jour`;
+  const dayLabel = (): string =>
+    `${state.time ? dayName(wall(state.time), wall(nowKey())) : 'Aujourd’hui'}, de ${state.span[0]} h à ${state.span[1] + 1} h`;
+
+  // The list's day is the bar's: a day button moves the bar to that day, at this hour today, at noon after.
+  $('#fly-days').addEventListener('click', (e) => {
+    const day = closest(e, '[data-day]')?.dataset.day;
+    if (!day) return;
+    play(false);
+    setTime(day === wall(nowKey()).slice(0, 10) ? nowKey() : state.times?.find((t) => wall(t) === `${day}T12:00`));
+  });
+  const readSpan = (): void => {
+    const from = Number($<HTMLSelectElement>('#fly-from').value);
+    const to = Number($<HTMLSelectElement>('#fly-to').value) - 1;
+    state.span = [from, Math.max(from, to)];
+    $('#fly-when').textContent = dayLabel();
+    renderHome();
+  };
+  $('#fly-from').addEventListener('change', readSpan);
+  $('#fly-to').addEventListener('change', readSpan);
 
   function adoptTimes(times: string[], offset: number, zone: string): void {
     if (state.times?.[0] === times[0]) return;
@@ -1065,21 +1109,80 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     return node && i >= 0 ? groundWind(node.h, i) : null;
   }
 
-  // The model's ground wind at a place over the flying hours of the chosen day, in daylight as `launchable`
-  // wants it (a winter day ends long before DAY does); empty outside the field.
-  function modelDay(p: { lon: number; lat: number }): (Wind & { h: number })[] {
-    const node = nodeAt(p);
-    if (!node || !state.time || !state.times) return [];
+  // A forecast's ground wind at a place over the chosen hours of the chosen day, in daylight as `launchable`
+  // wants it (a winter day ends long before the hours asked may).
+  function dayAt(h: Series, p: { lon: number; lat: number }): (Wind & { h: number })[] {
+    if (!state.time || !state.times) return [];
     const day = wall(state.time).slice(0, 10);
+    const [from, to] = state.span;
     return state.times.flatMap((t, i) => {
       const local = wall(t);
-      const h = Number(local.slice(11, 13));
+      const hour = Number(local.slice(11, 13));
       const lit = sunPosition(keyDate(t, state.offset), p.lat, p.lon).altitude > 0;
-      return local.startsWith(day) && h >= DAY[0] && h <= DAY[1] && lit ? [{ ...groundWind(node.h, i), h }] : [];
+      return local.startsWith(day) && hour >= from && hour <= to && lit ? [{ ...groundWind(h, i), h: hour }] : [];
     });
   }
 
   // ---- Data: sites and stations ----
+  // Asked once per time the wind is turned on; a refusal or no answer leaves the list around the map's centre.
+  function locate(): void {
+    if (state.me || state.locating || !navigator.geolocation) return;
+    state.locating = true;
+    const done = (): void => {
+      state.locating = false;
+      refreshAround();
+    };
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        state.me = { lon: coords.longitude, lat: coords.latitude };
+        done();
+      },
+      done,
+      { timeout: 10000, maximumAge: 600000 },
+    );
+  }
+
+  // The ground wind at the take-offs nearest you, whatever the map shows, by the model the bar names.
+  async function refreshAround(): Promise<void> {
+    if (!state.on || !state.sites || state.locating) return;
+    const c = map.getCenter();
+    const from = state.me ?? { lon: c.lng, lat: c.lat };
+    // Without your position the list follows the map's centre, asked again every 20 km or so.
+    const step = state.me ? 100 : 5;
+    const key = `${state.model.id}:${Math.round(from.lon * step)},${Math.round(from.lat * step)}`;
+    const fresh = state.around?.key === key && Date.now() - state.around.at < 3600000;
+    if (fresh || state.aroundAsked === key) return;
+    state.aroundAsked = key;
+    const near = [...state.sites.values()]
+      .filter((p) => p.kind !== 'landing' && !p.closed)
+      .map((site) => ({ site, d: km(site, from) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, AROUND)
+      .map(({ site }) => site);
+    try {
+      const rows = [
+        await openMeteoForecast<Forecast | Forecast[]>({
+          latitude: near.map((p) => p.lat.toFixed(3)).join(','),
+          longitude: near.map((p) => p.lon.toFixed(3)).join(','),
+          hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+          models: state.model.id,
+          ...RANGE,
+        }),
+      ].flat();
+      if (state.aroundAsked !== key) return;
+      const [first] = rows;
+      if (!first || rows.length < near.length) throw new Error(`${rows.length} forecasts for ${near.length} take-offs`);
+      state.around = { key, at: Date.now(), from, spots: near.map((site, i) => ({ site, h: rows[i]!.hourly })) };
+      adoptTimes(timesOf(first.hourly), first.utc_offset_seconds, first.timezone);
+      later();
+    } catch (err) {
+      console.warn('take-offs around', err);
+      if (state.aroundAsked === key) state.aroundAsked = '';
+      if (!state.around)
+        $('#fly-sites').innerHTML = '<p class="empty">Prévision indisponible pour les décollages autour de toi.</p>';
+    }
+  }
+
   function loadSites(): Promise<void> {
     sitesLoading ??= flyingSites()
       .then((rows) => {
@@ -1176,44 +1279,51 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
 
   function renderHome(): void {
     if (!isActive() || state.open) return;
-    const zoomedOut = map.getZoom() < 8;
-    $('#fly-hint').hidden = !zoomedOut;
-    if (zoomedOut) return void ($('#fly-sites').innerHTML = $('#fly-stations').innerHTML = '');
-    const [w, s, e, n] = box(1.1, 60);
-    const c = map.getCenter();
-    const centre = { lon: c.lng, lat: c.lat };
-    const inView = (p: { lon: number; lat: number }): boolean => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n;
-    const rank: Record<Level, number> = { good: 0, ok: 1, unknown: 2, bad: 3 };
-    const flyHours = (s: DaySummary | null): number => s?.flyable.reduce((n, [a, b]) => n + b - a + 1, 0) ?? 0;
-    // The whole flying day of the chosen hour, not that hour alone: where to go today, and when.
-    const sites = [...(state.sites?.values() ?? [])]
-      .filter((p) => p.kind !== 'landing' && inView(p))
-      .map((p) => ({ p, day: daySummary(modelDay(p), p.ok, p.nok), d: km(p, centre) }))
-      .sort(
-        (a, b) =>
-          Number(a.p.closed) - Number(b.p.closed) ||
-          flyHours(b.day) - flyHours(a.day) ||
-          rank[a.day?.level ?? 'unknown'] - rank[b.day?.level ?? 'unknown'] ||
-          a.d - b.d,
+    refreshAround();
+    const today = wall(nowKey()).slice(0, 10);
+    const shown = state.time ? wall(state.time).slice(0, 10) : today;
+    const days = [...new Set((state.times ?? []).map((t) => wall(t).slice(0, 10)))].filter((d) => d >= today);
+    $('#fly-days').innerHTML = days
+      .map(
+        (d) =>
+          `<button type="button" data-day="${d}" aria-pressed="${d === shown}">${escapeHtml(dayName(d, today))}</button>`,
       )
-      .slice(0, 40);
-    const legend = `<p class="list-key">Les décollages officiels en vue, le plus long créneau de vol d’abord. ${escapeHtml(dayLabel())}, la barre dit comment le vent au sol prévu convient à chacun\u00a0: <i class="key good">vert</i> il convient aux heures indiquées, <i class="key ok">orange</i> limite au mieux, <i class="key bad">rouge</i> mal orienté ou trop fort toute la journée. Le vent seulement\u00a0: ouvre un décollage pour les nuages, la pluie et les thermiques. La rose donne son ${term('orientation')}\u00a0: le vent doit venir du côté vert, et la flèche montre d’où il souffle la plus grande partie de la journée.</p>`;
-    $('#fly-sites').innerHTML = !state.sites
-      ? '<div class="card ghost"></div>'.repeat(3)
-      : sites.length
+      .join('');
+    const around = state.around;
+    // The whole span of the chosen day, not the bar's hour alone: where to go that day, and when.
+    const sites = (around?.spots ?? [])
+      .map(({ site: p, h }) => {
+        const day = daySummary(dayAt(h, p), p.ok, p.nok);
+        const d = around ? km(p, around.from) : 0;
+        return { p, day, d, score: aroundScore(day, d) };
+      })
+      .sort((a, b) => b.score - a.score || a.d - b.d)
+      .slice(0, 25);
+    const where = state.me ? 'de toi' : 'du centre de la carte (ta position n’est pas disponible)';
+    const legend = `<p class="list-key">Les décollages officiels les plus proches ${where}, les plus longs créneaux d’abord, un peu moins quand c’est loin. ${escapeHtml(dayLabel())}, la barre dit comment le vent au sol prévu convient à chacun : <i class="key good">vert</i> il convient aux heures indiquées, <i class="key ok">orange</i> limite au mieux, <i class="key bad">rouge</i> mal orienté ou trop fort tout le créneau. Le vent seulement : ouvre un décollage pour les nuages, la pluie et les thermiques. La rose donne son ${term('orientation')} : le vent doit venir du côté vert, et la flèche montre d’où il souffle la plus grande partie du créneau.</p>`;
+    if (!state.sites || !around) $('#fly-sites').innerHTML = '<div class="card ghost"></div>'.repeat(3);
+    else
+      $('#fly-sites').innerHTML = sites.length
         ? legend +
           sites
             .map(
-              ({ p, day }) => `<button type="button" class="card" data-fly-site="${p.id}">
-            <span class="card-bar" style="background:${p.closed ? COLOR.unknown : COLOR[day?.level ?? 'unknown']}"></span>
+              ({ p, day, d }) => `<button type="button" class="card" data-fly-site="${p.id}">
+            <span class="card-bar" style="background:${COLOR[day?.level ?? 'unknown']}"></span>
             <span class="card-body"><b>${escapeHtml(p.name)}</b>
-              <small>${fmtM(p.alt)} · ${needs(p)}</small>
-              <span class="facts">${p.closed ? '<span>Fermé</span>' : day ? `${chip(day)}<span>${dayWind(day)}</span>` : chip({ level: 'unknown', label: 'Pas encore de prévision' })}</span>
+              <small>à ${fmtKm(d * 1000)} · ${fmtM(p.alt)} · ${needs(p)}</small>
+              <span class="facts">${day ? `${chip(day)}<span>${dayWind(day)}</span>` : chip({ level: 'unknown', label: 'Pas de prévision sur ce créneau' })}</span>
             </span>${rose(p.ok, p.nok, { wind: day?.dir ? ASPECTS.indexOf(day.dir) * 45 : undefined })}
           </button>`,
             )
             .join('')
-        : '<p class="empty">Aucun décollage officiel en vue. Touche une pente sur la carte pour sa fiche de déco.</p>';
+        : '<p class="empty">Aucun décollage officiel connu près d’ici. Touche une pente sur la carte pour sa fiche de déco.</p>';
+    const zoomedOut = map.getZoom() < 8;
+    $('#fly-hint').hidden = !zoomedOut;
+    if (zoomedOut) return void ($('#fly-stations').innerHTML = '');
+    const [w, s, e, n] = box(1.1, 60);
+    const c = map.getCenter();
+    const centre = { lon: c.lng, lat: c.lat };
+    const inView = (p: { lon: number; lat: number }): boolean => p.lon >= w && p.lon <= e && p.lat >= s && p.lat <= n;
     const stations = state.stations
       .filter(inView)
       .sort((a, b) => km(a, centre) - km(b, centre))
@@ -1686,6 +1796,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     $('#wind-card').hidden = !on;
     if (on) {
       loadSites();
+      locate();
       refreshStations();
       refreshField();
       paintField();
