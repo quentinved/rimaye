@@ -1,11 +1,12 @@
 # What Versant does
 
-- **Sun dial** (the Sun button on the map): pick an hour, or press play, and the 3D terrain is lit from where
+- **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
   Faces are shaded by their angle to the sun; ridges do not cast shadows across valleys yet.
-- **Tools on the map**: Sun, Slope, Terrain, Photos, Lines, Huts and Wind sit in a dock at the top right, the
-  base maps under the Layers button beside it. Lines chooses what the map draws: a switch per activity of the
-  season, and trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
+- **Tools on the map**: Relief, Photos, Lines and Huts sit in a dock at the top right, the base maps under the
+  Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
+  winter) and Terrain. Lines chooses what the map draws: a switch per activity of the season, paragliding, and
+  trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
   %) and aspect under the pointer show at the top of the map. Hovering an itinerary
   line shows a card (activity, title, grade, ascent, top altitude, aspect).
 
@@ -60,7 +61,7 @@
   understood (activity, ascent, easy or moderate, aspect, a line to follow, where); Enter sets the season,
   the activity and the filters, flies there, and lists the itineraries that match before the outings. The
   reading is `web/src/wish.ts`, tested; anything it cannot read leaves the text to the name search.
-- **Avalanche** (the Slope tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
+- **Avalanche** (Slope in the Relief tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
   and the bulletin of the region in the middle of the map on a card: levels by altitude and time of day,
   the avalanche problems, until when it holds, who wrote it and a link to the full text.
 - **Open an itinerary**: photos, grade, ascent, top altitude, aspect, the full route description, the
@@ -193,7 +194,7 @@
   then trip reports and well-written pages; a hut closed in the month asked with no room open is left out, and
   each night says what is known of it then. Each day opens its route, each night its hut, and the trip is drawn
   on the map a colour a day.
-- **Fly** (its own tab, and the Wind button on the map): for when the way down is a wing, built like a wind
+- **Fly** (Paragliding in the Lines menu, or in Ideas; it takes Explore's place until another activity is picked): for when the way down is a wing, built like a wind
   map. The forecast wind lies on the 3D relief: its strength (or its gusts) as colour, where it goes as streaks
   that drift with it, at ground level or at 2 000, 3 000 and 4 000 m (left out where the mountain stands above
   the level), with a time bar (yesterday to three days ahead, play to watch it turn) and, under the pointer, the

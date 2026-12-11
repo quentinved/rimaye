@@ -1,10 +1,11 @@
 /* An itinerary's numbers and its difficulty (src/difficulty.ts, catalog.ts statTiles, profile.ts). Same language
    as style.css; its own file while several people edit style.css. */
 
-/* A grade in its difficulty's colour. The white ring is what the white casing is to a line on the map: it keeps
-   "very hard" (black) readable on the dark panels. */
-.facts .grade[data-d]:not([data-d="0"]) { color: #fff; }
-.facts .grade[data-d="4"], .dot.ring, .legend.ringed i { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+/* A grade, then its difficulty in words by a dot of its colour. The white ring is what the white casing is to a
+   line on the map: it keeps "very hard" (black) readable on the dark panels. */
+.dot.ring, .legend.ringed i { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.facts .grade-level { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+.facts .grade-level .dot { margin: 0 -2px 0 0; }
 
 .detail .stat-grid { margin: 12px 0 6px; }
 .stat-grid:empty { display: none; }
@@ -46,13 +47,15 @@
   .key-rows > div:nth-child(2):not(.level) { border-top: 0; }
 }
 
-/* The actions: small pills on one line, not a row of big round buttons. */
-.detail .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+/* The actions: tiles of one size, the icon over its name, three or six to a row as the panel allows. */
+.detail .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 6px; }
+@container page (min-width: 440px) { .detail .actions { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .detail .action {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px 6px 9px; border-radius: 999px;
-  background: var(--accent-soft); font-size: 12.5px; font-weight: 600;
+  display: grid; justify-items: center; gap: 4px; min-width: 0; padding: 10px 4px 8px; border-radius: 12px;
+  background: var(--accent-soft); font-size: 13px; font-weight: 600;
 }
-.detail .action svg { width: 15px; height: 15px; padding: 0; border-radius: 0; background: none; }
+.detail .action span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail .action svg { width: 21px; height: 21px; padding: 0; border-radius: 0; background: none; }
 .detail .action:disabled { opacity: 0.4; }
 
 /* Each part of the page under its own title, a rule above it: the account, the way up, the route, parking. */

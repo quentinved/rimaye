@@ -1034,7 +1034,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       return `<details class="ideas-how"><summary>Comment ils sont choisis</summary><p>${escapeHtml(text)}</p></details>`;
     }
     const text = q.activity.fly
-      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans l’onglet Vol\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
+      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans la vue Parapente\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
       : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''} Rien ici ne connaît la neige, le rocher ni la météo du jour.`;
     return `<details class="ideas-how"><summary>Comment elles sont choisies</summary><p>${escapeHtml(text)}</p></details>`;
   }

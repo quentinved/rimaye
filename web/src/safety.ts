@@ -1220,7 +1220,7 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
   document.addEventListener('click', (e) => {
     const b = closest(e, '[data-safety]');
     if (!b) return;
-    // "slope" turns on the slope shading alone, "avalanche" the dock button, if not on already.
+    // "slope" turns on the slope shading alone, "avalanche" the Relief card's Slope button, if not on already.
     if (b.dataset.safety === 'slope') return showSlope();
     // The plan, for the person who stays home: the share sheet, or the clipboard where there is none.
     if (b.dataset.safety === 'tell') {
@@ -1250,7 +1250,7 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
       return;
     }
     if (b.dataset.safety !== 'guide') {
-      const tool = document.querySelector<HTMLElement>(`.tool-dock [data-tool="${b.dataset.safety}"]`);
+      const tool = document.querySelector<HTMLElement>(`[data-tool="${b.dataset.safety}"]`);
       if (!tool) window.open(EUROPE_BULLETINS, '_blank', 'noopener');
       else if (tool.getAttribute('aria-pressed') !== 'true') tool.click();
       return;

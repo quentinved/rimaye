@@ -180,12 +180,9 @@ interface FlyOptions {
   isActive: () => boolean;
   /** Whether a tap on the bare map opens a launch card there; by default while the lists are on screen. */
   readsTaps?: () => boolean;
-  onToggle?: (on: boolean) => void;
 }
 export interface Fly {
-  readonly on: boolean;
-  toggle(): void;
-  /** `keepWind`: the wind the tab turned on stays, for a search begun in Fly and the pages it opens. */
+  /** `keepWind`: the wind stays on, for a search begun in the paragliding view and the pages it opens. */
   setActive(active: boolean, options?: { keepWind?: boolean }): void;
   /** The search box's rows for the flying sites named like `q`, the nearest first; '' when none. */
   find(q: string): string;
@@ -631,10 +628,9 @@ function airGrid(
   </svg>`;
 }
 
-export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = isActive, onToggle }: FlyOptions): Fly {
+export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = isActive }: FlyOptions): Fly {
   const state: {
     on: boolean;
-    auto: boolean;
     stations: Station[];
     sites: Map<number, Site> | null;
     token: number;
@@ -659,7 +655,6 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     wanted: string;
   } = {
     on: false,
-    auto: false,
     stations: [],
     sites: null,
     token: 0,
@@ -688,6 +683,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   });
   // The take-offs and stations in view: wherever the page puts #fly-home, its parts are drawn here.
   $('#fly-home').innerHTML = `
+    <h3 class="section-title">Parapente <button type="button" class="acts-button" data-lines aria-controls="lines-menu" title="Choisis une autre activité&nbsp;: les mêmes interrupteurs que Lignes sur la carte">Changer d’activité</button></h3>
     <p class="hint"><b>Touche une pente sur la carte</b> pour voir si tu pourrais y décoller, et quand. La barre sur la carte fait défiler le vent prévu heure par heure, d’hier à dans trois jours.</p>
     <p id="fly-hint" class="hint" hidden>Zoome sur une vallée ou un massif pour voir ses décollages et ses balises.</p>
     <h3 class="section-title">Où voler <small id="fly-when">aujourd’hui</small></h3>
@@ -1644,7 +1640,6 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       play(false);
       tip?.remove();
     }
-    onToggle?.(on);
   }
 
   const HIT = ['wind-stations', 'fly-sites'];
@@ -1782,41 +1777,12 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     else step(Number(by));
   });
 
-  // A word's tip, under it, until the next tap anywhere.
-  const tipBubble = Object.assign(document.createElement('div'), { className: 'term-tip', hidden: true });
-  tipBubble.setAttribute('role', 'tooltip');
-  document.body.append(tipBubble);
-  let tipFor: Element | null = null;
-  document.addEventListener('click', (e) => {
-    const word = closest(e, '[data-tip]');
-    tipBubble.hidden = !word || word === tipFor;
-    tipFor = tipBubble.hidden ? null : word;
-    if (!word || tipBubble.hidden) return;
-    tipBubble.textContent = word.dataset.tip ?? '';
-    const r = word.getBoundingClientRect();
-    tipBubble.style.left = `${Math.max(8, Math.min(r.left, innerWidth - tipBubble.offsetWidth - 8))}px`;
-    tipBubble.style.top = `${r.bottom + 6}px`;
-  });
   $('#fly-back').addEventListener('click', back);
 
   return {
-    get on() {
-      return state.on;
-    },
-    // The dock's Wind button: the field, stations and sites over any view.
-    toggle() {
-      state.auto = false;
-      setOn(!state.on);
-    },
-    // The Fly tab turns the wind on, and off again on leaving if it was the one to turn it on.
+    // Paragliding turns the wind on, and off again on leaving.
     setActive(active, { keepWind = false } = {}) {
-      if (active && !state.on) {
-        state.auto = true;
-        setOn(true);
-      } else if (!active && state.auto && !keepWind) {
-        state.auto = false;
-        setOn(false);
-      }
+      if (active !== state.on && (active || !keepWind)) setOn(active);
       if (!active && state.open) back();
       if (!active) map.getCanvas().style.cursor = '';
       if (active) renderHome();

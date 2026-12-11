@@ -9,7 +9,7 @@ import { getBitmap } from './sites/http.ts';
 import { chooseUnits, toast } from './ui.ts';
 import { heightUnit, units } from './units.ts';
 import { viaApp } from './sites/phone.ts';
-import { AUSTRIA, BASEMAP_AT, ESRI, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
+import { AUSTRIA, BASEMAP_AT, ESRI, ESRI_SOURCES, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -124,7 +124,7 @@ const terrain = (): RasterDEMSourceSpecification => ({
   attribution: 'Relief <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 });
 const esri = (maxzoom: number): RasterSourceSpecification =>
-  raster(ESRI.tiles, 'Imagerie © Esri, Maxar, Earthstar Geographics', maxzoom);
+  raster(ESRI.tiles, `Powered by <a href="https://www.esri.com">Esri</a> · Imagerie : ${ESRI_SOURCES}`, maxzoom);
 const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
   raster(
     `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,

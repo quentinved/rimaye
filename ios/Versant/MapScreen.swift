@@ -25,6 +25,8 @@ final class WebMapModel {
     var noLine = false
     /// Waiting for the page to export its line.
     private(set) var taking = false
+    /// The page's Offline tool was pressed: the sheet that keeps areas opens over the map.
+    var keepingOffline = false
     /// Called with the line when it was asked for with `takeLine`.
     @ObservationIgnored var onLine: ((Guide) -> Void)?
     @ObservationIgnored let location = PageLocation()
@@ -50,6 +52,18 @@ final class WebMapModel {
     /// Flies the 3D map to a place, seen from a little above. The page follows its own `#zoom/lat/lon/bearing/pitch`.
     func fly(lat: Double, lon: Double) {
         run("location.hash = hash; return true;", ["hash": String(format: "#13.5/%.5f/%.5f/0/60", lat, lon)])
+    }
+
+    /// The ground worth keeping for what the map shows, nil before the page has a camera.
+    var shownArea: Bounds? {
+        guard let view, let hash = view.url?.fragment(), let camera = MapView(hash: hash) else { return nil }
+        return camera.ground(width: view.bounds.width, height: view.bounds.height)
+    }
+
+    /// Moves the map so that all of `area` is in sight.
+    func frame(_ area: Bounds) {
+        let size = view?.bounds.size ?? CGSize(width: 393, height: 852)
+        run("location.hash = hash; return true;", ["hash": "#" + MapView(framing: area, width: size.width, height: size.height).hash])
     }
 
     /// Asks the page for the line on screen: the open itinerary's, else the one drawn with Plan. The page exports
@@ -200,6 +214,7 @@ struct MapScreen: View {
                 .opacity(failure == nil ? 1 : 0)
                 .onAppear { model.location.resume() }
                 .onDisappear { model.location.pause() }
+                .sheet(isPresented: Bindable(model).keepingOffline) { OfflineSheet(visible: model.shownArea, fromMap: true) }
             if let failure {
                 ContentUnavailableView {
                     Label("Can't reach Rimaye", systemImage: "mountain.2")
@@ -244,6 +259,8 @@ private struct WebMap: UIViewRepresentable {
         config.userContentController.addScriptMessageHandler(model.location, contentWorld: .page, name: PageLocation.handler)
         // The phone's taptic engine, for what the page switches on and off (MapPhone.js).
         config.userContentController.add(context.coordinator, name: "haptic")
+        // The page's Offline tool (web/src/sites/phone.ts) opens the sheet that keeps the area for the days without network.
+        config.userContentController.add(context.coordinator, name: "offline")
         #if DEBUG
         // The page's errors in the app's log: `log show --predicate 'subsystem == "com.quentinvedrenne.versant"'`.
         config.userContentController.addUserScript(WKUserScript(source: """
@@ -303,6 +320,7 @@ private struct WebMap: UIViewRepresentable {
         private let haptic = UISelectionFeedbackGenerator()
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "offline" { return model.keepingOffline = true }
             guard message.name == "haptic" else {
                 return Logger(subsystem: "com.quentinvedrenne.versant", category: "page")
                     .notice("\(String(describing: message.body), privacy: .public)")

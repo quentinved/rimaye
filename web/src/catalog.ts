@@ -34,7 +34,7 @@ import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
 import { press } from './controls.ts';
 import type { ProjectLine } from './project.ts';
-import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
+import { DIFFICULTY, difficulty, facts, gradeNames, legend, paintPitches } from './difficulty.ts';
 import {
   aspectLabel,
   disciplineOf,
@@ -985,10 +985,9 @@ export function createCatalog(
     const kept = readStored<Record<string, boolean>>(FOLDS, {})[key];
     return `<details class="fold" data-fold="${key}"${(kept ?? open) ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
   }
-  const textFold = (key: string, title: string, md: string | null | undefined, open = true): string => {
-    const html = renderText(md);
-    return html ? fold(key, title, `<div class="text">${html}</div>`, open) : '';
-  };
+  const textDiv = (html: string): string => (html ? `<div class="text">${html}</div>` : '');
+  const textFold = (key: string, title: string, md: string | null | undefined, open = true): string =>
+    fold(key, title, textDiv(renderText(md)), open);
 
   // What the author of an outing wrote, first and open: it is why one opens an outing. Camptocamp keeps the main
   // account as often under route_description ("how the route was") as under description; a Skitour outing is one
@@ -1048,7 +1047,7 @@ export function createCatalog(
       if (selected !== doc) return;
       const lead = renderText(route.live?.summary ?? route.summary);
       box.innerHTML = `<h3>La course</h3>${card(route)}${lead ? `<div class="text lead">${lead}</div>` : ''}
-        ${textFold('route-of', 'L’itinéraire, pas à pas', route.live?.description, false)}
+        ${fold('route-of', 'L’itinéraire, pas à pas', textDiv(paintPitches(renderText(route.live?.description), route.activities?.[0])), false)}
         ${textFold('route-of-gear', 'Le matériel', route.live?.gear, false)}
         ${textFold('route-of-remarks', 'Bon à savoir', route.live?.remarks, false)}`;
       box.hidden = false;
@@ -1232,7 +1231,7 @@ export function createCatalog(
     const save = doc.title
       ? saveButton({ source: doc.source, kind: doc.kind, id: doc.id, title: doc.title, ...(act && { activity: act }) })
       : '';
-    const way = renderText(live?.description);
+    const way = paintPitches(renderText(live?.description), act);
     gallery = live?.images ?? [];
     $('#detail').innerHTML = `
       <div class="page-main">
