@@ -1,0 +1,98 @@
+// The planning assistant: a conversation with a model on our server (/api/assistant, `server/src/assistant.rs`)
+// that looks in the catalogue and proposes itineraries, given as cards to open. Opened by anything marked
+// `data-assistant`, which app.ts shows only when the server has a model.
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { $, ICON, closeOnBackdrop, closest, escapeHtml } from './ui.ts';
+import { askAssistant } from './sites/versant.ts';
+import type { Said } from './sites/versant.ts';
+import type { DocCard } from './types.ts';
+
+/** The model's words as paragraphs, the refs it writes after a name left out: the cards follow. */
+export function paragraphs(text: string): string {
+  return text
+    .replace(/ ?\[\[[^\]]*\]\]/g, '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+const HELLO = `<p class="lead">Dis-moi ce que tu cherches : l’activité, le coin, ton niveau, le dénivelé, le jour. Je regarde dans les itinéraires de Rimaye et je t’en propose quelques-uns.</p>`;
+
+export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard) => string }): void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'assistant feedback glass';
+  dialog.setAttribute('aria-labelledby', 'assistant-title');
+  dialog.innerHTML = `<header><h2 id="assistant-title">Assistant</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${ICON.close}</button></header>
+    <div class="assistant-log" aria-live="polite">${HELLO}</div>
+    <form>
+      <label class="field"><textarea name="q" required maxlength="2000" rows="2" aria-label="Ton message" placeholder="Une rando à ski facile vers Chamonix, 1000 m max"></textarea></label>
+      <div class="button-row"><button type="button" class="pill" data-new>Nouvelle conversation</button><button class="pill primary">Envoyer</button></div>
+    </form>
+    <p class="footnote">Une IA qui peut se tromper : vérifie l’itinéraire, le bulletin d’avalanche et la météo avant de partir. Tes messages partent chez Anthropic, qui fait tourner l’IA : n’y mets rien de personnel.</p>`;
+  document.body.append(dialog);
+  const log = $('.assistant-log', dialog);
+  const form = $<HTMLFormElement>('form', dialog);
+  const box = $<HTMLTextAreaElement>('textarea', dialog);
+  const send = $<HTMLButtonElement>('.primary', dialog);
+  const said: Said[] = [];
+
+  const add = (who: 'user' | 'assistant' | 'wait' | 'error', html: string): Element => {
+    log.insertAdjacentHTML('beforeend', `<div class="assistant-msg" data-who="${who}">${html}</div>`);
+    const el = log.lastElementChild!;
+    el.scrollIntoView({ block: 'nearest' });
+    return el;
+  };
+
+  dialog.addEventListener('keydown', (e) => e.stopPropagation()); // typing here must not reach the map's shortcuts
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  closeOnBackdrop(dialog);
+  // A card opens its itinerary (catalog.ts listens on the document) behind the dialog: the dialog goes.
+  dialog.addEventListener('click', (e) => {
+    if (closest(e, '[data-close]') || closest(e, '[data-doc]')) dialog.close();
+    else if (closest(e, '[data-new]') && !send.disabled) {
+      said.length = 0;
+      log.innerHTML = HELLO;
+      box.focus();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!closest(e, '[data-assistant]')) return;
+    dialog.showModal();
+    box.focus();
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = box.value.trim();
+    if (!q || send.disabled) return;
+    said.push({ role: 'user', content: q });
+    const mine = add('user', paragraphs(q));
+    const wait = add('wait', '<p>Je cherche dans les itinéraires…</p>');
+    box.value = '';
+    send.disabled = true;
+    const { lng, lat } = map.getCenter();
+    // The server gives the model a minute at most.
+    askAssistant({ messages: said, lon: lng, lat }, AbortSignal.timeout(65000))
+      .then((r) => {
+        said.push({ role: 'assistant', content: r.text });
+        add('assistant', paragraphs(r.text) + r.docs.map(card).join(''));
+      })
+      .catch(() => {
+        said.pop();
+        mine.remove();
+        box.value = q;
+        add('error', '<p>Pas de réponse pour l’instant. Ton message est toujours là : réessaie dans un moment.</p>');
+      })
+      .finally(() => {
+        wait.remove();
+        send.disabled = false;
+      });
+  });
+}

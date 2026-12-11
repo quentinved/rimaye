@@ -1,10 +1,10 @@
 //! The API as people meet it, told in `tests/features/*.feature`: the server runs on a throwaway database, in
-//! front of a fake Camptocamp. It needs a Postgres where it may create that database, named by
+//! front of a fake Camptocamp and a fake language model. It needs a Postgres where it may create that database, named by
 //! `VERSANT_TEST_DATABASE_URL` (CI sets it); without it the features are skipped.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Json, Router, routing::get};
+use axum::{Json, Router, routing::get, routing::post};
 use cucumber::gherkin::Step;
 use cucumber::writer::Stats as _;
 use cucumber::{World, given, then, when};
@@ -17,12 +17,20 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::process::Command;
 
-/// What every scenario shares: the server under test, its database, and the fake Camptocamp it asks.
+/// What every scenario shares: the server under test, its database, and the fake sites it asks.
 struct Harness {
     base: String,
     pool: PgPool,
     camptocamp: Arc<Camptocamp>,
+    model: Arc<Model>,
     http: reqwest::Client,
+}
+
+/// The fake language model: the answers it gives, in turn, and the questions it was asked.
+#[derive(Default)]
+struct Model {
+    answers: Mutex<Vec<Value>>,
+    asked: Mutex<Vec<Value>>,
 }
 
 /// The fake Camptocamp: the summits it knows, each with the routes it links to it.
@@ -33,6 +41,8 @@ struct Camptocamp {
 }
 
 static HARNESS: OnceLock<Harness> = OnceLock::new();
+/// The owner's token of the server under test.
+const OWNER: &str = "the-owner-of-the-features-0123456789";
 static NEXT_ID: AtomicI64 = AtomicI64::new(1);
 
 fn harness() -> &'static Harness {
@@ -54,15 +64,39 @@ impl Versant {
     /// Every scenario starts on empty tables, with a Camptocamp that answers.
     async fn new() -> Self {
         let h = harness();
-        sqlx::query("TRUNCATE docs, places").execute(&h.pool).await.expect("empty the tables");
+        sqlx::query("TRUNCATE docs, places, model_answers, model_calls")
+            .execute(&h.pool)
+            .await
+            .expect("empty the tables");
         h.camptocamp.down.store(false, Ordering::SeqCst);
         h.camptocamp.links.lock().unwrap().clear();
+        h.model.answers.lock().unwrap().clear();
+        h.model.asked.lock().unwrap().clear();
         Self::default()
     }
 
     async fn get(&mut self, path: &str) {
+        self.get_as(path, None).await;
+    }
+
+    async fn get_as(&mut self, path: &str, token: Option<&str>) {
         let h = harness();
-        let r = h.http.get(format!("{}{path}", h.base)).send().await.expect("the server answers");
+        let mut request = h.http.get(format!("{}{path}", h.base));
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        self.read(request.send().await.expect("the server answers")).await;
+    }
+
+    async fn post(&mut self, path: &str, body: &Value) {
+        let h = harness();
+        self.read(
+            h.http.post(format!("{}{path}", h.base)).json(body).send().await.expect("the server answers"),
+        )
+        .await;
+    }
+
+    async fn read(&mut self, r: reqwest::Response) {
         self.status = r.status().as_u16();
         let said = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default();
         self.content_type = said.to_string();
@@ -209,9 +243,19 @@ async fn search_around(w: &mut Versant, src: String, summit: i64) {
     w.get(&format!("/api/search?bbox={bbox}&kind=route&src={src}&limit=12")).await;
 }
 
-#[when("I open the admin page")]
+#[when("a stranger opens the admin page")]
+async fn stranger_opens_admin(w: &mut Versant) {
+    w.get("/api/board/admin").await;
+}
+
+#[then("they are turned away")]
+fn turned_away(w: &mut Versant) {
+    assert_eq!(w.status, 401, "{}", w.text);
+}
+
+#[when("the owner opens the admin page")]
 async fn open_admin(w: &mut Versant) {
-    w.get("/api/admin").await;
+    w.get_as("/api/board/admin", Some(OWNER)).await;
 }
 
 #[then("it counts these documents:")]
@@ -351,6 +395,138 @@ fn no_file(w: &mut Versant) {
     assert_eq!(w.status, 404, "{}", w.text);
 }
 
+#[given("the model answers:")]
+fn model_answers(_: &mut Versant, step: &Step) {
+    let said = step.docstring.as_deref().expect("what the model writes").trim();
+    let answer = json!({ "content": [{ "type": "text", "text": said }], "stop_reason": "end_turn" });
+    harness().model.answers.lock().unwrap().push(answer);
+}
+
+/// "source/kind/id" of the document of that title, as the model and the page name it.
+async fn ref_of(title: &str) -> (String, String, i64) {
+    sqlx::query_as("SELECT source, kind, id FROM docs WHERE title = $1")
+        .bind(title)
+        .fetch_one(&harness().pool)
+        .await
+        .expect("a document of that title")
+}
+
+#[given(
+    expr = "the model searches around {float}, {float}, then proposes {string} and an itinerary it made up"
+)]
+async fn model_proposes(_: &mut Versant, lon: f64, lat: f64, title: String) {
+    let (source, kind, id) = ref_of(&title).await;
+    let search = json!({
+        "content": [{ "type": "tool_use", "id": "toolu_1", "name": "search_itineraries",
+                      "input": { "lon": lon, "lat": lat, "radius_km": 10 } }],
+        "stop_reason": "tool_use",
+    });
+    let text =
+        format!("Essaie {title} [[{source}/{kind}/{id}]], ou la Pointe Imaginaire [[c2c/route/999999]].");
+    let proposal = json!({ "content": [{ "type": "text", "text": text }], "stop_reason": "end_turn" });
+    harness().model.answers.lock().unwrap().extend([search, proposal]);
+}
+
+#[given(expr = "a confidence reading of {string} is kept")]
+async fn reading_kept(_: &mut Versant, title: String) {
+    let (source, kind, id) = ref_of(&title).await;
+    sqlx::query(
+        "INSERT INTO model_answers (key, answer, good_until)
+         VALUES (format('trust:%s:%s:%s:%s', $1::text, $2::text, $3::bigint, (now() AT TIME ZONE 'Europe/Zurich')::date), '{\"summary\": \"kept\"}', now() + interval '1 hour')",
+    )
+    .bind(source)
+    .bind(kind)
+    .bind(id)
+    .execute(&harness().pool)
+    .await
+    .expect("keep the reading");
+}
+
+#[when(expr = "I ask what {string} asks for")]
+async fn ask_wish(w: &mut Versant, sentence: String) {
+    w.get(&with_query("/api/wish", "q", &sentence)).await;
+}
+
+#[when(expr = "I open the confidence reading of {string} in region {string}")]
+async fn open_reading(w: &mut Versant, title: String, region: String) {
+    let (source, kind, id) = ref_of(&title).await;
+    w.get(&with_query(&format!("/api/doc/{source}/{kind}/{id}/trust"), "region", &region)).await;
+}
+
+/// `path?name=value`, the value encoded.
+fn with_query(path: &str, name: &str, value: &str) -> String {
+    let url = reqwest::Url::parse_with_params(&format!("http://x{path}"), [(name, value)]).expect("a URL");
+    format!("{}?{}", url.path(), url.query().unwrap_or_default())
+}
+
+#[when(expr = "I ask the assistant {string}")]
+async fn ask_assistant(w: &mut Versant, question: String) {
+    let body = json!({ "messages": [{ "role": "user", "content": question }], "lon": 6.5, "lat": 45.9 });
+    w.post("/api/assistant", &body).await;
+}
+
+#[then("the answer is:")]
+fn answer_is(w: &mut Versant, step: &Step) {
+    let expected: Value = serde_json::from_str(step.docstring.as_deref().expect("the answer")).expect("JSON");
+    assert_eq!(w.status, 200, "{}", w.text);
+    assert_eq!(w.answer, expected);
+}
+
+#[then("the reading is the one kept")]
+fn reading_is_kept(w: &mut Versant) {
+    assert_eq!(w.status, 200, "{}", w.text);
+    assert_eq!(w.answer["summary"], "kept");
+}
+
+#[then(expr = "it proposes {string} and nothing else")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn proposes(w: &mut Versant, title: String) {
+    assert_eq!(w.status, 200, "{}", w.text);
+    let titles: Vec<&str> =
+        w.answer["docs"].as_array().into_iter().flatten().filter_map(|d| d["title"].as_str()).collect();
+    assert_eq!(titles, [title.as_str()], "{}", w.answer);
+    assert!(w.answer["text"].as_str().is_some_and(|t| t.starts_with("Essaie")), "{}", w.answer);
+}
+
+#[then(expr = "the model was asked {int} time(s)")]
+fn model_asked(_: &mut Versant, n: usize) {
+    assert_eq!(harness().model.asked.lock().unwrap().len(), n);
+}
+
+#[then("the model was given what the search found")]
+fn model_given_results(_: &mut Versant) {
+    let asked = harness().model.asked.lock().unwrap();
+    let results =
+        &asked[1]["messages"].as_array().and_then(|m| m.last()).expect("the second question")["content"][0];
+    assert_eq!(results["type"], "tool_result", "{results}");
+    assert!(results["content"].as_str().is_some_and(|c| c.contains("Tête Pelouse")), "{results}");
+}
+
+#[then(expr = "{int} call(s) to the model is/are counted for {string}")]
+async fn calls_counted(_: &mut Versant, n: i64, feature: String) {
+    let (calls, micros): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), coalesce(sum(micros), 0)::bigint FROM model_calls WHERE feature = $1",
+    )
+    .bind(feature)
+    .fetch_one(&harness().pool)
+    .await
+    .expect("count the calls");
+    assert_eq!(calls, n);
+    assert!(micros > 0, "each call has its cost");
+}
+
+/// What the fake model answers: the next answer it was given, with what it cost; a 500 when it has none left.
+async fn messages(State(m): State<Arc<Model>>, Json(asked): Json<Value>) -> Result<Json<Value>, StatusCode> {
+    m.asked.lock().unwrap().push(asked);
+    let mut answers = m.answers.lock().unwrap();
+    if answers.is_empty() {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    let mut answer = answers.remove(0);
+    answer["usage"] = json!({ "input_tokens": 1000, "output_tokens": 100 });
+    Ok(Json(answer))
+}
+
 /// What the fake Camptocamp says of a waypoint: the routes it links to it, as `c2c::linked_routes` reads them.
 async fn waypoint(State(c): State<Arc<Camptocamp>>, Path(id): Path<i64>) -> Result<Json<Value>, StatusCode> {
     if c.down.load(Ordering::SeqCst) {
@@ -383,7 +559,11 @@ async fn main() {
     let camptocamp = Arc::new(Camptocamp::default());
     let fake = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let fake_api = format!("http://{}", fake.local_addr().unwrap());
-    let app = Router::new().route("/waypoints/{id}", get(waypoint)).with_state(camptocamp.clone());
+    let model = Arc::new(Model::default());
+    let app = Router::new()
+        .route("/waypoints/{id}", get(waypoint))
+        .with_state(camptocamp.clone())
+        .merge(Router::new().route("/v1/messages", post(messages)).with_state(model.clone()));
     tokio::spawn(async move { axum::serve(fake, app).await });
 
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -392,6 +572,9 @@ async fn main() {
         .arg(std::env::temp_dir())
         .env("DATABASE_URL", db.to_url_lossy().as_str())
         .env("VERSANT_C2C_API", &fake_api)
+        .env("VERSANT_OWNER_TOKEN", OWNER)
+        .env("VERSANT_ANTHROPIC_API", &fake_api)
+        .env("ANTHROPIC_API_KEY", "a fake key")
         .env("RUST_LOG", "warn")
         .kill_on_drop(true)
         .spawn()
@@ -409,7 +592,7 @@ async fn main() {
     }
     assert!(up, "the server did not answer /api/health within 30 s");
     let pool = PgPool::connect_with(db).await.expect("reach the test database");
-    if HARNESS.set(Harness { base, pool, camptocamp, http }).is_err() {
+    if HARNESS.set(Harness { base, pool, camptocamp, model, http }).is_err() {
         unreachable!("the harness starts once");
     }
 

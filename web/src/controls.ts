@@ -1,6 +1,6 @@
 // Controls the panels share: a popover its button opens, a row of toggle chips, and what an input holds.
 import { $, $$, closest } from './ui.ts';
-import { ASPECTS } from './geo.ts';
+import { ASPECTS, aspectLabel } from './geo.ts';
 
 export const input = (sel: string): HTMLInputElement => $<HTMLInputElement>(sel);
 // For listeners that sit on an <input>: what it holds now.
@@ -35,7 +35,10 @@ export function press<T>(only: ReadonlySet<T>, value: T, total: number): Set<T> 
 export function toggleChips(
   el: HTMLElement,
   onChange: (pressed: string[]) => void,
-  items: readonly (readonly [value: string, label: string])[] = ASPECTS.map((a): [string, string] => [a, a]),
+  items: readonly (readonly [value: string, label: string])[] = ASPECTS.map((a): [string, string] => [
+    a,
+    aspectLabel(a),
+  ]),
 ): (pressed: readonly string[]) => void {
   el.innerHTML = items
     .map(([v, label]) => `<button type="button" data-asp="${v}" aria-pressed="false">${label}</button>`)

@@ -13,40 +13,36 @@ export interface Sport {
 
 export function createWelcome(sports: readonly Sport[]): void {
   const touch = matchMedia('(hover: none)').matches;
-  const tap = touch ? 'Tap' : 'Click';
+  const tap = touch ? 'Touche' : 'Clique sur';
   const move = touch
-    ? 'drag it with one finger, pinch to zoom, and drag with two fingers to tilt it in 3D'
-    : 'drag it, scroll to zoom, and drag with the right mouse button to tilt it in 3D';
+    ? 'fais-la glisser d’un doigt, pince pour zoomer, et glisse avec deux doigts pour l’incliner en 3D'
+    : 'fais-la glisser, fais défiler pour zoomer, et glisse avec le bouton droit de la souris pour l’incliner en 3D';
   // The map opens on Mont Blanc; where the browser can tell, the first way in is the mountains around the visitor.
   const nearMe =
     'geolocation' in navigator
-      ? '<button type="button" class="pill" data-close data-near-me>Mountains near me</button>'
+      ? '<button type="button" class="pill" data-close data-near-me>Les montagnes près de moi</button>'
       : '';
   const pick = (id: string, label: string, color?: string): string =>
     `<button type="button" class="pill" data-close data-pick="${escapeHtml(id)}">${color ? `<i class="dot" style="background:${escapeHtml(color)}"></i>` : ''}${escapeHtml(label)}</button>`;
-  const picks = [
-    ...sports.map((s) => pick(s.id, s.label, s.color)),
-    pick('fly', 'Paragliding'),
-    pick('all', 'Everything'),
-  ];
+  const picks = [...sports.map((s) => pick(s.id, s.label, s.color)), pick('fly', 'Parapente'), pick('all', 'Tout')];
   const dialog = document.createElement('dialog');
   dialog.className = 'welcome glass';
   dialog.setAttribute('aria-labelledby', 'welcome-title');
   dialog.innerHTML = `
-    <header><h2 id="welcome-title">Welcome to Rimaye</h2><button type="button" class="icon-btn" data-close aria-label="Close">${ICON.close}</button></header>
-    <p class="lead">A 3D map of the mountains, with the routes people hike, climb and ski, and what they found up there lately. It is free, and you need no account.</p>
-    <h3 class="welcome-ask">What are you going for?</h3>
+    <header><h2 id="welcome-title">Bienvenue sur Rimaye</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${ICON.close}</button></header>
+    <p class="lead">Une carte 3D de la montagne, avec les itinéraires que l’on fait à pied, en grimpant ou à ski, et ce que les gens y ont trouvé dernièrement. C’est gratuit, et sans compte.</p>
+    <h3 class="welcome-ask">Tu pars faire quoi\u202f?</h3>
     <div class="welcome-sports">${picks.join('')}</div>
-    <p class="welcome-note">The map then shows its routes and the tools that go with them. You can change it any time with Lines, at the edge of the map.</p>
-    <details class="welcome-how"><summary>How the map works</summary><ol class="welcome-steps">
-      <li>${ICON.search}<div><b>Find a place</b>Type a summit, a hut or a village in the search box, or move the map: ${move}.</div></li>
-      <li>${ICON.route}<div><b>Open a line</b>Each coloured line is a route: green is easy, blue moderate, red hard, black very hard. ${tap} one to read its grade, its ascent and the latest outings on it.</div></li>
-      <li>${ICON.layers}<div><b>Show more on the map</b>The buttons along the edge of the map add how steep the slopes are, the sun at any hour, huts, wind and more. Each one shows a small card that says what its colours mean.</div></li>
-      <li>${ICON.plan}<div><b>Plan your own</b>In the Plan tab, ${tap.toLowerCase()} the map where you start and where you go: Rimaye follows the paths and gives the distance, the ascent and the time.</div></li>
+    <p class="welcome-note">La carte montre alors ses itinéraires et les outils qui vont avec. Tu peux changer à tout moment avec Lignes, au bord de la carte.</p>
+    <details class="welcome-how"><summary>Comment marche la carte</summary><ol class="welcome-steps">
+      <li>${ICON.search}<div><b>Trouver un lieu</b>Tape un sommet, un refuge ou un village dans la recherche, ou déplace la carte\u00a0: ${move}.</div></li>
+      <li>${ICON.route}<div><b>Ouvrir une ligne</b>Chaque ligne de couleur est un itinéraire\u00a0: vert facile, bleu moyen, rouge difficile, noir très difficile. ${tap} une ligne pour lire sa cotation, son dénivelé et ses dernières sorties.</div></li>
+      <li>${ICON.layers}<div><b>En voir plus sur la carte</b>Les boutons au bord de la carte ajoutent la raideur des pentes, le soleil à toute heure, les refuges, le vent et le reste. Chacun affiche une petite fiche qui dit ce que ses couleurs veulent dire.</div></li>
+      <li>${ICON.plan}<div><b>Préparer ta sortie</b>Dans l’onglet Préparer, ${tap.toLowerCase()} la carte là où tu pars et là où tu vas\u00a0: Rimaye suit les sentiers et donne la distance, le dénivelé et l’horaire.</div></li>
     </ol></details>
-    <p class="welcome-safety">${ICON.shield}<span>Rimaye helps you read the mountain, it does not tell you it is safe. It cannot see today’s snow or weather: check them, and the avalanche bulletin, before you go.</span></p>
-    <div class="button-row"><button type="button" class="pill" data-close data-safety="guide">Safety basics</button>${nearMe}</div>
-    <p class="footnote">The ? button at the top of the panel opens this guide again.</p>`;
+    <p class="welcome-safety">${ICON.shield}<span>Rimaye t’aide à lire la montagne, elle ne te dit pas qu’elle est sûre. Elle ne voit ni la neige ni la météo du jour\u00a0: vérifie-les, avec le bulletin d’avalanche, avant de partir.</span></p>
+    <div class="button-row"><button type="button" class="pill" data-close data-safety="guide">Les bases de la sécurité</button>${nearMe}</div>
+    <p class="footnote">Le bouton ? en haut du panneau rouvre ce guide.</p>`;
   document.body.append(dialog);
   dialog.addEventListener('keydown', (e) => e.stopPropagation()); // Esc closes the guide, not what is open under it
   closeOnBackdrop(dialog);

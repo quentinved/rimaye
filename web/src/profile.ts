@@ -217,7 +217,7 @@ export function createProfile(map: MapLibreMap): Profile {
     if (!s || !stats) return;
     draw(i);
     const done = climbed[i] ?? 0;
-    readout.textContent = `${fmtKm(s.d)} · ${fmtM(s.e)} · ↑ ${fmtM(done)} climbed of ${fmtM(stats.gain)} · ${formatSlope(s.slope)}`;
+    readout.textContent = `${fmtKm(s.d)} · ${fmtM(s.e)} · ↑ ${fmtM(done)} montés sur ${fmtM(stats.gain)} · ${formatSlope(s.slope)}`;
     if (!hoverMarker) {
       const el = document.createElement('div');
       el.className = 'hover-dot';
@@ -302,10 +302,10 @@ export function createProfile(map: MapLibreMap): Profile {
       const stat = (label: string, value: string, more = false): string =>
         `<span${more ? ' class="more"' : ''}><small>${label}</small>${value}</span>`;
       head.innerHTML =
-        `<b>${escapeHtml(title)}</b>${stat('Distance', fmtKm(stats.distance))}${stat('Ascent', fmtM(stats.gain))}${stat('Descent', fmtM(stats.loss))}${stat('Time', `≈ ${formatDuration(stats.hours)}`)}` +
-        stat('Steepest terrain', formatSlope(stats.steepest), true) +
-        stat('Climbs', `${pct(stats.climbAvg)} avg, ${pct(stats.climbMax)} max`, true) +
-        stat('Descents', `${pct(stats.descentMax)} max`, true);
+        `<b>${escapeHtml(title)}</b>${stat('Distance', fmtKm(stats.distance))}${stat('D+', fmtM(stats.gain))}${stat('D−', fmtM(stats.loss))}${stat('Horaire', `≈ ${formatDuration(stats.hours)}`)}` +
+        stat('Terrain le plus raide', formatSlope(stats.steepest), true) +
+        stat('Montées', `${pct(stats.climbAvg)} en moyenne, ${pct(stats.climbMax)} max`, true) +
+        stat('Descentes', `${pct(stats.descentMax)} max`, true);
       panel.hidden = false;
       document.body.classList.add('has-profile');
       draw();

@@ -17,13 +17,13 @@ export interface Model {
 // every model fills the same days. Not every model gives every level: MeteoSwiss has no wind aloft, ECMWF
 // none at 800 hPa, Météo-France no freezing level. A missing value comes back null.
 export const MODELS: readonly [Model, ...Model[]] = [
-  { id: 'best_match', name: 'Auto', by: 'finest for the place', mesh: '1 to 2 km' },
-  { id: 'meteofrance_seamless', name: 'AROME', by: 'Météo-France', mesh: '1.5 km' },
+  { id: 'best_match', name: 'Auto', by: 'le plus fin pour le lieu', mesh: '1 à 2 km' },
+  { id: 'meteofrance_seamless', name: 'AROME', by: 'Météo-France', mesh: '1,5 km' },
   { id: 'icon_seamless', name: 'ICON-D2', by: 'DWD', mesh: '2 km' },
-  { id: 'meteoswiss_icon_seamless', name: 'ICON-CH', by: 'MeteoSwiss', mesh: '1 km' },
+  { id: 'meteoswiss_icon_seamless', name: 'ICON-CH', by: 'MétéoSuisse', mesh: '1 km' },
   { id: 'ecmwf_ifs025', name: 'IFS', by: 'ECMWF', mesh: '25 km' },
   { id: 'ukmo_seamless', name: 'UKMO', by: 'Met Office', mesh: '10 km' },
-  { id: 'gfs_seamless', name: 'GFS', by: 'NOAA', mesh: '13 to 25 km' },
+  { id: 'gfs_seamless', name: 'GFS', by: 'NOAA', mesh: '13 à 25 km' },
 ];
 
 /** One list per variable asked, an entry per hour; `time` holds the hours' local names. */

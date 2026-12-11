@@ -204,6 +204,8 @@ export interface DocDetail extends DocCard {
   live?: DocLive | null;
   /** Camptocamp documents only; null for an outing. */
   recent_outings?: RecentOuting[] | null;
+  /** An outing on Camptocamp: the one route it was on, null for a link-up of several. */
+  route_id?: number | null;
   line_from?: LineFrom;
   /** How many outings were looked at for a GPS track, when none has one. */
   outings_checked?: number;
@@ -364,4 +366,6 @@ export interface CatalogStats {
   /** Documents per source; null while the catalogue is empty. */
   sources: Record<string, number> | null;
   synced_at: string | null;
+  /** Whether the server has a language model: the assistant and the confidence reading need one. */
+  model?: boolean;
 }

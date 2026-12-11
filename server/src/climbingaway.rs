@@ -32,7 +32,11 @@ struct Client {
 impl Client {
     fn new() -> Result<Self> {
         let http = reqwest::Client::builder()
-            .user_agent(concat!("versant-sync/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!(
+                "versant-sync/",
+                env!("CARGO_PKG_VERSION"),
+                " (+https://versant.quentinvedrenne.com)"
+            ))
             .timeout(Duration::from_mins(1))
             .build()?;
         Ok(Self { http, next: Instant::now() })

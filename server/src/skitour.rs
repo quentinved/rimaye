@@ -16,6 +16,7 @@ use tracing::info;
 const API: &str = "https://skitour.fr/api";
 const DAILY_QUOTA: u32 = 950; // stay under the 1000/day limit
 const INTERVAL: Duration = Duration::from_millis(1100); // under 60 a minute
+const PAGE: usize = 1000; // sorties a page
 
 struct Client {
     http: reqwest::Client,
@@ -429,8 +430,9 @@ pub async fn sync(pool: &PgPool, key: String) -> Result<usize> {
     let saved = sync_refuges(pool, &mut c).await?
         + sync_topos(pool, &mut c).await?
         + sync_sorties(pool, &mut c).await?;
+    let gone = sync_withdrawn(pool, &mut c).await?;
     sync_lines(pool, &mut c).await?;
-    info!(saved, calls_today = c.used_today, "skitour");
+    info!(saved, gone, calls_today = c.used_today, "skitour");
     Ok(saved)
 }
 
@@ -504,7 +506,6 @@ async fn sync_topos(pool: &PgPool, c: &mut Client) -> Result<usize> {
 /// September 2022 to August 2023), back to the first season that has none: about 130 requests.
 async fn sync_sorties(pool: &PgPool, c: &mut Client) -> Result<usize> {
     const KEY: &str = "skitour.sorties.last_id";
-    const PAGE: usize = 1000;
     let since = store::get_state(pool, KEY).await?;
     let mut newest = since.as_deref().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
     let filters: Vec<String> = match &since {
@@ -532,6 +533,39 @@ async fn sync_sorties(pool: &PgPool, c: &mut Client) -> Result<usize> {
     }
     store::set_state(pool, KEY, &newest.to_string()).await?;
     Ok(saved)
+}
+
+/// Once a month, every topo and sortie Skitour still lists, and those stored but no longer listed taken off: an
+/// outing its author deletes there goes from here too. About 300 calls, so only on a day that has them left; a
+/// call that fails stops it before anything is taken off, and the next run tries again.
+async fn sync_withdrawn(pool: &PgPool, c: &mut Client) -> Result<u64> {
+    const DONE: &str = "skitour.withdrawn_done";
+    if store::ran_within(pool, DONE, 30).await? || c.used_today + 400 > DAILY_QUOTA {
+        return Ok(0);
+    }
+    let mut topos = Vec::new();
+    for p in 1.. {
+        let items = c.list(pool, &format!("/topos?p={p}")).await?;
+        if items.is_empty() {
+            break;
+        }
+        topos.extend(items.iter().filter_map(parse_topo).map(|d| d.id));
+    }
+    let mut sorties = Vec::new();
+    for season in (2000..=chrono::Utc::now().year() + 1).rev() {
+        for p in 1.. {
+            let items = c.list(pool, &format!("/sorties?a={season}&l={PAGE}&p={p}&c=1")).await?;
+            sorties.extend(items.iter().filter_map(parse_sortie).map(|d| d.id));
+            if items.len() < PAGE {
+                break;
+            }
+        }
+    }
+    let mut db = pool.acquire().await?;
+    let gone = store::drop_unlisted(&mut db, "skitour", Kind::Route, &topos).await?
+        + store::drop_unlisted(&mut db, "skitour", Kind::Outing, &sorties).await?;
+    store::set_state(pool, DONE, &chrono::Utc::now().to_rfc3339()).await?;
+    Ok(gone)
 }
 
 /// Lines from the public GPX files, topos first.
@@ -579,7 +613,7 @@ mod tests {
         let sorties: Value = serde_json::from_str(include_str!("../fixtures/skitour/sorties.json")).unwrap();
         let s = parse_sortie(&sorties[0]).unwrap();
         assert_eq!(s.kind, Kind::Outing);
-        assert_eq!(s.author.as_deref(), Some("RFG"));
+        assert_eq!(s.author.as_deref(), Some("exemple"));
         assert_eq!(s.date_start, NaiveDate::from_ymd_opt(2022, 11, 30));
         assert_eq!(s.orientations, Vec::<String>::new()); // "T"
     }

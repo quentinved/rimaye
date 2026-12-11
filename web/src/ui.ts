@@ -142,6 +142,22 @@ export function focusHeading(page: HTMLElement): void {
     page.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
 }
 
+/** Rewrites `el` with `html`, leaving each `<details data-keep>` the reader opened or shut as they left it: a block
+ *  drawn again when a forecast or the terrain comes in must not fold what was just opened. One the reader left alone
+ *  takes its new default, as a caution that became a danger opens. */
+export function redraw(el: HTMLElement, html: string): void {
+  const folds = (): HTMLDetailsElement[] => [...el.querySelectorAll<HTMLDetailsElement>('details[data-keep]')];
+  const kept = new Map(
+    folds().flatMap((d) => (d.open === (d.dataset.drawn === 'open') ? [] : [[d.dataset.keep, d.open]])),
+  );
+  el.innerHTML = html;
+  for (const d of folds()) {
+    d.dataset.drawn = d.open ? 'open' : '';
+    const open = kept.get(d.dataset.keep);
+    if (open !== undefined) d.open = open;
+  }
+}
+
 /** Makes the buttons of a result list its options, each with an id the search box can point at. */
 export function asOptions(list: HTMLElement): void {
   list.querySelectorAll('button').forEach((b, i) => {
@@ -152,7 +168,7 @@ export function asOptions(list: HTMLElement): void {
 }
 
 /** Hands a link to the phone's share sheet, or copies it where there is none. */
-export function share(title: string, url: string, copied = 'Link copied'): void {
+export function share(title: string, url: string, copied = 'Lien copié'): void {
   if (navigator.share) navigator.share({ title, url }).catch(() => {});
   // No clipboard either on a page served without https: the link is shown, to copy by hand.
   else if (navigator.clipboard)
@@ -192,7 +208,7 @@ export function heroPhotos(images: readonly HeroImage[] | null | undefined): str
   const [first] = images ?? [];
   if (!images || !first) return '';
   const credited = images.some((im) => im.credit);
-  return `<figure class="hero"><button type="button" data-zoom aria-label="See the photo full screen"><img src="${escapeHtml(first.large)}" alt="${escapeHtml(first.title ?? '')}" loading="lazy"></button>${credited ? `<figcaption>${caption(first)}</figcaption>` : ''}</figure>
+  return `<figure class="hero"><button type="button" data-zoom aria-label="Voir la photo en plein écran"><img src="${escapeHtml(first.large)}" alt="${escapeHtml(first.title ?? '')}" loading="lazy"></button>${credited ? `<figcaption>${caption(first)}</figcaption>` : ''}</figure>
       ${images.length > 1 ? `<div class="thumbs">${images.map((im, i) => `<button type="button" data-large="${escapeHtml(im.large)}"${credited ? ` data-caption="${escapeHtml(caption(im))}"` : ''} aria-label="Photo ${i + 1}"><img src="${escapeHtml(im.thumb)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}`;
 }
 
@@ -214,7 +230,7 @@ export function parkingRow(
 ): string {
   const { google, apple } = mapLinks(lon, lat, name);
   return `<div class="park"><span><b>${escapeHtml(label)}</b>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>
-    <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Apple Maps</a></div>`;
+    <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Plans</a></div>`;
 }
 
 export const fmtKm = (m: number): string =>
@@ -225,7 +241,7 @@ export function fmtDate(iso: string | null | undefined, { year = 'auto' }: { yea
   if (!iso) return '';
   const d = new Date(`${iso}T12:00:00`);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString('fr-FR', {
     day: 'numeric',
     month: 'short',
     ...(year === 'always' || !sameYear ? { year: 'numeric' } : {}),
@@ -235,9 +251,9 @@ export function fmtDate(iso: string | null | undefined, { year = 'auto' }: { yea
 export function relDays(iso: string | null | undefined): string {
   if (!iso) return '';
   const days = Math.round((Date.now() - new Date(`${iso}T12:00:00`).getTime()) / 86400000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
+  if (days <= 0) return 'Aujourd’hui';
+  if (days === 1) return 'Hier';
+  if (days < 7) return `Il y a ${days} jours`;
   return fmtDate(iso);
 }
 
@@ -250,54 +266,54 @@ export interface Labelled {
 // Activities as Camptocamp names them, with the colour each one has on the map. Indexed by what a source
 // reports: an activity the app has no colour for has no entry.
 const ACTIVITIES: Record<string, Labelled | undefined> = {
-  skitouring: { label: 'Ski touring', color: '#2f6fec' },
-  snowshoeing: { label: 'Snowshoeing', color: '#8b5cf6' },
-  hiking: { label: 'Hiking', color: '#f0772a' },
-  mountain_biking: { label: 'Mountain biking', color: '#1f9d55' },
-  snow_ice_mixed: { label: 'Snow, ice & mixed', color: '#e0344c' },
-  mountain_climbing: { label: 'Mountaineering', color: '#e0344c' },
-  rock_climbing: { label: 'Rock climbing', color: '#c58a14' },
-  ice_climbing: { label: 'Ice climbing', color: '#18a3c9' },
+  skitouring: { label: 'Ski de rando', color: '#2f6fec' },
+  snowshoeing: { label: 'Raquettes', color: '#8b5cf6' },
+  hiking: { label: 'Randonnée', color: '#f0772a' },
+  mountain_biking: { label: 'VTT', color: '#1f9d55' },
+  snow_ice_mixed: { label: 'Neige, glace et mixte', color: '#e0344c' },
+  mountain_climbing: { label: 'Alpinisme', color: '#e0344c' },
+  rock_climbing: { label: 'Escalade', color: '#c58a14' },
+  ice_climbing: { label: 'Cascade de glace', color: '#18a3c9' },
   via_ferrata: { label: 'Via ferrata', color: '#a35d2e' },
-  paragliding: { label: 'Paragliding', color: '#d946ef' },
-  slacklining: { label: 'Slacklining', color: '#64748b' },
+  paragliding: { label: 'Parapente', color: '#d946ef' },
+  slacklining: { label: 'Slackline', color: '#64748b' },
 };
 export const activityColor = (a: string | null | undefined): string => ACTIVITIES[a ?? '']?.color ?? '#64748b';
 export const activityLabel = (a: string): string => ACTIVITIES[a]?.label ?? a;
 
 // Indexed by what a source reports: a condition the app does not know has no entry.
 export const CONDITIONS: Record<string, Labelled | undefined> = {
-  excellent: { label: 'Excellent', color: '#16a34a' },
-  good: { label: 'Good', color: '#65a30d' },
-  average: { label: 'Average', color: '#d97706' },
-  poor: { label: 'Poor', color: '#dc2626' },
-  awful: { label: 'Awful', color: '#7f1d1d' },
+  excellent: { label: 'Excellentes', color: '#16a34a' },
+  good: { label: 'Bonnes', color: '#65a30d' },
+  average: { label: 'Moyennes', color: '#d97706' },
+  poor: { label: 'Médiocres', color: '#dc2626' },
+  awful: { label: 'Exécrables', color: '#7f1d1d' },
 };
 
 // What a place is, in a word: Camptocamp's waypoint types, and a position someone typed (places.ts).
 const PLACE_KINDS: Record<string, string | undefined> = {
-  coordinates: 'Coordinates',
-  summit: 'Summit',
-  pass: 'Pass',
-  hut: 'Hut',
+  coordinates: 'Coordonnées',
+  summit: 'Sommet',
+  pass: 'Col',
+  hut: 'Refuge',
   gite: 'Gîte',
-  shelter: 'Shelter',
+  shelter: 'Abri',
   bivouac: 'Bivouac',
-  lake: 'Lake',
-  access: 'Trailhead',
-  locality: 'Place',
-  climbing_outdoor: 'Crag',
-  waterfall: 'Waterfall',
+  lake: 'Lac',
+  access: 'Départ',
+  locality: 'Lieu',
+  climbing_outdoor: 'Site d’escalade',
+  waterfall: 'Cascade',
   canyon: 'Canyon',
-  camp_site: 'Campsite',
-  base_camp: 'Base camp',
-  cave: 'Cave',
+  camp_site: 'Camping',
+  base_camp: 'Camp de base',
+  cave: 'Grotte',
   bisse: 'Bisse',
-  waterpoint: 'Water',
-  paragliding_takeoff: 'Take-off',
-  paragliding_landing: 'Landing',
+  waterpoint: 'Point d’eau',
+  paragliding_takeoff: 'Décollage',
+  paragliding_landing: 'Atterrissage',
 };
-export const placeKind = (kind: string): string => PLACE_KINDS[kind] ?? 'Place';
+export const placeKind = (kind: string): string => PLACE_KINDS[kind] ?? 'Lieu';
 
 // Line icons (24px, stroke = currentColor), drawn for this app.
 const path = (d: string): string =>
@@ -314,6 +330,28 @@ export const ICON = {
     '<path d="M3 9h10.5a2.75 2.75 0 1 0-2.6-3.6M3 13h15a2.75 2.75 0 1 1-2.6 3.6M3 17h6.5a2.25 2.25 0 1 1-2.1 3"/>',
   ),
   search: path('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
+  // The disciplines, as the Lines card names them.
+  hike: path(
+    '<circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l3 2.5 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3 1M11 9.5 7.5 12M18.5 11v10"/>',
+  ),
+  mtb: path(
+    '<circle cx="6" cy="16.5" r="3.5"/><circle cx="18" cy="16.5" r="3.5"/><path d="m6 16.5 4-7h6l2 7M10 9.5l3 7H6M15 6h2.5L16 9.5"/>',
+  ),
+  alpine: path('<path d="m2.5 20.5 6.5-11 3 4.5 3.5-6.5 6 13h-19Z"/><path d="M15.5 7.5V3l3.5 1.25-3.5 1.25"/>'),
+  rock: path(
+    '<rect x="6.5" y="3" width="10" height="18" rx="5" transform="rotate(12 11.5 12)"/><path d="m10.5 7.5-1.5 7"/>',
+  ),
+  ferrata: path(
+    '<path d="M7 3v18M17 3v18M7 7.5h10M7 12h10M7 16.5h10"/><path d="M3 5.5c3 1 5 1 8 0s5-1 10 .5" stroke-dasharray="0.1 2.6"/>',
+  ),
+  ski: path('<path d="M5.5 3.5 19 20.5M18.5 3.5 5 20.5"/><path d="M4 5l1.5-1.5L7 4.5M20 5l-1.5-1.5L17 4.5M9 14.5h6"/>'),
+  snowshoe: path('<ellipse cx="12" cy="12" rx="5.5" ry="9"/><path d="M8.5 8.5h7M7 12.5h10M8.5 16.5h7M12 3v18"/>'),
+  ice: path('<path d="M3 4h18"/><path d="m5.5 4 1.5 9 1.5-9M10.5 4l1.5 14 1.5-14M15.5 4l1.5 7 1.5-7"/>'),
+  clock: path('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  ascent: path('<path d="M4 18h5l4-6 3 2 4-8"/><path d="M16.5 6H20v3.5"/>'),
+  ruler: path('<path d="M3.5 15.5 15.5 3.5l5 5-12 12-5-5Z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>'),
+  compass: path('<circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-1.6 4-4 1.6 1.6-4 4-1.6Z"/>'),
+  calendar: path('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
   close: path('<path d="M6 6l12 12M18 6 6 18"/>'),
   back: path('<path d="M15 5l-7 7 7 7"/>'),
   swap: path('<path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/>'),
@@ -461,6 +499,10 @@ function sanitizeHtml(html: string): string {
             : clean(n);
           continue;
         }
+        if (tag === 'table') {
+          out += `<table${isPitches(n) ? ' class="pitches"' : ''}>${clean(n)}</table>`;
+          continue;
+        }
         // A pitch table spans a row across its columns ("traverse the ledges..."): without colspan the text
         // lands in the first column and widens it. Written back as a number, never as the source's text.
         const span = tag === 'td' || tag === 'th' ? Number(n.getAttribute('colspan')) : 0;
@@ -470,6 +512,14 @@ function sanitizeHtml(html: string): string {
     return out;
   };
   return clean(doc.body);
+}
+
+// A climb's pitches: every row opens on its number ("L3"), or is one cell across them all ("traverse the
+// ledges..."). Drawn as a topo (style.css .pitches), not as a grid of columns.
+function isPitches(table: Element): boolean {
+  const rows = [...table.querySelectorAll('tr')];
+  const numbered = rows.filter((r) => /^L\d+$/.test(r.cells[0]?.textContent.trim() ?? ''));
+  return numbered.length >= 2 && rows.every((r) => numbered.includes(r) || r.cells.length === 1);
 }
 
 export const renderText = (src: string | null | undefined): string =>
@@ -489,24 +539,40 @@ export function renderMarkdown(src: string | null | undefined): string {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  const out: (string | string[])[] = [];
+  const out: (string | string[] | { pitches: string[] })[] = [];
   let list: string[] | null = null;
+  let pitches: { pitches: string[] } | null = null; // the L# lines in a row, as one topo
   for (const raw of s.split(/\n/)) {
     const line = raw.trimEnd();
     const item = /^\s*[-*]\s+(.*)/.exec(line)?.[1];
     const pitch = /^\s*L#\s*\|?\s*(.*)/.exec(line)?.[1]; // a pitch of a climb: "L# | 5c | 30 m"
     const head = /^#{1,6}\s*(.*)/.exec(line)?.[1];
-    const entry = item ?? pitch?.replace(/\s*\|\s*/g, ' · ');
-    if (entry !== undefined) {
+    if (pitch !== undefined) {
+      if (!pitches) out.push((pitches = { pitches: [] }));
+      const cells = pitch.split(/\s*\|\s*/).map((c) => `<td>${c}</td>`);
+      pitches.pitches.push(`<tr><td>L${pitches.pitches.length + 1}</td>${cells.join('')}</tr>`);
+      list = null;
+      continue;
+    }
+    pitches = null;
+    if (item !== undefined) {
       if (!list) out.push((list = []));
-      list.push(entry);
+      list.push(item);
       continue;
     }
     list = null;
     if (head !== undefined) out.push(`<h4>${head}</h4>`);
     else if (line.trim()) out.push(`<p>${line}</p>`);
   }
-  return out.map((b) => (Array.isArray(b) ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>` : b)).join('');
+  return out
+    .map((b) =>
+      typeof b === 'string'
+        ? b
+        : Array.isArray(b)
+          ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>`
+          : `<table class="pitches"><tbody>${b.pitches.join('')}</tbody></table>`,
+    )
+    .join('');
 }
 
 // Where an itinerary comes from, as the source's own icon (their licences ask for visible credit).
@@ -514,6 +580,6 @@ const SOURCES: Record<string, string | undefined> = { c2c: 'Camptocamp', skitour
 export function sourceBadge(source: string, label = false): string {
   const name = SOURCES[source];
   return name
-    ? `<span class="src" title="From ${name}"><img src="img/${source}.png" alt="${name}">${label ? name : ''}</span>`
+    ? `<span class="src" title="Source\u00a0: ${name}"><img src="img/${source}.png" alt="${name}">${label ? name : ''}</span>`
     : '';
 }

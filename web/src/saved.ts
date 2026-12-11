@@ -40,7 +40,7 @@ const read = (): SavedPage[] =>
       typeof (p as SavedPage).title === 'string',
   );
 
-const label = (saved: boolean): string => `${ICON.saved}<span>${saved ? 'Saved' : 'Save'}</span>`;
+const label = (saved: boolean): string => `${ICON.saved}<span>${saved ? 'Enregistré' : 'Enregistrer'}</span>`;
 
 /** The Save button of a page, pressed when it is already saved. createSaved handles its clicks. */
 export function saveButton(page: Omit<SavedPage, 'saved'>): string {
@@ -48,7 +48,7 @@ export function saveButton(page: Omit<SavedPage, 'saved'>): string {
   return `<button type="button" class="pill save-btn" data-save="${escapeHtml(ref(page))}" data-title="${escapeHtml(page.title)}"${page.activity ? ` data-activity="${escapeHtml(page.activity)}"` : ''} aria-pressed="${on}">${label(on)}</button>`;
 }
 
-const KIND: Record<string, string | undefined> = { route: 'Itinerary', outing: 'Trip report', place: 'Place' };
+const KIND: Record<string, string | undefined> = { route: 'Itinéraire', outing: 'Sortie', place: 'Lieu' };
 
 export interface Saved {
   render(): void;
@@ -76,11 +76,11 @@ export function createSaved({ open }: { open: (page: SavedPage) => void }): Save
             <span class="card-bar" style="background:${p.kind === 'place' ? 'var(--accent)' : activityColor(p.activity)}"></span>
             <span class="card-body"><b>${escapeHtml(p.title)}</b><small>${escapeHtml(what)}</small></span>
           </button>
-          <button type="button" class="icon-btn" data-saved-remove="${escapeHtml(ref(p))}" aria-label="Remove ${escapeHtml(p.title)} from your saved pages">${ICON.trash}</button>
+          <button type="button" class="icon-btn" data-saved-remove="${escapeHtml(ref(p))}" aria-label="Retirer ${escapeHtml(p.title)} de tes pages enregistrées">${ICON.trash}</button>
         </li>`;
           })
           .join('')
-      : '<li class="empty">Press Save on an itinerary, a trip report or a summit to keep it here. It stays on this device.</li>';
+      : '<li class="empty">Appuie sur Enregistrer sur un itinéraire, une sortie ou un sommet pour le garder ici. Tout reste sur cet appareil.</li>';
   }
 
   document.addEventListener('click', (e) => {
@@ -99,8 +99,10 @@ export function createSaved({ open }: { open: (page: SavedPage) => void }): Save
         ...(button.dataset.activity && { activity: button.dataset.activity }),
       };
       const next = toggled(list, page);
-      if (!writeStored(STORE, next)) return toast('Could not save: browser storage is full or blocked.');
-      if (next.length > list.length) toast(`Saved. You will find “${page.title}” in the Saved tab.`);
+      if (!writeStored(STORE, next))
+        return toast('Impossible d’enregistrer\u00a0: le stockage du navigateur est plein ou bloqué.');
+      if (next.length > list.length)
+        toast(`Enregistré. Tu retrouveras «\u00a0${page.title}\u00a0» dans l’onglet Enregistrés.`);
       show(next);
     } else if (opened) {
       const page = list.find((p) => ref(p) === opened);

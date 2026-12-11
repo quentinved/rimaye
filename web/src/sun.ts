@@ -1,7 +1,7 @@
 // The sun dial: pick an hour and the 3D terrain is lit from where the sun really is at that moment, so you
 // read which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
 // Each face is shaded by its angle to the sun, and each ridge casts its shadow across the valley (shadows.ts).
-import { sunPosition, sunTimes } from './geo.ts';
+import { aspectLabel, sunPosition, sunTimes } from './geo.ts';
 import { compass } from './wind.ts';
 import { $, ICON } from './ui.ts';
 import { castShadows } from './map.ts';
@@ -61,12 +61,12 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
   const state: SunState = { on: false, minutes: now.getHours() * 60 + now.getMinutes(), timer: null };
 
   bar.innerHTML = `
-    <button type="button" class="icon-btn" id="sun-play" aria-label="Play the day">${ICON.play}</button>
+    <button type="button" class="icon-btn" id="sun-play" aria-label="Jouer la journée">${ICON.play}</button>
     <div class="sun-main">
       <div class="sun-line"><b id="sun-time"></b><span id="sun-facts"></span></div>
-      <div class="sun-track"><i id="sun-day"></i><input id="sun-slider" type="range" min="0" max="1435" step="5" aria-label="Time of day"></div>
+      <div class="sun-track"><i id="sun-day"></i><input id="sun-slider" type="range" min="0" max="1435" step="5" aria-label="Heure de la journée"></div>
     </div>
-    <button type="button" class="pill" id="sun-now">Now</button>`;
+    <button type="button" class="pill" id="sun-now">Maintenant</button>`;
   const slider = $<HTMLInputElement>('#sun-slider');
   let shadowsAt = 0;
 
@@ -80,8 +80,8 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     $('#sun-time').textContent = hhmm(state.minutes);
     $('#sun-facts').textContent =
       sun.altitude > 0
-        ? `Sun in the ${compass(sun.azimuth)}, ${Math.round(sun.altitude)}° high · sets ${set == null ? '–' : hhmm(set)}`
-        : `Night · sunrise ${rise == null ? '–' : hhmm(rise)}`;
+        ? `Soleil côté ${aspectLabel(compass(sun.azimuth))}, ${Math.round(sun.altitude)}° de haut · coucher ${set == null ? '–' : hhmm(set)}`
+        : `Nuit · lever ${rise == null ? '–' : hhmm(rise)}`;
     if (rise != null && set != null) {
       $('#sun-day').style.left = `${(rise / 1440) * 100}%`;
       $('#sun-day').style.width = `${((set - rise) / 1440) * 100}%`;

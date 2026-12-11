@@ -207,6 +207,13 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
 .facts.big { font-size: 13px; gap: 6px 14px; }
 .card-row { display: flex; gap: 6px; align-items: center; }
 .card-row .card { flex: 1; }
+/* The project in Saved: the way from a line to the next hangs between their two cards, in the colour of how it
+   is travelled; on the map each line carries its number. */
+.project-totals { margin: 0 2px 10px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.project-link { display: grid; gap: 6px; justify-items: start; margin-left: 14px; padding: 4px 0 4px 12px; border-left: 2px dashed var(--hairline); }
+.project-link :is(small, label) { color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
+.project-link label { display: flex; gap: 6px; align-items: center; }
+.project-pin { width: 24px; height: 24px; padding: 0; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 700 12.5px var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); cursor: pointer; }
 .card-photo {
   flex: none; align-self: center; width: 64px; height: 64px; margin: -2px 2px -2px 12px; border-radius: 10px;
   object-fit: cover; background: var(--fill-2); animation: fade-in 0.25s ease;
@@ -310,6 +317,26 @@ body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
    scrolls by itself, not the panel. */
 .text table { display: block; overflow-x: auto; border-collapse: collapse; }
 .text td, .text th { overflow-wrap: break-word; vertical-align: top; padding: 3px 10px 3px 0; }
+/* A climb's pitches as a topo: the number in a disc, the discs joined by a line, the grade in a pill and the
+   length beside it, the description under them. */
+.text table.pitches { display: block; overflow: visible; margin: 10px 0 14px; }
+.pitches tbody { display: block; }
+.pitches tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 0 14px 38px; }
+.pitches tr:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--rail, var(--hairline)); }
+/* A pitch coloured against the others of its line (difficulty.ts paintPitches). */
+.pitches tr[data-d] { --rail: var(--g); }
+.pitches tr[data-d] td:first-child:not(:last-child) { background: color-mix(in srgb, var(--g) 22%, transparent); color: var(--ink); box-shadow: inset 0 0 0 2px var(--rail); }
+.pitches tr[data-d] td:nth-child(2):not(:last-child) { background: var(--g); color: #fff; }
+.pitches td { padding: 0; }
+.pitches td:empty { display: none; }
+.pitches td:first-child:not(:last-child) {
+  position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font: 700 11.5px/1 var(--display);
+}
+.pitches td:nth-child(2):not(:last-child) { padding: 3px 9px; border-radius: 999px; background: var(--fill); color: var(--ink); font-weight: 700; font-size: 13px; line-height: 1.3; }
+.pitches td:nth-child(n + 3):not(:last-child) { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.pitches td:last-child { flex-basis: 100%; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
+.pitches td:only-child { color: var(--ink-3); font-style: italic; }
 .text h3, .detail section > h3 { font: 600 17px/1.25 var(--display); color: var(--ink); margin: 0 0 6px; }
 .text h3 small, .detail section > h3 small { font: 400 13px var(--text); color: var(--ink-3); margin-left: 4px; }
 .text p, .text li { font-size: 15px; line-height: 1.55; margin: 0 0 8px; }
@@ -798,8 +825,8 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 }
 .legend-card > summary::-webkit-details-marker { display: none; }
 .legend-card > summary [data-icon] { width: 17px; height: 17px; color: var(--accent); }
-.legend-card > summary::after { content: "Show"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
-.legend-card[open] > summary::after { content: "Hide"; }
+.legend-card > summary::after { content: "Afficher"; margin-left: auto; padding-left: 14px; font-size: 12px; font-weight: 550; color: var(--ink-3); }
+.legend-card[open] > summary::after { content: "Masquer"; }
 /* A legend whose entries switch theirs on and off on the map: a chip is lit while the map draws its colour, an
    outline once it does not, and a card folded away still says the map is filtered. */
 .chips.picks { flex-wrap: wrap; overflow: visible; padding: 2px 0 6px; }
@@ -807,8 +834,30 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .chips.picks .dot { flex: none; width: 10px; height: 10px; margin-right: 7px; }
 .chips.picks button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
 .chips.picks button[aria-pressed="false"] .dot { opacity: 0.3; }
-.legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtered · Show"; color: var(--accent); }
-.lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtered"; color: var(--accent); }
+/* The disciplines: their mark in their colour over a short name; unlit, a grey outline as the chips. */
+.sports { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.sports button {
+  display: grid; justify-items: center; gap: 3px; min-width: 64px; padding: 7px 8px 6px; border: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--ink); font-size: 11.5px; font-weight: 600;
+}
+.sports button { position: relative; cursor: pointer; transition: transform 0.12s, background-color 0.12s; }
+.sports button:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--c) 32%, transparent); }
+.sports button[aria-pressed="false"]:hover { background: var(--fill); color: var(--ink); }
+/* A tick on what the map draws, so a button reads as a switch. */
+.sports button[aria-pressed="true"]::after {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3.2 6.2l1.9 1.9 3.7-4' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+.sports svg { width: 22px; height: 22px; color: var(--c); }
+/* What each row of the Lines card is for. */
+.pick-label { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.pick-label small { font-weight: 400; color: var(--ink-3); }
+.pick-reset { margin-left: auto; border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+.pick-reset[hidden] { display: none; }
+.sports button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
+.sports button[aria-pressed="false"] svg { color: var(--ink-3); opacity: 0.6; }
+.legend-card:not([open]):has(.picks [aria-pressed="false"], .sports [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
+.lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtré"; color: var(--accent); }
 /* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */
 .hut-walk, .hut-steps { display: flex; gap: 6px; }
 .hut-walk { flex-wrap: wrap; justify-content: flex-end; margin: 8px 0 6px; }
@@ -828,8 +877,15 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 #huts-card[aria-busy="true"] [data-hut="near"] [data-icon] { animation: hut-seek 0.9s linear infinite; }
 @keyframes hut-seek { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #huts-card[aria-busy="true"] [data-hut="near"] [data-icon] { animation: none; } }
+.hut-pick { display: flex; gap: 6px; margin: 0 0 8px; }
+.hut-clear {
+  flex: none; align-self: center; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0;
+  border-radius: 999px; background: var(--fill); color: var(--ink-2); cursor: pointer;
+}
+.hut-clear:hover { background: var(--accent-soft); color: var(--accent); }
+.hut-clear [data-icon], .hut-clear svg { width: 15px; height: 15px; display: block; }
 .hut-now {
-  display: grid; width: 100%; margin: 0 0 8px; padding: 7px 10px 7px 13px; border: 0; border-radius: 10px; text-align: left;
+  display: grid; flex: 1; min-width: 0; margin: 0; padding: 7px 10px 7px 13px; border: 0; border-radius: 10px; text-align: left;
   background: var(--card); box-shadow: inset 3px 0 0 var(--night, var(--accent)); color: var(--ink); cursor: pointer;
 }
 .hut-now b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1194,7 +1250,8 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   .chips button, .filters-button, .pill, .back, .full-btn, .park-show, .hut-walk button { min-height: 44px; }
   .chips.aspects button { min-width: 44px; }
   .chips.rose { --r: 62px; --b: 44px; }
-  .hut-walk button { min-width: 44px; }
+  .hut-walk button, .hut-clear { min-width: 44px; }
+  .hut-clear { height: 44px; }
   .tool-dock button { min-width: 44px; min-height: 44px; justify-content: center; }
   .tabbar button { min-height: 48px; }
   .maplibregl-ctrl-group button { width: 44px; height: 44px; }
@@ -1305,3 +1362,18 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
   body.printing .print-bar, body.printing .print-note { display: none; }
   body.printing .print-sheet { zoom: 1 !important; opacity: 1; }
 }
+
+/* The planning assistant (assistant.ts): the feedback sheet's frame, a conversation inside */
+.assistant { width: min(560px, calc(100vw - 16px)); }
+.assistant[open] { display: flex; flex-direction: column; max-height: min(88dvh, 860px); }
+.assistant-log { flex: 1; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding: 10px 0 4px; }
+.assistant-log .lead { margin: 0; }
+.assistant-msg { font-size: 14px; line-height: 1.5; }
+.assistant-msg p { margin: 0 0 6px; }
+.assistant-msg[data-who="user"] { justify-self: end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--fill-2); }
+.assistant-msg[data-who="wait"] { color: var(--ink-3); }
+.assistant-msg[data-who="error"] { color: #ff8a65; font-size: 13px; }
+.assistant-msg .card { margin-top: 6px; }
+.assistant .field { margin: 8px 0 0; }
+.assistant .field textarea { min-height: 0; }
+.assistant .button-row { margin: 8px 0 0; }

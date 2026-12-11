@@ -23,15 +23,15 @@ const sources = async (cards: Locator): Promise<string[]> =>
 test("a mountain's page lists Camptocamp's and Skitour's ways up it", async ({ page }) => {
   await page.goto(`/?place=c2c/${SUMMIT}`);
   await expect(page.locator('#place').getByRole('heading', { name: 'Tête Pelouse', exact: true })).toBeVisible();
-  const ways = section(page, /ways up tête pelouse/i);
+  const ways = section(page, /voies vers tête pelouse/i);
   await expect(ways.getByText('Tête Pelouse : Face S en AR')).toBeVisible();
   await expect(ways.getByText('Tête Pelouse, Face S depuis la Giettaz')).toBeVisible();
-  await expect(page.locator('#place')).toContainText('2 itineraries');
+  await expect(page.locator('#place')).toContainText('2 itinéraires');
 });
 
 test('the itineraries around a mountain take each site in turn', async ({ page }) => {
   await page.goto(`/?place=c2c/${SUMMIT}`);
-  const around = section(page, /other itineraries nearby/i).locator('.card');
+  const around = section(page, /autres itinéraires à proximité/i).locator('.card');
   await expect(around).toHaveCount(2);
   expect(await sources(around)).toEqual(['c2c', 'skitour']);
   await expect(around.first()).toContainText('Paré de Joux : Aravicimes');
@@ -39,7 +39,7 @@ test('the itineraries around a mountain take each site in turn', async ({ page }
 
 test("a mountain's page shows the latest trip reports around it", async ({ page }) => {
   await page.goto(`/?place=c2c/${SUMMIT}`);
-  await expect(section(page, /latest trip reports nearby/i).getByText('Tête Pelouse au soleil')).toBeVisible();
+  await expect(section(page, /dernières sorties à proximité/i).getByText('Tête Pelouse au soleil')).toBeVisible();
 });
 
 test('a summit is found by part of its name, accents left out', async ({ page }) => {

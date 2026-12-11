@@ -16,9 +16,12 @@ const ROUTING_PROFILES: Record<Discipline, string> = {
   mtb: 'mtb',
 };
 
-/** The part of a BRouter answer the app reads: one line. */
+/** The part of a BRouter answer the app reads: one line, and what it adds up to (BRouter writes numbers as text). */
 interface BrouterRoute {
-  features: { geometry: { coordinates: Coord[] } }[];
+  features: {
+    geometry: { coordinates: Coord[] };
+    properties?: { 'track-length'?: string; 'filtered ascend'?: string; 'total-time'?: string };
+  }[];
 }
 
 /** The hardest path the stock hiking profile takes, on the Swiss scale (T3: demanding mountain hiking). */
@@ -64,4 +67,32 @@ export async function routeBetween(
   const line = data.features[0];
   if (!line) throw new Error('BRouter: no route in its answer');
   return line.geometry.coordinates.map(([lng, lat]): LngLat => [lng, lat]);
+}
+
+/** A way between two places by BRouter's own count: metres, metres climbed, seconds. */
+export interface BrouterLink {
+  coords: LngLat[];
+  distance: number;
+  gain: number;
+  duration: number;
+}
+
+// `trekking` is BRouter's touring bike: roads and cycle routes, tracks where they are rideable, hills weighed.
+const LINK_PROFILES = { bike: 'trekking', foot: 'hiking-mountain' };
+
+/** The way from one line of a project to the next, by bike on roads or on foot along paths. */
+export async function linkBetween(a: LngLat, b: LngLat, by: keyof typeof LINK_PROFILES): Promise<BrouterLink> {
+  const data = await getJson<BrouterRoute>(
+    `${BROUTER}?lonlats=${a[0]},${a[1]}|${b[0]},${b[1]}&profile=${LINK_PROFILES[by]}&alternativeidx=0&format=geojson`,
+    { signal: AbortSignal.timeout(30000) },
+  );
+  const line = data.features[0];
+  if (!line) throw new Error('BRouter: no route in its answer');
+  const said = (key: 'track-length' | 'filtered ascend' | 'total-time'): number => Number(line.properties?.[key]) || 0;
+  return {
+    coords: line.geometry.coordinates.map(([lng, lat]): LngLat => [lng, lat]),
+    distance: said('track-length'),
+    gain: said('filtered ascend'),
+    duration: said('total-time'),
+  };
 }

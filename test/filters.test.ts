@@ -5,7 +5,7 @@ import type { DocFilters } from '../web/src/filters.ts';
 import type { Chip } from '../web/src/activities.ts';
 
 const ALL: Chip = { id: 'all', label: 'All', acts: ['skitouring', 'snowshoeing'] };
-const SKI: Chip = { id: 'ski', label: 'Ski touring', acts: ['skitouring'] };
+const SKI: Chip = { id: 'ski', label: 'Ski de rando', acts: ['skitouring'] };
 
 test('every source chosen is no source filter', () => {
   assert.equal(docQuery({ ...NO_FILTERS, src: ['c2c', 'skitour'] }, undefined).src, '');
@@ -31,9 +31,9 @@ test('the filters read as words, the activity first', () => {
   const f: DocFilters = { ...NO_FILTERS, dmin: 500, ski_max: '2.3', asp: ['N', 'NE'], line: true };
   assert.equal(
     describe(SKI, f, scaleOf('ski')),
-    'Ski touring · ↑ 500 m+ · up to 2.3 · facing N, NE · with a line to follow',
+    'Ski de rando · ↑ 500 m+ · jusqu’à 2.3 · orientation N, NE · avec une ligne à suivre',
   );
-  assert.equal(describe(ALL, { ...NO_FILTERS, line: false }, undefined), 'without a line');
+  assert.equal(describe(ALL, { ...NO_FILTERS, line: false }, undefined), 'sans ligne');
   assert.equal(describe(ALL, NO_FILTERS, undefined), '');
 });
 
@@ -41,7 +41,7 @@ test('a grade kept from another activity is not said', () => {
   assert.equal(describe(ALL, { ...NO_FILTERS, ski_max: '2.3' }, undefined), '');
 });
 
-const CLIMB: Chip = { id: 'rock', label: 'Climbing', acts: ['rock_climbing'] };
+const CLIMB: Chip = { id: 'rock', label: 'Escalade', acts: ['rock_climbing'] };
 
 test('the crags are asked with the aspect, altitude and grade of the itineraries, and only the filters set', () => {
   const f: DocFilters = {
@@ -72,7 +72,7 @@ test('the crag filters are said only while climbing', () => {
   const f: DocFilters = { ...NO_FILTERS, styles: ['single', 'bloc'], walk: 10, month: 'jul', rain: true };
   assert.equal(
     describe(CLIMB, f, scaleOf('rock')),
-    'Climbing · Single pitch or Bouldering · ≤ 10 min walk · good in July · sheltered from rain',
+    'Escalade · Couenne ou Bloc · ≤ 10 min de marche · bon en juillet · abrité de la pluie',
   );
-  assert.equal(describe(SKI, f, scaleOf('ski')), 'Ski touring');
+  assert.equal(describe(SKI, f, scaleOf('ski')), 'Ski de rando');
 });

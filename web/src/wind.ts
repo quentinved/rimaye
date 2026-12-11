@@ -1,6 +1,6 @@
 // Wind for take-offs: which wind a launch needs and whether a reading fits it. Pure helpers, no DOM
 // (tested in test/wind.test.ts). Sectors are bit masks over geo.ts ASPECTS, like the terrain filter's.
-import { ASPECTS, haversine } from './geo.ts';
+import { ASPECTS, aspectLabel, haversine } from './geo.ts';
 import type { Aspect, SunPosition } from './geo.ts';
 
 export type Level = 'good' | 'ok' | 'bad' | 'unknown';
@@ -115,17 +115,17 @@ export function siteNamed(typed: string, site: { name: string; city: string; use
   return words.length > 0 && words.every((w) => text.includes(w));
 }
 
-// Mask -> "W–N", "S, W–NW", "any direction". Arcs read clockwise.
+// Mask -> "O–N", "S, O–NO", "toutes directions". Arcs read clockwise.
 export function sectorLabel(mask: number): string {
   mask &= 255;
   if (!mask) return '';
-  if (mask === 255) return 'any direction';
+  if (mask === 255) return 'toutes directions';
   const arcs: string[] = [];
   for (const [i, start] of ASPECTS.entries()) {
     if (!(mask & (1 << i)) || mask & (1 << ((i + 7) % 8))) continue; // an arc starts after a clear sector
     let j = i;
     while (mask & (1 << ((j + 1) % 8))) j = (j + 1) % 8;
-    arcs.push(i === j ? start : `${start}–${ASPECTS[j]}`);
+    arcs.push(i === j ? aspectLabel(start) : `${aspectLabel(start)}–${aspectLabel(ASPECTS[j]!)}`);
   }
   return arcs.join(', ');
 }
@@ -155,21 +155,21 @@ function windSide(w: Wind, ok = 0, nok = 0): Side {
 // Does this wind suit a launch that takes the `ok` sectors and must avoid the `nok` ones? `ok` is marginal.
 // With no known orientation (ok = 0) only strength is judged.
 export function windVerdict(w: Wind | null | undefined, ok = 0, nok = 0): Verdict {
-  if (!w || !Number.isFinite(w.avg)) return { level: 'unknown', label: 'No reading' };
+  if (!w || !Number.isFinite(w.avg)) return { level: 'unknown', label: 'Pas de mesure' };
   const gust = gustOf(w);
-  if (speedClass(w.avg, gust) === 3) return { level: 'bad', label: 'Too strong' };
+  if (speedClass(w.avg, gust) === 3) return { level: 'bad', label: 'Trop fort' };
   const brisk = speedClass(w.avg, gust) === 2;
   const light = w.avg < LIMITS.light;
   const side = windSide(w, ok, nok);
-  if (side === 'calm') return { level: 'good', label: 'Calm' };
+  if (side === 'calm') return { level: 'good', label: 'Calme' };
   // Without the launch's side, a wind that is not calm may as well blow from behind: never green.
-  if (side === 'any') return { level: 'ok', label: brisk ? 'Strong' : 'Side not known' };
+  if (side === 'any') return { level: 'ok', label: brisk ? 'Fort' : 'Orientation inconnue' };
   // Even a breath of tailwind matters on a launch: light and from behind is marginal, not good.
   if (side === 'behind')
-    return light ? { level: 'ok', label: 'Light, wrong side' } : { level: 'bad', label: 'Wrong direction' };
-  if (light) return { level: 'good', label: 'Light' };
-  if (side === 'cross') return { level: 'ok', label: 'Crosswind' };
-  return brisk ? { level: 'ok', label: 'Strong' } : { level: 'good', label: 'Good' };
+    return light ? { level: 'ok', label: 'Faible, mal orienté' } : { level: 'bad', label: 'Mal orienté' };
+  if (light) return { level: 'good', label: 'Faible' };
+  if (side === 'cross') return { level: 'ok', label: 'Vent de travers' };
+  return brisk ? { level: 'ok', label: 'Fort' } : { level: 'good', label: 'Bon' };
 }
 
 // The bearing a set of sectors points to on the whole, or null when they pull apart (N and S) or go all round.
@@ -276,101 +276,137 @@ export function launchCheck(launch: Launch, hour: Hour | null | undefined, sun: 
   const checks: Check[] = [];
   const add = (key: string, title: string, level: Check['level'], text: string, label?: string): void =>
     void checks.push({ key, title, level, text, label });
-  const from = (deg: number): string => (Number.isFinite(deg) ? compass(deg) : '?');
+  const from = (deg: number): string => (Number.isFinite(deg) ? aspectLabel(compass(deg)) : '?');
   const n = Math.round;
-  if (!hour || !Number.isFinite(hour.avg)) return { level: 'unknown', label: 'No forecast', checks };
+  if (!hour || !Number.isFinite(hour.avg)) return { level: 'unknown', label: 'Pas de prévision', checks };
   const gust = gustOf(hour);
   const light = hour.avg < LIMITS.light;
   const gentle = launch.slope != null && launch.slope < 15;
 
   const side = windSide(hour, launch.ok, launch.nok);
-  const axis = launch.site ? 'in this site’s sector' : 'straight up the slope';
-  if (side === 'calm') add('dir', 'Direction', 'good', 'Hardly any wind: where it comes from does not matter');
+  const axis = launch.site ? 'bien orienté pour ce site' : 'dans l’axe de la pente';
+  if (side === 'calm') add('dir', 'Direction', 'good', 'Presque pas de vent\u00a0: sa direction ne compte pas');
   else if (side === 'any')
-    add('dir', 'Direction', 'info', `From the ${from(hour.dir)}. No launch direction known here to compare it with`);
-  else if (side === 'on') add('dir', 'Direction', 'good', `From the ${from(hour.dir)}: ${axis}`);
+    add(
+      'dir',
+      'Direction',
+      'info',
+      `Secteur ${from(hour.dir)}. Aucune orientation de décollage connue ici pour comparer`,
+    );
+  else if (side === 'on') add('dir', 'Direction', 'good', `Secteur ${from(hour.dir)}\u00a0: ${axis}`);
   else if (side === 'cross')
-    add('dir', 'Direction', light ? 'good' : 'ok', `From the ${from(hour.dir)}: across the launch`, 'Crosswind');
+    add('dir', 'Direction', light ? 'good' : 'ok', `Secteur ${from(hour.dir)}\u00a0: de travers`, 'Vent de travers');
   else
     add(
       'dir',
       'Direction',
       light ? 'ok' : 'bad',
-      `From the ${from(hour.dir)}: from behind`,
-      light ? 'Light tailwind' : 'Wrong direction',
+      `Secteur ${from(hour.dir)}\u00a0: vent arrière`,
+      light ? 'Léger vent arrière' : 'Mal orienté',
     );
 
   if (hour.avg > LIMITS.maxAvg)
-    add('speed', 'Strength', 'bad', `${n(hour.avg)} km/h: too strong to launch`, 'Too strong');
+    add('speed', 'Force', 'bad', `${n(hour.avg)} km/h\u00a0: trop fort pour décoller`, 'Trop fort');
   else if (hour.avg > LIMITS.brisk)
-    add('speed', 'Strength', 'ok', `${n(hour.avg)} km/h: strong, the wing comes up hard`, 'Strong wind');
-  else if (!light) add('speed', 'Strength', 'good', `${n(hour.avg)} km/h: easy inflation`);
+    add('speed', 'Force', 'ok', `${n(hour.avg)} km/h\u00a0: fort, la voile monte brutalement`, 'Vent fort');
+  else if (!light) add('speed', 'Force', 'good', `${n(hour.avg)} km/h\u00a0: gonflage facile`);
   else
     add(
       'speed',
-      'Strength',
+      'Force',
       gentle ? 'ok' : 'good',
-      `${n(hour.avg)} km/h: no wind to help, ${gentle ? 'a long run on this gentle slope' : 'a committed run'}`,
-      'No wind on a gentle slope',
+      `${n(hour.avg)} km/h\u00a0: pas de vent pour aider, ${gentle ? 'une longue course sur cette pente douce' : 'une course engagée'}`,
+      'Pas de vent sur une pente douce',
     );
 
-  if (gust > LIMITS.maxGust) add('gust', 'Gusts', 'bad', `${n(gust)} km/h: too strong`, 'Gusts too strong');
+  if (gust > LIMITS.maxGust) add('gust', 'Rafales', 'bad', `${n(gust)} km/h\u00a0: trop fortes`, 'Rafales trop fortes');
   else if (gust > LIMITS.gusty || gust - hour.avg >= 15)
-    add('gust', 'Gusts', 'ok', `${n(gust)} km/h, ${n(gust - hour.avg)} over the average: gusty`, 'Gusty');
-  else add('gust', 'Gusts', 'good', `${n(gust)} km/h: steady`);
+    add(
+      'gust',
+      'Rafales',
+      'ok',
+      `${n(gust)} km/h, ${n(gust - hour.avg)} de plus que la moyenne\u00a0: rafaleux`,
+      'Rafaleux',
+    );
+  else add('gust', 'Rafales', 'good', `${n(gust)} km/h\u00a0: régulier`);
 
   const up = hour.up;
   if (up && Number.isFinite(up.avg)) {
-    const title = `Wind at ${up.alt.toLocaleString('fr-FR')} m`;
+    const title = `Vent à ${up.alt.toLocaleString('fr-FR')} m`;
     // The wind higher up coming from behind the slope spills over the ridge above it: rotor on the launch.
     if (launch.facing != null && up.avg >= 15 && angleBetween(up.dir, launch.facing) > 100)
       add(
         'aloft',
         title,
         up.avg >= 25 ? 'bad' : 'ok',
-        `${from(up.dir)} ${n(up.avg)} km/h, from behind this slope: it sits in the lee, expect rotor`,
-        'Lee side',
+        `${from(up.dir)} ${n(up.avg)} km/h, dans le dos de cette pente\u00a0: elle est sous le vent, rotors probables`,
+        'Sous le vent',
       );
     else if (up.avg > 45)
-      add('aloft', title, 'bad', `${from(up.dir)} ${n(up.avg)} km/h: far too strong up high`, 'Too strong aloft');
+      add(
+        'aloft',
+        title,
+        'bad',
+        `${from(up.dir)} ${n(up.avg)} km/h\u00a0: beaucoup trop fort en altitude`,
+        'Trop fort en altitude',
+      );
     else if (up.avg > 30)
-      add('aloft', title, 'ok', `${from(up.dir)} ${n(up.avg)} km/h: strong up high, rough near ridges`, 'Strong aloft');
-    else add('aloft', title, 'good', `${from(up.dir)} ${n(up.avg)} km/h: quiet up high`);
+      add(
+        'aloft',
+        title,
+        'ok',
+        `${from(up.dir)} ${n(up.avg)} km/h\u00a0: fort en altitude, turbulent près des crêtes`,
+        'Fort en altitude',
+      );
+    else add('aloft', title, 'good', `${from(up.dir)} ${n(up.avg)} km/h\u00a0: calme en altitude`);
   } else if (up)
     // Some models give no wind aloft at all: say what was left out rather than read good without it.
     add(
       'aloft',
-      `Wind at ${up.alt.toLocaleString('fr-FR')} m`,
+      `Vent à ${up.alt.toLocaleString('fr-FR')} m`,
       'info',
-      'Not in this forecast: the lee side is not checked',
+      'Absent de cette prévision\u00a0: le côté sous le vent n’est pas vérifié',
     );
 
   if (!launch.site && launch.slope != null) {
     const deg = `${n(launch.slope)}°`;
     if (launch.slope < 8)
-      add('slope', 'Slope', 'ok', `${deg}: almost flat, you need wind or a steeper edge to run to`, 'Almost flat');
+      add(
+        'slope',
+        'Pente',
+        'ok',
+        `${deg}\u00a0: presque plat, il faut du vent ou une rupture de pente où courir`,
+        'Presque plat',
+      );
     else if (launch.slope < 15)
-      add('slope', 'Slope', 'ok', `${deg}: gentle, a long run before it carries`, 'Gentle slope');
-    else if (launch.slope <= 35) add('slope', 'Slope', 'good', `${deg}: a good launch angle`);
-    else if (launch.slope <= 45) add('slope', 'Slope', 'ok', `${deg}: steep, no stopping once you go`, 'Steep');
-    else add('slope', 'Slope', 'bad', `${deg}: too steep to lay a wing out`, 'Too steep');
+      add('slope', 'Pente', 'ok', `${deg}\u00a0: douce, une longue course avant que ça porte`, 'Pente douce');
+    else if (launch.slope <= 35) add('slope', 'Pente', 'good', `${deg}\u00a0: un bon angle de décollage`);
+    else if (launch.slope <= 45)
+      add('slope', 'Pente', 'ok', `${deg}\u00a0: raide, impossible de s’arrêter une fois lancé`, 'Raide');
+    else add('slope', 'Pente', 'bad', `${deg}\u00a0: trop raide pour étaler une voile`, 'Trop raide');
   }
 
   if (sun) {
-    if (sun.altitude < -6) add('sun', 'Daylight', 'bad', 'Night', 'Night');
+    if (sun.altitude < -6) add('sun', 'Lumière', 'bad', 'Nuit', 'Nuit');
     else if (sun.altitude <= 0)
       add(
         'sun',
-        'Daylight',
+        'Lumière',
         'ok',
-        'Sun below the horizon: little light, and the air drains down the slopes',
-        'Twilight',
+        'Soleil sous l’horizon\u00a0: peu de lumière, et l’air descend le long des pentes',
+        'Crépuscule',
       );
     else if (launch.facing == null || launch.slope == null)
-      add('sun', 'Daylight', 'info', `Sun ${n(sun.altitude)}° high in the ${from(sun.azimuth)}`);
+      add('sun', 'Lumière', 'info', `Soleil à ${n(sun.altitude)}° de hauteur, côté ${from(sun.azimuth)}`);
     else if (sunOnSlope(sun, launch.facing, launch.slope) > 0.15)
-      add('sun', 'Sun on the slope', 'good', 'In the sun: the breeze should come up the slope');
-    else add('sun', 'Sun on the slope', 'info', 'In the shade: cold air drains down it, a light tailwind is likely');
+      add('sun', 'Soleil sur la pente', 'good', 'Au soleil\u00a0: la brise devrait remonter la pente');
+    else
+      add(
+        'sun',
+        'Soleil sur la pente',
+        'info',
+        'À l’ombre\u00a0: l’air froid descend la pente, un léger vent arrière est probable',
+      );
   }
 
   if (Number.isFinite(hour.temp) && Number.isFinite(hour.dew)) {
@@ -379,45 +415,45 @@ export function launchCheck(launch: Launch, hour: Hour | null | undefined, sun: 
     if (hour.temp - hour.dew < 1 && low >= 50)
       add(
         'cloud',
-        'Cloud',
+        'Nuages',
         'bad',
-        `Saturated air and ${n(low)} % low cloud: the launch is likely in the cloud`,
-        'In cloud',
+        `Air saturé et ${n(low)} % de nuages bas\u00a0: le décollage est sans doute dans le nuage`,
+        'Dans le nuage',
       );
     else if (low >= 60 && base - launch.alt < 300)
       add(
         'cloud',
-        'Cloud',
+        'Nuages',
         'ok',
-        `${n(low)} % low cloud, base about ${base.toLocaleString('fr-FR')} m: just above the launch`,
-        'Low cloud',
+        `${n(low)} % de nuages bas, base vers ${base.toLocaleString('fr-FR')} m\u00a0: juste au-dessus du décollage`,
+        'Nuages bas',
       );
     else
       add(
         'cloud',
-        'Cloud',
+        'Nuages',
         'good',
         (hour.cloud || 0) < 10
-          ? 'Clear sky'
-          : `Sky ${n(hour.cloud)} % covered, base about ${base.toLocaleString('fr-FR')} m (estimate)`,
+          ? 'Ciel dégagé'
+          : `Ciel couvert à ${n(hour.cloud)} %, base vers ${base.toLocaleString('fr-FR')} m (estimation)`,
       );
   }
 
   if (hour.rain > 0.2)
-    add('rain', 'Rain, storms', 'bad', `${hour.rain} mm of rain or snow in the hour`, 'Rain or snow');
+    add('rain', 'Pluie, orages', 'bad', `${hour.rain} mm de pluie ou de neige dans l’heure`, 'Pluie ou neige');
   else if (hour.cape > 1500)
-    add('rain', 'Rain, storms', 'bad', 'Very unstable air: storms can build fast', 'Storm risk');
+    add('rain', 'Pluie, orages', 'bad', 'Air très instable\u00a0: des orages peuvent se former vite', 'Risque d’orage');
   else if (hour.cape > 600)
-    add('rain', 'Rain, storms', 'ok', 'Unstable air: showers or storms can build', 'Unstable air');
+    add('rain', 'Pluie, orages', 'ok', 'Air instable\u00a0: averses ou orages possibles', 'Air instable');
   else if (Number.isFinite(hour.rain))
-    add('rain', 'Rain, storms', 'good', Number.isFinite(hour.cape) ? 'Dry and stable' : 'Dry');
+    add('rain', 'Pluie, orages', 'good', Number.isFinite(hour.cape) ? 'Sec et stable' : 'Sec');
 
   if (Number.isFinite(hour.temp))
     add(
       'cold',
-      'Cold',
+      'Froid',
       'info',
-      `${n(hour.temp)} °C at the launch${Number.isFinite(hour.zero) ? `, freezing level ${(n(hour.zero / 100) * 100).toLocaleString('fr-FR')} m` : ''}`,
+      `${n(hour.temp)} °C au décollage${Number.isFinite(hour.zero) ? `, isotherme 0 °C à ${(n(hour.zero / 100) * 100).toLocaleString('fr-FR')} m` : ''}`,
     );
 
   // A steep or gentle slope is a remark on the place, the same at every hour: it does not downgrade an hour
@@ -427,7 +463,7 @@ export function launchCheck(launch: Launch, hour: Hour | null | undefined, sun: 
     (['bad', 'ok', 'good'] as const).find((level) => counts.some((c) => c.level === level)) ?? 'unknown';
   return {
     level: worst,
-    label: worst === 'good' ? 'Good' : (counts.find((c) => c.level === worst)?.label ?? 'No forecast'),
+    label: worst === 'good' ? 'Bon' : (counts.find((c) => c.level === worst)?.label ?? 'Pas de prévision'),
     checks,
   };
 }
@@ -506,6 +542,6 @@ export function daySummary<T extends Wind & { h: number }>(
     gust: Math.max(...rows.map(gustOf)),
     flyable,
     level,
-    label: flyable.length ? `Wind fits ${flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}` : usual,
+    label: flyable.length ? `Vent adapté ${flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}` : usual,
   };
 }

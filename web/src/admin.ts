@@ -77,7 +77,7 @@ export interface Database {
   cards: Partial<Record<string, number>>;
 }
 
-/** What /api/admin answers. */
+/** What /api/board/admin answers. */
 export interface Admin {
   at: string;
   server: { version: string; started: string };
@@ -514,7 +514,7 @@ export function createAdmin(root: HTMLElement): void {
     </header>
     <p class="problem" role="alert" hidden></p>
     <div class="body"><p class="empty">Reading the database…</p></div>
-    <footer class="foot">No sign-in yet: anyone with this address sees this page. It only reads, and counts the feedback without showing it.</footer>`;
+    <footer class="foot">Only the owner sees this page. It only reads, and counts the feedback without showing it.</footer>`;
   const body = root.querySelector<HTMLElement>('.body');
   const updated = root.querySelector<HTMLElement>('.updated');
   const problem = root.querySelector<HTMLElement>('.problem');
@@ -528,7 +528,15 @@ export function createAdmin(root: HTMLElement): void {
     button.disabled = true;
     root.setAttribute('aria-busy', 'true');
     try {
-      const a = await api<Admin>('/api/admin');
+      // Asked first: a stranger is told where the owner signs in, not that the server is down.
+      const { owner } = await api<{ owner: boolean }>('/api/board/session');
+      problem.hidden = true;
+      if (!owner) {
+        body.innerHTML =
+          '<p class="empty">Only the owner reads this page: <a href="/?roadmap=owner">sign in</a>, then come back.</p>';
+        return;
+      }
+      const a = await api<Admin>('/api/board/admin');
       body.innerHTML = page(a, Date.now());
       updated.textContent = `Read at ${new Date(a.at).toLocaleTimeString()}`;
       problem.hidden = true;

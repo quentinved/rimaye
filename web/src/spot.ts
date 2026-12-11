@@ -29,14 +29,23 @@ export interface SpotTools {
 const loadDem = createDemLoader(24);
 const FORMAT = 'versant.coords';
 const FORMATS: [CoordFormat, string][] = [
-  ['deg', 'Degrees'],
+  ['deg', 'Degrés'],
   ['dms', 'DMS'],
   ['utm', 'UTM'],
-  ['swiss', 'Swiss'],
+  ['swiss', 'Suisse'],
 ];
 const SOURCE = 'spot-tools';
 const DAY = 86400000;
-const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const COMPASS = [
+  'au nord',
+  'au nord-est',
+  'à l’est',
+  'au sud-est',
+  'au sud',
+  'au sud-ouest',
+  'à l’ouest',
+  'au nord-ouest',
+];
 
 const key = (p: Spot): string => `${p.source}/${p.id}/${p.lon},${p.lat}`;
 const idle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -228,18 +237,18 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
       deg: 'WGS84',
       dms: 'WGS84',
       utm: 'WGS84',
-      swiss: 'LV95, swisstopo’s formulas, to about a metre',
+      swiss: 'LV95, formules de swisstopo, au mètre près',
     };
     return `<section id="spot-coords" class="spot-coords">
-      <h3>Coordinates <small>${about[format]}</small></h3>
-      <div class="seg small" role="group" aria-label="How coordinates are written">${FORMATS.map(
+      <h3>Coordonnées <small>${about[format]}</small></h3>
+      <div class="seg small" role="group" aria-label="Écriture des coordonnées">${FORMATS.map(
         ([f, label]) =>
           `<button type="button" data-coord-format="${f}" aria-pressed="${f === format}">${label}</button>`,
       ).join('')}</div>
       ${
         text
-          ? `<p class="spot-coord"><code>${escapeHtml(text)}</code><button type="button" class="pill" data-spot-copy>Copy</button></p>`
-          : '<p class="hint">The Swiss grid covers Switzerland and its borders only.</p>'
+          ? `<p class="spot-coord"><code>${escapeHtml(text)}</code><button type="button" class="pill" data-spot-copy>Copier</button></p>`
+          : '<p class="hint">La grille suisse ne couvre que la Suisse et ses frontières.</p>'
       }
     </section>`;
   }
@@ -280,13 +289,13 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
         [90, 'E'],
         [135, 'SE'],
         [180, 'S'],
-        [225, 'SW'],
-        [270, 'W'],
+        [225, 'SO'],
+        [270, 'O'],
       ] as const
     )
       .map(([az, n]) => `<text class="compass" x="${X(az)}" y="${hgt - 4}">${n}</text>`)
       .join('');
-    return `<svg class="skyline" viewBox="0 0 ${w} ${hgt}" role="img" aria-label="The skyline around it from east to west, and the sun’s path that day, its hours marked">
+    return `<svg class="skyline" viewBox="0 0 ${w} ${hgt}" role="img" aria-label="La ligne d’horizon autour, d’est en ouest, et la course du soleil ce jour-là, heure par heure">
       <line class="level" x1="0" x2="${w}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}"/>
       <polygon class="ground" points="0,${hgt - 16} ${ground.join(' ')} ${w},${hgt - 16}"/>
       <polyline class="sun-path" points="${pts(path)}"/>${litParts}${hours}${marks}</svg>`;
@@ -294,7 +303,7 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
 
   // Night, the blue hour, the golden hour and day, with the hours the sun is on the spot beneath.
   function strip(p: Spot, lit: readonly Span[]): string {
-    const NAMES = { night: 'Night', blue: 'Blue hour', golden: 'Golden hour', day: 'Day' } as const;
+    const NAMES = { night: 'Nuit', blue: 'Heure bleue', golden: 'Heure dorée', day: 'Jour' } as const;
     const bands = lightStrip(day, p.lat, p.lon)
       .map(
         (s) =>
@@ -305,28 +314,28 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
       .map(([a, b]) => `<rect class="sunlit" x="${a / 4}" y="14" width="${(b - a) / 4}" height="5"/>`)
       .join('');
     const ticks = [0, 6, 12, 18, 24].map((h) => `<text x="${h * 15}" y="30">${h}</text>`).join('');
-    return `<svg class="light-strip" viewBox="-6 0 372 32" role="img" aria-label="The light through the day, and when the sun is on this spot">${bands}${on}${ticks}</svg>
-      <p class="light-key"><i class="l-night"></i>Night <i class="l-blue"></i>Blue hour <i class="l-golden"></i>Golden hour <i class="l-day"></i>Day <i class="sunlit"></i>Sun here</p>`;
+    return `<svg class="light-strip" viewBox="-6 0 372 32" role="img" aria-label="La lumière au fil de la journée, et quand le soleil éclaire ce point">${bands}${on}${ticks}</svg>
+      <p class="light-key"><i class="l-night"></i>Nuit <i class="l-blue"></i>Heure bleue <i class="l-golden"></i>Heure dorée <i class="l-day"></i>Jour <i class="sunlit"></i>Soleil ici</p>`;
   }
 
   function sunBody(p: Spot): string {
-    if (sky === 'failed') return '<p class="hint">The terrain around it could not be loaded.</p>';
-    if (!sky) return '<p class="hint">Reading the skyline around it…</p>';
+    if (sky === 'failed') return '<p class="hint">Impossible de charger le relief autour.</p>';
+    if (!sky) return '<p class="hint">Lecture de la ligne d’horizon autour…</p>';
     const k = `${key(p)}|${day.toDateString()}`;
     if (sunHtml[0] === k) return sunHtml[1];
     const { lit, flat } = sunOnSpot(sky.horizon, day, p.lat, p.lon);
-    const when = day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const when = day.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
     const [have, could] = [minutes(lit), minutes(flat)];
     const said = !could
-      ? `<b>The sun stays below the horizon on ${when}.</b>`
+      ? `<b>Le ${when}, le soleil reste sous l’horizon.</b>`
       : !have
-        ? `<b>No direct sun here on ${when}</b>: the terrain hides it all day, where a flat horizon would give ${formatDuration(could / 60)}.`
-        : `<b>Sun here on ${when}: ${lit.map(([a, b]) => `${clock(a)}–${clock(b)}`).join(', ')}</b>, ${formatDuration(have / 60)} in all, ${
+        ? `<b>Pas de soleil direct ici le ${when}</b>\u00a0: le relief le cache toute la journée, là où un horizon plat en donnerait ${formatDuration(could / 60)}.`
+        : `<b>Soleil ici le ${when}\u00a0: ${lit.map(([a, b]) => `${clock(a)}–${clock(b)}`).join(', ')}</b>, ${formatDuration(have / 60)} en tout, ${
             Math.abs(could - have) < 1
-              ? 'as long as over a flat horizon'
+              ? 'autant que sur un horizon plat'
               : have < could
-                ? `${formatDuration((could - have) / 60)} less than a flat horizon`
-                : `${formatDuration((have - could) / 60)} more than a flat horizon: from up here one sees past it`
+                ? `${formatDuration((could - have) / 60)} de moins que sur un horizon plat`
+                : `${formatDuration((have - could) / 60)} de plus que sur un horizon plat\u00a0: d’ici, on voit plus loin`
           }.`;
     const html = `<p class="spot-line">${said}</p>${skyline(sky.horizon, p, lit)}${strip(p, lit)}`;
     sunHtml = [k, html];
@@ -335,10 +344,10 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
 
   function sunSection(p: Spot): string {
     return `<section id="spot-sun" class="spot-sun">
-      <h3>Sun here <small>behind the real terrain</small></h3>
+      <h3>Soleil ici <small>derrière le vrai relief</small></h3>
       ${sunBody(p)}
-      <label class="spot-day">Day <input type="date" data-spot-day value="${day.toLocaleDateString('sv')}"></label>
-      <p class="credit">The skyline is read off Mapterhorn’s terrain every 2° out to 80 km, the Earth’s curve and the air’s bending counted; the sun counts from its top edge, as a sunrise does. Trees and buildings are not in it. Times on this device’s clock.</p>
+      <label class="spot-day">Jour <input type="date" data-spot-day value="${day.toLocaleDateString('sv')}"></label>
+      <p class="credit">La ligne d’horizon est lue sur le relief de Mapterhorn tous les 2° jusqu’à 80 km, la courbure de la Terre et la réfraction de l’air comprises\u202f; le soleil compte dès son bord supérieur, comme à son lever. Les arbres et les bâtiments n’y sont pas. Heures à l’horloge de cet appareil.</p>
     </section>`;
   }
 
@@ -349,14 +358,14 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
 
   function measureSection(p: Spot): string {
     return `<details class="fold spot-measure" id="spot-measure"${measureOpen ? ' open' : ''}>
-      <summary>Distance and bearing <small>to a second point</small></summary>
-      <div class="seg small" role="group" aria-label="Measured from">
-        <button type="button" data-measure-from="place" aria-pressed="${!fromMe}">From ${escapeHtml(p.kind === 'coordinates' ? 'this point' : p.name)}</button>
-        <button type="button" data-measure-from="me" aria-pressed="${!!fromMe}">From where I am</button>
+      <summary>Distance et cap <small>vers un second point</small></summary>
+      <div class="seg small" role="group" aria-label="Mesuré depuis">
+        <button type="button" data-measure-from="place" aria-pressed="${!fromMe}">Depuis ${escapeHtml(p.kind === 'coordinates' ? 'ce point' : p.name)}</button>
+        <button type="button" data-measure-from="me" aria-pressed="${!!fromMe}">Depuis ma position</button>
       </div>
-      <label class="sr-only" for="spot-to">To</label>
-      <input id="spot-to" class="spot-to" type="search" data-measure-to value="${escapeHtml(toText)}" placeholder="To: a place, coordinates, or 127°, 850 m" autocomplete="off" spellcheck="false" enterkeyhint="go">
-      <button type="button" class="pill" data-measure-pick>Pick it on the map</button>
+      <label class="sr-only" for="spot-to">Vers</label>
+      <input id="spot-to" class="spot-to" type="search" data-measure-to value="${escapeHtml(toText)}" placeholder="Vers\u00a0: un lieu, des coordonnées, ou 127°, 850 m" autocomplete="off" spellcheck="false" enterkeyhint="go">
+      <button type="button" class="pill" data-measure-pick>Choisir sur la carte</button>
       <div id="spot-measure-out" aria-live="polite">${out}</div>
     </details>`;
   }
@@ -374,24 +383,24 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
     const back = bearing(b, a);
     const dh = tb.e - ta.e;
     const rows: [string, string][] = [
-      ['Distance', `${fmtKm(haversine(a, b))} as the crow flies`],
+      ['Distance', `${fmtKm(haversine(a, b))} à vol d’oiseau`],
       [
-        'Height',
+        'Dénivelé',
         Number.isFinite(dh)
-          ? `${dh >= 0 ? '+' : '−'}${fmtM(Math.abs(dh))}, from ${fmtM(ta.e)} to ${fmtM(tb.e)}`
-          : 'Not known here',
+          ? `${dh >= 0 ? '+' : '−'}${fmtM(Math.abs(dh))}, de ${fmtM(ta.e)} à ${fmtM(tb.e)}`
+          : 'Inconnu ici',
       ],
-      ['Bearing', `${degrees(out1)} true · ${degrees(onCompass(out1))} on a compass`],
-      ['Way back', `${degrees(back)} true · ${degrees(onCompass(back))} on a compass`],
+      ['Cap', `${degrees(out1)} vrai · ${degrees(onCompass(out1))} à la boussole`],
+      ['Cap retour', `${degrees(back)} vrai · ${degrees(onCompass(back))} à la boussole`],
     ];
     const coords = formatCoords(b[1], b[0], format) ?? formatCoords(b[1], b[0], 'deg');
     if (target.placed)
       rows.push([
-        'The point',
-        `${escapeHtml(coords)} <button type="button" class="link" data-measure-open>Open its page</button>`,
+        'Le point',
+        `${escapeHtml(coords)} <button type="button" class="link" data-measure-open>Ouvrir sa page</button>`,
       ]);
     out = `<dl class="stay-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-      <p class="credit">Compass bearings take today’s declination here, ${Math.abs(dec).toFixed(1)}° ${dec >= 0 ? 'east' : 'west'}, from the World Magnetic Model 2025; heights from Mapterhorn’s terrain.</p>`;
+      <p class="credit">Les caps à la boussole tiennent compte de la déclinaison d’aujourd’hui ici, ${Math.abs(dec).toFixed(1)}° ${dec >= 0 ? 'est' : 'ouest'}, d’après le World Magnetic Model 2025\u202f; altitudes d’après le relief de Mapterhorn.</p>`;
     replace('spot-measure-out', `<div id="spot-measure-out" aria-live="polite">${out}</div>`);
     draw([line([a, b]), dot(b)]);
     frame([a, b]);
@@ -413,7 +422,7 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
       target = { at: [c.lon, c.lat], placed: true };
       return measure();
     }
-    out = '<p class="hint">Looking for it…</p>';
+    out = '<p class="hint">Recherche…</p>';
     replace('spot-measure-out', `<div id="spot-measure-out" aria-live="polite">${out}</div>`);
     const [hit] = await findPlaces({
       q: text,
@@ -425,7 +434,7 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
     if (place !== p) return;
     if (!hit) {
       out =
-        '<p class="hint">Nothing by that name in the mountain index. Try coordinates, or a bearing and a distance.</p>';
+        '<p class="hint">Rien de ce nom dans l’index des montagnes. Essaie des coordonnées, ou un cap et une distance.</p>';
       return replace('spot-measure-out', `<div id="spot-measure-out" aria-live="polite">${out}</div>`);
     }
     target = { at: [hit.lon, hit.lat], placed: false };
@@ -444,26 +453,26 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
       const lit = a.body === 'moon' ? Math.round(moonPosition(mid.at, mid.stand[1], mid.stand[0]).lit * 100) : 0;
       const title =
         a.body === 'sun'
-          ? `Sun ${a.rising ? 'rising' : 'setting'} behind it`
-          : `Moon ${a.rising ? 'rising' : 'setting'} behind it, ${lit} % full`;
-      const date = first.at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+          ? `${a.rising ? 'Lever' : 'Coucher'} du soleil derrière le sommet`
+          : `${a.rising ? 'Lever' : 'Coucher'} de lune derrière le sommet, pleine à ${lit} %`;
+      const date = first.at.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
       const top: LngLat = place ? [place.lon, place.lat] : mid.stand;
       return `<button type="button" class="spot-behind-row" data-behind="${i}" aria-pressed="${i === picked}">
         <b>${escapeHtml(title)}</b>
-        <small>${escapeHtml(`${date}, ${timeOf(first.at)}–${timeOf(last.at)} · stand ${fmtKm(Math.min(...ds))} to ${fmtKm(Math.max(...ds))} ${compass(bearing(top, mid.stand))} of it`)}</small>
+        <small>${escapeHtml(`${date}, ${timeOf(first.at)}–${timeOf(last.at)} · place-toi entre ${fmtKm(Math.min(...ds))} et ${fmtKm(Math.max(...ds))} ${compass(bearing(top, mid.stand))} du sommet`)}</small>
       </button>`;
     });
     const body = !behind
       ? ''
       : !list
-        ? '<p class="hint">Working out the next two months…</p>'
+        ? '<p class="hint">Calcul des deux prochains mois…</p>'
         : rows?.length
-          ? `<div class="spot-behind-list">${rows.join('')}</div><p class="hint">Tap one: the line shows where to stand, each spot with its time.</p>`
-          : '<p class="hint">No such moment in the next two months: the ground around is too high, or too flat, to see it from.</p>';
+          ? `<div class="spot-behind-list">${rows.join('')}</div><p class="hint">Touche-en un\u00a0: la ligne montre où te placer, chaque point avec son heure.</p>`
+          : '<p class="hint">Aucun moment de ce genre dans les deux prochains mois\u00a0: le terrain autour est trop haut, ou trop plat, pour le voir.</p>';
     return `<details class="fold spot-behind" id="spot-behind"${behindOpen ? ' open' : ''}>
-      <summary>Sun or full moon behind it <small>where to stand</small></summary>
+      <summary>Soleil ou pleine lune derrière le sommet <small>où te placer</small></summary>
       ${body}
-      <p class="credit">Worked out from Mapterhorn’s terrain within 25 km of the top, the Earth’s curve and the air’s bending counted, the sun and moon placed to a few hundredths of a degree (Meeus). Looked for over the next 3 days for the sun and 2 months for the moon, when they stand 1° to 15° up and the moon is at least 95 % lit, from ground 1 to 25 km away: the middle of the disc right behind the top. Clouds, trees and buildings are not in it.</p>
+      <p class="credit">Calculé d’après le relief de Mapterhorn à moins de 25 km du sommet, la courbure de la Terre et la réfraction de l’air comprises, le soleil et la lune placés à quelques centièmes de degré près (Meeus). Cherché sur les 3 prochains jours pour le soleil et les 2 prochains mois pour la lune, quand ils sont entre 1° et 15° de hauteur et que la lune est éclairée à 95 % au moins, depuis un terrain situé entre 1 et 25 km\u00a0: le centre du disque juste derrière le sommet. Les nuages, les arbres et les bâtiments n’y sont pas.</p>
     </details>`;
   }
 
@@ -475,7 +484,7 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
     if (behind.key !== k || place !== p) return;
     if (!ground) {
       behind = null;
-      toast('The terrain around it could not be loaded.');
+      toast('Impossible de charger le relief autour.');
       return replace('spot-behind', behindSection());
     }
     const top: LngLat = [p.lon, p.lat];
@@ -539,7 +548,7 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
       const text = formatCoords(p.lat, p.lon, format) ?? '';
       if (navigator.clipboard)
         navigator.clipboard.writeText(text).then(
-          () => toast(`Copied ${text}`),
+          () => toast(`Copié\u00a0: ${text}`),
           () => toast(text),
         );
       else toast(text);
@@ -559,13 +568,13 @@ export function createSpotTools(map: MapLibreMap, openAt: (at: LngLat) => void):
           replace('spot-measure', measureSection(p));
           void measure();
         },
-        () => toast('Your position is not available.'),
+        () => toast('Ta position n’est pas disponible.'),
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
       );
     if (closest(e, '#place [data-measure-pick]')) {
       picking = true;
       mapInSight();
-      return toast('Tap the map where the second point is.');
+      return toast('Touche la carte à l’endroit du second point.');
     }
     if (closest(e, '#place [data-measure-open]') && target) return openAt(target.at);
     const row = closest(e, '#place [data-behind]')?.dataset.behind;
