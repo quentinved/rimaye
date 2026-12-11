@@ -67,7 +67,9 @@ svg { width: 100%; height: 100%; display: block; }
   top: 0; left: 0; bottom: 0;
   width: var(--side);
   display: flex; flex-direction: column;
-  overflow: hidden;
+  /* clip, not only hidden: a card brought into view below a phone's folded sheet scrolled the whole frame, the
+     sections bar up to mid-screen. Only the lists inside may scroll. */
+  overflow: hidden; overflow: clip;
   background: var(--panel); border: 0; border-right: 0.5px solid var(--hairline);
   box-shadow: 8px 0 32px rgba(0, 0, 0, 0.28);
   transition: opacity 0.4s, transform 0.4s;
@@ -646,7 +648,7 @@ body.flying .sidebar { transform: translateX(-24px); }
 @media (max-width: 760px), (max-height: 500px) {
   .page-main { display: flex; flex-direction: column; }
   .page-main > .detail-head { order: -1; }
-  .page-main > :not(.detail-head) { margin-bottom: 0; }
+  .page-main > :not(.detail-head, .key-facts) { margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .sheet, .profile, .maplibregl-ctrl-bottom-right, .overlays { transition: none; }
@@ -1000,6 +1002,17 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
   .overlays #wind-now { grid-area: 1 / 3; }
   .overlays .wind-group { min-width: 0; max-width: 100%; }
   .overlays .wind-foot .seg { overflow-x: auto; scrollbar-width: none; }
+  /* Between the search and the sheet there is room for the hour and the slider, not for every setting: the card
+     keeps to that room and scrolls, the settings and the legend each a row a finger slides sideways. */
+  .overlays .wind-bar { flex: 0 1 auto; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; overscroll-behavior: contain; }
+  .overlays .wind-line { display: contents; }
+  .overlays .wind-line b { grid-area: 1 / 2; align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .overlays #wind-now { padding: 6px 10px; font-size: 12.5px; }
+  .overlays .wind-line span { grid-column: 1 / -1; }
+  .overlays :is(.wind-foot, .wind-key, .wind-legend) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .overlays :is(.wind-foot, .wind-key) > * { flex: none; }
+  .overlays .wind-key { align-items: center; }
+  .overlays .wind-scale { width: 220px; }
   .popover {
     position: fixed; z-index: 5; inset: auto 0 0; width: auto; max-height: min(74dvh, 600px);
     padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0;
@@ -1032,7 +1045,6 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
   .sun-line span { white-space: normal; }
   .overlays :is(.wind-line, .wind-group) { flex-wrap: wrap; }
   .overlays .wind-line span { white-space: normal; }
-  .overlays .wind-foot .seg { flex: 0 1 auto; min-width: 0; }
   .overlays .wind-foot .seg button { padding-inline: 6px; }
 }
 
