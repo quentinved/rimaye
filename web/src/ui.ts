@@ -1,6 +1,8 @@
 // Small DOM, formatting and text helpers shared by the views.
 import { mapLinks } from './geo.ts';
 import type { LiveImage } from './types.ts';
+import { distance, height, unitsFor, useUnits } from './units.ts';
+import type { Units } from './units.ts';
 
 // The page's own markup is the contract: a selector that matches nothing is a bug in the page, so `$`
 // promises an element. Say which kind when you need more than an HTMLElement: $<HTMLInputElement>('#q').
@@ -40,6 +42,20 @@ export function writeStored(key: string, value: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+const UNITS = 'versant.units';
+/** Writes the page in the units the visitor chose here, otherwise in those of their browser's language. */
+export function loadUnits(): void {
+  const kept = readStored<string>(UNITS, '');
+  useUnits(kept === 'metric' || kept === 'imperial' ? kept : unitsFor(navigator.language));
+}
+/** Keeps the visitor's units and draws the page again in them. */
+// shortcut: a reload redraws every number at once but reloads the 3D map too, a 'units' event each view redraws on
+// if people switch often.
+export function chooseUnits(u: Units): void {
+  writeStored(UNITS, u);
+  location.reload();
 }
 
 /** Where the panel is a bottom sheet (style.css): a narrow window held upright. A phone turned sideways is too
@@ -112,12 +128,46 @@ export function setUrlParams(change: Record<string, string | null>): void {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 // The toast is a live region that stays in the page, empty when it has nothing to say: a region shown and filled
-// at once is often not read out.
-export function toast(message: string): void {
+// at once is often not read out. An `action` (Annuler...) adds a button and leaves more time to reach it.
+export function toast(message: string, action?: { label: string; run: () => void }): void {
   const el = $('#toast');
   el.textContent = message;
+  if (action) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: action.label });
+    b.addEventListener('click', () => {
+      el.textContent = '';
+      action.run();
+    });
+    el.append(' ', b);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.textContent = ''), 3800);
+  toastTimer = setTimeout(() => (el.textContent = ''), action ? 8000 : 3800);
+}
+
+/** Shows the `data-tip` of what is tapped (a word of Fly, a grade on a card) under it, until the next tap anywhere.
+ *  The tap is the tip's only: a grade's tip opens no card. Once per page. */
+export function tapTips(): void {
+  const bubble = Object.assign(document.createElement('div'), { className: 'term-tip', hidden: true });
+  bubble.setAttribute('role', 'tooltip');
+  document.body.append(bubble);
+  let tipFor: Element | null = null;
+  document.addEventListener(
+    'click',
+    (e) => {
+      const word = closest(e, '[data-tip]');
+      bubble.hidden = !word || word === tipFor;
+      tipFor = bubble.hidden ? null : word;
+      if (!word) return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (bubble.hidden) return;
+      bubble.textContent = word.dataset.tip ?? '';
+      const r = word.getBoundingClientRect();
+      bubble.style.left = `${Math.max(8, Math.min(r.left, innerWidth - bubble.offsetWidth - 8))}px`;
+      bubble.style.top = `${r.bottom + 6}px`;
+    },
+    { capture: true },
+  );
 }
 
 /** Closes a modal dialog on a click on its backdrop: pressed and released outside its box. A click in its own
@@ -233,9 +283,10 @@ export function parkingRow(
     <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Plans</a></div>`;
 }
 
-export const fmtKm = (m: number): string =>
-  m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
-export const fmtM = (m: number): string => `${Math.round(m).toLocaleString('fr-FR')} m`;
+/** A distance given in metres, in the visitor's units. */
+export const fmtKm = (m: number): string => distance(m);
+/** A height, a climb or a descent given in metres, in the visitor's units. */
+export const fmtM = (m: number): string => height(m);
 
 export function fmtDate(iso: string | null | undefined, { year = 'auto' }: { year?: 'auto' | 'always' } = {}): string {
   if (!iso) return '';
@@ -330,6 +381,23 @@ export const ICON = {
     '<path d="M3 9h10.5a2.75 2.75 0 1 0-2.6-3.6M3 13h15a2.75 2.75 0 1 1-2.6 3.6M3 17h6.5a2.25 2.25 0 1 1-2.1 3"/>',
   ),
   search: path('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
+  // The disciplines, as the Lines card names them.
+  hike: path(
+    '<circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8 10 14l3 2.5 1 4.5M10 14l-2.5 7M12.5 8l2.5 3.5 3 1M11 9.5 7.5 12M18.5 11v10"/>',
+  ),
+  mtb: path(
+    '<circle cx="6" cy="16.5" r="3.5"/><circle cx="18" cy="16.5" r="3.5"/><path d="m6 16.5 4-7h6l2 7M10 9.5l3 7H6M15 6h2.5L16 9.5"/>',
+  ),
+  alpine: path('<path d="m2.5 20.5 6.5-11 3 4.5 3.5-6.5 6 13h-19Z"/><path d="M15.5 7.5V3l3.5 1.25-3.5 1.25"/>'),
+  rock: path(
+    '<rect x="6.5" y="3" width="10" height="18" rx="5" transform="rotate(12 11.5 12)"/><path d="m10.5 7.5-1.5 7"/>',
+  ),
+  ferrata: path(
+    '<path d="M7 3v18M17 3v18M7 7.5h10M7 12h10M7 16.5h10"/><path d="M3 5.5c3 1 5 1 8 0s5-1 10 .5" stroke-dasharray="0.1 2.6"/>',
+  ),
+  ski: path('<path d="M5.5 3.5 19 20.5M18.5 3.5 5 20.5"/><path d="M4 5l1.5-1.5L7 4.5M20 5l-1.5-1.5L17 4.5M9 14.5h6"/>'),
+  snowshoe: path('<ellipse cx="12" cy="12" rx="5.5" ry="9"/><path d="M8.5 8.5h7M7 12.5h10M8.5 16.5h7M12 3v18"/>'),
+  ice: path('<path d="M3 4h18"/><path d="m5.5 4 1.5 9 1.5-9M10.5 4l1.5 14 1.5-14M15.5 4l1.5 7 1.5-7"/>'),
   clock: path('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   ascent: path('<path d="M4 18h5l4-6 3 2 4-8"/><path d="M16.5 6H20v3.5"/>'),
   ruler: path('<path d="M3.5 15.5 15.5 3.5l5 5-12 12-5-5Z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>'),
@@ -377,6 +445,7 @@ export const ICON = {
   photo: path(
     '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/>',
   ),
+  camera: path('<path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.2"/>'),
   pen: path('<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20Z"/><path d="m14.5 6 3 3"/>'),
   report: path('<path d="M6 3.5h8.5L18 7v13.5H6v-17Z"/><path d="M9 11h6M9 14.5h6M9 18h3.5"/>'),
   message: path(
@@ -482,6 +551,10 @@ function sanitizeHtml(html: string): string {
             : clean(n);
           continue;
         }
+        if (tag === 'table') {
+          out += `<table${isPitches(n) ? ' class="pitches"' : ''}>${clean(n)}</table>`;
+          continue;
+        }
         // A pitch table spans a row across its columns ("traverse the ledges..."): without colspan the text
         // lands in the first column and widens it. Written back as a number, never as the source's text.
         const span = tag === 'td' || tag === 'th' ? Number(n.getAttribute('colspan')) : 0;
@@ -491,6 +564,14 @@ function sanitizeHtml(html: string): string {
     return out;
   };
   return clean(doc.body);
+}
+
+// A climb's pitches: every row opens on its number ("L3"), or is one cell across them all ("traverse the
+// ledges..."). Drawn as a topo (style.css .pitches), not as a grid of columns.
+function isPitches(table: Element): boolean {
+  const rows = [...table.querySelectorAll('tr')];
+  const numbered = rows.filter((r) => /^L\d+$/.test(r.cells[0]?.textContent.trim() ?? ''));
+  return numbered.length >= 2 && rows.every((r) => numbered.includes(r) || r.cells.length === 1);
 }
 
 export const renderText = (src: string | null | undefined): string =>
@@ -510,24 +591,40 @@ export function renderMarkdown(src: string | null | undefined): string {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  const out: (string | string[])[] = [];
+  const out: (string | string[] | { pitches: string[] })[] = [];
   let list: string[] | null = null;
+  let pitches: { pitches: string[] } | null = null; // the L# lines in a row, as one topo
   for (const raw of s.split(/\n/)) {
     const line = raw.trimEnd();
     const item = /^\s*[-*]\s+(.*)/.exec(line)?.[1];
     const pitch = /^\s*L#\s*\|?\s*(.*)/.exec(line)?.[1]; // a pitch of a climb: "L# | 5c | 30 m"
     const head = /^#{1,6}\s*(.*)/.exec(line)?.[1];
-    const entry = item ?? pitch?.replace(/\s*\|\s*/g, ' · ');
-    if (entry !== undefined) {
+    if (pitch !== undefined) {
+      if (!pitches) out.push((pitches = { pitches: [] }));
+      const cells = pitch.split(/\s*\|\s*/).map((c) => `<td>${c}</td>`);
+      pitches.pitches.push(`<tr><td>L${pitches.pitches.length + 1}</td>${cells.join('')}</tr>`);
+      list = null;
+      continue;
+    }
+    pitches = null;
+    if (item !== undefined) {
       if (!list) out.push((list = []));
-      list.push(entry);
+      list.push(item);
       continue;
     }
     list = null;
     if (head !== undefined) out.push(`<h4>${head}</h4>`);
     else if (line.trim()) out.push(`<p>${line}</p>`);
   }
-  return out.map((b) => (Array.isArray(b) ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>` : b)).join('');
+  return out
+    .map((b) =>
+      typeof b === 'string'
+        ? b
+        : Array.isArray(b)
+          ? `<ul>${b.map((li) => `<li>${li}</li>`).join('')}</ul>`
+          : `<table class="pitches"><tbody>${b.pitches.join('')}</tbody></table>`,
+    )
+    .join('');
 }
 
 // Where an itinerary comes from, as the source's own icon (their licences ask for visible credit).

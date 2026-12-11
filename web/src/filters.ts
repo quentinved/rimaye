@@ -1,6 +1,7 @@
 // The Filters sheet over the Explore lists: ascent, top altitude, aspect, source, line to follow, max difficulty,
 // which lists, and how far back. Kept in prefs, sent to /api under the names they have here.
 import { $, $$, closest, dualRange, escapeHtml, sourceBadge } from './ui.ts';
+import { heightOf, heightUnit } from './units.ts';
 import { ASPECTS, aspectLabel, formatRange } from './geo.ts';
 import type { Chip } from './activities.ts';
 import { checked, input, popover, toggleChips, valueOf } from './controls.ts';
@@ -238,13 +239,18 @@ export function docQuery(f: DocFilters, s: Scale | undefined): DocQuery {
   };
 }
 
+// shortcut: the sliders move in 100 m steps, written in feet for imperial readers (328 ft, 656 ft), steps of
+// round feet if those readers find them odd.
+const heights = (a: number | null | undefined, b: number | null | undefined): string =>
+  formatRange(a, b, ` ${heightUnit()}`, (v) => Math.round(heightOf(v)).toLocaleString('fr-FR'));
+
 /** What an activity and its filters keep, in words: "Ski de rando · ↑ jusqu’à 1 000 m · jusqu’à 2.3". */
 export function describe(c: Chip, f: DocFilters, s: Scale | undefined): string {
   const grade = s && f[s.param];
   return [
     c.id !== 'all' && c.label,
-    (f.dmin ?? f.dmax) != null && `↑ ${formatRange(f.dmin, f.dmax, ' m')}`,
-    (f.emin ?? f.emax) != null && `▲ ${formatRange(f.emin, f.emax, ' m')}`,
+    (f.dmin ?? f.dmax) != null && `↑ ${heights(f.dmin, f.dmax)}`,
+    (f.emin ?? f.emax) != null && `▲ ${heights(f.emin, f.emax)}`,
     grade && `jusqu’à ${grade}`,
     f.asp.length > 0 && `orientation ${f.asp.map(aspectLabel).join(', ')}`,
     f.line != null && (f.line ? 'avec une ligne à suivre' : 'sans ligne'),
@@ -355,8 +361,8 @@ export function createFilters({ prefs, save, chip, onChange }: FiltersOptions): 
     input('#show-routes').checked = prefs.routes;
     input('#show-outings').checked = prefs.outings;
     $$('[data-line]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.line === String(f.line ?? ''))));
-    $('#f-ascent-value').textContent = formatRange(f.dmin, f.dmax, ' m');
-    $('#f-top-value').textContent = formatRange(f.emin, f.emax, ' m');
+    $('#f-ascent-value').textContent = heights(f.dmin, f.dmax);
+    $('#f-top-value').textContent = heights(f.emin, f.emax);
     const s = scale();
     $('#f-crag').hidden = !forCrags(s);
     setStyles(f.styles);

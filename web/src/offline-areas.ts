@@ -56,11 +56,10 @@ export interface OfflineAreas {
   render(): void;
 }
 
-/** The Offline section of the Saved tab, the map tool that opens it and the "offline" badge. `show`: opens the
- *  Saved tab. */
-export function createOfflineAreas(map: MapLibreMap, { show }: { show: () => void }): OfflineAreas {
+/** The Offline section of the Saved tab and the "offline" badge. The map's Offline tool is the iPhone app's own
+ *  (dock.ts): a browser keeps its areas from Saved. */
+export function createOfflineAreas(map: MapLibreMap): OfflineAreas {
   const box = $('#offline');
-  const tool = $('.tool-dock [data-tool="offline"]');
   let areas = readStored<Area[]>(STORE, []);
   /** What the map shows, while its size is weighed before a download. */
   let plan: { bounds: Bounds; free: number | null } | null = null;
@@ -96,7 +95,6 @@ export function createOfflineAreas(map: MapLibreMap, { show }: { show: () => voi
         if (r) return void r.unregister();
         for (const c of await caches.keys()) if (c.startsWith('shell-')) await caches.delete(c);
       });
-    tool.hidden = false;
   } else if (navigator.userAgent.includes('VersantApp/')) {
     box.closest('section')?.querySelector('.offline-title')?.remove();
     box.remove();
@@ -301,10 +299,7 @@ export function createOfflineAreas(map: MapLibreMap, { show }: { show: () => voi
     const area = areas.find(
       (a) => a.id === (b?.dataset.offlineSee ?? b?.dataset.offlineResume ?? b?.dataset.offlineRemove),
     );
-    if (closest(e, '.tool-dock [data-tool="offline"]')) {
-      show();
-      void prepare().then(() => box.scrollIntoView({ block: 'nearest' }));
-    } else if (!b) return;
+    if (!b) return;
     else if (b.dataset.offline === 'plan') void prepare();
     else if (b.dataset.offline === 'cancel') {
       plan = null;

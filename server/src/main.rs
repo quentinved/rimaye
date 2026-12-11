@@ -17,15 +17,19 @@ mod brouter;
 mod c2c;
 mod climbingaway;
 mod ffvl;
+mod foto_webcam;
 mod geo;
 mod hikefly;
 mod open_meteo;
+mod osm;
 mod plan;
 mod season;
 mod skitour;
 mod store;
 mod trips;
 mod trust;
+mod webcams;
+mod windy;
 mod wish;
 
 use anyhow::{Result, bail};
@@ -74,6 +78,10 @@ enum Cmd {
         /// Anthropic's API. The functional tests give the address of a fake one.
         #[arg(long, env = "VERSANT_ANTHROPIC_API", default_value = anthropic::API)]
         anthropic_api: String,
+        /// The key of Windy's Webcams API (api.windy.com/keys, free plan). Without it the Photos tool shows
+        /// foto-webcam.eu's cameras and OpenStreetMap's webcam links, none of Windy's.
+        #[arg(long, env = "WINDY_WEBCAMS_KEY", hide_env_values = true)]
+        windy_key: Option<String>,
     },
     /// Import or refresh itineraries.
     Sync {
@@ -188,10 +196,14 @@ async fn main() -> Result<()> {
 
     let c2c = c2c::Client::new(&cli.c2c_api)?;
     match cli.cmd {
-        Cmd::Serve { addr, web, owner_token, anthropic_key, anthropic_api } => {
+        Cmd::Serve { addr, web, owner_token, anthropic_key, anthropic_api, windy_key } => {
             let key = anthropic_key.filter(|k| !k.is_empty());
             let model = key.map(|k| anthropic::Client::new(&anthropic_api, k)).transpose()?;
-            api::serve(pool, addr, &web, owner_token, c2c, model).await
+            let windy = windy_key.filter(|k| !k.is_empty());
+            if windy.is_none() {
+                info!("WINDY_WEBCAMS_KEY is not set: Windy's webcams are left out");
+            }
+            api::serve(pool, addr, &web, owner_token, c2c, model, windy).await
         }
         Cmd::Sync { job } => sync(&pool, &c2c, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
     }
@@ -261,6 +273,7 @@ async fn run_job(
                 step("waypoints", run_waypoints(pool, c).await);
             }
             step("lines", run_lines(pool, c, lines_minutes).await);
+            step("recheck", run_recheck(pool, c).await);
             step("crags", run_crags(pool, c, CRON_CRAG_MINUTES).await);
             step("climbingaway", run_climbingaway(pool, CRON_CRAG_MINUTES).await);
             step("seasons", run_seasons(pool, c, CRON_SEASON_MINUTES).await);
@@ -287,6 +300,12 @@ async fn run_waypoints(pool: &PgPool, c: &c2c::Client) -> Result<()> {
 async fn run_lines(pool: &PgPool, c: &c2c::Client, minutes: u64) -> Result<()> {
     let n = c2c::sync_lines(pool, c, Duration::from_secs(minutes * 60)).await?;
     info!(fetched = n, "lines done");
+    Ok(())
+}
+
+async fn run_recheck(pool: &PgPool, c: &c2c::Client) -> Result<()> {
+    let (asked, gone) = c2c::recheck(pool, c, Duration::from_mins(5)).await?;
+    info!(asked, gone, "documents asked again");
     Ok(())
 }
 

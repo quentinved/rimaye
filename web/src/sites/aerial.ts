@@ -2,8 +2,9 @@
 // each over its own country. MapLibre draws them (the style in map.ts); the terrain worker reads the same tiles back,
 // from the browser's cache, to comb the photo across the walls (geo.ts wallRGBA) and to end the winter snow on what
 // the photo shows (winterRGBA).
-// - Esri World Imagery: credit "Esri, Maxar, Earthstar Geographics".
-//   shortcut: Esri World Imagery is fine for a prototype; going public needs an imagery licence.
+// - Esri World Imagery, through an ArcGIS Location Platform key: 2 million tiles a month free; with pay-as-you-go
+//   left off, past that the photo stops rather than costs. Esri's terms ask for "Powered by Esri" and the
+//   service's own list of sources on the map.
 // - swisstopo SWISSIMAGE, 10 cm, also its border area: open data since 2021, credit "© swisstopo".
 // - basemap.at orthophoto, 30 cm: CC BY 4.0, credit "basemap.at". It paints the land beyond Austria white.
 // - IGN orthophotos, 20–50 cm: Licence Ouverte Etalab 2.0, credit "© IGN". Beyond France it answers up to zoom 12
@@ -30,10 +31,17 @@ export interface Aerial {
   blank?: 'white pixels' | 'pure white';
 }
 
+// Put in by the build (build.ts) from ARCGIS_KEY: the page that shows the map carries it, git never does.
+// The service worker and the tests are built without it, and only need the other sites here.
+declare const ARCGIS_KEY: string | undefined;
+const arcgisKey = typeof ARCGIS_KEY === 'string' ? ARCGIS_KEY : '';
 export const ESRI: Aerial = {
-  tiles: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  tiles: `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${arcgisKey}`,
   maxzoom: 19,
 };
+/** The service's own credit line (its copyrightText, December 2026). */
+export const ESRI_SOURCES =
+  'Esri, Vantor, GeoEye, Earthstar Geographics, CNES/Airbus DS, USDA, USGS, AeroGRID, IGN, and the GIS User Community';
 export const SWISSIMAGE: Aerial = {
   tiles: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
   bounds: SWITZERLAND,

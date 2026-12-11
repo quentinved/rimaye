@@ -16,6 +16,9 @@ import { flyingSites } from './sites/ffvl.ts';
 import type { FfvlSite } from './sites/ffvl.ts';
 import { openMeteoForecast } from './sites/open-meteo.ts';
 import type { Forecast, Series } from './sites/open-meteo.ts';
+import { forecastsAt, levelsAt } from './safety.ts';
+import { FRESH, bestDay, dayName, daySignals, defaultWhen, freshOuting, outlookLine, whenDates } from './outlook.ts';
+import type { Ground, Signals, When } from './outlook.ts';
 import {
   $,
   CONDITIONS,
@@ -32,7 +35,9 @@ import {
   toast,
   writeStored,
 } from './ui.ts';
+import { speed, speedOf } from './units.ts';
 import type { DocCard, DocRef, Place } from './types.ts';
+import type { Weather } from './safety.ts';
 import { dayOf } from './nights.ts';
 import type { Open } from './nights.ts';
 import { planTrips, stretch } from './trips.ts';
@@ -47,6 +52,8 @@ export interface Activity {
   name: string;
   /** The Camptocamp activities it stands for; none for flying. */
   acts: string[];
+  /** What the forecast is judged for. */
+  ground: Ground;
   /** The grades the hardest is picked from, easiest first, with the API parameter that filters by them. No
    *  scale: the four steps of difficulty.ts, judged here. */
   scale: Scale | null;
@@ -63,21 +70,36 @@ function cut(id: string, from: string, to: string): Scale | null {
 }
 
 export const ACTIVITIES: readonly [Activity, ...Activity[]] = [
-  { id: 'hiking', name: 'Randonnée', acts: ['hiking'], scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
-  { id: 'ski', name: 'Ski de rando', acts: ['skitouring'], scale: cut('ski', '1.1', '5.6'), cap: '3.1' },
-  { id: 'rock', name: 'Escalade', acts: ['rock_climbing'], scale: cut('rock', '3a', '8c+'), cap: '6a' },
+  { id: 'hiking', name: 'Randonnée', acts: ['hiking'], ground: 'other', scale: cut('hiking', 'T1', 'T6'), cap: 'T3' },
+  {
+    id: 'ski',
+    name: 'Ski de rando',
+    acts: ['skitouring'],
+    ground: 'snow',
+    scale: cut('ski', '1.1', '5.6'),
+    cap: '3.1',
+  },
+  { id: 'rock', name: 'Escalade', acts: ['rock_climbing'], ground: 'rock', scale: cut('rock', '3a', '8c+'), cap: '6a' },
   {
     id: 'alpine',
     name: 'Alpinisme',
     acts: ['mountain_climbing', 'snow_ice_mixed'],
+    ground: 'snow',
     scale: cut('alpine', 'F', 'ED+'),
     cap: 'AD',
   },
-  { id: 'ferrata', name: 'Via ferrata', acts: ['via_ferrata'], scale: null, cap: DIFFICULTY[2].label },
-  { id: 'fly', name: 'Parapente', acts: [], scale: null, cap: '', fly: true },
-  { id: 'snowshoe', name: 'Raquettes', acts: ['snowshoeing'], scale: null, cap: DIFFICULTY[2].label },
-  { id: 'ice', name: 'Cascade de glace', acts: ['ice_climbing'], scale: null, cap: DIFFICULTY[2].label },
-  { id: 'mtb', name: 'VTT', acts: ['mountain_biking'], scale: null, cap: DIFFICULTY[2].label },
+  { id: 'ferrata', name: 'Via ferrata', acts: ['via_ferrata'], ground: 'rock', scale: null, cap: DIFFICULTY[2].label },
+  { id: 'fly', name: 'Parapente', acts: [], ground: 'other', scale: null, cap: '', fly: true },
+  { id: 'snowshoe', name: 'Raquettes', acts: ['snowshoeing'], ground: 'snow', scale: null, cap: DIFFICULTY[2].label },
+  {
+    id: 'ice',
+    name: 'Cascade de glace',
+    acts: ['ice_climbing'],
+    ground: 'snow',
+    scale: null,
+    cap: DIFFICULTY[2].label,
+  },
+  { id: 'mtb', name: 'VTT', acts: ['mountain_biking'], ground: 'other', scale: null, cap: DIFFICULTY[2].label },
 ];
 
 export const gradesOf = (a: Activity): readonly string[] => a.scale?.values ?? STEPS;
@@ -147,6 +169,8 @@ export interface Ask {
   area: Area;
   /** YYYY-MM-DD. */
   today: string;
+  /** The days asked, YYYY-MM-DD; none for a month. */
+  dates?: string[];
   /** More than one: a trip with nights in huts. */
   days?: number;
 }
@@ -161,6 +185,8 @@ export interface Idea {
   /** Its grade on the scale asked; '' when its page gives none there. */
   grade: string;
   score: number;
+  /** What the day asked looks like there, its best day for a weekend; none for a month. */
+  outlook?: Signals;
 }
 
 /** A route's grade on an activity's scale: the part of its headline grade ("2.3 · PD+") on it, or the step of
@@ -236,6 +262,35 @@ export function seasonNote(doc: IdeaDoc, month: number | null): string {
   if (k === n) return `Ses ${n} sorties racontées ont toutes eu lieu vers ${name}.`;
   if (k) return `${k} de ses ${n} sorties racontées ${k === 1 ? 'a' : 'ont'} eu lieu vers ${name}.`;
   return `Aucune de ses ${n} sorties racontées n’a eu lieu vers ${name}.`;
+}
+
+/** How many of the best routes get a forecast: one Open-Meteo call. */
+export const POOL = 40;
+
+/** The ranking with the day asked taken in: the POOL best routes, each with its forecast (`weather`, in the same
+ *  order) and today's avalanche danger (`levels`), and the freshest outing on it or nearby among `docs`, go up or
+ *  down by how good their best day looks (outlook.ts); the rest follow as they were. */
+export function withOutlook(
+  ranked: readonly Idea[],
+  docs: readonly IdeaDoc[],
+  ask: Ask,
+  weather: readonly (Weather | null)[],
+  levels: readonly (number | null)[],
+): Idea[] {
+  const dates = ask.dates ?? [];
+  if (!dates.length) return [...ranked];
+  const judged = ranked.slice(0, POOL).map((p, i): Idea => {
+    const outing = freshOuting(p.doc, docs, ask.today);
+    const days = daySignals(weather[i] ?? null, dates, ask.today).map((d): Signals => ({
+      ...d,
+      danger: levels[i] ?? null,
+      outing,
+    }));
+    const best = bestDay(days, ask.activity.ground);
+    return { ...p, outlook: days[best.at], score: p.score + best.score };
+  });
+  judged.sort((a, b) => Number(!a.grade) - Number(!b.grade) || b.score - a.score);
+  return [...judged, ...ranked.slice(POOL)];
 }
 
 /** The next pick to show: the best not seen yet, a kilometre or more from those on screen, so that five picks
@@ -337,7 +392,7 @@ export function rankTakeoffs(
 export function whyTakeoff(p: FlyIdea, when: string): string {
   const d = p.day;
   if (!d) return `Il ne reste aucune heure de prévision ${when} entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h.`;
-  const wind = `${Math.round(d.min)} à ${Math.round(d.max)} km/h, rafales à ${Math.round(d.gust)}`;
+  const wind = `${speedOf(d.min)} à ${speed(d.max)}, rafales à ${speedOf(d.gust)}`;
   if (d.level === 'good')
     return `Le vent prévu lui convient ${when} ${d.flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}\u00a0: ${wind}.`;
   if (d.level === 'ok') return `Le vent prévu est limite ici ${when} (${d.label.toLowerCase()})\u00a0: ${wind}.`;
@@ -409,6 +464,10 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   const monthSelect = $<HTMLSelectElement>('#ideas-month');
   const radiusInput = $<HTMLInputElement>('#ideas-km');
   const picksEl = $('#ideas-picks');
+  // shortcut: the climb chips and the radius keep their metric steps, written in feet and miles for imperial
+  // readers (1 640 ft, 31 mi), round imperial steps if those readers find them odd.
+  for (const b of root.querySelectorAll<HTMLElement>('[data-up]'))
+    if (b.dataset.up) b.textContent = fmtM(+b.dataset.up);
 
   const stored = readStored<Partial<Stored>>(STORE, {});
   const caps: Record<string, string> = { ...stored.caps };
@@ -425,7 +484,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   let litTrip: string | null = null;
   // Most ascent in metres, '' for any.
   let up = '';
-  let tomorrow = false;
+  // The day asked; "month" plans for a month, with no forecast.
+  let when: When | 'month' = defaultWhen(new Date());
   // The handle's side of the circle: where it was last let go.
   let bearing = 90;
   let region: (Area & { id: string }) | null = null;
@@ -485,20 +545,20 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         ? region
           ? (region.name ?? '')
           : 'choisis une région'
-        : `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
+        : `à moins de ${fmtKm(km * 1000)}${where === 'me' ? ' de toi' : ''}`;
     const parts = activity.fly
-      ? [tomorrow ? 'Demain' : 'Aujourd’hui', around]
+      ? [around]
       : [
           `Jusqu’à ${$('#ideas-cap-value').textContent ?? ''}`,
-          monthSelect.selectedOptions[0]?.textContent ?? '',
+          when === 'month' ? (monthSelect.selectedOptions[0]?.textContent ?? '') : '',
           daysOf(activity) > 1
             ? `${days} jours, nuits en refuge`
             : up
-              ? `${up} m de dénivelé au plus`
+              ? `${fmtM(Number(up))} de dénivelé au plus`
               : 'dénivelé indifférent',
           around,
         ];
-    $('#ideas-summary').textContent = parts.join(' · ');
+    $('#ideas-summary').textContent = parts.filter(Boolean).join(' · ');
   }
 
   function showCap(): void {
@@ -508,7 +568,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   }
 
   function showKm(): void {
-    $('#ideas-km-value').textContent = `${km} km`;
+    $('#ideas-km-value').textContent = fmtKm(km * 1000);
     track(radiusInput);
     summarize();
   }
@@ -519,13 +579,16 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     capInput.max = String(grades.length - 1);
     capInput.value = String(grades.indexOf(capOf(activity)));
     showCap();
-    $('#ideas-cap-row').hidden = $('#ideas-month-row').hidden = $('#ideas-up-row').hidden = !!activity.fly;
+    $('#ideas-cap-row').hidden = $('#ideas-up-row').hidden = !!activity.fly;
+    // Flying is judged on the forecast wind alone: no month without one.
+    if (activity.fly && when === 'month') when = defaultWhen(new Date());
+    $('#ideas-month-row').hidden = when !== 'month';
+    press('[data-when]', (b) => b.dataset.when === when);
+    for (const b of root.querySelectorAll<HTMLElement>('[data-when="month"]')) b.hidden = !!activity.fly;
     // A trip's days are each one route's share: the ascent asked of a day out does not apply.
     if (daysOf(activity) > 1) $('#ideas-up-row').hidden = true;
     $('#ideas-days-row').hidden = !TRIPS.has(activity.id);
     press('[data-days]', (b) => b.dataset.days === String(days));
-    $('#ideas-day-row').hidden = !activity.fly;
-    press('[data-day]', (b) => b.dataset.day === (tomorrow ? '1' : '0'));
     press('[data-up]', (b) => b.dataset.up === up);
     press('[data-where]', (b) => b.dataset.where === where);
     radiusInput.value = String(km);
@@ -698,7 +761,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     // While it is dragged the handle stays under the finger; it snaps onto the circle once let go.
     if (!sizing) handle?.setLngLat(handleAt(center));
     const label = handle?.getElement().querySelector('b');
-    if (label) label.textContent = `${km} km`;
+    if (label) label.textContent = fmtKm(km * 1000);
   }
 
   /** A first circle fits the map: about a third of the way to its edge. */
@@ -779,14 +842,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   function askNow(): Ask | null {
     const a = area();
     if (!a) return null;
-    return {
-      activity,
-      cap: capOf(activity),
-      month: monthSelect.value ? Number(monthSelect.value) : null,
-      area: a,
-      today: today(),
-      days: daysOf(activity),
-    };
+    const dates = when === 'month' ? [] : whenDates(when, new Date());
+    const month = dates[0] ? Number(dates[0].slice(5, 7)) : monthSelect.value ? Number(monthSelect.value) : null;
+    return { activity, cap: capOf(activity), month, area: a, today: today(), dates, days: daysOf(activity) };
   }
 
   async function ask(): Promise<void> {
@@ -837,7 +895,14 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       },
       signal,
     );
-    return rankIdeas(docs, q);
+    const ranked = rankIdeas(docs, q);
+    if (!q.dates?.length) return ranked;
+    const pool = ranked.slice(0, POOL);
+    const [weather, levels] = await Promise.all([
+      forecastsAt(pool.map((p) => ({ lat: p.at[1], lon: p.at[0], alt: p.doc.elevation_max }))),
+      q.activity.ground === 'snow' ? levelsAt(pool.map((p) => p.at)).catch(() => []) : [],
+    ]);
+    return withOutlook(ranked, docs, q, weather, levels);
   }
 
   async function tripsFor(q: Ask, signal: AbortSignal): Promise<Trip[]> {
@@ -851,8 +916,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       },
       signal,
     );
-    // The huts are judged in the middle of the month asked, or today.
-    const day = q.month ? q.month * 100 + 15 : dayOf(new Date());
+    // The huts are judged on the first day asked, or in the middle of the month asked.
+    const first = q.dates?.[0];
+    const day = first ? dayOf(new Date(`${first}T12:00:00`)) : q.month ? q.month * 100 + 15 : dayOf(new Date());
     return planTrips(parts, q.days ?? 2, day, (s) => inArea([s.lon, s.lat], q.area));
   }
 
@@ -870,26 +936,38 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       // people draw circles over whole ranges.
       .slice(0, 15);
     if (!inside.length || signal.aborted) return [];
+    const dates = q.dates?.length ? q.dates : [q.today];
     const answer = await openMeteoForecast<Forecast | Forecast[]>(
       {
         latitude: inside.map((s) => s.at[1].toFixed(4)).join(','),
         longitude: inside.map((s) => s.at[0].toFixed(4)).join(','),
         elevation: inside.map((s) => Math.round(s.alt)).join(','),
         hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
-        forecast_days: 2,
+        forecast_days: 7,
       },
       15000,
     );
     const forecasts = Array.isArray(answer) ? answer : [answer];
     const days = new Map<number, DaySummary | null>();
+    flyDays.clear();
     inside.forEach((site, i) => {
       const f = forecasts[i];
       if (!f) return;
-      // The take-off's own clock: the date and hour there now.
+      // The take-off's own clock: the hour there now, for what is left of today. Of a weekend, the day with the
+      // most flyable hours.
       const now = new Date(Date.now() + f.utc_offset_seconds * 1000).toISOString();
-      const date = tomorrow ? new Date(Date.parse(now) + DAY_MS).toISOString().slice(0, 10) : now.slice(0, 10);
-      const hours = windHours(f.hourly, date, tomorrow ? 0 : Number(now.slice(11, 13)));
-      days.set(site.id, daySummary(hours, site.ok, site.nok));
+      const judged = dates.map((date) => {
+        const day = daySummary(
+          windHours(f.hourly, date, date === now.slice(0, 10) ? Number(now.slice(11, 13)) : 0),
+          site.ok,
+          site.nok,
+        );
+        const hours = day?.flyable.reduce((n, [a, b]) => n + b - a + 1, 0) ?? 0;
+        return { date, day, score: LEVEL_SCORE[day?.level ?? 'unknown'] + hours / 4 };
+      });
+      const best = judged.reduce((a, b) => (b.score > a.score ? b : a));
+      days.set(site.id, best.day);
+      flyDays.set(site.id, best.date);
     });
     return rankTakeoffs(inside, days, q.area);
   }
@@ -919,7 +997,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
 
   // ---- The picks ----
 
-  const dayWord = (): string => (tomorrow ? 'demain' : 'aujourd’hui');
+  // The day each take-off was judged for.
+  const flyDays = new Map<number, string>();
+  const dayWord = (date: string | undefined): string => (date ? dayName(date, today()) : 'aujourd’hui');
 
   /** A pick's card. The whole card is its title's button (`opens` says what it does); Plan and Another sit above. */
   function card(key: string, n: number, photo: string | null, title: string, opens: string, body: string): string {
@@ -937,8 +1017,9 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   function routeCard(p: Idea, n: number, q: Ask): string {
     const { doc } = p;
     const cond = CONDITIONS[doc.last_condition ?? ''];
+    const told = p.outlook?.outing && !p.outlook.outing.near;
     const meta = [
-      doc.last_report
+      doc.last_report && !told
         ? `Dernière sortie le ${fmtDate(doc.last_report)}${cond ? `, conditions ${cond.label.toLowerCase()}` : ''}`
         : '',
       q.area.name ? '' : `à ${fmtKm(p.far)} du centre`,
@@ -953,8 +1034,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       doc.title,
       'data-open',
       `<span class="facts">${facts(doc)}</span>
-      <p class="ideas-why">${escapeHtml(seasonNote(doc, q.month))}</p>
-      ${meta ? `<p class="ideas-meta">${cond ? `<i class="dot" style="background:${cond.color}"></i>` : ''}${escapeHtml(meta)}</p>` : ''}
+      <p class="ideas-why">${escapeHtml(p.outlook ? outlookLine(p.outlook) || seasonNote(doc, q.month) : seasonNote(doc, q.month))}</p>
+      ${meta ? `<p class="ideas-meta">${cond && !told ? `<i class="dot" style="background:${cond.color}"></i>` : ''}${escapeHtml(meta)}</p>` : ''}
       ${thin ? `<p class="ideas-thin">${escapeHtml(thin)}</p>` : ''}`,
     );
   }
@@ -976,7 +1057,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         .filter(Boolean)
         .map((f) => `<span>${escapeHtml(f)}</span>`)
         .join('')}</span>
-      <p class="ideas-why" data-level="${p.day?.level ?? 'unknown'}">${escapeHtml(whyTakeoff(p, dayWord()))}</p>
+      <p class="ideas-why" data-level="${p.day?.level ?? 'unknown'}">${escapeHtml(whyTakeoff(p, dayWord(flyDays.get(s.id))))}</p>
       ${facing ? '' : '<p class="ideas-thin">La FFVL ne dit pas par quels vents ce décollage fonctionne\u00a0: seule la force du vent est jugée.</p>'}`,
     );
   }
@@ -987,7 +1068,13 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   };
 
   function tripCard(t: Trip, n: number, q: Ask): string {
-    const when = q.month ? `En ${MONTHS[q.month - 1]?.[1] ?? ''}` : 'Aujourd’hui';
+    const first = q.dates?.[0];
+    const said = first ? dayName(first, q.today) : '';
+    const when = said
+      ? `${said.charAt(0).toUpperCase()}${said.slice(1)}`
+      : q.month
+        ? `En ${MONTHS[q.month - 1]?.[1] ?? ''}`
+        : 'Aujourd’hui';
     const rows = t.days.map((d, i) => {
       const what =
         d.leg === 'up'
@@ -1029,9 +1116,16 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       return `<details class="ideas-how"><summary>Comment ils sont choisis</summary><p>${escapeHtml(text)}</p></details>`;
     }
     const text = q.activity.fly
-      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans l’onglet Vol\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
-      : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''} Rien ici ne connaît la neige, le rocher ni la météo du jour.`;
-    return `<details class="ideas-how"><summary>Comment elles sont choisies</summary><p>${escapeHtml(text)}</p></details>`;
+      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans la vue Parapente\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
+      : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''}${
+          q.dates?.length
+            ? ` Les ${POOL} premiers sont ensuite départagés par le jour demandé\u00a0: la météo prévue à leur sommet (ciel, pluie, neige, orages, rafales${q.activity.ground === 'rock' ? ', froid' : ''}${q.activity.ground === 'snow' ? '' : ', neige tombée juste avant'}),${q.activity.ground === 'snow' ? ' le niveau de danger d’avalanche du jour dans leur massif,' : ''} et la dernière sortie racontée dessus ou tout près depuis moins de ${FRESH} jours, avec ses conditions. Le mois compte moins. Une lecture, jamais un feu vert\u00a0: la neige et le rocher, c’est sur place qu’on les juge.`
+            : ' Rien ici ne connaît la neige, le rocher ni la météo du jour.'
+        }`;
+    const credit = q.dates?.length
+      ? ' Météo\u00a0: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.'
+      : '';
+    return `<details class="ideas-how"><summary>Comment elles sont choisies</summary><p>${escapeHtml(text)}${credit}</p></details>`;
   }
 
   function render(loading = false): void {
@@ -1055,13 +1149,13 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         : '<p class="empty">Rien sur Camptocamp ni sur Skitour ne correspond ici. Essaie un cercle plus grand, une cotation plus dure ou une autre région.</p>';
     } else {
       const title = q.activity.fly
-        ? `Décollages pour ${dayWord()}`
+        ? `Décollages pour ${when === 'weekend' ? 'ce week-end' : dayWord(q.dates?.[0])}`
         : (q.days ?? 1) > 1
           ? `${shown.length === 1 ? 'Un parcours' : `${shown.length} parcours`} de ${q.days ?? 2} jours`
           : shown.length === 1
             ? 'Une idée'
             : `${shown.length} idées`;
-      const around = q.area.name || `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
+      const around = q.area.name || `à moins de ${fmtKm(km * 1000)}${where === 'me' ? ' de toi' : ''}`;
       picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)} <small>${escapeHtml(around)}</small></h3>
         ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : 'site' in p ? flyCard(p, i + 1) : tripCard(p, i + 1, q))).join('')}
         ${howPicked(q)}`;
@@ -1186,8 +1280,8 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         activity = act;
         chosen = true;
       });
-    const day = closest(e, '[data-day]')?.dataset.day;
-    if (day) return choose(() => (tomorrow = day === '1'));
+    const day = closest(e, '[data-when]')?.dataset.when as When | 'month' | undefined;
+    if (day) return choose(() => (when = day));
     const n = closest(e, '[data-days]')?.dataset.days;
     if (n) return choose(() => (days = Number(n)));
     const most = closest(e, '[data-up]')?.dataset.up;

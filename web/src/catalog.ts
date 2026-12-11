@@ -34,7 +34,7 @@ import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
 import { press } from './controls.ts';
 import type { ProjectLine } from './project.ts';
-import { DIFFICULTY, difficulty, facts, gradeNames, legend } from './difficulty.ts';
+import { DIFFICULTY, difficulty, facts, gradeNames, legend, paintPitches } from './difficulty.ts';
 import {
   aspectLabel,
   disciplineOf,
@@ -69,6 +69,8 @@ import type {
   Popup,
 } from 'maplibre-gl';
 import type { LngLat } from './geo.ts';
+import { nowAround, nowStrip } from './webcams.ts';
+import type { Now } from './webcams.ts';
 import type { Profile, ProfileStats } from './profile.ts';
 import type { Planner, PlanPoint } from './planner.ts';
 import type { Places } from './places.ts';
@@ -313,6 +315,7 @@ export function createCatalog(
   let hoverId: string | number | null = null;
   let selected: OpenDoc | null = null; // the doc open in the detail view
   let gallery: readonly HeroImage[] = []; // its photos
+  let now: Now = { cams: [], photos: [] }; // its "En ce moment" strip
   let stopFlight: (() => void) | null = null;
   let flightEndedAt = 0;
   let framing = 0; // the latest frameLine: one still waiting for the terrain must not move the camera after it
@@ -788,9 +791,9 @@ export function createCatalog(
       const matching = filtered ? 'dans tes filtres ' : '';
       outingsEl.innerHTML = outings.length
         ? (reach
-            ? `<p class="empty">Aucune sortie ${matching}à moins de 20 km ces ${f.recentDays} derniers jours\u00a0: voici les dernières ${reach === 20 ? 'd’avant' : `à moins de ${reach} km`}.</p>`
+            ? `<p class="empty">Aucune sortie ${matching}à moins de ${fmtKm(20000)} ces ${f.recentDays} derniers jours\u00a0: voici les dernières ${reach === 20 ? 'd’avant' : `à moins de ${fmtKm(reach * 1000)}`}.</p>`
             : '') + outings.map((d) => card(known(d))).join('')
-        : `<p class="empty">${found ? 'Aucune des dernières sorties autour n’a la difficulté choisie.' : `Aucune sortie ${matching}à moins de 150 km.`}</p>`;
+        : `<p class="empty">${found ? 'Aucune des dernières sorties autour n’a la difficulté choisie.' : `Aucune sortie ${matching}à moins de ${fmtKm(150000)}.`}</p>`;
       peek(null); // its card was just replaced
       watchCovers();
     } catch (err) {
@@ -985,10 +988,9 @@ export function createCatalog(
     const kept = readStored<Record<string, boolean>>(FOLDS, {})[key];
     return `<details class="fold" data-fold="${key}"${(kept ?? open) ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
   }
-  const textFold = (key: string, title: string, md: string | null | undefined, open = true): string => {
-    const html = renderText(md);
-    return html ? fold(key, title, `<div class="text">${html}</div>`, open) : '';
-  };
+  const textDiv = (html: string): string => (html ? `<div class="text">${html}</div>` : '');
+  const textFold = (key: string, title: string, md: string | null | undefined, open = true): string =>
+    fold(key, title, textDiv(renderText(md)), open);
 
   // What the author of an outing wrote, first and open: it is why one opens an outing. Camptocamp keeps the main
   // account as often under route_description ("how the route was") as under description; a Skitour outing is one
@@ -1048,7 +1050,7 @@ export function createCatalog(
       if (selected !== doc) return;
       const lead = renderText(route.live?.summary ?? route.summary);
       box.innerHTML = `<h3>La course</h3>${card(route)}${lead ? `<div class="text lead">${lead}</div>` : ''}
-        ${textFold('route-of', 'L’itinéraire, pas à pas', route.live?.description, false)}
+        ${fold('route-of', 'L’itinéraire, pas à pas', textDiv(paintPitches(renderText(route.live?.description), route.activities?.[0])), false)}
         ${textFold('route-of-gear', 'Le matériel', route.live?.gear, false)}
         ${textFold('route-of-remarks', 'Bon à savoir', route.live?.remarks, false)}`;
       box.hidden = false;
@@ -1232,7 +1234,7 @@ export function createCatalog(
     const save = doc.title
       ? saveButton({ source: doc.source, kind: doc.kind, id: doc.id, title: doc.title, ...(act && { activity: act }) })
       : '';
-    const way = renderText(live?.description);
+    const way = paintPitches(renderText(live?.description), act);
     gallery = live?.images ?? [];
     $('#detail').innerHTML = `
       <div class="page-main">
@@ -1253,6 +1255,7 @@ export function createCatalog(
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
         <div id="detail-drive"></div>
+        <div id="detail-now"></div>
         ${
           outing
             ? `${storyBlock(doc, loading)}
@@ -1282,6 +1285,16 @@ export function createCatalog(
     }
   }
 
+  // The webcams nearest the itinerary's point and the latest photos around it, once the page is drawn.
+  async function showNow(doc: OpenDoc): Promise<void> {
+    if (doc.lon === undefined || doc.lat === undefined) return;
+    const at: LngLat = [doc.lon, doc.lat];
+    const found = await nowAround(at, doc.elevation_max ?? null);
+    if (selected !== doc) return;
+    now = found;
+    $('#detail-now').innerHTML = nowStrip(now, at);
+  }
+
   async function open(d: DocLink, { fly = true }: { fly?: boolean } = {}): Promise<void> {
     picker?.remove();
     if (selected?.url && ref(selected) === ref(d)) return navigate('detail'); // already open and loaded: nothing to reload
@@ -1299,6 +1312,7 @@ export function createCatalog(
       if (selected !== mine) return;
       selected = mine = doc;
       renderDetail(doc, false);
+      void showNow(doc);
       void showRouteOf(doc);
       showSelected(doc, fly);
       // Said over the map too, where people look for the line.
@@ -1343,6 +1357,8 @@ export function createCatalog(
 
   $('#detail').addEventListener('click', (e) => {
     if (closest(e, '[data-zoom]')) return showPhotos(gallery, heroIndex($('#detail'), gallery));
+    const nowAt = closest(e, '[data-now]')?.dataset.now;
+    if (nowAt) return showPhotos(now.photos, Number(nowAt));
     const large = closest(e, '[data-large]')?.dataset.large;
     if (large) {
       $<HTMLImageElement>('#detail .hero img').src = large;

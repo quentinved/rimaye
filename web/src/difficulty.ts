@@ -34,6 +34,58 @@ export function difficulty(activity: string | undefined, grade: string | null | 
   return activity === 'ice_climbing' ? step(n - 1) : n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : 4;
 }
 
+// How hard one pitch of a climb is, to sort the pitches of one line: its grade as a pitch table writes it, rock
+// (6a+), mixed (M5), ice (WI4, or a bare 4+ on an ice or mixed climb), aid (A1), placed first on the four steps
+// then finer within its own scale; a pair ("M2/M3") counts as its harder grade, 0 is a grade not read.
+export function pitchRank(activity: string | undefined, grade: string): number {
+  const ice = activity === 'ice_climbing' || activity === 'snow_ice_mixed';
+  const one = (g: string): number => {
+    const m = /^(WI|M|A)?(\d)([abc])?(\+)?/i.exec(g.trim());
+    if (!m) return 0;
+    const [, kind = '', num = '', letter, plus] = m;
+    const n = +num;
+    const k = kind.toUpperCase();
+    const s =
+      k === 'M'
+        ? n <= 3
+          ? 1
+          : n <= 5
+            ? 2
+            : n === 6
+              ? 3
+              : 4
+        : k === 'A'
+          ? step(n + 1) // A0 a pull on a bolt, A3 and harder very hard
+          : k === 'WI' || (ice && !letter)
+            ? step(n - 1)
+            : n <= 4
+              ? 1
+              : n === 5
+                ? 2
+                : n === 6
+                  ? 3
+                  : 4;
+    return s * 100 + n * 10 + 'abc'.indexOf(letter?.toLowerCase() ?? 'a') * 3 + (plus ? 1 : 0);
+  };
+  return Math.max(0, ...grade.split('/').map(one));
+}
+
+// Each pitch of a topo (ui.ts renderText, style.css .pitches) coloured against the other pitches of the same line,
+// not against every climber: the hardest in red, the easiest in green, the ones between in blue. An M3 is the crux
+// of one line and the warm-up of another.
+export function paintPitches(html: string, activity: string | undefined): string {
+  const ROW = /<tr>(\s*<td>L\d+<\/td>\s*<td>)([^<]*)<\/td>/g;
+  const rank = (grade: string): number => pitchRank(activity, grade.replace(/&nbsp;/g, ' '));
+  const ranks = [...html.matchAll(ROW)].map((m) => rank(m[2] ?? '')).filter(Boolean);
+  const top = Math.max(...ranks);
+  const bottom = Math.min(...ranks);
+  return html.replace(ROW, (row, head: string, grade: string) => {
+    const r = rank(grade);
+    const d = !r ? 0 : r === top ? 3 : r === bottom ? 1 : 2;
+    return d ? `<tr data-d="${d}" style="--g:${DIFFICULTY[d].color}">${head}${grade}</td>` : row;
+  });
+}
+
 /** What a card says of an itinerary in figures. */
 export interface Figures {
   activities?: (string | undefined)[] | null;
@@ -54,12 +106,79 @@ export const facts = (d: Figures): string =>
     .filter(Boolean)
     .join('');
 
-// The grade as a chip in its difficulty's colour.
+// The grade, then its step in plain words with its colour's dot, and what the grade means on hover or tap
+// (ui.ts tapTips).
 export function gradeChip(activity: string | undefined, grade: string | null | undefined): string {
   if (!grade) return '';
   const d = difficulty(activity, grade);
   const { color, label } = DIFFICULTY[d];
-  return `<span class="grade" data-d="${d}"${d ? ` style="background:${color}" title="${label}"` : ''}>${escapeHtml(grade)}</span>`;
+  const tip = escapeHtml(gradeTip(activity, grade));
+  return `<span class="grade-level"${tip ? ` title="${tip}" data-tip="${tip}"` : ''}><span class="grade">${escapeHtml(grade)}</span>${d ? `<i class="dot ring" style="background:${color}"></i>${label}` : ''}</span>`;
+}
+
+// What each grade asks, easiest first, per scale: the alpine words, the ski, hiking, ice and rock grades by their
+// first figure. Ice from 2, rock up to 4 then 5, 6, 7, 8 and harder.
+const WORDS = ['facile', 'peu difficile', 'assez difficile', 'difficile', 'très difficile', 'extrêmement difficile'];
+const SKI = [
+  'des pentes douces, jusqu’à 30°',
+  'des pentes jusqu’à 35°, sans passage délicat',
+  'de longues pentes à 35°, de courts passages à 40–45°\u00a0: le ski-alpinisme commence',
+  'des couloirs à 40° ou des pentes à 45°, un ski très sûr',
+  'des pentes de 45 à 50° et plus, exposées\u00a0: pour skieurs d’exception',
+];
+const HIKE = [
+  'un chemin bien tracé, sans risque de chute',
+  'un sentier de montagne, raide par endroits\u00a0: le pied sûr',
+  'un sentier exigeant, des passages exposés, parfois une main sur le rocher',
+  'un itinéraire alpin, pas toujours de sentier, les mains servent, exposé',
+  'de l’escalade facile, souvent sans sentier',
+  'de l’escalade jusqu’au II, très exposé',
+];
+const ICE = [
+  'une goulotte de neige ou de glace peu raide',
+  'des ressauts à 70–80°',
+  'des longueurs soutenues à 80–85°',
+  'des longueurs verticales soutenues',
+  'de la glace verticale ou fine, très technique',
+];
+const ROCK = [
+  'de bonnes prises, accessible en débutant',
+  'il faut savoir grimper un peu',
+  'pour grimpeurs réguliers',
+  'pour grimpeurs entraînés',
+  'parmi les plus durs qui soient',
+];
+const LETTERED: Record<string, string> = {
+  R: 'Cotation raquettes, de R1 à R5',
+  K: 'Cotation via ferrata, de K1 à K6',
+  V: 'Cotation VTT en descente, de V1 à V5',
+  M: 'Cotation VTT en montée, de M1 à M5',
+};
+const at = (list: readonly string[], i: number): string => list[Math.max(0, Math.min(i, list.length - 1))] ?? '';
+
+/** What the headline grade a card shows means, in a sentence or two: its scale, then what this grade asks. '' for
+ *  a grade not read. It reads the grade as difficulty() does. */
+export function gradeTip(activity: string | undefined, grade: string | null | undefined): string {
+  const g = grade?.split(' · ')[0]?.trim() ?? '';
+  const says = (scale: string, what: string): string => `${scale}. ${g}\u00a0: ${what}.`;
+  const ski = /^(\d)\.\d$/.exec(g)?.[1];
+  if (ski) return says('Cotation ski de la descente, de 1.1 à 5.6', at(SKI, +ski - 1));
+  const hike = /^T(\d)/.exec(g)?.[1];
+  if (hike) return says('Échelle suisse de randonnée, de T1 à T6', at(HIKE, +hike - 1));
+  const [, letter = '', figure = ''] = /^([RKVM])(\d)/.exec(g) ?? [];
+  const scale = LETTERED[letter];
+  if (scale) return says(scale, at(WORDS, +figure - 1));
+  const alpine = /^(F|PD|AD|D|TD|ED)/.exec(g)?.[1];
+  if (alpine)
+    return says(
+      'Cotation globale d’alpinisme, de F à ED\u00a0: la longueur, l’engagement et le passage le plus dur ensemble',
+      at(WORDS, [...ALPINE, 'D', 'TD', 'ED'].indexOf(alpine)),
+    );
+  const n = Number(/^(\d)/.exec(g)?.[1]);
+  if (!n) return '';
+  return activity === 'ice_climbing'
+    ? says('Cotation glace, de 1 à 7\u00a0: la raideur et la tenue de la glace', at(ICE, n - 2))
+    : says('Cotation française d’escalade, du 3 au 9c\u00a0: le passage le plus dur', at(ROCK, n - 4));
 }
 
 // What each grade of a document measures, in words: Camptocamp's rating keys.

@@ -7,6 +7,7 @@ import { api } from './sites/versant.ts';
 import { findTerrainPath } from './terrain.ts';
 import { crossesTerrain, MAX_TERRAIN_LEG } from './pathfind.ts';
 import type { MapDocCollection } from './types.ts';
+import { distance } from './units.ts';
 
 /** How a leg is drawn: along paths, across open terrain, or exactly where the person clicks. */
 export type Mode = 'trail' | 'terrain' | 'straight';
@@ -164,7 +165,7 @@ export async function routeLeg(a: LngLat, b: LngLat, how: LegOptions): Promise<L
     a,
     b,
     haversine(a, b) > MAX_TERRAIN_LEG
-      ? `Ces points sont à plus de ${MAX_TERRAIN_LEG / 1000} km l’un de l’autre\u00a0: ligne droite. Ajoute un point entre les deux.`
+      ? `Ces points sont à plus de ${distance(MAX_TERRAIN_LEG)} l’un de l’autre\u00a0: ligne droite. Ajoute un point entre les deux.`
       : 'Aucun passage trouvé à travers ce terrain\u00a0: ligne droite.',
   );
 }

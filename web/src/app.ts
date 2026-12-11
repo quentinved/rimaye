@@ -4,16 +4,19 @@ import {
   ICON,
   fmtM,
   activityColor,
+  loadUnits,
   closest,
   escapeHtml,
   onPhone,
   readStored,
   setUrlParams,
+  tapTips,
   toast,
   writeStored,
 } from './ui.ts';
 import type { IconName } from './ui.ts';
 import { aspectLabel, formatSlope } from './geo.ts';
+import { press } from './controls.ts';
 import type { Discipline } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 import { createMap } from './map.ts';
@@ -50,10 +53,13 @@ import { fits, hardestWithin, readWish } from './wish.ts';
 import type { Limits, Wish } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import type { CatalogStats, DocCard, Season, View } from './types.ts';
+import { calendarSeason, periodOf, seasonStart, seasonToShow } from './season.ts';
 
 /** What the app remembers on this device (localStorage). */
 interface Prefs {
   season: Season;
+  /** When the season was chosen (season.ts periodOf): a choice holds until the calendar's season turns. */
+  seasonSince?: string;
   /** The activities ticked in the Lines menu, as chip ids of the season; null is all of them. */
   sports: string[] | null;
   /** null: follows the season. */
@@ -64,10 +70,12 @@ interface Prefs {
   filters: DocFilters;
 }
 
+loadUnits(); // before anything writes a number
+
 const HOME: MapView = { center: [6.875, 45.875], zoom: 12.2, bearing: 165 }; // Mont Blanc from Chamonix
 
-// Activity filters per season, as Camptocamp names activities. Wind and its flying sites are for paragliding, which
-// has the Fly tab: no activity here uses them.
+// Activity filters per season, as Camptocamp names activities. Wind and its flying sites are for paragliding, the
+// Lines menu's last switch, which shows the take-offs in place of the itineraries: no activity here uses them.
 const LOOK = ['sun', 'photos', 'lines'];
 const SNOW = [...LOOK, 'avalanche', 'terrain', 'trails', 'huts'];
 const ALPINE = [...LOOK, 'avalanche', 'huts'];
@@ -93,12 +101,24 @@ const CHIPS: Record<Season, [Chip, ...Chip[]]> = {
   ],
 };
 
+// Each discipline's mark in the Lines card.
+const CHIP_ICON: Record<string, IconName> = {
+  hiking: 'hike',
+  mtb: 'mtb',
+  alpine: 'alpine',
+  rock: 'rock',
+  ferrata: 'ferrata',
+  ski: 'ski',
+  snowshoe: 'snowshoe',
+  ice: 'ice',
+};
+
 const PREFS = 'versant.prefs';
-const month = new Date().getMonth();
+const today = new Date();
 // `chip`, where prefs hold it, is one activity ticked alone.
 const { chip: oldChip, ...stored } = readStored<Partial<Prefs> & { chip?: string }>(PREFS, {});
 const prefs: Prefs = {
-  season: month >= 10 || month <= 3 ? 'winter' : 'summer',
+  season: calendarSeason(today),
   sports: oldChip && oldChip !== 'all' ? [oldChip] : null,
   base: null, // follows the season unless chosen
   routes: true,
@@ -110,15 +130,17 @@ const prefs: Prefs = {
 const savePrefs = (): void => {
   writeStored(PREFS, prefs);
 };
+// A season chosen last winter is not this summer's: a new season brings the calendar's back, with a way to undo.
+const seasonBefore = prefs.season;
+prefs.season = seasonToShow(prefs.season, prefs.seasonSince, today);
+prefs.seasonSince = periodOf(today);
+if (prefs.season !== seasonBefore) {
+  prefs.sports = null;
+  prefs.base = null;
+}
+savePrefs();
 
 const isoDaysAgo = (n: number): string => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-function seasonStart(): string {
-  const now = new Date();
-  // Winter season from 1 October, summer from 1 April.
-  const startMonth = prefs.season === 'winter' ? 9 : 3;
-  const year = now.getMonth() >= startMonth ? now.getFullYear() : now.getFullYear() - 1;
-  return `${year}-${String(startMonth + 1).padStart(2, '0')}-01`;
-}
 
 const chip = (): Chip => ticked(CHIPS[prefs.season], prefs.sports);
 const otherSeason = (): Season => (prefs.season === 'winter' ? 'summer' : 'winter');
@@ -172,7 +194,6 @@ const hikefly = createHikeFly(map, {
 const fly = createFly(map, {
   navigate: (v) => navigate(v),
   isActive: () => view === 'fly',
-  onToggle: () => dock.sync(),
 });
 const planner = createPlanner(map, profile, {
   defaultDiscipline: plannerActivity,
@@ -229,6 +250,9 @@ createBoard();
 createReview(places);
 
 let view: View = 'explore';
+/** Paragliding picked: Explore is the take-offs and the wind (the fly view) in place of the itineraries. */
+let flying = false;
+const home = (): View => (flying ? 'fly' : 'explore');
 let previous: View = 'explore';
 /** The tab a place's page was opened from: Back from a crag tapped in Plan returns to Plan. */
 let placeFrom: View = 'explore';
@@ -250,7 +274,8 @@ const catalog = createCatalog(map, {
     routes: prefs.routes,
     outings: prefs.outings,
     tracks: climbing(),
-    since: prefs.period === '30' ? isoDaysAgo(30) : prefs.period === 'season' ? seasonStart() : '',
+    since:
+      prefs.period === '30' ? isoDaysAgo(30) : prefs.period === 'season' ? seasonStart(prefs.season, new Date()) : '',
     recentSince: isoDaysAgo(30),
     recentDays: 30,
     doc: docQuery(prefs.filters, scale()),
@@ -260,12 +285,7 @@ const catalog = createCatalog(map, {
 const saved = createSaved({
   open: (p) => void (p.kind === 'place' ? places.open({ source: p.source, id: p.id }) : catalog.open(p)),
 });
-const offline = createOfflineAreas(map, {
-  show: () => {
-    navigate('saved');
-    panel.expand();
-  },
-});
+const offline = createOfflineAreas(map);
 const project = createProject(map, {
   open: (doc) => void catalog.open(doc),
   onShown: () => dock.drawLines(),
@@ -279,7 +299,6 @@ const dock = createDock(map, {
   noLines: () => view === 'ideas' || view === 'fly' || (view === 'saved' && project.shown),
   // On a phone the sheet folds: the tool's card and what it draws take the map's room.
   toolOn: () => panel.sheet('peek'),
-  fly,
   huts,
   avalanche,
 });
@@ -302,9 +321,10 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   if (next === 'detail' && view !== 'detail') previous = view;
   if (next === 'place' && view !== 'detail') placeFrom = view;
   view = next;
+  if (next === 'explore' || next === 'fly') syncFlying(next === 'fly');
   document.body.dataset.view = next;
   $$('.view').forEach((s) => (s.hidden = s.dataset.view !== next));
-  const tab = ['ideas', 'plan', 'saved', 'fly'].includes(next) ? next : 'explore';
+  const tab = ['ideas', 'plan', 'saved'].includes(next) ? next : 'explore';
   $$('.tabbar [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   searchBox.setAttribute('aria-expanded', String(next === 'search'));
   if (next !== 'search') searchBox.removeAttribute('aria-activedescendant');
@@ -332,21 +352,25 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
 
 $$('[data-tab]').forEach((b) =>
   b.addEventListener('click', () => {
-    if (b.dataset.tab === 'explore') searchBox.value = '';
-    if (b.dataset.tab === 'fly' && view === 'fly') fly.back(); // the tab again: back to the list
-    navigate(b.dataset.tab as View);
+    // With paragliding picked, Explore is its take-offs.
+    const tab = b.dataset.tab === 'explore' ? home() : (b.dataset.tab as View);
+    if (tab === 'explore' || tab === 'fly') searchBox.value = '';
+    if (tab === 'fly' && view === 'fly') fly.back(); // the tab again: back to the list
+    navigate(tab);
     panel.expand(); // the tab already open, on a folded sheet
   }),
 );
 $('#detail-back').addEventListener('click', () =>
   navigate(
-    previous === 'place' ? 'place' : searchBox.value.trim() ? 'search' : previous === 'detail' ? 'explore' : previous,
+    previous === 'place' ? 'place' : searchBox.value.trim() ? 'search' : previous === 'detail' ? home() : previous,
   ),
 );
 $('#place-back').addEventListener('click', () =>
-  navigate(searchBox.value.trim() ? 'search' : placeFrom === 'plan' ? 'plan' : 'explore'),
+  navigate(searchBox.value.trim() ? 'search' : placeFrom === 'plan' ? 'plan' : home()),
 );
-$('#hikefly-back').addEventListener('click', () => navigate('explore'));
+$('#hikefly-back').addEventListener('click', () => navigate(home()));
+// Préparer's own line: the editor, empty, waiting for a first tap on the map.
+$('[data-draw]').addEventListener('click', () => ways.edit());
 
 // ---- Search ----
 
@@ -355,7 +379,7 @@ searchBox.addEventListener('input', () => {
   const q = searchBox.value.trim();
   searchBox.removeAttribute('aria-activedescendant');
   clearTimeout(searchTimer);
-  if (!q) return navigate('explore');
+  if (!q) return navigate(home());
   navigate('search');
   searchTimer = setTimeout(() => catalog.search(q), 200);
 });
@@ -404,29 +428,41 @@ document.addEventListener('keydown', (e) => {
     else if (view === 'plan' && (planner.cancel() || ways.back()))
       return; // a search in flight: Escape stops that first; then a way's sheet goes back to the list
     else if (view === 'search' && !searchBox.value.trim())
-      navigate('explore'); // the recent places: Escape closes them
+      navigate(home()); // the recent places: Escape closes them
     else if (typing) active.blur();
-    else if (view === 'plan') navigate('explore'); // out of drawing: the line stays, the Plan tab comes back to it
+    else if (view === 'plan') navigate(home()); // out of drawing: the line stays, the Plan tab comes back to it
   }
 });
 
 // ---- Season and activities ----
 
-// The Lines menu: one switch per activity of the season. Drawn again only when the season changes.
+// Every discipline, in the Lines card on the map and in the Lines menu (the card is hidden on a phone): their mark
+// over their name, lit while the map draws them. All of them, whatever the season: nobody should have to know it is
+// a winter discipline to find it.
 function renderLines(): void {
-  $('#sports').innerHTML = CHIPS[prefs.season]
-    .slice(1)
-    .map(
-      (c) =>
-        `<label class="row-toggle"><span><i class="dot" style="background:${activityColor(c.acts[0])}"></i>${escapeHtml(c.label)}</span><input type="checkbox" class="switch" data-chip="${c.id}"></label>`,
-    )
-    .join('');
+  const html = SPORTS.map(
+    (c) =>
+      `<button type="button" data-chip="${c.id}" style="--c:${activityColor(c.acts[0])}" title="Afficher ou masquer les lignes de ${escapeHtml(c.label.toLowerCase())}">${ICON[CHIP_ICON[c.id] ?? 'route']}<span>${escapeHtml(c.label)}</span></button>`,
+  )
+    .join('')
+    .concat(
+      `<button type="button" data-fly aria-pressed="${flying}" style="--c:${activityColor('paragliding')}" title="Les décollages, les balises et le vent prévu, à la place des itinéraires">${ICON.wind}<span>Parapente</span></button>`,
+    );
+  for (const el of $$('.sports')) el.innerHTML = html;
   syncLines();
 }
+/** Paragliding's switch in the Lines menu follows the view. */
+function syncFlying(on: boolean): void {
+  flying = on;
+  $$('.sports [data-fly]').forEach((b) => b.setAttribute('aria-pressed', String(on)));
+}
 function syncLines(): void {
-  $$<HTMLInputElement>('#sports input').forEach(
-    (i) => (i.checked = !prefs.sports || prefs.sports.includes(i.dataset.chip ?? '')),
-  );
+  const shown = new Set(CHIPS[prefs.season].map((c) => c.id));
+  $$('.sports [data-chip]').forEach((b) => {
+    const id = b.dataset.chip ?? '';
+    b.setAttribute('aria-pressed', String(shown.has(id) && (!prefs.sports || prefs.sports.includes(id))));
+  });
+  $$('[data-sports-all]').forEach((b) => (b.hidden = !prefs.sports));
   const c = chip();
   $('#explore-acts').textContent = c.id === 'all' ? 'Toutes les activités' : c.label;
   filters.render();
@@ -439,11 +475,25 @@ function setSports(ids: string[] | null): void {
   dock.drawLines();
   refresh();
 }
-$('#sports').addEventListener('change', () => {
-  const on = $$<HTMLInputElement>('#sports input:checked').map((i) => i.dataset.chip ?? '');
-  setSports(on.length === CHIPS[prefs.season].length - 1 ? null : on);
+// As the difficulty chips below them: the first press keeps that discipline alone, the next add to it, and
+// all of them pressed is everything again. Paragliding shows the take-offs and the wind in place of the itineraries.
+document.addEventListener('click', (e) => {
+  if (closest(e, '.sports [data-fly]')) return navigate(view === 'fly' ? 'explore' : 'fly');
+  if (closest(e, '[data-sports-all]')) return setSports(null);
+  const id = closest(e, '.sports [data-chip]')?.dataset.chip;
+  if (!id) return;
+  // An activity on foot or on skis: its itineraries, not the take-offs.
+  if (view === 'fly') navigate('explore');
+  else syncFlying(false);
+  // A discipline of the other season brings that season (its snow, its avalanche maps), with that one alone.
+  if (!CHIPS[prefs.season].some((c) => c.id === id)) {
+    setSeason(otherSeason());
+    return setSports([id]);
+  }
+  const on = press(new Set(prefs.sports ?? []), id, CHIPS[prefs.season].length - 1);
+  setSports(on.size ? [...on] : null);
 });
-// The welcome's first question; paragliding is the Fly tab.
+// The welcome's first question; paragliding is the fly view.
 document.addEventListener('click', (e) => {
   const id = closest(e, '[data-pick]')?.dataset.pick;
   if (!id) return;
@@ -462,6 +512,7 @@ function setSeason(season: Season, { initial = false }: { initial?: boolean } = 
     prefs.base = null;
   }
   prefs.season = season;
+  if (!initial) prefs.seasonSince = periodOf(new Date());
   savePrefs();
   document.body.dataset.season = season;
   $$('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === season)));
@@ -615,7 +666,7 @@ map.on('mouseout', () => {
 // Which map cards someone folded, kept across visits: once the colours are learned, the map stays clear.
 const FOLDED = 'versant.folded';
 const folded = new Set(readStored<string[]>(FOLDED, []));
-for (const card of $$<HTMLDetailsElement>('.tray > details')) {
+for (const card of $$<HTMLDetailsElement>('.tray details[id]')) {
   card.open = !folded.has(card.id);
   card.addEventListener('toggle', () => {
     if (card.open) folded.delete(card.id);
@@ -642,6 +693,7 @@ searchBox.addEventListener('focus', () => {
 // ---- Start ----
 
 // The panel does not wait for the map (tiles can be slow): chips, lists and stats come up at once.
+tapTips();
 document.body.dataset.season = prefs.season;
 $$('[data-season]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === prefs.season)));
 renderLines();
@@ -655,13 +707,20 @@ api<CatalogStats>('/api/stats')
   .catch(
     () =>
       ($('#catalog-stats').textContent =
-        'Le catalogue d’itinéraires n’est pas encore branché ici. La carte, ses calques, Préparer et Vol marchent sans lui.'),
+        'Le catalogue d’itinéraires n’est pas encore branché ici. La carte, ses calques, Préparer et le parapente marchent sans lui.'),
   );
 
 const start = (): void => {
   document.body.dataset.ready = 'true';
   dock.start();
   setSeason(prefs.season, { initial: true });
+  if (prefs.season !== seasonBefore)
+    toast(
+      prefs.season === 'winter'
+        ? 'C’est l’hiver\u00a0: la carte passe en Hiver.'
+        : 'C’est l’été\u00a0: la carte passe en Été.',
+      { label: 'Annuler', run: () => setSeason(seasonBefore) },
+    );
   fly.start();
   catalog.refreshMap();
   const doc = linked.get('doc');

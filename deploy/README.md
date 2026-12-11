@@ -6,10 +6,10 @@ times a second for up to an hour.
 
 ## Before a public launch
 
-- **Satellite outside France, Switzerland and Austria**: Esri World Imagery needs a licence. Either an ArcGIS
-  Location Platform key (free tier, the same picture), or EOX Sentinel-2 cloudless (CC BY-NC-SA, 10 m, blurrier)
-  with national open photos on top (Spain PNOA and Bavaria DOP40, both CC BY 4.0). The swap is a few lines in
-  `web/src/map.ts`.
+- **Satellite outside France, Switzerland and Austria**: Esri's, through an ArcGIS Location Platform key, free up
+  to 2 million tiles a month. The deploy's build reads it from Whisper as `ARCGIS_KEY`; a local build from
+  `ARCGIS_KEY=...` in a `.env` at the top of the repository. Keep pay-as-you-go off and the key limited to the
+  site's addresses at location.arcgis.com; a new key is `whisper-secrets rotate ARCGIS_KEY`.
 - **Camptocamp**: Versant mirrors their routes and outings and asks their API live when someone opens an
   itinerary. Agree on that with them, and on drawing an outing's GPS track (CC BY-NC-ND) on a route that has none.
 - **No money**: winds.mobi, Open-Meteo and Camptocamp's outings forbid commercial use: no ads, in-app purchase or
@@ -35,6 +35,7 @@ VERSANT_ADDR=127.0.0.1:8787
 RUST_LOG=info
 # SKITOUR_KEY=        a skitour.fr API key, for the Skitour sync
 # ANTHROPIC_API_KEY=  a platform.claude.com key: the confidence reading, the sentence search and the assistant
+# WINDY_WEBCAMS_KEY=  an api.windy.com/keys key (free plan): Windy's webcams in the Photos tool
 # The roadmap's owner sign-in (/?roadmap=owner); make one with: openssl rand -hex 32
 # VERSANT_OWNER_TOKEN=
 ENV

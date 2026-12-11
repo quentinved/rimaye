@@ -28,6 +28,7 @@ import {
   tapBox,
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
+import { heightOf, heightUnit, speedOf, speedUnit, temperatureOf } from './units.ts';
 import { api, findPlaces } from './sites/versant.ts';
 import { photosNear } from './sites/commons.ts';
 import { forecast } from './safety.ts';
@@ -48,6 +49,8 @@ import type { LngLat } from './geo.ts';
 import type { Chip } from './activities.ts';
 import type { CragFacts, DocCard, NearCrag, Navigate, Parking, Place, PlaceDetail, PlaceLive, Stay } from './types.ts';
 import type { Photo } from './photos.ts';
+import { nowAround, nowStrip } from './webcams.ts';
+import type { Now } from './webcams.ts';
 import { shareable } from './sites/phone.ts';
 
 /** What names a place: enough to ask the index for it again. */
@@ -92,6 +95,8 @@ interface PlaceMore {
   next: Place[];
   /** Who keeps a place to sleep and when, from its page now when Camptocamp answered, else as last read. */
   keeping: Keeping;
+  /** The webcams nearest the place and the latest photos around it. */
+  now: Now | null;
 }
 
 /** What the mountain index needs from the rest of the app. */
@@ -512,7 +517,9 @@ export function createPlaces(
       : span(own?.grade_min, own?.grade_max);
     const routes = live?.routes_quantity ?? own?.routes;
     const filled = (!liveGrades && grades !== '') || (live?.routes_quantity == null && own?.routes != null);
-    const height = span(live?.height_min, live?.height_max);
+    const tall = (v: string | number | null | undefined): number | null | undefined =>
+      v == null ? v : Math.round(heightOf(Number(v)));
+    const height = span(tall(live?.height_min), tall(live?.height_max));
     const median = live?.climbing_rating_median;
     const topo = p.areas?.includes('Haute-Savoie') && `https://www.escalade-74.com/?s=${encodeURIComponent(p.name)}`;
     const books = [
@@ -526,7 +533,7 @@ export function createPlaces(
     const rows = [
       routes && ['Voies', escapeHtml(routes)],
       grades && ['Cotations', `${escapeHtml(grades)}${median ? ` <small>médiane ${escapeHtml(median)}</small>` : ''}`],
-      height && ['Hauteur', `${escapeHtml(height)} m`],
+      height && ['Hauteur', `${escapeHtml(height)} ${heightUnit()}`],
       live?.orientations?.length && ['Orientation', escapeHtml(live.orientations.map(aspectLabel).join(' '))],
       ...factRows(live?.orientations?.length ? { ...facts, faces: [] } : facts).map(([label, text]) => [
         label,
@@ -554,7 +561,7 @@ export function createPlaces(
       return `<button type="button" class="place-hit" data-place-id="${escapeHtml(ref(c))}">${KIND_ICON[c.kind] ?? ICON.pin}
         <span><b>${escapeHtml(c.name)}</b><small>${escapeHtml(sub.join(' · '))}</small></span></button>`;
     });
-    return `<section><h3>Sites d’escalade à proximité <small>à moins de 15 km</small></h3><div class="list">${rows.join('')}</div></section>`;
+    return `<section><h3>Sites d’escalade à proximité <small>à moins de ${fmtKm(15000)}</small></h3><div class="list">${rows.join('')}</div></section>`;
   }
 
   // What Skitour says of a refuge: on its own page, or beside the Camptocamp hut it is, under its own name so
@@ -702,14 +709,15 @@ export function createPlaces(
   function weather(days: Day[] | null | undefined, p: Spot): string {
     if (!days?.length) return '';
     const n = (v: number | null): number | string => (v !== null && Number.isFinite(v) ? Math.round(v) : '–');
+    const deg = (v: number | null): string => (v !== null && Number.isFinite(v) ? temperatureOf(v) : '–');
     const upper = (s: string): string => s.replace(/^./, (c) => c.toUpperCase());
     return `<section><h3>Météo${p.elevation ? ` à ${fmtM(p.elevation)}` : ''}</h3><div class="place-days">${days
       .map(
         (d) => `<div>
         <b>${escapeHtml(upper(d.name))}</b><span>${escapeHtml(upper(d.sky))}</span>
-        <span>${n(d.tmin)}° à ${n(d.tmax)}°</span>
+        <span>${deg(d.tmin)}° à ${deg(d.tmax)}°</span>
         <span>${d.snow >= 0.5 ? `${n(d.snow)} cm de neige` : 'Pas de neige'}</span>
-        <span>Rafales ${n(d.gust)} km/h</span>
+        <span>Rafales ${n(d.gust === null ? null : speedOf(d.gust))} ${speedUnit()}</span>
         <span>Isotherme 0\u00a0°C à ${d.zero !== null && Number.isFinite(d.zero) ? fmtM(Math.round(d.zero / 50) * 50) : '–'}</span>
       </div>`,
       )
@@ -867,6 +875,7 @@ export function createPlaces(
         <button type="button" class="action" data-place-action="share">${ICON.share}<span>Partager</span></button>
         ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${SOURCE_NAME[p.source] ?? 'Camptocamp'}</span></a>` : ''}
       </div>
+      ${nowStrip(more?.now, [p.lon, p.lat])}
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
       ${stay ? night : more && p.kind !== 'climbing_outdoor' && p.source !== 'at' ? lead(p, more) : ''}
       ${crag(p, live, more?.crag, more)}
@@ -904,7 +913,7 @@ export function createPlaces(
     // From a hut the day often ends on a summit further out than from a summit's foot.
     const near = (src: string): Promise<DocCard[]> =>
       quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', src, limit: 12 }), []);
-    const [full, c2cAround, skitourAround, outings, days, pictures, next] = await Promise.all([
+    const [full, c2cAround, skitourAround, outings, days, pictures, next, now] = await Promise.all([
       quiet<
         Pick<
           PlaceDetail,
@@ -932,6 +941,7 @@ export function createPlaces(
       STAY.test(p.kind)
         ? quiet(api<Place[]>('/api/stays/near', { lon: p.lon.toFixed(5), lat: p.lat.toFixed(5), limit: 4 }), [])
         : [],
+      quiet(nowAround([p.lon, p.lat], p.elevation ?? null), null),
     ]);
     const named = full.linked ?? [];
     // By source too: a Skitour itinerary may carry the number of a Camptocamp one.
@@ -963,6 +973,7 @@ export function createPlaces(
         winter_room:
           custody === 'always_accessible' ? true : custody === 'accessible_when_wardened' ? false : full.winter_room,
       },
+      now,
     };
   }
 
@@ -1084,6 +1095,8 @@ export function createPlaces(
     if (hit) return open(hit);
     const topo = closest(e, '#place [data-topo]')?.dataset.topo;
     if (topo) return showPhotos(topos, Number(topo));
+    const nowAt = closest(e, '#place [data-now]')?.dataset.now;
+    if (nowAt && shown?.now) return showPhotos(shown.now.photos, Number(nowAt));
     if (closest(e, '#place [data-zoom]')) return showPhotos(gallery, heroIndex($('#place'), gallery));
     const thumb = closest(e, '#place [data-large]');
     if (thumb?.dataset.large) {
