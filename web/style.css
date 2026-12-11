@@ -858,7 +858,7 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .pick-reset[hidden] { display: none; }
 .sports button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
 .sports button[aria-pressed="false"] svg { color: var(--ink-3); opacity: 0.6; }
-.legend-card:not([open]):has(.picks [aria-pressed="false"], .sports [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
+.legend-card:not([open]):has(.picks [aria-pressed="false"], .sports [data-chip][aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
 .lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtré"; color: var(--accent); }
 /* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */
 .hut-walk, .hut-steps { display: flex; gap: 6px; }

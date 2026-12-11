@@ -93,6 +93,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
+  Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
+  to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
+  Paragliding is an activity in the Lines menu: picked, it shows the take-offs, the wind and the stations in
+  Explore's place, as the Fly tab and the Wind button did.
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
