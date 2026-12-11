@@ -124,6 +124,7 @@ pub async fn serve(
         .route("/api/plan", get(plan))
         .route("/api/photos", get(photos))
         .route("/api/covers", get(covers))
+        .route("/api/latest", get(latest))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
         .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
@@ -1273,6 +1274,46 @@ async fn photos(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json
 }
 
 #[derive(Deserialize)]
+struct LatestQuery {
+    /// Saved pages as the Saved tab names them, separated by commas: "c2c/route/123,c2c/place/45".
+    pages: String,
+}
+
+/// The saved routes and places split by kind, each a list of sources and a list of ids as `store::latest` takes
+/// them; outings, which the Saved tab does not compare, are left out.
+type Pages = ((Vec<String>, Vec<i64>), (Vec<String>, Vec<i64>));
+
+fn saved_pages(pages: &str) -> Result<Pages, ApiError> {
+    let (mut routes, mut places): Pages = Default::default();
+    for page in pages.split(',').filter(|p| !p.is_empty()) {
+        let mut part = page.split('/');
+        let (Some(source), Some(kind), Some(Ok(id)), None) =
+            (part.next(), part.next(), part.next().map(str::parse::<i64>), part.next())
+        else {
+            return Err(bad("pages"));
+        };
+        let into = match kind {
+            "route" => &mut routes,
+            "place" => &mut places,
+            "outing" => continue,
+            _ => return Err(bad("pages")),
+        };
+        into.0.push(source.to_owned());
+        into.1.push(id);
+    }
+    if routes.1.len() + places.1.len() > 60 {
+        return Err(bad("60 pages at most"));
+    }
+    Ok((routes, places))
+}
+
+/// For the Saved tab: where each saved route and place is, its top, and the latest outing on it (`store::latest`).
+async fn latest(State(app): State<App>, Query(q): Query<LatestQuery>) -> Result<Json<Value>, ApiError> {
+    let (routes, places) = saved_pages(&q.pages)?;
+    Ok(Json(store::latest(&app.pool, (&routes.0, &routes.1), (&places.0, &places.1)).await?))
+}
+
+#[derive(Deserialize)]
 struct CoversQuery {
     kind: String,
     /// Camptocamp ids, separated by commas: the cards on screen.
@@ -1676,6 +1717,18 @@ mod tests {
             };
             assert!(status == StatusCode::BAD_REQUEST && error.contains(named), "{status} {error}");
         }
+    }
+
+    #[test]
+    fn saved_pages_are_split_into_routes_and_places_and_outings_left_out() {
+        let ((routes, route_ids), (places, place_ids)) =
+            saved_pages("c2c/route/12,skitour/route/7,c2c/outing/3,c2c/place/45").ok().unwrap();
+        assert_eq!((routes, route_ids), (vec!["c2c".to_owned(), "skitour".to_owned()], vec![12, 7]));
+        assert_eq!((places, place_ids), (vec!["c2c".to_owned()], vec![45]));
+        for bad in ["c2c/route", "c2c/route/x", "c2c/hut/1", "c2c/route/1/2"] {
+            assert!(saved_pages(bad).is_err(), "{bad} should be refused");
+        }
+        assert!(saved_pages(&vec!["c2c/route/1"; 61].join(",")).is_err());
     }
 
     #[test]
