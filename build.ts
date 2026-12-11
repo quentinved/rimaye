@@ -8,6 +8,7 @@
 import { build } from 'esbuild';
 import type { BuildOptions } from 'esbuild';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, sep } from 'node:path';
 
@@ -50,6 +51,22 @@ const emit = async (extra: BuildOptions): Promise<string> => {
   return basename(file);
 };
 
+/** The commit a build was made from, its day, and whether the page's sources were changed since: the Beta sheet
+ * shows it, so a page says whether it is the one deployed. Empty without git. */
+function commit(): { sha: string; date: string; edited: boolean } | null {
+  const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  try {
+    const [sha = '', date = ''] = git('log', '-1', '--format=%h %cs').split(' ');
+    return {
+      sha,
+      date,
+      edited: git('status', '--porcelain', '--untracked-files=no', '--', src, 'CHANGELOG.md') !== '',
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** One build; gives the names of the app, worker and stylesheet files. */
 async function run(): Promise<string[]> {
   // Nothing is deleted first, so a page reloaded during a build never finds a file missing.
@@ -76,7 +93,12 @@ async function run(): Promise<string[]> {
       },
     },
   ];
-  const app = await emit({ entryPoints: [`${src}/src/app.ts`], entryNames: '[name]-[hash]', plugins });
+  const app = await emit({
+    entryPoints: [`${src}/src/app.ts`],
+    entryNames: '[name]-[hash]',
+    plugins,
+    define: { COMMIT: JSON.stringify(commit()) },
+  });
 
   // Every local stylesheet the page links, in the page's order, becomes one file where the first one was.
   let html = readFileSync(`${src}/index.html`, 'utf8');
