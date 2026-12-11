@@ -4,6 +4,7 @@ import {
   ICON,
   fmtM,
   activityColor,
+  loadUnits,
   closest,
   escapeHtml,
   onPhone,
@@ -67,6 +68,8 @@ interface Prefs {
   period: Period;
   filters: DocFilters;
 }
+
+loadUnits(); // before anything writes a number
 
 const HOME: MapView = { center: [6.875, 45.875], zoom: 12.2, bearing: 165 }; // Mont Blanc from Chamonix
 

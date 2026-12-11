@@ -10,6 +10,7 @@ import type {
   VectorSourceSpecification,
 } from 'maplibre-gl';
 import { $, escapeHtml } from './ui.ts';
+import { height, units } from './units.ts';
 import { aspectLabel } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { REGIONS, fetchRegionNames } from './sites/eaws.ts';
@@ -76,7 +77,9 @@ export interface Avalanche {
 /** "au-dessus de 1 800 m", "en dessous de 2 200 m", "au-dessus de la limite de la forêt"; '' for every altitude. */
 function where(e?: Elevation): string {
   const fmt = (v: string): string =>
-    /^\d+$/.test(v) ? `${Number(v).toLocaleString('fr-FR')} m` : 'la limite de la forêt';
+    /^\d+$/.test(v)
+      ? `${Number(v).toLocaleString('fr-FR')} m${units() === 'imperial' ? ` (${height(Number(v))})` : ''}`
+      : 'la limite de la forêt';
   if (e?.lowerBound && e.upperBound) return `entre ${fmt(e.lowerBound)} et ${fmt(e.upperBound)}`;
   if (e?.lowerBound) return `au-dessus de ${fmt(e.lowerBound)}`;
   if (e?.upperBound) return `en dessous de ${fmt(e.upperBound)}`;

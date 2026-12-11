@@ -32,6 +32,7 @@ import {
   toast,
   writeStored,
 } from './ui.ts';
+import { speed, speedOf } from './units.ts';
 import type { DocCard, DocRef, Place } from './types.ts';
 import { dayOf } from './nights.ts';
 import type { Open } from './nights.ts';
@@ -337,7 +338,7 @@ export function rankTakeoffs(
 export function whyTakeoff(p: FlyIdea, when: string): string {
   const d = p.day;
   if (!d) return `Il ne reste aucune heure de prévision ${when} entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h.`;
-  const wind = `${Math.round(d.min)} à ${Math.round(d.max)} km/h, rafales à ${Math.round(d.gust)}`;
+  const wind = `${speedOf(d.min)} à ${speed(d.max)}, rafales à ${speedOf(d.gust)}`;
   if (d.level === 'good')
     return `Le vent prévu lui convient ${when} ${d.flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}\u00a0: ${wind}.`;
   if (d.level === 'ok') return `Le vent prévu est limite ici ${when} (${d.label.toLowerCase()})\u00a0: ${wind}.`;
@@ -409,6 +410,10 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   const monthSelect = $<HTMLSelectElement>('#ideas-month');
   const radiusInput = $<HTMLInputElement>('#ideas-km');
   const picksEl = $('#ideas-picks');
+  // shortcut: the climb chips and the radius keep their metric steps, written in feet and miles for imperial
+  // readers (1 640 ft, 31 mi), round imperial steps if those readers find them odd.
+  for (const b of root.querySelectorAll<HTMLElement>('[data-up]'))
+    if (b.dataset.up) b.textContent = fmtM(+b.dataset.up);
 
   const stored = readStored<Partial<Stored>>(STORE, {});
   const caps: Record<string, string> = { ...stored.caps };
@@ -485,7 +490,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         ? region
           ? (region.name ?? '')
           : 'choisis une région'
-        : `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
+        : `à moins de ${fmtKm(km * 1000)}${where === 'me' ? ' de toi' : ''}`;
     const parts = activity.fly
       ? [tomorrow ? 'Demain' : 'Aujourd’hui', around]
       : [
@@ -494,7 +499,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
           daysOf(activity) > 1
             ? `${days} jours, nuits en refuge`
             : up
-              ? `${up} m de dénivelé au plus`
+              ? `${fmtM(Number(up))} de dénivelé au plus`
               : 'dénivelé indifférent',
           around,
         ];
@@ -508,7 +513,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
   }
 
   function showKm(): void {
-    $('#ideas-km-value').textContent = `${km} km`;
+    $('#ideas-km-value').textContent = fmtKm(km * 1000);
     track(radiusInput);
     summarize();
   }
@@ -698,7 +703,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
     // While it is dragged the handle stays under the finger; it snaps onto the circle once let go.
     if (!sizing) handle?.setLngLat(handleAt(center));
     const label = handle?.getElement().querySelector('b');
-    if (label) label.textContent = `${km} km`;
+    if (label) label.textContent = fmtKm(km * 1000);
   }
 
   /** A first circle fits the map: about a third of the way to its edge. */
@@ -1061,7 +1066,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
           : shown.length === 1
             ? 'Une idée'
             : `${shown.length} idées`;
-      const around = q.area.name || `à moins de ${km} km${where === 'me' ? ' de toi' : ''}`;
+      const around = q.area.name || `à moins de ${fmtKm(km * 1000)}${where === 'me' ? ' de toi' : ''}`;
       picksEl.innerHTML = `<h3 class="section-title">${escapeHtml(title)} <small>${escapeHtml(around)}</small></h3>
         ${shown.map((p, i) => ('doc' in p ? routeCard(p, i + 1, q) : 'site' in p ? flyCard(p, i + 1) : tripCard(p, i + 1, q))).join('')}
         ${howPicked(q)}`;

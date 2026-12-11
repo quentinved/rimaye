@@ -13,6 +13,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   Tools, then Offline. The download
   keeps the screen on so a locked phone does not cut it, and can be stopped; an area kept opens on the 3D map, or
   is updated with the latest itineraries, from its row.
+- **Miles and feet**: heights, distances, wind and temperatures in metres, km, km/h and °C, or in feet, miles,
+  mph and °F. A browser set to American English starts in feet and miles; switch in the guide (the ? button) or
+  with a click on the map's scale, and the page remembers.
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.
