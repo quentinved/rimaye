@@ -788,9 +788,9 @@ export function createCatalog(
       const matching = filtered ? 'dans tes filtres ' : '';
       outingsEl.innerHTML = outings.length
         ? (reach
-            ? `<p class="empty">Aucune sortie ${matching}à moins de 20 km ces ${f.recentDays} derniers jours\u00a0: voici les dernières ${reach === 20 ? 'd’avant' : `à moins de ${reach} km`}.</p>`
+            ? `<p class="empty">Aucune sortie ${matching}à moins de ${fmtKm(20000)} ces ${f.recentDays} derniers jours\u00a0: voici les dernières ${reach === 20 ? 'd’avant' : `à moins de ${fmtKm(reach * 1000)}`}.</p>`
             : '') + outings.map((d) => card(known(d))).join('')
-        : `<p class="empty">${found ? 'Aucune des dernières sorties autour n’a la difficulté choisie.' : `Aucune sortie ${matching}à moins de 150 km.`}</p>`;
+        : `<p class="empty">${found ? 'Aucune des dernières sorties autour n’a la difficulté choisie.' : `Aucune sortie ${matching}à moins de ${fmtKm(150000)}.`}</p>`;
       peek(null); // its card was just replaced
       watchCovers();
     } catch (err) {

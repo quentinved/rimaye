@@ -1,6 +1,8 @@
 // Small DOM, formatting and text helpers shared by the views.
 import { mapLinks } from './geo.ts';
 import type { LiveImage } from './types.ts';
+import { distance, height, unitsFor, useUnits } from './units.ts';
+import type { Units } from './units.ts';
 
 // The page's own markup is the contract: a selector that matches nothing is a bug in the page, so `$`
 // promises an element. Say which kind when you need more than an HTMLElement: $<HTMLInputElement>('#q').
@@ -40,6 +42,20 @@ export function writeStored(key: string, value: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+const UNITS = 'versant.units';
+/** Writes the page in the units the visitor chose here, otherwise in those of their browser's language. */
+export function loadUnits(): void {
+  const kept = readStored<string>(UNITS, '');
+  useUnits(kept === 'metric' || kept === 'imperial' ? kept : unitsFor(navigator.language));
+}
+/** Keeps the visitor's units and draws the page again in them. */
+// shortcut: a reload redraws every number at once but reloads the 3D map too, a 'units' event each view redraws on
+// if people switch often.
+export function chooseUnits(u: Units): void {
+  writeStored(UNITS, u);
+  location.reload();
 }
 
 /** Where the panel is a bottom sheet (style.css): a narrow window held upright. A phone turned sideways is too
@@ -233,9 +249,10 @@ export function parkingRow(
     <a href="${escapeHtml(google)}" target="_blank" rel="noopener">Google Maps</a><a href="${escapeHtml(apple)}" target="_blank" rel="noopener">Plans</a></div>`;
 }
 
-export const fmtKm = (m: number): string =>
-  m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
-export const fmtM = (m: number): string => `${Math.round(m).toLocaleString('fr-FR')} m`;
+/** A distance given in metres, in the visitor's units. */
+export const fmtKm = (m: number): string => distance(m);
+/** A height, a climb or a descent given in metres, in the visitor's units. */
+export const fmtM = (m: number): string => height(m);
 
 export function fmtDate(iso: string | null | undefined, { year = 'auto' }: { year?: 'auto' | 'always' } = {}): string {
   if (!iso) return '';

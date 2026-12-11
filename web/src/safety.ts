@@ -3,6 +3,7 @@
 // for people who are starting (the guide). A reading aid: it knows neither today's snowpack nor the group.
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, redraw, toast } from './ui.ts';
+import { height, speed, temperature, units } from './units.ts';
 import { aspectLabel, sunTimes, formatDuration } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { openMeteoForecast } from './sites/open-meteo.ts';
@@ -531,7 +532,7 @@ export function brief(
   if (underSnow)
     add(
       'Sous la neige à cette période',
-      `Au-dessus de 1\u202f500 m environ, les sentiers sont enneigés de novembre à avril\u00a0: aujourd’hui, c’est un itinéraire d’hiver, avec du terrain avalancheux, de la glace et des journées courtes. Prends le matériel d’hiver ci-dessous ou choisis plus bas.`,
+      `Au-dessus de ${height(1500, units(), 100)} environ, les sentiers sont enneigés de novembre à avril\u00a0: aujourd’hui, c’est un itinéraire d’hiver, avec du terrain avalancheux, de la glace et des journées courtes. Prends le matériel d’hiver ci-dessous ou choisis plus bas.`,
       'danger',
     );
   if (onSnow) {
@@ -678,7 +679,7 @@ export function brief(
   if (top >= 3000)
     add(
       'Altitude',
-      'Au-dessus de 3\u202f000 m, on avance moins vite et il fait bien plus froid. Mal de tête, nausée ou fatigue inhabituelle\u00a0: arrête de monter\u202f; si ça ne passe pas, redescends.',
+      `Au-dessus de ${height(3000, units(), 100)}, on avance moins vite et il fait bien plus froid. Mal de tête, nausée ou fatigue inhabituelle\u00a0: arrête de monter\u202f; si ça ne passe pas, redescends.`,
     );
 
   // Daylight against the time the line takes, the hours said on the browser's clock. Not for climbing: the time
@@ -737,7 +738,7 @@ export function brief(
     if (windy.gust >= 50)
       add(
         'Vent fort',
-        `Rafales à ${Math.round(windy.gust)} km/h ${windy.name} au sommet${onSnow ? '\u00a0: froid ressenti, et le vent charge les pentes sous le vent en plaques' : '\u00a0: froid ressenti, et difficile de tenir debout sur une arête'}.`,
+        `Rafales à ${speed(windy.gust)} ${windy.name} au sommet${onSnow ? '\u00a0: froid ressenti, et le vent charge les pentes sous le vent en plaques' : '\u00a0: froid ressenti, et difficile de tenir debout sur une arête'}.`,
         windy.gust >= 80 ? 'danger' : 'watch',
       );
     const warm = days.slice(0, 2).find((d) => top > 0 && (d.zero ?? 0) >= top);
@@ -750,13 +751,13 @@ export function brief(
     if (cold.tmin <= -15)
       add(
         'Très froid',
-        `${celsius(cold.tmin)} au sommet ${cold.name}, sans compter le vent\u00a0: gelures aux doigts, aux orteils et au visage. Gants de rechange, et batteries au chaud.`,
+        `${temperature(cold.tmin)} au sommet ${cold.name}, sans compter le vent\u00a0: gelures aux doigts, aux orteils et au visage. Gants de rechange, et batteries au chaud.`,
       );
     const hot = worst((d) => d.tmax);
     if (hot.tmax >= 25 && !onSnow)
       add(
         'Chaleur',
-        `${Math.round(hot.tmax)} °C au sommet ${hot.name}, plus dans la vallée\u00a0: pars à l’aube, au moins 3 litres d’eau par personne.`,
+        `${temperature(hot.tmax)} au sommet ${hot.name}, plus dans la vallée\u00a0: pars à l’aube, au moins 3 litres d’eau par personne.`,
       );
     const wet = worst((d) => d.rain);
     if (wet.rain >= 10 && ['hike', 'rock', 'ferrata', 'mtb'].includes(fam))
@@ -910,10 +911,9 @@ const BULLETINS: [string, string][] = [
 ];
 const kitHtml = (kit: KitItem[]): string =>
   `<ul class="safety-kit">${kit.map((k) => `<li${k.must ? ' class="must"' : ''}><b>${escapeHtml(k.name)}</b>${k.why ? `<small>${escapeHtml(k.why)}</small>` : ''}</li>`).join('')}</ul>`;
-const celsius = (v: number): string => `${Math.round(v)} °C`.replace('-', '−');
 
 const dayHtml = (d: Day): string =>
-  `<b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
+  `<b>${d.sky}</b> ${temperature(d.tmin)} / ${temperature(d.tmax)} · rafales ${speed(d.gust)}${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
 
 // Today in one line; the next days behind a tap.
 function weatherHtml(weather: Weather | null, top: number): string {
