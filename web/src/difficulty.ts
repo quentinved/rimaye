@@ -34,6 +34,58 @@ export function difficulty(activity: string | undefined, grade: string | null | 
   return activity === 'ice_climbing' ? step(n - 1) : n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : 4;
 }
 
+// How hard one pitch of a climb is, to sort the pitches of one line: its grade as a pitch table writes it, rock
+// (6a+), mixed (M5), ice (WI4, or a bare 4+ on an ice or mixed climb), aid (A1), placed first on the four steps
+// then finer within its own scale; a pair ("M2/M3") counts as its harder grade, 0 is a grade not read.
+export function pitchRank(activity: string | undefined, grade: string): number {
+  const ice = activity === 'ice_climbing' || activity === 'snow_ice_mixed';
+  const one = (g: string): number => {
+    const m = /^(WI|M|A)?(\d)([abc])?(\+)?/i.exec(g.trim());
+    if (!m) return 0;
+    const [, kind = '', num = '', letter, plus] = m;
+    const n = +num;
+    const k = kind.toUpperCase();
+    const s =
+      k === 'M'
+        ? n <= 3
+          ? 1
+          : n <= 5
+            ? 2
+            : n === 6
+              ? 3
+              : 4
+        : k === 'A'
+          ? step(n + 1) // A0 a pull on a bolt, A3 and harder very hard
+          : k === 'WI' || (ice && !letter)
+            ? step(n - 1)
+            : n <= 4
+              ? 1
+              : n === 5
+                ? 2
+                : n === 6
+                  ? 3
+                  : 4;
+    return s * 100 + n * 10 + 'abc'.indexOf(letter?.toLowerCase() ?? 'a') * 3 + (plus ? 1 : 0);
+  };
+  return Math.max(0, ...grade.split('/').map(one));
+}
+
+// Each pitch of a topo (ui.ts renderText, style.css .pitches) coloured against the other pitches of the same line,
+// not against every climber: the hardest in red, the easiest in green, the ones between in blue. An M3 is the crux
+// of one line and the warm-up of another.
+export function paintPitches(html: string, activity: string | undefined): string {
+  const ROW = /<tr>(\s*<td>L\d+<\/td>\s*<td>)([^<]*)<\/td>/g;
+  const rank = (grade: string): number => pitchRank(activity, grade.replace(/&nbsp;/g, ' '));
+  const ranks = [...html.matchAll(ROW)].map((m) => rank(m[2] ?? '')).filter(Boolean);
+  const top = Math.max(...ranks);
+  const bottom = Math.min(...ranks);
+  return html.replace(ROW, (row, head: string, grade: string) => {
+    const r = rank(grade);
+    const d = !r ? 0 : r === top ? 3 : r === bottom ? 1 : 2;
+    return d ? `<tr data-d="${d}" style="--g:${DIFFICULTY[d].color}">${head}${grade}</td>` : row;
+  });
+}
+
 /** What a card says of an itinerary in figures. */
 export interface Figures {
   activities?: (string | undefined)[] | null;
