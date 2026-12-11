@@ -4,6 +4,7 @@
 // its arrival and its latest trip reports, and turns into a trip: the drive, the line, and what Versant draws
 // where the line stops (planner.ts). Where nobody wrote the line, Versant draws its own.
 import { driveLinks, haversine, formatDuration } from './geo.ts';
+import { heightOf } from './units.ts';
 import type { Discipline, LngLat, ProfileSample } from './geo.ts';
 import { facts } from './difficulty.ts';
 import { placeSearch } from './place-search.ts';
@@ -158,7 +159,8 @@ export function startNotes(start: Start): string {
   const [low, high] = [Math.min(...climbs), Math.max(...climbs)];
   return [
     plural(start.ways.length, 'ligne'),
-    climbs.length && `↑ ${low === high ? fmtM(low) : `${fmtM(low).replace(' m', '')}–${fmtM(high)}`}`,
+    climbs.length &&
+      `↑ ${low === high ? fmtM(low) : `${Math.round(heightOf(low)).toLocaleString('fr-FR')}–${fmtM(high)}`}`,
     start.reports > 0 && plural(start.reports, 'sortie'),
   ]
     .filter(Boolean)

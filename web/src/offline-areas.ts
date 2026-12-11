@@ -2,7 +2,7 @@
 // service worker (sw.ts) answers from it with no network. Which sites may be kept, and how much: offline.ts.
 // Inside the iPhone app the app keeps its own areas (ios/Versant/Offline): nothing here runs there.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { $, ICON, closest, escapeHtml, fitPadding, readStored, toast, writeStored } from './ui.ts';
+import { $, ICON, closest, escapeHtml, fitPadding, fmtKm, readStored, toast, writeStored } from './ui.ts';
 import {
   AREAS,
   MAX_TERRAIN,
@@ -129,7 +129,7 @@ export function createOfflineAreas(map: MapLibreMap): OfflineAreas {
       const option = (z: number, label: string): string =>
         `<option value="${z}"${z === zoom ? ' selected' : ''}>${label}</option>`;
       head = `<div class="offline-plan">
-        <p><b>Ce que la carte montre</b>, environ ${kmAcross(plan.bounds)}&nbsp;km de côté&nbsp;: le relief, les photos d’IGN et de swisstopo, les noms et les sentiers, les itinéraires et les refuges.</p>
+        <p><b>Ce que la carte montre</b>, environ ${fmtKm(kmAcross(plan.bounds) * 1000)} de côté&nbsp;: le relief, les photos d’IGN et de swisstopo, les noms et les sentiers, les itinéraires et les refuges.</p>
         <label class="field"><span>Photos</span><select id="offline-zoom">
           ${option(16, 'Les plus nettes')}${option(15, 'Moyennes')}${option(14, 'Légères')}
         </select></label>
