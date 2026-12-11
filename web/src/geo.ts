@@ -250,14 +250,14 @@ export function estimateHours(distanceM: number, gain: number, loss: number, act
 export const gradePct = (deg: number): number => Math.tan(rad(deg)) * 100;
 export const formatSlope = (deg: number): string => `${Math.round(deg)}° · ${Math.round(gradePct(deg))} %`;
 
-// "1 000–2 500 m", "2 000 m+", "up to 30°", "Any": a range whose open ends are null.
+// "1 000–2 500 m", "2 000 m+", "jusqu’à 30°", "Indifférent": a range whose open ends are null.
 export function formatRange(
   a: number | null | undefined,
   b: number | null | undefined,
   unit: string,
   fmt: (v: number) => string = (v) => Math.round(v).toLocaleString('fr-FR'),
 ): string {
-  if (a == null) return b == null ? 'Any' : `up to ${fmt(b)}${unit}`;
+  if (a == null) return b == null ? 'Indifférent' : `jusqu’à ${fmt(b)}${unit}`;
   if (b == null) return `${fmt(a)}${unit}+`;
   return `${fmt(a)}–${fmt(b)}${unit}`;
 }
@@ -540,6 +540,10 @@ export function slopeAt(dem: Grid, size: number, x: number, y: number, cell: num
 
 // Aspects in compass order; a sector's index is its bit in an aspect mask.
 export const ASPECTS: readonly Aspect[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+// On screen west is O (ouest); the values stay as Camptocamp sends them.
+const WEST: Record<string, string> = { SW: 'SO', W: 'O', NW: 'NO' };
+/** An aspect as people read it. */
+export const aspectLabel = (a: string): string => WEST[a] ?? a;
 
 /** The camera bearing that looks at a face from in front of it (a W face is seen from the west, looking east),
  *  from the aspects a route lists; null when there are none or they cancel out (a ridge facing every way). */
@@ -905,7 +909,7 @@ export function parseGPX(text: string): GpxTrack {
   const name =
     raw
       ?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/, '$1')
-      .replace(/&(lt|gt|amp|quot|apos);/g, (_, e: string) => ENTITIES[e]!) || 'Imported route';
+      .replace(/&(lt|gt|amp|quot|apos);/g, (_, e: string) => ENTITIES[e]!) || 'Itinéraire importé';
   return { name, coords };
 }
 

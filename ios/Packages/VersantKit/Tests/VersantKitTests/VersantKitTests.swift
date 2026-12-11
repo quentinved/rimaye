@@ -446,3 +446,38 @@ private func pixel(_ picture: [UInt8], _ x: Int, _ y: Int, size: Int) -> (r: Int
     #expect(abs(east.offset(from: here, up: 90).ahead - 100) < 0.01 && abs(east.offset(from: here, up: 90).right) < 0.01)
     #expect(abs(north.offset(from: here, up: 90).right + 100) < 0.01)
 }
+
+@Test func aKeptFileStaysInItsFolder() {
+    let folder = URL(filePath: "/tmp/versant/Page")
+    #expect(folder.holding("assets/app.js")?.path(percentEncoded: false) == "/tmp/versant/Page/assets/app.js")
+    #expect(folder.holding("../recording.journal") == nil)
+    #expect(folder.holding("assets/../../lines.json") == nil)
+    #expect(folder.holding("..") == nil)
+}
+
+@Test func theMapsAddressGivesItsCamera() {
+    #expect(MapView(hash: "#12.3/46.075/6.93/20/55") == MapView(zoom: 12.3, lat: 46.075, lon: 6.93, bearing: 20, pitch: 55))
+    #expect(MapView(hash: "13/45.9/6.87") == MapView(zoom: 13, lat: 45.9, lon: 6.87))
+    #expect(MapView(hash: "") == nil)
+    #expect(MapView(hash: "map=12/46/7") == nil)
+    #expect(MapView(hash: "12/146/7") == nil)
+}
+
+@Test func theGroundKeptFromTheMapGrowsAsItTilts() {
+    // Zoom 12 at 46° N: about 13.3 m a point, so a 393 × 852 phone sees about 11 km from above.
+    let above = MapView(zoom: 12, lat: 46, lon: 7).ground(width: 393, height: 852)
+    let across = (above.north - above.south) * TrackPoint.metresPerDegree
+    #expect(abs(across - 11_310) < 100)
+    #expect(abs(above.center.lat - 46) < 1e-9 && abs(above.center.lon - 7) < 1e-9)
+    let tilted = MapView(zoom: 12, lat: 46, lon: 7, pitch: 60).ground(width: 393, height: 852)
+    #expect(abs((tilted.north - tilted.south) / (above.north - above.south) - 2) < 0.01)
+}
+
+@Test func anAreaFramedFitsTheScreen() {
+    let area = Bounds(south: 46, west: 7, north: 46, east: 7).grown(by: 8_000)
+    let camera = MapView(framing: area, width: 393, height: 852)
+    #expect(abs(camera.lat - 46) < 1e-9 && abs(camera.lon - 7) < 1e-9)
+    // 16 km across a 393-point screen with its margin: about 45 m a point.
+    #expect(abs(camera.metresPerPoint * 393 * 0.9 - 16_000) < 50)
+    #expect(MapView(hash: camera.hash)?.pitch == 40)
+}

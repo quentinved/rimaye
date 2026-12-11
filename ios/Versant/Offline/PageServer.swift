@@ -1,5 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
+import VersantKit
 import WebKit
 
 /// Serves the web map to its web view at `versant://map/`, so the Map tab opens with no network too: the page from its
@@ -71,7 +72,7 @@ final class PageServer: NSObject, WKURLSchemeHandler {
     private func page(_ request: URLRequest, _ url: URL) async -> Answer? {
         var path = url.path(percentEncoded: false)
         if path.hasSuffix("/") { path += "index.html" }
-        let kept = Self.pages.appending(path: String(path.dropFirst()))
+        guard let kept = Self.pages.holding(String(path.dropFirst())) else { return Answer(status: 403) }
         let type = Self.type(of: kept)
         // The page itself changes with every release; the files it loads never do (their names carry their content),
         // so only the page is asked fresh when a copy is already here.
@@ -93,7 +94,7 @@ final class PageServer: NSObject, WKURLSchemeHandler {
         }
         if let data = await offline.answer(url) { return Answer(type: "application/json", data: data) }
         let error = offline.online ? VersantAPI.Failure.notOnline.localizedDescription
-            : String(localized: "No network. The areas kept from the Offline sheet (Record tab) work without it.")
+            : String(localized: "No network. The areas kept from Offline (in the map's Tools, or on the Record tab) work without it.")
         return Answer(status: 503, type: "application/json", data: (try? JSONEncoder().encode(["error": error])) ?? Data())
     }
 

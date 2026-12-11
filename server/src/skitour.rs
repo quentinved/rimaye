@@ -613,7 +613,7 @@ mod tests {
         let sorties: Value = serde_json::from_str(include_str!("../fixtures/skitour/sorties.json")).unwrap();
         let s = parse_sortie(&sorties[0]).unwrap();
         assert_eq!(s.kind, Kind::Outing);
-        assert_eq!(s.author.as_deref(), Some("RFG"));
+        assert_eq!(s.author.as_deref(), Some("exemple"));
         assert_eq!(s.date_start, NaiveDate::from_ymd_opt(2022, 11, 30));
         assert_eq!(s.orientations, Vec::<String>::new()); // "T"
     }

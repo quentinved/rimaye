@@ -87,7 +87,7 @@ pub fn at_goal(place: Point, goal: Point) -> bool {
 }
 
 /// Degrees to metres east and north of `origin`, and back: flat enough over the length of a day out.
-fn metres(origin: Point, (lon, lat): Point) -> Point {
+pub fn metres(origin: Point, (lon, lat): Point) -> Point {
     ((lon - origin.0) * M_PER_DEG_LON * origin.1.to_radians().cos(), (lat - origin.1) * M_PER_DEG_LAT)
 }
 
@@ -103,22 +103,36 @@ struct Segment {
     length: f64,
 }
 
+impl Segment {
+    /// Where this segment passes nearest `p`.
+    fn hit(&self, p: Point) -> Hit {
+        let (dx, dy) = (self.b.0 - self.a.0, self.b.1 - self.a.1);
+        let t = if self.length == 0.0 {
+            0.0
+        } else {
+            (((p.0 - self.a.0) * dx + (p.1 - self.a.1) * dy) / (self.length * self.length)).clamp(0.0, 1.0)
+        };
+        let at = (self.a.0 + t * dx, self.a.1 + t * dy);
+        Hit { gap: (p.0 - at.0).hypot(p.1 - at.1), along: self.start + t * self.length, at }
+    }
+}
+
 /// Where a line passes nearest a point.
 #[derive(Clone, Copy)]
-struct Hit {
-    gap: f64,
-    along: f64,
+pub struct Hit {
+    pub gap: f64,
+    pub along: f64,
     at: Point,
 }
 
 /// A line in metres, its parts end to end: `along` runs over what is drawn, not over the jumps between parts.
-struct Path {
+pub struct Path {
     segments: Vec<Segment>,
-    length: f64,
+    pub length: f64,
 }
 
 impl Path {
-    fn new(parts: &[Vec<Point>], origin: Point) -> Option<Self> {
+    pub fn new(parts: &[Vec<Point>], origin: Point) -> Option<Self> {
         let mut segments = Vec::new();
         let mut length = 0.0;
         for part in parts {
@@ -133,19 +147,26 @@ impl Path {
     }
 
     /// The nearest pass to `p` on the stretch of the line between `lo` and `hi` metres along.
-    fn nearest(&self, p: Point, lo: f64, hi: f64) -> Option<Hit> {
+    pub fn nearest(&self, p: Point, lo: f64, hi: f64) -> Option<Hit> {
         let on = |s: &&Segment| s.start <= hi && s.start + s.length >= lo;
-        let hit = |s: &Segment| {
-            let (dx, dy) = (s.b.0 - s.a.0, s.b.1 - s.a.1);
-            let t = if s.length == 0.0 {
-                0.0
-            } else {
-                (((p.0 - s.a.0) * dx + (p.1 - s.a.1) * dy) / (s.length * s.length)).clamp(0.0, 1.0)
-            };
-            let at = (s.a.0 + t * dx, s.a.1 + t * dy);
-            Hit { gap: (p.0 - at.0).hypot(p.1 - at.1), along: s.start + t * s.length, at }
-        };
-        self.segments.iter().filter(on).map(hit).min_by(|a, b| a.gap.total_cmp(&b.gap))
+        self.segments.iter().filter(on).map(|s| s.hit(p)).min_by(|a, b| a.gap.total_cmp(&b.gap))
+    }
+
+    /// Where the line first comes within `within` of `p`, at its nearest on that pass: a line drawn up and back
+    /// down passes a hut twice, and the way up comes first.
+    pub fn first_pass(&self, p: Point, within: f64) -> Option<Hit> {
+        let mut best: Option<Hit> = None;
+        for s in &self.segments {
+            let hit = s.hit(p);
+            if hit.gap <= within {
+                if best.is_none_or(|b| hit.gap < b.gap) {
+                    best = Some(hit);
+                }
+            } else if best.is_some() {
+                break;
+            }
+        }
+        best
     }
 
     /// A point every `SAMPLE_M` between `lo` and `hi` metres along.

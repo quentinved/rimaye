@@ -26,6 +26,6 @@ export async function driveBetween(a: LngLat, b: LngLat): Promise<OsrmRoute> {
     { signal: AbortSignal.timeout(15000) },
   );
   const [route] = data.routes ?? [];
-  if (data.code !== 'Ok' || !route) throw new Error(`no road found (${data.code})`);
+  if (data.code !== 'Ok' || !route) throw new Error(`aucune route trouvée (${data.code})`);
   return route;
 }

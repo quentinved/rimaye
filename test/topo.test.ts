@@ -79,6 +79,10 @@ test('only a photo whose source has a licence asks for its credit', () => {
   assert.ok(creditAsked(commons('Jacek · CC BY-SA 4.0 · Wikimedia Commons')));
   assert.ok(!creditAsked(commons('Anna · CC0 · Wikimedia Commons')));
   assert.ok(!creditAsked(commons('Public domain · Wikimedia Commons')));
-  assert.ok(creditAsked({ src: 'data:image/jpeg;base64,x', credit: 'Rimaye 3D view · Imagery © Esri' }));
+  assert.ok(creditAsked({ src: 'data:image/jpeg;base64,x', credit: 'Vue 3D Rimaye · Imagery © Esri' }));
+  assert.ok(
+    creditAsked({ src: 'data:image/jpeg;base64,x', credit: 'Rimaye 3D view · Imagery © Esri' }),
+    'one kept before',
+  );
   assert.ok(!creditAsked({ src: 'data:image/jpeg;base64,x', credit: 'Me' }), "the climber's own photo");
 });

@@ -9,7 +9,9 @@
 //!   versant sync seasons          when each hut is kept, from its page (~20 min the first time, then monthly)
 //!   versant sync hikefly          hike & fly: walks up to a take-off, from Camptocamp's outings and FFVL's sites
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
+mod anthropic;
 mod api;
+mod assistant;
 mod avalanche;
 mod brouter;
 mod c2c;
@@ -17,10 +19,14 @@ mod climbingaway;
 mod ffvl;
 mod geo;
 mod hikefly;
+mod open_meteo;
 mod plan;
 mod season;
 mod skitour;
 mod store;
+mod trips;
+mod trust;
+mod wish;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -61,6 +67,13 @@ enum Cmd {
         /// roadmap can be read but not changed.
         #[arg(long, env = "VERSANT_OWNER_TOKEN", hide_env_values = true)]
         owner_token: Option<String>,
+        /// The key of Anthropic's API (platform.claude.com), the language model. Without it an itinerary has
+        /// no confidence reading, the search reads no sentence its own patterns miss, and there is no assistant.
+        #[arg(long, env = "ANTHROPIC_API_KEY", hide_env_values = true)]
+        anthropic_key: Option<String>,
+        /// Anthropic's API. The functional tests give the address of a fake one.
+        #[arg(long, env = "VERSANT_ANTHROPIC_API", default_value = anthropic::API)]
+        anthropic_api: String,
     },
     /// Import or refresh itineraries.
     Sync {
@@ -175,7 +188,11 @@ async fn main() -> Result<()> {
 
     let c2c = c2c::Client::new(&cli.c2c_api)?;
     match cli.cmd {
-        Cmd::Serve { addr, web, owner_token } => api::serve(pool, addr, &web, owner_token, c2c).await,
+        Cmd::Serve { addr, web, owner_token, anthropic_key, anthropic_api } => {
+            let key = anthropic_key.filter(|k| !k.is_empty());
+            let model = key.map(|k| anthropic::Client::new(&anthropic_api, k)).transpose()?;
+            api::serve(pool, addr, &web, owner_token, c2c, model).await
+        }
         Cmd::Sync { job } => sync(&pool, &c2c, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
     }
 }

@@ -96,17 +96,17 @@ export function createPhotos(map: MapLibreMap, { onToggle }: PhotosOptions): Pho
     if (!p) return;
     index = at;
     box.innerHTML = `
-      <button type="button" class="icon-btn lb-close" data-lb="close" aria-label="Close">${ICON.close}</button>
+      <button type="button" class="icon-btn lb-close" data-lb="close" aria-label="Fermer">${ICON.close}</button>
       ${
         shown.length > 1
-          ? `<button type="button" class="icon-btn lb-prev" data-lb="-1" aria-label="Previous photo">${ICON.chevronL}</button>
-      <button type="button" class="icon-btn lb-next" data-lb="1" aria-label="Next photo">${ICON.chevronR}</button>`
+          ? `<button type="button" class="icon-btn lb-prev" data-lb="-1" aria-label="Photo précédente">${ICON.chevronL}</button>
+      <button type="button" class="icon-btn lb-next" data-lb="1" aria-label="Photo suivante">${ICON.chevronR}</button>`
           : ''
       }
       <figure>
         <img src="${escapeHtml(p.large)}" alt="${escapeHtml(p.title || 'Photo')}">
-        <figcaption><b>${escapeHtml(p.title || 'Untitled photo')}</b>
-          <span>${p.date ? `${escapeHtml(fmtDate(p.date.slice(0, 10), { year: 'always' }))} · ` : ''}<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.credit ?? 'Author and licence on Camptocamp')}</a></span>
+        <figcaption><b>${escapeHtml(p.title || 'Photo sans titre')}</b>
+          <span>${p.date ? `${escapeHtml(fmtDate(p.date.slice(0, 10), { year: 'always' }))} · ` : ''}<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.credit ?? 'Auteur et licence sur Camptocamp')}</a></span>
         </figcaption>
       </figure>`;
     box.hidden = false;

@@ -42,7 +42,7 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
     tfTimer = setTimeout(() => map.getSource<RasterTileSource>('terrain-filter')?.setTiles([url]), 250);
   }
   applyTerrainFilter();
-  $('#tf-legend').innerHTML = `<span><i style="background:rgb(${FILTER_RGB})"></i>Ground that matches</span>`;
+  $('#tf-legend').innerHTML = `<span><i style="background:rgb(${FILTER_RGB})"></i>Terrain correspondant</span>`;
 
   // The bulletin of the massif in the middle of the map, one button per zone it warns about: a tap sets the
   // filter to that ground. Undefined: not read yet, or the bulletins did not answer.
@@ -62,14 +62,14 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
     const note = (text: string): string => `<p class="av-note">${text}</p>`;
     box.innerHTML =
       b === undefined
-        ? note('The avalanche bulletins did not answer: move the map to ask again.')
+        ? note('Les bulletins d’avalanche n’ont pas répondu\u00a0: déplace la carte pour redemander.')
         : !b || !danger
-          ? note('No avalanche bulletin for the middle of the map today.')
+          ? note('Pas de bulletin d’avalanche pour le milieu de la carte aujourd’hui.')
           : !zones.length
-            ? note(`Today’s bulletin for ${escapeHtml(danger.region)} names no aspect or altitude.`)
-            : `<span>Where today’s bulletin for ${escapeHtml(danger.region)} puts the danger</span>
+            ? note(`Le bulletin du jour pour ${escapeHtml(danger.region)} ne cite ni orientation ni altitude.`)
+            : `<span>Là où le bulletin du jour pour ${escapeHtml(danger.region)} situe le danger</span>
               <div class="tf-zones">${zones.map((z, i) => `<button type="button" class="pill" data-zone="${i}">${escapeHtml(z.label)}</button>`).join('')}</div>
-              ${note('A tap sets facing and altitude as written, from 30°: the bulletin gives no angle.')}`;
+              ${note('Un appui règle l’orientation et l’altitude telles qu’écrites, à partir de 30°\u00a0: le bulletin ne donne pas d’angle.')}`;
   }
   box.addEventListener('click', (e) => {
     const zone = zones[Number(closest(e, '[data-zone]')?.dataset.zone)];

@@ -20,7 +20,7 @@ test('a way up a mountain that nobody drew says so plainly on its card', async (
   await page.locator('#ways-to').fill('tete pel');
   await page.locator('#ways-to ~ .plan-suggest button').first().click();
   const card = page.locator('#ways-body .way', { hasText: 'Tête Pelouse : Face S en AR' });
-  await expect(card).toContainText('No GPX for this one: nobody has drawn its line on Camptocamp yet.');
+  await expect(card).toContainText('Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur Camptocamp.');
 });
 
 test('a way with a line becomes a trip that follows it, credited to its site', async ({ page }) => {
@@ -37,10 +37,10 @@ test('a way with a line becomes a trip that follows it, credited to its site', a
   await card.click();
   await page.locator('[data-trip]').click();
   const trip = page.locator('#plan-points');
-  await expect(trip).toContainText('Follow Le Buet par le vallon de Bérard');
+  await expect(trip).toContainText('Suis Le Buet par le vallon de Bérard');
   await expect(trip.locator('.plan-leg .src')).toContainText('Skitour');
-  await expect(trip.getByRole('button', { name: 'Let Rimaye draw it' })).toBeVisible();
-  await expect(trip.getByRole('button', { name: 'Add the drive there' })).toBeVisible();
+  await expect(trip.getByRole('button', { name: 'Laisser Rimaye la tracer' })).toBeVisible();
+  await expect(trip.getByRole('button', { name: 'Ajouter la route pour y aller' })).toBeVisible();
 });
 
 test('with the start still to place, a tap on a line drawn to the goal places the start', async ({
@@ -93,4 +93,37 @@ test('with the start still to place, a tap on a line drawn to the goal places th
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('.ways-end[data-end="from"] b')).toBeVisible();
   await expect(page.locator('[data-trip]')).toHaveCount(0);
+});
+
+test('from where the person is, a way up a mountain a drive away opens on the day: the road first', async ({
+  context,
+  page,
+}) => {
+  // Annecy, some 60 km from where seed.sql's line up Le Buet starts.
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ longitude: 6.129, latitude: 45.899 });
+  // OSRM as it answers a drive: 61 km in an hour and a quarter.
+  await context.route('https://routing.openstreetmap.de/**', (route) =>
+    route.fulfill({
+      json: {
+        code: 'Ok',
+        routes: [{ distance: 61000, duration: 4500, geometry: { coordinates: [[6.129, 45.899], [6.9195, 46.0188]] } }],
+      },
+    }),
+  );
+  await page.goto('/');
+  await page.locator('[data-tab="plan"]').click();
+  await page.locator('[data-sport="skitour"]').click();
+  await page.getByRole('button', { name: 'Là où je suis' }).click();
+  await expect(page.locator('.ways-end[data-end="from"] b')).toHaveText('ta position');
+  await page.locator('#ways-to').fill('le buet');
+  await page.locator('#ways-to ~ .plan-suggest button').first().click();
+  const list = page.locator('#ways-body');
+  await expect(list).toContainText('ta position → Le Buet');
+  await list.locator('.way', { hasText: 'Le Buet par le vallon de Bérard' }).click();
+  const drive = page.locator('#way-day .trip-leg.drive');
+  await expect(drive).toContainText('61 km depuis ta position');
+  await expect(drive.locator('.trip-time')).toHaveText('1 h 15');
+  await expect(drive.getByRole('link', { name: 'Google Maps' })).toHaveAttribute('href', /origin=45\.89900,6\.12900/);
+  await expect(page.locator('#way-day .trip-stop').first()).toContainText('Là où commence la ligne');
 });

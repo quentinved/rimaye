@@ -3,10 +3,10 @@
 export type Lane = 'idea' | 'planned' | 'doing' | 'done';
 
 export const LANES: readonly { id: Lane; title: string; hint: string }[] = [
-  { id: 'idea', title: 'Suggested', hint: 'What you asked for, and what we are weighing' },
-  { id: 'planned', title: 'Planned', hint: 'Decided, not started yet' },
-  { id: 'doing', title: 'In progress', hint: 'Being built now' },
-  { id: 'done', title: 'Shipped', hint: 'Out now: see What’s new' },
+  { id: 'idea', title: 'Suggéré', hint: 'Ce qu’on nous a demandé, et ce que nous pesons' },
+  { id: 'planned', title: 'Prévu', hint: 'Décidé, pas encore commencé' },
+  { id: 'doing', title: 'En cours', hint: 'En construction en ce moment' },
+  { id: 'done', title: 'Livré', hint: 'Déjà sorti\u00a0: voir Nouveautés' },
 ];
 
 /** A card of the public roadmap, as /api/board gives it; `asked` counts the messages filed on it. */

@@ -80,7 +80,7 @@ versant sync cron             # what the hourly timer runs
 
 ## The admin page
 
-`/admin/` (`GET /api/admin`) says whether the sync keeps each source fresh, from those runs and the newest
+`/admin/` (`GET /api/board/admin`, the owner's: sign in at `/?roadmap=owner` first) says whether the sync keeps each source fresh, from those runs and the newest
 documents stored, then what each source brought: documents by kind, lines and photos, what was stored in the
 last day and week, outings per day, the latest outings and newest itineraries, places by kind, the sync state,
 and the database's tables and sizes. It only reads; feedback is counted, never shown. It has no sign-in yet, so

@@ -60,7 +60,7 @@ export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
     body.classList.toggle('sheet-collapsed', stop === 'peek');
     body.classList.toggle('sheet-full', stop === 'full');
     grab.setAttribute('aria-expanded', String(stop !== 'peek'));
-    grab.setAttribute('aria-label', stop === 'peek' ? 'Open the panel' : 'Fold the panel');
+    grab.setAttribute('aria-label', stop === 'peek' ? 'Ouvrir le panneau' : 'Replier le panneau');
     rest();
   }
   /** Folded, the sheet still shows its first line: in sight, out of reach of a finger and of a screen reader. */
@@ -292,7 +292,7 @@ export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
     if (on) expand();
     for (const b of $$('[data-full]')) {
       $('span', b).innerHTML = ICON[on ? 'shrink' : 'expand'];
-      $('b', b).textContent = on ? 'Exit full screen' : 'Full screen';
+      $('b', b).textContent = on ? 'Quitter le plein écran' : 'Plein écran';
     }
   }
   $$('[data-full]').forEach((b) =>

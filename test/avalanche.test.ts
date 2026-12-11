@@ -14,7 +14,7 @@ test('a bera without problems is read from its highest rating and the aspects at
   assert.equal(zones.length, 1);
   assert.deepEqual(zones[0]?.aspects, aspects);
   assert.deepEqual(zones[0]?.ele, [2000, null]);
-  assert.match(zones[0]?.label ?? '', /^Moderate above 2\s000 m facing N NE E W NW$/);
+  assert.match(zones[0]?.label ?? '', /^Limité au-dessus de 2\s000 m en N NE E O NO$/);
 });
 
 test('a bulletin with problems gives one zone per problem, a favourable situation none', () => {
@@ -43,7 +43,7 @@ test('a bulletin with problems gives one zone per problem, a favourable situatio
       ],
     ],
   );
-  assert.match(zones[0]?.label ?? '', /^Persistent weak layers 2\s400 m to 2\s900 m facing N NE$/);
+  assert.match(zones[0]?.label ?? '', /^Sous-couche fragile persistante entre 2\s400 m et 2\s900 m en N NE$/);
 });
 
 test('all eight aspects, none named and the treeline put no limit', () => {

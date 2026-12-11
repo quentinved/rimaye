@@ -6,6 +6,28 @@
 .safety h4 small { font-weight: 450; color: var(--ink-3); margin-left: 4px; }
 .safety ul { list-style: none; margin: 0; padding: 0; }
 
+/* How careful to be (safety.ts attentionHtml), first and in its colour: the step in a disc, its word, four
+   segments lit up to it, what it means, what set it, what it was computed from. */
+.attention {
+  margin: 0 -4px 6px; padding: 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--a) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 35%, transparent);
+}
+.attention-head { display: flex; align-items: center; gap: 12px; }
+.attention-step {
+  display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%;
+  background: var(--a); color: #111; font: 700 21px/1 var(--display);
+}
+.attention-word { display: grid; min-width: 0; }
+.attention-word small { font-size: 11.5px; color: var(--ink-3); }
+.attention-word b { font: 650 18px/1.2 var(--display); color: var(--a); }
+.attention-bar { display: flex; gap: 3px; margin-left: auto; }
+.attention-bar i { width: 18px; height: 6px; border-radius: 3px; opacity: 0.2; }
+.attention-bar i.on { opacity: 1; }
+.attention-said { margin: 10px 0 8px; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.safety .attention-why { display: flex; flex-wrap: wrap; gap: 5px; }
+.attention-why li { padding: 2px 9px; border-radius: 999px; background: var(--fill-2); font-size: 12px; color: var(--ink-2); }
+.attention-from { display: block; margin-top: 8px; font-size: 11.5px; color: var(--ink-3); }
+
 /* Who it is for: green, amber, red, grey when nothing grades it */
 .safety-level { --v: #85858f; border-left: 3px solid var(--v); padding: 2px 0 2px 10px; }
 .safety-level[data-rank="0"] { --v: #4ade80; }
@@ -18,9 +40,24 @@
 .safety-cautions { display: grid; gap: 6px; }
 .safety-cautions li { display: grid; gap: 2px; border-radius: 10px; padding: 8px 10px; background: var(--fill-2); font-size: 13px; line-height: 1.45; }
 .safety-cautions li[data-tone="danger"] { background: rgba(239, 68, 68, 0.16); }
-.safety-cautions b { font-weight: 650; }
-.safety-cautions span { color: var(--ink-2); }
+.safety-cautions span { display: block; margin-top: 2px; color: var(--ink-2); }
 .safety-cautions li[data-tone="danger"] span { color: var(--ink); }
+
+/* What the brief keeps behind a tap (safety.ts briefHtml): each line says what opening it shows, a chevron after it. */
+.safety details > summary { cursor: pointer; list-style: none; }
+.safety details > summary::-webkit-details-marker { display: none; }
+.safety details > summary::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 8px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(45deg); transition: transform 0.15s;
+}
+.safety details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -1px; }
+.safety-cautions summary { font-weight: 650; }
+.safety-fold > summary h4 { display: inline; }
+.safety-fold > summary { margin: 14px 0 6px; }
+.safety-fold[open] > summary { margin-bottom: 8px; }
+.safety-today { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.safety-today b { color: var(--ink); font-weight: 600; }
+.safety-fold .safety-today { margin-top: 4px; }
 
 .safety-wx { margin: 0; display: grid; gap: 4px; }
 .safety-wx div { display: grid; grid-template-columns: 76px 1fr; gap: 8px; font-size: 12.5px; line-height: 1.45; }
@@ -68,3 +105,25 @@
 }
 .safety-position { display: block; margin: 8px 0 2px; font-family: var(--display); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .safety-position:empty { display: none; }
+
+/* The confidence reading (trust.ts): a score per day in its band's colour, then why */
+.trust h3 small { text-transform: none; letter-spacing: 0; font-weight: 450; margin-left: 4px; }
+.trust-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.trust-days li { --v: #85858f; display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--fill-2); border-top: 3px solid var(--v); }
+.trust-days li[data-tone="good"] { --v: #4ade80; }
+.trust-days li[data-tone="mixed"] { --v: #fbbf24; }
+.trust-days li[data-tone="bad"] { --v: #f87171; }
+.trust-days span { font-size: 11.5px; color: var(--ink-3); }
+.trust-days b { font-family: var(--display); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.trust-days em { font-style: normal; font-size: 12px; color: var(--v); }
+.trust-summary { margin: 10px 0 8px; font-size: 13.5px; line-height: 1.45; }
+.trust-factors { display: grid; gap: 5px; }
+.trust-factors li { --v: var(--ink-3); display: grid; grid-template-columns: 78px 1fr; gap: 8px; font-size: 12.5px; line-height: 1.45; padding-left: 8px; border-left: 2px solid var(--v); }
+.trust-factors li[data-effect="for"] { --v: #4ade80; }
+.trust-factors li[data-effect="against"] { --v: #f87171; }
+.trust-factors b { font-weight: 600; }
+.trust-factors span { color: var(--ink-2); }
+.trust-unknowns { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.trust-unknowns b { display: block; font-weight: 600; color: var(--ink); }
+.trust .button-row { margin-bottom: 10px; }
+.trust .footnote { margin-top: 10px; }

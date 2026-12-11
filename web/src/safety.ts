@@ -2,8 +2,8 @@
 // activity, its grades, the terrain under its line, the season and the forecast at its top; and the basics
 // for people who are starting (the guide). A reading aid: it knows neither today's snowpack nor the group.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { closest, escapeHtml, fmtKm, fmtM, toast } from './ui.ts';
-import { sunTimes, formatDuration } from './geo.ts';
+import { CONDITIONS, closest, escapeHtml, fmtKm, fmtM, redraw, toast } from './ui.ts';
+import { aspectLabel, sunTimes, formatDuration } from './geo.ts';
 import { api } from './sites/versant.ts';
 import { openMeteoForecast } from './sites/open-meteo.ts';
 import { fetchRegionNames } from './sites/eaws.ts';
@@ -29,6 +29,8 @@ export interface SafetyDoc {
 }
 /** Today's avalanche danger where the itinerary is: its warning region, the day's highest level (1 to 5; 0 no snow, -1 not rated) and the bulletin. */
 export interface Danger {
+  /** The region as the bulletins name it ("FR-01"). */
+  id: string;
   region: string;
   level: number;
   bulletin: Bulletin | null;
@@ -140,37 +142,37 @@ export const family = (doc: SafetyDoc): Family => FAMILY[doc.activities?.[0] ?? 
 
 // ---- Level: who the itinerary is for, from its grades ----
 
-const LEVELS = ['Beginner terrain', 'Some experience needed', 'For experienced parties'];
+const LEVELS = ['Terrain de débutant', 'Un peu d’expérience nécessaire', 'Pour pratiquants expérimentés'];
 const SKI = [
   '',
-  'slopes under 30°, wide and open',
-  'slopes up to 35°, nothing technical',
-  'ski mountaineering starts here: long 35° slopes, short passages at 40–45°',
-  'steep skiing: 40° held for long, passages at 45–50°',
-  'extreme skiing: 45–50° and more, held for long',
+  'pentes à moins de 30°, larges et dégagées',
+  'pentes jusqu’à 35°, rien de technique',
+  'le ski-alpinisme commence ici (longues pentes à 35°, courts passages à 40–45°)',
+  'ski de pente raide (40° soutenus, passages à 45–50°)',
+  'ski extrême (45–50° et plus, soutenus)',
 ];
 const SKI_EXPO = [
   '',
   '',
-  'rock bands or obstacles below the slope, a fall can injure badly',
-  'cliffs below, a fall is likely fatal',
-  'a fall is fatal',
+  'barres rocheuses ou obstacles sous la pente, une chute peut blesser gravement',
+  'falaises en dessous, une chute est probablement mortelle',
+  'une chute est mortelle',
 ];
 const HIKE = [
   '',
-  'marked, well-built path',
-  'continuous path, steep in places, a fall is possible',
-  'path not always visible, exposed passages, hands for balance',
-  'alpine hiking: no path in places, hands needed, exposed ground, snowfields',
-  'demanding alpine hiking: pathless, easy climbing, exposed',
-  'difficult alpine hiking: climbing, very exposed, unmarked',
+  'sentier balisé et bien tracé',
+  'sentier continu, raide par endroits, une chute est possible',
+  'sentier pas toujours visible, passages exposés, les mains pour l’équilibre',
+  'randonnée alpine (pas de sentier par endroits, il faut les mains, terrain exposé, névés)',
+  'randonnée alpine exigeante (hors sentier, escalade facile, exposé)',
+  'randonnée alpine difficile (escalade, très exposé, non balisé)',
 ];
 const GEAR_IN_PLACE = [
   '',
-  'bolted',
-  'partly bolted, carry some protection',
-  'little fixed gear, you place your own protection',
-  'no fixed gear, you protect everything yourself',
+  'entièrement équipé',
+  'partiellement équipé, prends de quoi compléter',
+  'peu équipé, tu poses tes protections',
+  'rien en place, tu protèges tout toi-même',
 ];
 const digit = (s: string | undefined): number => parseInt(String(s ?? '').replace(/\D/g, ''), 10) || 0; // T3, R2, K4, M3, E2, X3, P2+
 const roman = (s: string | undefined): number => ['I', 'II', 'III', 'IV', 'V', 'VI'].indexOf(s ?? '') + 1;
@@ -188,67 +190,74 @@ export function level(doc: SafetyDoc, terrain: Terrain | null = null, underSnow 
   };
   if (fam === 'snow') {
     const band = Math.floor(parseFloat(r.ski_rating ?? ''));
-    if (band) at(Math.min(band, 3) - 1, `Ski grade ${r.ski_rating}: ${SKI[Math.min(band, 5)]}.`);
+    if (band) at(Math.min(band, 3) - 1, `Cotation ski ${r.ski_rating}\u00a0: ${SKI[Math.min(band, 5)]}.`);
     if (r.snowshoe_rating)
-      at(upTo2(digit(r.snowshoe_rating)), `Snowshoe grade ${r.snowshoe_rating} on a scale of R1 to R5.`);
+      at(upTo2(digit(r.snowshoe_rating)), `Cotation raquettes ${r.snowshoe_rating}, sur une échelle de R1 à R5.`);
     const expo = digit(r.ski_exposition);
-    if (expo >= 2) at(expo === 2 ? 1 : 2, `Exposure ${r.ski_exposition}: ${SKI_EXPO[Math.min(expo, 4)]}.`);
+    if (expo >= 2) at(expo === 2 ? 1 : 2, `Exposition ${r.ski_exposition}\u00a0: ${SKI_EXPO[Math.min(expo, 4)]}.`);
     // Never more than 1 from the terrain alone: a drawn line can sit tens of metres off the real track.
     if ((terrain?.over30 ?? 0) >= 30)
-      at(1, 'It crosses avalanche terrain: it needs someone who can read the bulletin and the slope.');
+      at(1, 'Traverse du terrain avalancheux\u00a0: il faut savoir lire le bulletin et la pente.');
   } else if (fam === 'hike') {
     const t = digit(r.hiking_rating);
-    if (t) at(upTo2(t), `Hiking grade ${r.hiking_rating}: ${HIKE[Math.min(t, 6)]}.`);
+    if (t) at(upTo2(t), `Cotation rando ${r.hiking_rating}\u00a0: ${HIKE[Math.min(t, 6)]}.`);
     if (underSnow)
-      at(1, 'Under snow at this time of year: a winter route, for someone who can read the bulletin and the slope.');
+      at(
+        1,
+        'Sous la neige à cette période\u00a0: un itinéraire d’hiver, pour quelqu’un qui sait lire le bulletin et la pente.',
+      );
   } else if (fam === 'alpine') {
     const g = r.global_rating;
     at(
       g?.startsWith('F') ? 1 : g ? 2 : 1,
       g
-        ? `Alpine grade ${g}: ${g.startsWith('F') ? 'easy for mountaineering, which still means a rope, a glacier or scrambling' : g.startsWith('PD') ? 'not very difficult, for a party that already climbs and moves roped' : 'real climbing or steep snow, sustained'}.`
-        : 'Mountaineering: rope, crampons or glacier skills are part of it.',
+        ? `Cotation globale ${g}\u00a0: ${g.startsWith('F') ? 'facile pour de l’alpinisme, ce qui veut quand même dire une corde, un glacier ou des pas d’escalade' : g.startsWith('PD') ? 'peu difficile, pour une cordée qui grimpe déjà et sait progresser encordée' : 'de la vraie escalade ou de la neige raide, soutenu'}.`
+        : 'Alpinisme\u00a0: la corde, les crampons ou la progression sur glacier en font partie.',
     );
   } else if (fam === 'rock') {
     at(
       1,
-      `Rock climbing${r.rock_free_rating ? `, free grade ${r.rock_free_rating}` : ''}: belaying and abseiling are part of it.`,
+      `Escalade${r.rock_free_rating ? `, cotation libre ${r.rock_free_rating}` : ''}\u00a0: l’assurage et le rappel en font partie.`,
     );
     const p = digit(r.equipment_rating);
-    if (p) at(p >= 3 ? 2 : 1, `Fixed gear ${r.equipment_rating}: ${GEAR_IN_PLACE[Math.min(p, 4)]}.`);
+    if (p) at(p >= 3 ? 2 : 1, `Équipement ${r.equipment_rating}\u00a0: ${GEAR_IN_PLACE[Math.min(p, 4)]}.`);
     if (digit(r.exposition_rock_rating) >= 3)
-      at(2, `Protection ${r.exposition_rock_rating}: a fall can be long or hit something.`);
+      at(2, `Exposition ${r.exposition_rock_rating}\u00a0: une chute peut être longue ou heurter quelque chose.`);
   } else if (fam === 'ice') {
     at(
       digit(r.ice_rating) >= 4 ? 2 : 1,
-      `Ice climbing${r.ice_rating ? `, grade ${r.ice_rating}` : ''}: the ice is different every day, and so is what hangs above it.`,
+      `Cascade de glace${r.ice_rating ? `, cotation ${r.ice_rating}` : ''}\u00a0: la glace change chaque jour, et ce qui la surplombe aussi.`,
     );
   } else if (fam === 'ferrata') {
     const k = digit(r.via_ferrata_rating);
-    if (k) at(upTo2(k), `Via ferrata grade ${r.via_ferrata_rating} on a scale of K1 to K6.`);
+    if (k) at(upTo2(k), `Cotation via ferrata ${r.via_ferrata_rating}, sur une échelle de K1 à K6.`);
   } else if (fam === 'mtb') {
     const m = digit(r.mtb_down_rating);
-    if (m) at(upTo2(m), `Descent grade ${r.mtb_down_rating} on a scale of V1 to V5.`);
+    if (m) at(upTo2(m), `Cotation descente ${r.mtb_down_rating}, sur une échelle de V1 à V5.`);
   }
   const commit = roman(r.engagement_rating);
   if (commit >= 3)
     at(
       commit >= 4 ? 2 : 1,
-      `Commitment ${r.engagement_rating}: ${commit >= 4 ? 'remote, hard to retreat from' : 'a long route, retreat is not simple'}.`,
+      `Engagement ${r.engagement_rating}\u00a0: ${commit >= 4 ? 'isolé, repli difficile' : 'itinéraire long, le repli n’est pas simple'}.`,
     );
   const risk = digit(r.risk_rating);
-  if (risk >= 2) at(risk >= 3 ? 2 : 1, `Objective danger ${r.risk_rating}: seracs or rockfall nobody controls.`);
+  if (risk >= 2)
+    at(
+      risk >= 3 ? 2 : 1,
+      `Risques objectifs ${r.risk_rating}\u00a0: séracs ou chutes de pierres que personne ne maîtrise.`,
+    );
   const up = doc.height_diff_up ?? terrain?.gain ?? 0;
-  if (up > 1200) at(up > 1800 ? 2 : 1, `${fmtM(up)} of ascent: a ${up > 1800 ? 'very ' : ''}long day.`);
+  if (up > 1200) at(up > 1800 ? 2 : 1, `${fmtM(up)} de dénivelé\u00a0: une ${up > 1800 ? 'très ' : ''}longue journée.`);
   const top = doc.elevation_max ?? terrain?.max ?? 0;
-  if (top >= 3000) at(1, `Top at ${fmtM(top)}: thinner air, colder, further from help.`);
+  if (top >= 3000) at(1, `Point haut à ${fmtM(top)}\u00a0: moins d’oxygène, plus froid, plus loin des secours.`);
   const graded = Object.keys(r).length > 0;
   if (!ranks.length)
     return {
       rank: null,
-      label: 'Not graded',
+      label: 'Non coté',
       why: [
-        'Nothing grades this one: judge it from the description, the slopes and the outings you have already done.',
+        'Rien ne cote celui-ci\u00a0: juge-le d’après la description, les pentes et les sorties que tu as déjà faites.',
       ],
       graded,
     };
@@ -311,22 +320,22 @@ export function terrainOf(samples: Sample[], stats: LineStats): Terrain | null {
 const PAST = 2; // days before today in the answer: the snow that has not settled yet
 const sky = (c: number): string =>
   c >= 95
-    ? 'thunderstorms'
+    ? 'orages'
     : c >= 85
-      ? 'snow showers'
+      ? 'averses de neige'
       : c >= 80
-        ? 'showers'
+        ? 'averses'
         : c >= 71
-          ? 'snow'
+          ? 'neige'
           : c >= 51
-            ? 'rain'
+            ? 'pluie'
             : c >= 45
-              ? 'fog'
+              ? 'brouillard'
               : c >= 3
-                ? 'overcast'
+                ? 'couvert'
                 : c >= 1
-                  ? 'some cloud'
-                  : 'clear';
+                  ? 'quelques nuages'
+                  : 'dégagé';
 
 // Open-Meteo's answer as { days: today and the two after, recentSnow: the model's cm from the day before
 // yesterday to the end of today, today's forecast included }.
@@ -341,10 +350,10 @@ export function weatherOf(m: Meteo): Weather {
     return {
       name:
         k === 0
-          ? 'today'
+          ? 'aujourd’hui'
           : k === 1
-            ? 'tomorrow'
-            : `on ${new Date(`${iso}T12:00:00`).toLocaleDateString('en', { weekday: 'long' })}`,
+            ? 'demain'
+            : new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long' }),
       sky: sky(code),
       storm: code >= 95,
       tmin: d.temperature_2m_min[i]!,
@@ -391,86 +400,98 @@ export function forecast(lat: number, lon: number, alt: number | null): Promise<
 
 const item = (name: string, why = '', must = false): KitItem => ({ name, why, must });
 const AVALANCHE_KIT = [
-  item('Avalanche transceiver (DVA)', 'worn on your body, switched on at the car, checked on every person', true),
-  item('Shovel', 'metal blade: a buried person is under a metre of hard snow', true),
-  item('Probe', '240 cm or more, to find the person before you dig', true),
+  item(
+    'DVA (détecteur de victimes d’avalanche)',
+    'porté sur toi, allumé à la voiture, contrôlé sur chaque personne',
+    true,
+  ),
+  item('Pelle', 'godet en métal\u00a0: une personne ensevelie est sous un mètre de neige dure', true),
+  item('Sonde', '240 cm ou plus, pour localiser la personne avant de creuser', true),
 ];
 const GLACIER_KIT = item(
-  'Glacier kit: rope, harness, crevasse-rescue gear, crampons and ice axe',
-  'and people who have practised the rescue',
+  'Matériel de glacier\u00a0: corde, baudrier, matériel de secours en crevasse, crampons et piolet',
+  'et des gens qui se sont entraînés au secours',
   true,
 );
 const BASE = [
   item(
-    'Phone, charged, with the map and the line saved offline',
-    'most valleys have no signal; 112 tries every network',
+    'Téléphone chargé, avec la carte et la ligne gardées hors ligne',
+    'la plupart des vallées n’ont pas de réseau\u202f; le 112 essaie tous les réseaux',
   ),
-  item('First-aid kit and a survival blanket'),
-  item('Headlamp', 'a twisted ankle turns a short day into a night'),
+  item('Trousse de secours et couverture de survie'),
+  item('Frontale', 'une cheville tordue transforme une petite journée en nuit dehors'),
   item(
-    'Warm layer, wind and rain jacket, hat and gloves',
-    'it gets 6 to 7 °C colder per 1,000 m climbed, before the wind',
+    'Couche chaude, veste coupe-vent et imperméable, bonnet et gants',
+    'on perd 6 à 7 °C tous les 1\u202f000 m de montée, sans compter le vent',
   ),
-  item('Water and food', 'more than you think you need'),
-  item('Sunglasses and sunscreen'),
+  item('Eau et nourriture', 'plus que ce que tu crois nécessaire'),
+  item('Lunettes de soleil et crème solaire'),
 ];
 const KITS: Record<Family, { title: string; kit: KitItem[] }> = {
   snow: {
-    title: 'Ski touring and snowshoeing',
+    title: 'Ski de rando et raquettes',
     kit: [
       ...AVALANCHE_KIT,
-      item('Helmet', 'on skis: falls, trees, and rocks under thin snow', true),
-      item('Goggles and spare gloves', 'wind and wet gloves end days early'),
-      item('Airbag pack if you have one', 'it helps you stay on top; it replaces none of the three above'),
+      item('Casque', 'à ski\u00a0: les chutes, les arbres, et les rochers sous une neige mince', true),
+      item('Masque et gants de rechange', 'le vent et les gants mouillés écourtent les journées'),
+      item('Sac airbag si tu en as un', 'il aide à rester en surface\u202f; il ne remplace aucun des trois ci-dessus'),
     ],
   },
   hike: {
-    title: 'Hiking and trail running',
+    title: 'Randonnée et trail',
     kit: [
-      item('Shoes with a real sole', 'most accidents are slips', true),
-      item('Poles', 'balance and knees on the way down'),
+      item('Chaussures avec une vraie semelle', 'la plupart des accidents sont des glissades', true),
+      item('Bâtons', 'l’équilibre, et les genoux à la descente'),
     ],
   },
   alpine: {
-    title: 'Mountaineering',
+    title: 'Alpinisme',
     kit: [
-      item('Helmet', 'rockfall and ice fall', true),
-      item('Harness, rope and belay device', '', true),
-      item('Crampons and ice axe', '', true),
-      item('Protection, slings and ice screws as the route’s Gear section lists'),
+      item('Casque', 'chutes de pierres et de glace', true),
+      item('Baudrier, corde et système d’assurage', '', true),
+      item('Crampons et piolet', '', true),
+      item('Protections, sangles et broches à glace selon la rubrique «\u00a0Le matériel pour cet itinéraire\u00a0»'),
     ],
   },
   rock: {
-    title: 'Rock climbing',
+    title: 'Escalade',
     kit: [
-      item('Helmet', '', true),
-      item('Harness, belay device and a rope long enough for the abseils', '', true),
-      item('Quickdraws, slings and a spare carabiner to retreat on', '', true),
+      item('Casque', '', true),
+      item('Baudrier, système d’assurage et une corde assez longue pour les rappels', '', true),
+      item('Dégaines, sangles et un mousqueton de réchappe', '', true),
     ],
   },
   ice: {
-    title: 'Ice climbing',
+    title: 'Cascade de glace',
     kit: [
-      item('Two ice tools and crampons', '', true),
-      item('Helmet', 'ice falls from the leader and from above', true),
-      item('Harness, rope and ice screws', '', true),
-      ...AVALANCHE_KIT.map((k) => ({ ...k, why: 'gullies collect avalanches', must: false })),
+      item('Deux piolets techniques et crampons', '', true),
+      item('Casque', 'la glace tombe du premier de cordée et d’au-dessus', true),
+      item('Baudrier, corde et broches à glace', '', true),
+      ...AVALANCHE_KIT.map((k) => ({ ...k, why: 'les couloirs canalisent les avalanches', must: false })),
     ],
   },
   ferrata: {
     title: 'Via ferrata',
     kit: [
-      item('Via ferrata lanyard with an energy absorber', 'a plain sling or a rope tail breaks in a fall', true),
-      item('Harness', '', true),
-      item('Helmet', '', true),
-      item('Gloves'),
+      item(
+        'Longe de via ferrata avec absorbeur d’énergie',
+        'une simple sangle ou un bout de corde casse en cas de chute',
+        true,
+      ),
+      item('Baudrier', '', true),
+      item('Casque', '', true),
+      item('Gants'),
     ],
   },
   mtb: {
-    title: 'Mountain biking',
-    kit: [item('Helmet', '', true), item('Gloves and knee pads'), item('Tube, pump, multitool and a chain link')],
+    title: 'VTT',
+    kit: [
+      item('Casque', '', true),
+      item('Gants et genouillères'),
+      item('Chambre à air, pompe, multi-outil et un maillon rapide'),
+    ],
   },
-  other: { title: 'Any day out', kit: [] },
+  other: { title: 'Toute sortie', kit: [] },
 };
 
 // ---- The brief ----
@@ -509,94 +530,94 @@ export function brief(
 
   if (underSnow)
     add(
-      'Under snow at this time of year',
-      `Above about 1,500 m paths are buried from November to April: this is a winter route today, with avalanche terrain, ice and short days. Take the winter kit below or choose something lower.`,
+      'Sous la neige à cette période',
+      `Au-dessus de 1\u202f500 m environ, les sentiers sont enneigés de novembre à avril\u00a0: aujourd’hui, c’est un itinéraire d’hiver, avec du terrain avalancheux, de la glace et des journées courtes. Prends le matériel d’hiver ci-dessous ou choisis plus bas.`,
       'danger',
     );
   if (onSnow) {
     // Not for a summer path under snow: its steep metres would count the snow-free ground low down.
     if (terrain && !underSnow && over30 >= 30) {
       const where = [
-        terrain.aspects.length && `facing ${terrain.aspects.join(', ')}`,
-        Number.isFinite(terrain.lo) && `between ${fmtM(terrain.lo)} and ${fmtM(terrain.hi)}`,
+        terrain.aspects.length && `orientées ${terrain.aspects.map(aspectLabel).join(', ')}`,
+        Number.isFinite(terrain.lo) && `entre ${fmtM(terrain.lo)} et ${fmtM(terrain.hi)}`,
       ]
         .filter(Boolean)
         .join(', ');
       add(
-        'Avalanche terrain',
-        `${fmtKm(terrain.over30)} of the line as drawn crosses slopes of 30° or more${where ? ` (${where})` : ''}, steepest ${Math.round(terrain.steepest)}°. Most slab avalanches start between 30° and 45°: compare those aspects and altitudes with today’s bulletin.`,
+        'Terrain avalancheux',
+        `Sur ${fmtKm(terrain.over30)}, la ligne telle qu’elle est tracée traverse des pentes de 30° ou plus${where ? ` (${where})` : ''}, ${Math.round(terrain.steepest)}° au plus raide. La plupart des avalanches de plaque partent entre 30° et 45°\u00a0: compare ces orientations et ces altitudes avec le bulletin du jour.`,
         'danger',
       );
     } else if (terrain && !underSnow)
       add(
-        'Slopes above the line',
-        `On the terrain model, read every ${fmtM(terrain.step)} or so along it, the line itself stays under 30°, but a slope above you can release onto it. Show the slopes on the map and look at what hangs over the track.`,
+        'Des pentes au-dessus de la ligne',
+        `Sur le modèle de terrain, lu tous les ${fmtM(terrain.step)} environ le long de la ligne, celle-ci reste sous 30°, mais une pente au-dessus de toi peut partir et l’atteindre. Affiche les pentes sur la carte et regarde ce qui domine la trace.`,
       );
     else
       add(
-        'Avalanche terrain',
-        'Slopes of 30° and more are avalanche terrain, and so is the ground below them. Show the slopes on the map to see where this itinerary meets them.',
+        'Terrain avalancheux',
+        'Les pentes de 30° et plus sont du terrain avalancheux, et ce qui se trouve dessous aussi. Affiche les pentes sur la carte pour voir où cet itinéraire les croise.',
       );
     const facing = doc.orientations?.length
-      ? ` It faces ${doc.orientations.join(', ')}${top ? ` and tops out at ${fmtM(top)}` : ''}.`
+      ? ` Il est orienté ${doc.orientations.map(aspectLabel).join(', ')}${top ? ` et culmine à ${fmtM(top)}` : ''}.`
       : '';
     if (bulletin) cautions.push(dangerCaution(bulletin, underSnow ? null : terrain));
     else
       add(
-        'Read the avalanche bulletin',
-        `The evening before and again in the morning: the danger level, and the aspects and altitudes it names.${facing} At level 3, beginners keep to slopes under 30°, the slopes above them included.`,
+        'Lis le bulletin d’avalanche',
+        `La veille au soir et de nouveau le matin\u00a0: le niveau de risque, et les orientations et altitudes qu’il cite.${facing} Par risque 3, les débutants restent sur des pentes de moins de 30°, celles au-dessus d’eux comprises.`,
       );
     if (month >= 3 && month <= 6)
       add(
-        'Spring snow',
-        'It freezes hard at night and turns wet by midday: start at dawn and be off sunny slopes before they soften. A slip on frozen morning snow does not stop.',
+        'Neige de printemps',
+        'Elle regèle dur la nuit et devient humide vers midi\u00a0: pars à l’aube et quitte les pentes au soleil avant qu’elles ramollissent. Une glissade sur la neige gelée du matin ne s’arrête pas.',
       );
   }
   const expo = digit(r.ski_exposition);
   if (expo >= 2)
     add(
-      `Exposed (${r.ski_exposition})`,
-      `${SKI_EXPO[Math.min(expo, 4)]!.replace(/^./, (c) => c.toUpperCase())}. No falling here: turn back if the snow is hard or the visibility poor.`,
+      `Exposé (${r.ski_exposition})`,
+      `${SKI_EXPO[Math.min(expo, 4)]!.replace(/^./, (c) => c.toUpperCase())}. Ici, on ne tombe pas\u00a0: fais demi-tour si la neige est dure ou la visibilité mauvaise.`,
       expo >= 3 ? 'danger' : 'watch',
     );
   if (fam === 'snow' && (steepSki || over40 >= 50))
     add(
-      'Steep passages',
-      `${over40 >= 50 ? `${fmtKm(over40)} of the line as drawn is on slopes over 40°${steepSki ? '' : `${r.ski_rating ? ', more than the grade suggests' : ''}: check it on the map with the slope shading`}. ` : ''}On hard snow a fall on a steep slope does not stop${steepSki ? ': take an ice axe and crampons, and know how to use them' : ''}.`,
+      'Passages raides',
+      `${over40 >= 50 ? `Sur ${fmtKm(over40)}, la ligne telle qu’elle est tracée passe sur des pentes de plus de 40°${steepSki ? '' : `${r.ski_rating ? ', plus que ne le laisse penser la cotation' : ''}\u00a0: vérifie sur la carte avec les pentes affichées`}. ` : ''}Sur neige dure, une chute en pente raide ne s’arrête pas${steepSki ? '\u00a0: prends un piolet et des crampons, et sache t’en servir' : ''}.`,
     );
   if (glacier)
     add(
       'Glacier',
-      'This route crosses a glacier: crevasses hide under snow bridges, weakest in the afternoon and after warm nights. Go roped, with people who have practised crevasse rescue.',
+      'Cet itinéraire traverse un glacier\u00a0: les crevasses se cachent sous des ponts de neige, plus fragiles l’après-midi et après une nuit douce. Vas-y encordé, avec des gens entraînés au secours en crevasse.',
       'danger',
     );
   else if (glacierGear == null && top >= 3000 && ['snow', 'alpine', 'hike'].includes(fam))
     add(
-      'Possibly a glacier',
-      `It reaches ${fmtM(top)}: check the description and the map for a glacier. On one you need a rope, a harness and crevasse-rescue skills.`,
+      'Peut-être un glacier',
+      `Il monte à ${fmtM(top)}\u00a0: vérifie sur la description et la carte s’il y a un glacier. Sur un glacier, il faut une corde, un baudrier et savoir faire un secours en crevasse.`,
     );
   if (fam === 'hike') {
     const t = digit(r.hiking_rating);
     if (t >= 4)
       add(
-        'Hands-on, exposed ground',
-        'Passages where you use your hands and where a slip has consequences. Not for a wet day, and not for someone afraid of heights.',
+        'Terrain exposé où l’on met les mains',
+        'Des passages où l’on met les mains et où une glissade ne pardonne pas. Pas par temps humide, ni pour quelqu’un qui a le vertige.',
         'danger',
       );
     if (over40 >= 100)
       add(
-        'Steep hillside',
-        `${fmtKm(over40)} of the line crosses slopes over 40°: a slip there does not stop. Care when it is wet, icy or under old snow.`,
+        'Versant raide',
+        `Sur ${fmtKm(over40)}, la ligne traverse des pentes de plus de 40°\u00a0: une glissade ne s’y arrête pas. Prudence quand c’est mouillé, verglacé ou sous des névés.`,
       );
     if ((month === 5 || month === 6) && top >= 2000)
       add(
-        'Old snow',
-        'Snowfields stay on shaded slopes and in gullies until early summer: hard in the morning, sometimes hollow over streams. Without an ice axe and crampons, go around or turn back.',
+        'Névés',
+        'Des névés restent sur les versants à l’ombre et dans les couloirs jusqu’au début de l’été\u00a0: durs le matin, parfois creux au-dessus des torrents. Sans piolet ni crampons, contourne-les ou fais demi-tour.',
       );
     if (month >= 6 && month <= 9)
       add(
-        'Afternoon thunderstorms',
-        'In summer they build after midday: be off summits and ridges by early afternoon, and start early.',
+        'Orages de l’après-midi',
+        'L’été, ils se forment après midi\u00a0: quitte sommets et arêtes en début d’après-midi, et pars tôt.',
       );
   }
   // Has anyone been there lately? Routes only: an outing is itself the report.
@@ -606,55 +627,58 @@ export function brief(
     const age = when ? Math.round((date.getTime() - when.getTime()) / 86400000) : Infinity;
     if (age > 21)
       add(
-        'No recent report',
-        `${when ? `The last outing reported on this route dates from ${when.toLocaleDateString('en', { month: 'long', year: 'numeric' })}` : 'No outing is reported on this route'}: nobody has confirmed how it is now. The Explore tab lists the latest outings around it.`,
+        'Pas de sortie récente',
+        `${when ? `La dernière sortie racontée sur cet itinéraire remonte à ${when.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : 'Aucune sortie n’est racontée sur cet itinéraire'}\u00a0: personne n’a confirmé son état actuel. L’onglet Explorer liste les dernières sorties autour.`,
       );
     else if (last?.condition === 'poor' || last?.condition === 'awful')
       add(
-        'Poor conditions reported',
-        `The latest outing here, ${age <= 0 ? 'today' : age === 1 ? 'yesterday' : `${age} days ago`}, found ${last.condition} conditions: read it under “Latest outings on this route”.`,
+        'Mauvaises conditions signalées',
+        `La dernière sortie ici, ${age <= 0 ? 'aujourd’hui' : age === 1 ? 'hier' : `il y a ${age} jours`}, a trouvé des conditions ${CONDITIONS[last.condition]?.label.toLowerCase()}\u00a0: lis-la sous «\u00a0Dernières sorties sur cet itinéraire\u00a0».`,
       );
   }
   if (fam === 'alpine') {
     if (bulletin) cautions.push(dangerCaution(bulletin, null));
     add(
-      'Start in the night, be down early',
-      'Snow bridges and frozen rock hold while it is cold. As the day warms, stones fall and the snow gives way.',
+      'Pars de nuit, redescends tôt',
+      'Les ponts de neige et le rocher gelé tiennent tant qu’il fait froid. Quand la journée se réchauffe, les pierres tombent et la neige cède.',
     );
-    add('Rockfall', 'Helmet on from the approach. Do not stop in gullies, and do not climb under another party.');
+    add(
+      'Chutes de pierres',
+      'Casque sur la tête dès l’approche. Ne t’arrête pas dans les couloirs, et ne grimpe pas sous une autre cordée.',
+    );
   }
   if (fam === 'rock') {
     add(
-      'Know the way down',
-      'Most accidents happen on the descent: read it before you start, knot the rope ends on every abseil.',
+      'Connais la descente',
+      'La plupart des accidents arrivent à la descente\u00a0: lis-la avant de partir, fais un nœud en bout de corde à chaque rappel.',
     );
     if (digit(r.equipment_rating) >= 3)
       add(
-        'You place the protection',
-        `Fixed gear ${r.equipment_rating}: bring cams and nuts and know how to build a belay.`,
+        'Tu poses les protections',
+        `Équipement ${r.equipment_rating}\u00a0: prends friends et coinceurs, et sache construire un relais.`,
       );
   }
   if (fam === 'ice')
     add(
-      'Ice and what hangs above it',
-      'Check the ice the same week (recent outings), not after a thaw or a sharp cold snap. Gullies are avalanche paths: read the bulletin.',
+      'La glace et ce qui la surplombe',
+      'Vérifie la glace dans la semaine (sorties récentes), pas après un redoux ni un coup de froid brutal. Les couloirs sont des couloirs d’avalanche\u00a0: lis le bulletin.',
       'danger',
     );
   if (fam === 'ferrata')
     add(
-      'Never in a thunderstorm',
-      'The cable is a lightning conductor. Always two carabiners on the cable, one person per section between anchors.',
+      'Jamais par temps d’orage',
+      'Le câble est un paratonnerre. Toujours deux mousquetons sur le câble, une seule personne par tronçon entre deux ancrages.',
       'danger',
     );
   if (fam === 'mtb')
     add(
-      'Shared trails',
-      'Walkers have priority. Brake before the blind corners, and walk what you cannot see the end of.',
+      'Sentiers partagés',
+      'Les piétons ont la priorité. Freine avant les virages sans visibilité, et passe à pied ce dont tu ne vois pas la fin.',
     );
   if (top >= 3000)
     add(
       'Altitude',
-      'Above 3,000 m you go slower and it is much colder. Headache, nausea or unusual tiredness: stop climbing; if it does not pass, go down.',
+      'Au-dessus de 3\u202f000 m, on avance moins vite et il fait bien plus froid. Mal de tête, nausée ou fatigue inhabituelle\u00a0: arrête de monter\u202f; si ça ne passe pas, redescends.',
     );
 
   // Daylight against the time the line takes, the hours said on the browser's clock. Not for climbing: the time
@@ -673,14 +697,14 @@ export function brief(
       const leave = (((Math.floor((set - need) / 15) * 15) % 1440) + 1440) % 1440;
       if (need > daylight)
         add(
-          'Longer than today’s daylight',
-          `About ${formatDuration(terrain.hours)} of moving time before breaks, and the sun is up from ${hm(rise)} to ${hm(set)}. Start before dawn with a headlamp, or choose something shorter.`,
+          'Plus long que le jour',
+          `Environ ${formatDuration(terrain.hours)} de progression hors pauses, et le soleil est levé de ${hm(rise)} à ${hm(set)}. Pars avant l’aube à la frontale, ou choisis plus court.`,
           'danger',
         );
       else if (need > daylight * 0.6)
         add(
-          'Start early',
-          `About ${formatDuration(terrain.hours)} of moving time before breaks, and the sun sets at ${hm(set)}. Leave by ${hm(leave)} to be down in daylight.`,
+          'Pars tôt',
+          `Environ ${formatDuration(terrain.hours)} de progression hors pauses, et le soleil se couche à ${hm(set)}. Pars avant ${hm(leave)} pour être en bas de jour.`,
         );
     }
   }
@@ -691,52 +715,55 @@ export function brief(
     const storm = days.find((d) => d.storm);
     if (storm)
       add(
-        'Thunderstorms',
-        `Forecast ${storm.name}: be off summits, ridges and cables by midday, or choose another day.`,
+        'Orages',
+        `Prévus ${storm.name}\u00a0: quitte sommets, arêtes et câbles avant midi, ou choisis un autre jour.`,
         'danger',
       );
     if (onSnow || fam === 'alpine') {
       const coming = worst((d) => d.snow);
       if (weather.recentSnow >= 20)
         add(
-          'Fresh snow',
-          `${Math.round(weather.recentSnow)} cm of snow at the top over the last two days and today, as the model has it (today’s is forecast). The avalanche danger rises with new snow and wind: give it two or three days to settle.`,
+          'Neige fraîche',
+          `${Math.round(weather.recentSnow)} cm de neige au sommet sur les deux derniers jours et aujourd’hui, d’après le modèle (celle d’aujourd’hui est une prévision). Le risque d’avalanche monte avec la neige fraîche et le vent\u00a0: laisse-lui deux ou trois jours pour se stabiliser.`,
           'danger',
         );
       else if (coming.snow >= 20)
         add(
-          'Snow coming',
-          `${Math.round(coming.snow)} cm forecast ${coming.name}: the avalanche danger will rise with it.`,
+          'Neige à venir',
+          `${Math.round(coming.snow)} cm prévus ${coming.name}\u00a0: le risque d’avalanche montera avec.`,
         );
     }
     const windy = worst((d) => d.gust);
     if (windy.gust >= 50)
       add(
-        'Strong wind',
-        `Gusts to ${Math.round(windy.gust)} km/h ${windy.name} at the top${onSnow ? ': wind chill, and the wind loads lee slopes with slabs' : ': wind chill, and hard to stand on a ridge'}.`,
+        'Vent fort',
+        `Rafales à ${Math.round(windy.gust)} km/h ${windy.name} au sommet${onSnow ? '\u00a0: froid ressenti, et le vent charge les pentes sous le vent en plaques' : '\u00a0: froid ressenti, et difficile de tenir debout sur une arête'}.`,
         windy.gust >= 80 ? 'danger' : 'watch',
       );
     const warm = days.slice(0, 2).find((d) => top > 0 && (d.zero ?? 0) >= top);
     if (fam === 'snow' && warm)
       add(
-        'Thaw to the top',
-        `0 °C climbs to ${fmtM(warm.zero ?? 0)} ${warm.name}, above this itinerary: wet, heavy snow and wet avalanches in the afternoon. Be down early.`,
+        'Dégel jusqu’en haut',
+        `L’isotherme 0 °C monte à ${fmtM(warm.zero ?? 0)} ${warm.name}, au-dessus de cet itinéraire\u00a0: neige humide et lourde, avalanches de neige humide l’après-midi. Sois en bas tôt.`,
       );
     const cold = worst((d) => -d.tmin);
     if (cold.tmin <= -15)
       add(
-        'Very cold',
-        `${celsius(cold.tmin)} at the top ${cold.name}, before wind chill: frostbite on fingers, toes and face. Spare gloves, and batteries kept warm.`,
+        'Très froid',
+        `${celsius(cold.tmin)} au sommet ${cold.name}, sans compter le vent\u00a0: gelures aux doigts, aux orteils et au visage. Gants de rechange, et batteries au chaud.`,
       );
     const hot = worst((d) => d.tmax);
     if (hot.tmax >= 25 && !onSnow)
       add(
-        'Heat',
-        `${Math.round(hot.tmax)} °C at the top ${hot.name}, more in the valley: start at dawn, at least 3 litres of water each.`,
+        'Chaleur',
+        `${Math.round(hot.tmax)} °C au sommet ${hot.name}, plus dans la vallée\u00a0: pars à l’aube, au moins 3 litres d’eau par personne.`,
       );
     const wet = worst((d) => d.rain);
     if (wet.rain >= 10 && ['hike', 'rock', 'ferrata', 'mtb'].includes(fam))
-      add('Rain', `${Math.round(wet.rain)} mm ${wet.name}: wet rock and roots are slippery, streams rise.`);
+      add(
+        'Pluie',
+        `${Math.round(wet.rain)} mm ${wet.name}\u00a0: le rocher et les racines mouillés glissent, les torrents montent.`,
+      );
   }
   cautions.sort((a, b) => (a.tone === 'danger' ? 0 : 1) - (b.tone === 'danger' ? 0 : 1));
 
@@ -744,23 +771,26 @@ export function brief(
   if (underSnow)
     kit.push(
       ...AVALANCHE_KIT,
-      item('Microspikes or crampons, and gaiters', 'paths turn to ice where people have walked'),
+      item('Crampons légers ou crampons, et guêtres', 'les sentiers deviennent de la glace là où l’on a marché'),
     );
   // On snowshoes a helmet is for steep or rocky ground, not for every outing.
   const snowshoes = !!doc.activities?.[0]?.startsWith('snowshoe');
   kit.push(
     ...KITS[fam].kit.map((k) =>
-      snowshoes && k.name === 'Helmet' ? item('Helmet', 'where the ground is steep or rocky') : k,
+      snowshoes && k.name === 'Casque' ? item('Casque', 'là où le terrain est raide ou rocheux') : k,
     ),
   );
   if (fam === 'snow')
     kit.push(
-      snowshoes ? item('Snowshoes with claws and heel lifts, poles') : item('Skins, and ski crampons for hard snow'),
+      snowshoes
+        ? item('Raquettes avec griffes et cales de montée, bâtons')
+        : item('Peaux, et couteaux pour la neige dure'),
     );
-  if (fam === 'snow' && steepSki) kit.push(item('Ice axe and crampons', 'for the steep or icy passages', true));
-  if (fam === 'hike' && digit(r.hiking_rating) >= 4) kit.push(item('Helmet', 'rockfall on steep, loose ground', true));
+  if (fam === 'snow' && steepSki) kit.push(item('Piolet et crampons', 'pour les passages raides ou glacés', true));
+  if (fam === 'hike' && digit(r.hiking_rating) >= 4)
+    kit.push(item('Casque', 'chutes de pierres en terrain raide et instable', true));
   if (fam === 'rock' && digit(r.equipment_rating) >= 3)
-    kit.push(item('Cams and nuts', 'the route is not fully bolted', true));
+    kit.push(item('Friends et coinceurs', 'la voie n’est pas entièrement équipée', true));
   kit.push(...BASE);
   kit.sort((a, b) => Number(b.must) - Number(a.must));
   return { family: fam, level: level(doc, terrain, underSnow), cautions, kit, bulletin: onSnow || fam === 'alpine' };
@@ -790,28 +820,81 @@ export function dangerCaution(danger: Danger, terrain: Terrain | null): Caution 
   const named = (a: string): boolean => hits.some((p) => !p.aspects?.length || p.aspects.includes(a));
   const facing = steep ? steep.touched.filter((a) => steep.aspects.includes(a) || named(a)) : [];
   const parts = steep
-    ? `The steep parts of this line (${[facing.length && `facing ${facing.join(', ')}`, `${fmtM(steep.lo)} to ${fmtM(steep.hi)}`].filter(Boolean).join(', ')})`
+    ? `Les parties raides de cette ligne (${[facing.length && `orientées ${facing.map(aspectLabel).join(', ')}`, `de ${fmtM(steep.lo)} à ${fmtM(steep.hi)}`].filter(Boolean).join(', ')})`
     : '';
   const match =
     !steep || !problems.length
       ? ''
       : hits.length
-        ? ` ${parts} are where the bulletin puts the danger${hits.length < problems.length ? `: ${hits.map((p) => problemName(p).toLowerCase()).join(', ')}` : ''}.`
-        : ` ${parts} are outside the aspects and altitudes it names: lower odds, not zero.`;
+        ? ` ${parts} sont là où le bulletin situe le danger${hits.length < problems.length ? `\u00a0: ${hits.map((p) => problemName(p).toLowerCase()).join(', ')}` : ''}.`
+        : ` ${parts} sont hors des orientations et altitudes qu’il cite\u00a0: un risque moindre, pas nul.`;
   const advice =
     level >= 4
-      ? 'At this level avalanches release on their own and reach flat ground: not a day for this.'
+      ? 'À ce niveau, les avalanches partent toutes seules et atteignent le plat\u00a0: ce n’est pas un jour pour ça.'
       : level === 3
         ? steep
-          ? 'At level 3 one person is enough to release a slab, and this line crosses slopes of 30° and more: not a beginner day here.'
-          : 'At level 3 keep under 30°, the slopes above you included.'
+          ? 'Par risque 3, une seule personne suffit à déclencher une plaque, et cette ligne traverse des pentes de 30° et plus\u00a0: pas une journée pour débuter ici.'
+          : 'Par risque 3, reste sous 30°, pentes au-dessus de toi comprises.'
         : level === 2
-          ? 'Keep off the steepest slopes on the aspects it names.'
-          : 'Mostly stable; still mind the very steepest slopes.';
+          ? 'Évite les pentes les plus raides dans les orientations qu’il cite.'
+          : 'Plutôt stable\u202f; méfie-toi quand même des pentes les plus raides.';
   return {
-    title: `Avalanche danger today: ${level} ${DANGER[level - 1]?.name ?? ''}`,
-    text: `Bulletin for ${danger.region}${problems.length ? `: ${problems.map(say).join('; ')}` : ''}.${match} ${advice} This is the day’s highest level there: the full bulletin is behind the button below.`,
+    title: `Risque d’avalanche aujourd’hui\u00a0: ${level} ${DANGER[level - 1]?.name ?? ''}`,
+    text: `Bulletin pour ${danger.region}${problems.length ? `\u00a0: ${problems.map(say).join('\u202f; ')}` : ''}.${match} ${advice} C’est le niveau le plus élevé du jour dans ce massif\u00a0: le bulletin complet est derrière le bouton ci-dessous.`,
     tone: level >= 3 ? 'danger' : 'watch',
+  };
+}
+
+/** How careful to be, on a scale of 1 to 4, and what put it there. */
+export interface Attention {
+  step: 1 | 2 | 3 | 4;
+  label: string;
+  said: string;
+  /** What set the step: the route first, then what today adds. */
+  why: string[];
+}
+
+export const ATTENTION = [
+  { label: 'Faible', color: '#4ade80', said: 'Rien de particulier signalé : la prudence de toute sortie.' },
+  {
+    label: 'Modérée',
+    color: '#facc15',
+    said: 'Demande un peu d’expérience : lis les points à surveiller avant de partir.',
+  },
+  {
+    label: 'Élevée',
+    color: '#fb923c',
+    said: 'Terrain exigeant ou conditions du jour défavorables : pour des gens expérimentés et bien équipés.',
+  },
+  {
+    label: 'Très élevée',
+    color: '#ef4444',
+    said: 'Un itinéraire exigeant et des dangers aujourd’hui : un autre jour ou un autre itinéraire serait plus sage.',
+  },
+] as const;
+
+// The route sets the step (its grades, length, altitude: `level`), from 1 to 3; today's dangers (the cautions
+// only today's forecast or bulletin brings: storms, gusts, fresh snow, avalanche risk 3) raise it one step and
+// to 3 at least; an avalanche risk of 4 or 5 makes it 4. A danger the route always has (a glacier, avalanche
+// terrain) is already in its step. `base` is the brief without today's forecast and bulletin.
+export function attention(full: Brief, base: Brief, danger: Danger | null): Attention {
+  const route = full.level.rank === null ? 1 : full.level.rank + 1;
+  const always = new Set(base.cautions.map((c) => c.title));
+  const todays = full.cautions.filter((c) => c.tone === 'danger' && !always.has(c.title));
+  const avalanche = full.bulletin && danger ? danger.level : 0;
+  let step = route;
+  if (todays.length) step = Math.max(step + 1, 3);
+  if (avalanche >= 4) step = 4;
+  const at = Math.min(step, 4) as Attention['step'];
+  const kind = ATTENTION[at - 1] ?? ATTENTION[0];
+  return {
+    step: at,
+    label: kind.label,
+    said: kind.said,
+    why: [
+      full.level.rank === null ? 'Itinéraire non coté' : `Itinéraire : ${full.level.label.toLowerCase()}`,
+      ...todays.map((c) => c.title),
+    ],
   };
 }
 
@@ -819,20 +902,50 @@ export function dangerCaution(danger: Danger, terrain: Terrain | null): Caution 
 
 const EUROPE_BULLETINS = 'https://www.avalanches.org/';
 const BULLETINS: [string, string][] = [
-  ['All of Europe, on a map', EUROPE_BULLETINS],
+  ['Toute l’Europe, sur une carte', EUROPE_BULLETINS],
   ['France (Météo-France)', 'https://meteofrance.com/meteo-montagne'],
-  ['Switzerland (SLF, White Risk)', 'https://whiterisk.ch/en/conditions'],
-  ['Italy (AINEVA)', 'https://bollettini.aineva.it/bulletin/latest'],
-  ['Austria', 'https://lawinen.at/'],
+  ['Suisse (SLF, White Risk)', 'https://whiterisk.ch/fr/conditions'],
+  ['Italie (AINEVA)', 'https://bollettini.aineva.it/bulletin/latest'],
+  ['Autriche', 'https://lawinen.at/'],
 ];
 const kitHtml = (kit: KitItem[]): string =>
   `<ul class="safety-kit">${kit.map((k) => `<li${k.must ? ' class="must"' : ''}><b>${escapeHtml(k.name)}</b>${k.why ? `<small>${escapeHtml(k.why)}</small>` : ''}</li>`).join('')}</ul>`;
 const celsius = (v: number): string => `${Math.round(v)} °C`.replace('-', '−');
 
+const dayHtml = (d: Day): string =>
+  `<b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · rafales ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm de neige` : ''}${d.zero != null ? ` · 0 °C à ${fmtM(d.zero)}` : ''}`;
+
+// Today in one line; the next days behind a tap.
 function weatherHtml(weather: Weather | null, top: number): string {
-  if (!weather) return '';
-  return `<h4>Weather${top ? ` at ${fmtM(top)}` : ' at the top'}</h4>
-    <dl class="safety-wx">${weather.days.map((d) => `<div><dt>${escapeHtml(d.name.replace(/^on /, '').replace(/^./, (c) => c.toUpperCase()))}</dt><dd><b>${d.sky}</b> ${celsius(d.tmin)} / ${celsius(d.tmax)} · gusts ${Math.round(d.gust)} km/h${d.snow >= 1 ? ` · ${Math.round(d.snow)} cm snow` : ''}${d.zero != null ? ` · 0 °C at ${fmtM(d.zero)}` : ''}</dd></div>`).join('')}</dl>`;
+  const [today, ...next] = weather?.days ?? [];
+  if (!today) return '';
+  const head = `Météo${top ? ` à ${fmtM(top)}` : ' au sommet'} <small>${escapeHtml(today.name)}</small>`;
+  const days = next
+    .map((d) => `<div><dt>${escapeHtml(d.name.replace(/^./, (c) => c.toUpperCase()))}</dt><dd>${dayHtml(d)}</dd></div>`)
+    .join('');
+  return days
+    ? `<details class="safety-fold" data-keep="wx"><summary><h4>${head}</h4><p class="safety-today">${dayHtml(today)}</p></summary><dl class="safety-wx">${days}</dl></details>`
+    : `<h4>${head}</h4><p class="safety-today">${dayHtml(today)}</p>`;
+}
+
+// A caution is its title, its text a tap away; one that says danger shows its text from the start.
+const cautionHtml = (c: Caution): string =>
+  `<li data-tone="${c.tone}"><details data-keep="${escapeHtml(c.title)}"${c.tone === 'danger' ? ' open' : ''}><summary>${escapeHtml(c.title)}</summary><span>${escapeHtml(c.text)}</span></details></li>`;
+const SHOWN_CAUTIONS = 3;
+
+// How careful to be, first and in colour: the step in a disc, its word, four segments lit up to it, what it means,
+// what set it, and what it was computed from.
+function attentionHtml(a: Attention, today: boolean): string {
+  const color = ATTENTION[a.step - 1]?.color ?? '';
+  const bar = ATTENTION.map((k, i) => `<i${i < a.step ? ' class="on"' : ''} style="background:${k.color}"></i>`).join(
+    '',
+  );
+  return `<div class="attention" style="--a:${color}">
+    <div class="attention-head"><span class="attention-step">${a.step}</span><span class="attention-word"><small>Niveau d’attention</small><b>${a.label}</b></span><span class="attention-bar" role="img" aria-label="Niveau ${a.step} sur 4">${bar}</span></div>
+    <p class="attention-said">${a.said}</p>
+    <ul class="attention-why">${a.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
+    <small class="attention-from">${today ? 'D’après l’itinéraire, la météo et le bulletin du jour.' : 'D’après l’itinéraire seul, en attendant la météo du jour.'}</small>
+  </div>`;
 }
 
 function briefHtml(
@@ -840,24 +953,36 @@ function briefHtml(
   {
     top = 0,
     weather = null,
-    title = 'Safety on this itinerary',
+    title = 'Sécurité sur cet itinéraire',
     tell = '',
-  }: { top?: number; weather?: Weather | null; title?: string; tell?: string } = {},
+    attn = null,
+    today = false,
+  }: {
+    top?: number;
+    weather?: Weather | null;
+    title?: string;
+    tell?: string;
+    attn?: Attention | null;
+    today?: boolean;
+  } = {},
 ): string {
   const must = b.kit.filter((k) => k.must).length;
+  const first = b.cautions.slice(0, SHOWN_CAUTIONS);
+  const more = b.cautions.slice(SHOWN_CAUTIONS);
+  const route = `<div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>Une cotation décrit l’itinéraire en bonnes conditions, pas aujourd’hui.</small>' : ''}</div>`;
   return `<h3>${escapeHtml(title)}</h3>
-    <div class="safety-level" data-rank="${b.level.rank ?? ''}"><b>${b.level.label}</b><ul>${b.level.why.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>${b.level.graded ? '<small>A grade describes the route in good conditions, not today.</small>' : ''}</div>
-    ${b.cautions.length ? `<h4>Watch out for</h4><ul class="safety-cautions">${b.cautions.map((c) => `<li data-tone="${c.tone}"><b>${escapeHtml(c.title)}</b><span>${escapeHtml(c.text)}</span></li>`).join('')}</ul>` : ''}
+    ${attn ? `${attentionHtml(attn, today)}<details class="safety-fold" data-keep="level"><summary><h4>Ce que demande l’itinéraire</h4></summary>${route}</details>` : route}
+    ${b.cautions.length ? `<h4>À surveiller</h4><ul class="safety-cautions">${first.map(cautionHtml).join('')}</ul>` : ''}
+    ${more.length ? `<details class="safety-fold" data-keep="more"><summary><h4>${more.length === 1 ? 'Un autre point' : `${more.length} autres points`} à surveiller</h4></summary><ul class="safety-cautions">${more.map(cautionHtml).join('')}</ul></details>` : ''}
     ${weatherHtml(weather, top)}
-    <h4>What to bring${must ? ` <small>${must} you do not leave without</small>` : ''}</h4>
-    ${kitHtml(b.kit)}
+    <details class="safety-fold" data-keep="kit"><summary><h4>Quoi prendre${must ? ` <small>${must} à avoir absolument</small>` : ''}</h4></summary>${kitHtml(b.kit)}</details>
     <div class="button-row">
-      ${b.bulletin ? '<button type="button" class="pill" data-safety="avalanche">Today’s avalanche danger</button>' : ''}
-      <button type="button" class="pill" data-safety="slope">Show slopes on the map</button>
-      ${tell ? `<button type="button" class="pill" data-safety="tell" data-text="${escapeHtml(tell)}">Tell someone your plan</button>` : ''}
-      <button type="button" class="pill primary" data-safety="guide" data-family="${b.family}">Safety basics</button>
+      ${b.bulletin ? '<button type="button" class="pill" data-safety="avalanche">Risque d’avalanche du jour</button>' : ''}
+      <button type="button" class="pill" data-safety="slope">Afficher les pentes sur la carte</button>
+      ${tell ? `<button type="button" class="pill" data-safety="tell" data-text="${escapeHtml(tell)}">Prévenir quelqu’un</button>` : ''}
+      <button type="button" class="pill primary" data-safety="guide" data-family="${b.family}">Les bases de la sécurité</button>
     </div>
-    <p class="footnote">Emergency: <b>112</b>. Worked out from the grade, the terrain model under the line${weather ? ' and the <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> forecast' : ''}. It knows neither today’s snow nor your group: you decide, and turning back is always allowed.</p>`;
+    <p class="footnote">Urgence\u00a0: <b>112</b>. Calculé à partir de la cotation, du modèle de terrain sous la ligne${weather ? ' et des prévisions <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>' : ''}. Ça ne connaît ni la neige du jour ni ton groupe\u00a0: c’est toi qui décides, et faire demi-tour est toujours permis.</p>`;
 }
 
 // ---- Today's avalanche danger where the itinerary is (the bulletins avalanche.ts shows on the map) ----
@@ -920,7 +1045,7 @@ export async function dangerAt(lon: number, lat: number): Promise<Danger | null>
   if (!id) return null;
   regionNames ??= fetchRegionNames().catch(() => ({}));
   const [bulletin, names] = await Promise.all([bulletinFor(date, id), regionNames]);
-  return { region: names[id] ?? id, level: ratings[id] ?? -1, bulletin };
+  return { id, region: names[id] ?? id, level: ratings[id] ?? -1, bulletin };
 }
 
 // Fills `el` with the brief, at once, then again when the forecast for the top and today's bulletin come in.
@@ -937,14 +1062,15 @@ export function showBrief(
   const top = doc.elevation_max ?? terrain?.max ?? 0;
   // What to send to the person who stays home; the times are theirs to fill in.
   const tell = doc.title
-    ? `I am going to do “${doc.title}”${terrain?.hours ? `, about ${formatDuration(terrain.hours)} of moving time before breaks` : ''}. I leave at … and should be back by …. If you have not heard from me by …, call 112.`
+    ? `Je pars faire «\u00a0${doc.title}\u00a0»${terrain?.hours ? `, environ ${formatDuration(terrain.hours)} de progression hors pauses` : ''}. Je pars à … et je devrais être de retour vers …. Sans nouvelles de moi à …, appelle le 112.`
     : '';
   let weather: Weather | null = null;
   let danger: Danger | null = null;
   const render = (): Brief => {
     const b = brief(doc, { terrain, weather, danger });
+    const attn = attention(b, brief(doc, { terrain }), danger);
     el.hidden = false;
-    el.innerHTML = briefHtml(b, { top, weather, title, tell });
+    redraw(el, briefHtml(b, { top, weather, title, tell, attn, today: Boolean(weather || danger) }));
     return b;
   };
   const fresh = (): boolean => shown.get(el) === seq && el.isConnected;
@@ -972,105 +1098,110 @@ export function showBrief(
 
 // The European avalanche danger scale, levels 1 to 5, with what each asks of a beginner.
 const DANGER: readonly { name: string; color: string; advice: string }[] = [
-  { name: 'Low', color: '#ccff66', advice: 'Stable in general. Still mind the steepest, most extreme slopes.' },
   {
-    name: 'Moderate',
-    color: '#ffff00',
-    advice: 'Stable in most places. Keep off very steep slopes (over 40°) on the aspects the bulletin names.',
+    name: 'Faible',
+    color: '#ccff66',
+    advice: 'Stable en général. Méfie-toi quand même des pentes les plus raides et les plus extrêmes.',
   },
   {
-    name: 'Considerable',
+    name: 'Limité',
+    color: '#ffff00',
+    advice:
+      'Stable presque partout. Évite les pentes très raides (plus de 40°) dans les orientations que cite le bulletin.',
+  },
+  {
+    name: 'Marqué',
     color: '#ff9900',
     advice:
-      'The level of most accidents. One skier is enough to start a slab. Stay under 35°; beginners under 30°, the slopes above them included.',
+      'Le niveau de la plupart des accidents. Un seul skieur suffit à déclencher une plaque. Reste sous 35°\u202f; les débutants sous 30°, pentes au-dessus d’eux comprises.',
   },
   {
-    name: 'High',
+    name: 'Fort',
     color: '#ff0000',
     advice:
-      'Natural avalanches likely, reaching flat ground. Stay under 30° and far from anything steep: for beginners, a piste day.',
+      'Avalanches spontanées probables, jusqu’au plat. Reste sous 30° et loin de tout ce qui est raide\u00a0: pour les débutants, une journée sur les pistes.',
   },
-  { name: 'Very high', color: '#1a1a1a', advice: 'Stay out of the mountains.' },
+  { name: 'Très fort', color: '#1a1a1a', advice: 'Ne va pas en montagne.' },
 ];
 const RESCUE = [
-  ['Anywhere in Europe', '112'],
+  ['Partout en Europe', '112'],
   ['France', '112'],
-  ['Switzerland', '144, Rega 1414'],
-  ['Italy', '112 or 118'],
-  ['Austria', '140'],
+  ['Suisse', '144, Rega 1414'],
+  ['Italie', '112 ou 118'],
+  ['Autriche', '140'],
 ];
 
 function guideHtml(): string {
   const list = (items: string[]): string => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
-  return `<header><h2 id="safety-guide-title">Safety basics</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  return `<header><h2 id="safety-guide-title">Les bases de la sécurité</h2><button type="button" class="icon-btn" data-close aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
   <div class="safety-guide-body text">
-    <p class="lead">New to the mountains? This is the short version of what experienced people do before and during every day out. Every itinerary in Rimaye also carries its own safety section: who it is for, what to watch out for, the weather at the top and what to bring.</p>
+    <p class="lead">Tu débutes en montagne\u202f? Voici, en court, ce que font les gens d’expérience avant et pendant chaque sortie. Chaque itinéraire de Rimaye a aussi sa propre rubrique sécurité\u00a0: à qui il s’adresse, ce qu’il faut surveiller, la météo au sommet et quoi prendre.</p>
 
-    <h3>Before you leave home</h3>
+    <h3>Avant de partir</h3>
     ${list([
-      '<b>Choose for the weakest person</b> in the group, and for the conditions of the day, not for the summit you want.',
-      '<b>Weather</b> at the altitude you go to: wind, temperature, the 0 °C level, thunderstorms.',
-      '<b>Avalanche bulletin</b> whenever there is snow on the ground, the evening before and in the morning.',
-      '<b>Tell someone</b> where you go, by which route, and when you will be back.',
-      '<b>A plan B and a turn-around time</b> decided at home, when you are still thinking clearly.',
-      '<b>Never alone</b> on snow or on a glacier, and stay within sight of each other.',
+      '<b>Choisis pour la personne la moins à l’aise</b> du groupe, et pour les conditions du jour, pas pour le sommet dont tu as envie.',
+      '<b>La météo</b> à l’altitude où tu vas\u00a0: vent, température, isotherme 0 °C, orages.',
+      '<b>Le bulletin d’avalanche</b> dès qu’il y a de la neige au sol, la veille au soir et le matin.',
+      '<b>Préviens quelqu’un</b>\u00a0: où tu vas, par quel itinéraire, et quand tu seras de retour.',
+      '<b>Un plan B et une heure de demi-tour</b> décidés à la maison, quand tu as encore les idées claires.',
+      '<b>Jamais seul</b> sur la neige ou sur un glacier, et restez à vue les uns des autres.',
     ])}
 
-    <h3>Snow: the avalanche danger scale</h3>
+    <h3>Neige\u00a0: l’échelle de risque d’avalanche</h3>
     <table class="safety-scale"><tbody>${DANGER.map((d, i) => `<tr><th><i style="background:${d.color}"></i>${i + 1} ${d.name}</th><td>${d.advice}</td></tr>`).join('')}</tbody></table>
-    <p>In Winter, the <b>Slope</b> tool on the map also shows today’s level region by region. The bulletin also names the <b>aspects</b> (which way the slope faces) and the <b>altitudes</b> where the danger sits: an itinerary’s safety section tells you which aspects and altitudes its steep parts have.</p>
+    <p>En Hiver, l’outil <b>Pente</b> de la carte montre aussi le niveau du jour, massif par massif. Le bulletin cite aussi les <b>orientations</b> (le côté vers lequel la pente regarde) et les <b>altitudes</b> où se trouve le danger\u00a0: la rubrique sécurité d’un itinéraire te dit quelles orientations et quelles altitudes ont ses parties raides.</p>
     <p class="safety-links">${BULLETINS.map(([name, url]) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`).join('')}</p>
 
-    <h3>Read the slope</h3>
+    <h3>Lire la pente</h3>
     ${list([
-      '<b>30° is the line.</b> Slab avalanches start on slopes of 30° and more. The Slope tool colours them on the map once you zoom in: yellow from 30°, orange from 35°, red from 40°. The elevation profile uses the same colours under an itinerary.',
-      '<b>Look above you.</b> A flat track under a steep slope is avalanche terrain too.',
-      '<b>Terrain traps.</b> Gullies, stream beds and the foot of a slope bury deep; cliffs below turn a small slide into a fall.',
-      '<b>Alarm signs: turn back.</b> Fresh avalanches around, a “whumpf” under your feet, cracks shooting from your skis, new snow with wind, a fast warm-up.',
-      '<b>On a steep slope</b> go one at a time, 10 m apart or more on the way up, and regroup where nothing can reach you.',
+      '<b>30°, c’est la limite.</b> Les avalanches de plaque partent sur des pentes de 30° et plus. L’outil Pente les colore sur la carte dès que tu zoomes\u00a0: jaune à partir de 30°, orange à partir de 35°, rouge à partir de 40°. Le profil d’un itinéraire reprend les mêmes couleurs.',
+      '<b>Regarde au-dessus de toi.</b> Une trace à plat sous une pente raide, c’est aussi du terrain avalancheux.',
+      '<b>Les pièges de terrain.</b> Couloirs, lits de torrent et pieds de pente ensevelissent profond\u202f; des barres en dessous transforment une petite coulée en chute.',
+      '<b>Signaux d’alarme\u00a0: demi-tour.</b> Avalanches récentes autour, un «\u00a0whoumf\u00a0» sous les pieds, des fissures qui partent de tes skis, de la neige fraîche avec du vent, un réchauffement rapide.',
+      '<b>Dans une pente raide</b>, passez un par un, à 10 m ou plus les uns des autres à la montée, et regroupez-vous là où rien ne peut vous atteindre.',
     ])}
 
-    <h3>What to bring</h3>
-    <p>On snow, the three in orange are not optional and each person carries all three. A transceiver without a shovel and a probe finds a person you cannot dig out. Practise the search before the season: after 15 minutes under the snow the chances fall fast, so the rescue is your own group, not the helicopter.</p>
+    <h3>Quoi prendre</h3>
+    <p>Sur la neige, les trois en orange ne sont pas facultatifs, et chacun porte les trois. Un DVA sans pelle ni sonde trouve une personne que tu ne peux pas dégager. Entraîne-toi à la recherche avant la saison\u00a0: après 15 minutes sous la neige, les chances chutent vite, donc les secours, c’est ton groupe, pas l’hélicoptère.</p>
     ${Object.entries(KITS)
       .map(
         ([id, k]) =>
-          `<details data-family="${id}"><summary>${k.title}</summary>${kitHtml([...k.kit, ...(id === 'other' ? BASE : [])])}${id === 'other' ? '' : '<p class="footnote">Plus everything under “Any day out”.</p>'}</details>`,
+          `<details data-family="${id}"><summary>${k.title}</summary>${kitHtml([...k.kit, ...(id === 'other' ? BASE : [])])}${id === 'other' ? '' : '<p class="footnote">Plus tout ce qui figure sous «\u00a0Toute sortie\u00a0».</p>'}</details>`,
       )
       .join('')}
 
-    <h3>Summer has its own</h3>
+    <h3>L’été a ses propres pièges</h3>
     ${list([
-      '<b>Thunderstorms</b> build in the afternoon: start early, be off summits, ridges and via ferrata cables by early afternoon.',
-      '<b>Old snow</b> lies on shaded slopes into July: hard in the morning, and a slip on it does not stop.',
-      '<b>Slips kill more hikers than anything else</b>: real soles, poles, and care on wet grass and wet rock.',
-      '<b>Heat and water</b>: springs marked on a map are often dry in late summer.',
-      '<b>Herd guard dogs</b>: walk around the flock, slowly, without poles raised; get off the bike.',
+      '<b>Les orages</b> se forment l’après-midi\u00a0: pars tôt, quitte sommets, arêtes et câbles de via ferrata en début d’après-midi.',
+      '<b>Les névés</b> tiennent sur les versants à l’ombre jusqu’en juillet\u00a0: durs le matin, et une glissade ne s’y arrête pas.',
+      '<b>Les glissades tuent plus de randonneurs que tout le reste</b>\u00a0: de vraies semelles, des bâtons, et de la prudence sur l’herbe et le rocher mouillés.',
+      '<b>La chaleur et l’eau</b>\u00a0: les sources indiquées sur la carte sont souvent à sec en fin d’été.',
+      '<b>Les chiens de protection des troupeaux</b>\u00a0: contourne le troupeau, lentement, sans lever les bâtons\u202f; descends du vélo.',
     ])}
 
-    <h3>When the day turns</h3>
+    <h3>Quand la journée tourne</h3>
     ${list([
-      '<b>Turn back at the time you set</b>, summit or not. Most accidents happen late, tired, on the way down.',
-      '<b>Fog or a whiteout:</b> stop and find yourself on the map (GPS works without a signal). Go back the way you came; never drop into a valley you do not know, they end in cliffs.',
-      '<b>Thunderstorm on you:</b> get off summits and ridges, away from cables, lone trees and water. Put poles and ice axe aside, crouch on your pack with your feet together, and spread the group out.',
-      '<b>Someone is cold:</b> shivering, clumsy, gone quiet means hypothermia is starting. Out of the wind, dry layers, something warm and sweet, and never left alone.',
-      '<b>Caught by the night:</b> headlamp on, stay on the way you know, tell the person waiting for you.',
+      '<b>Fais demi-tour à l’heure que tu t’es fixée</b>, sommet ou pas. La plupart des accidents arrivent tard, fatigué, à la descente.',
+      '<b>Brouillard ou jour blanc\u00a0:</b> arrête-toi et repère-toi sur la carte (le GPS marche sans réseau). Reviens par où tu es venu\u202f; ne descends jamais dans un vallon que tu ne connais pas, ils finissent en barres.',
+      '<b>L’orage est sur toi\u00a0:</b> quitte sommets et arêtes, éloigne-toi des câbles, des arbres isolés et de l’eau. Pose bâtons et piolet à l’écart, accroupis-toi sur ton sac, pieds joints, et espacez-vous.',
+      '<b>Quelqu’un a froid\u00a0:</b> des frissons, des gestes maladroits, plus un mot, c’est l’hypothermie qui commence. À l’abri du vent, des couches sèches, quelque chose de chaud et de sucré, et jamais seul.',
+      '<b>Pris par la nuit\u00a0:</b> allume la frontale, reste sur le chemin que tu connais, préviens la personne qui t’attend.',
     ])}
 
-    <h3>If something goes wrong</h3>
-    <p><button type="button" class="pill" data-safety="position">Show my position</button><output id="safety-position" class="safety-position"></output></p>
+    <h3>Si ça tourne mal</h3>
+    <p><button type="button" class="pill" data-safety="position">Afficher ma position</button><output id="safety-position" class="safety-position"></output></p>
     <table class="safety-scale"><tbody>${RESCUE.map(([where, n]) => `<tr><th>${where}</th><td><b>${n}</b></td></tr>`).join('')}</tbody></table>
     ${list([
-      '<b>Say</b> where you are (coordinates or the name on the map, and the altitude), what happened, how many people, the weather on the spot, and your number. Then keep the phone free and warm.',
-      '<b>No signal:</b> 112 uses any network, so try it anyway, then move to a ridge or send two people for help.',
-      '<b>For the helicopter:</b> both arms up in a Y means “yes, we need help”; one arm up and one down means “no”. Hold on to anything light, and crouch when it comes in.',
-      '<b>Avalanche:</b> watch where the person disappears, switch every transceiver to search, call 112 while you start searching, probe, then dig from below the probe.',
-      '<b>Keep the casualty warm</b> and off the snow, and do not leave them alone.',
+      '<b>Dis</b> où tu es (les coordonnées ou le nom sur la carte, et l’altitude), ce qui s’est passé, combien de personnes, la météo sur place, et ton numéro. Ensuite, garde le téléphone libre et au chaud.',
+      '<b>Pas de réseau\u00a0:</b> le 112 passe par n’importe quel opérateur, alors essaie quand même, puis monte sur une crête ou envoie deux personnes chercher du secours.',
+      '<b>Pour l’hélicoptère\u00a0:</b> les deux bras levés en Y veulent dire «\u00a0oui, nous avons besoin d’aide\u00a0»\u202f; un bras levé et l’autre baissé, «\u00a0non\u00a0». Tiens tout ce qui est léger, et accroupis-toi quand il approche.',
+      '<b>Avalanche\u00a0:</b> regarde où la personne disparaît, passez tous les DVA en recherche, appelle le 112 en commençant la recherche, sonde, puis creuse en partant de l’aval de la sonde.',
+      '<b>Garde le blessé au chaud</b>, isolé de la neige, et ne le laisse pas seul.',
     ])}
 
-    <h3>Learn it for real</h3>
-    <p>Reading is a start, not training. Alpine clubs (FFCAM, SAC, CAI, ÖAV, DAV) and mountain guides run avalanche courses and first outings: one weekend with them is worth more than any app, this one included.</p>
-    <p class="footnote">Rimaye’s safety sections are computed from grades written by the Camptocamp and Skitour communities, a terrain model and a weather forecast. They can be wrong and they cannot see the snow: the decision on the mountain is yours.</p>
+    <h3>Apprends pour de vrai</h3>
+    <p>Lire, c’est un début, pas une formation. Les clubs alpins (FFCAM, CAS, CAI, ÖAV, DAV) et les guides de haute montagne proposent des stages avalanche et des premières sorties\u00a0: un week-end avec eux vaut plus que n’importe quelle app, celle-ci comprise.</p>
+    <p class="footnote">Les rubriques sécurité de Rimaye sont calculées à partir des cotations écrites par les communautés Camptocamp et Skitour, d’un modèle de terrain et de prévisions météo. Elles peuvent se tromper et ne voient pas la neige\u00a0: sur le terrain, la décision t’appartient.</p>
   </div>`;
 }
 
@@ -1097,8 +1228,8 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
       if (navigator.share) navigator.share({ text }).catch(() => {});
       else
         navigator.clipboard.writeText(text).then(
-          () => toast('Plan copied: paste it to someone and fill in your times'),
-          () => toast('Could not copy the plan'),
+          () => toast('Message copié\u00a0: colle-le à quelqu’un et complète tes horaires'),
+          () => toast('Impossible de copier le message'),
         );
       return;
     }
@@ -1106,13 +1237,13 @@ export function createSafety(m: MapLibreMap, { showSlope }: { showSlope: () => v
     if (b.dataset.safety === 'position') {
       const out = dialog.querySelector<HTMLElement>('#safety-position');
       if (!out) return;
-      out.textContent = 'Looking for your position…';
+      out.textContent = 'Recherche de ta position…';
       navigator.geolocation.getCurrentPosition(
         ({ coords: c }) => {
-          out.textContent = `${Math.abs(c.latitude).toFixed(5)}° ${c.latitude >= 0 ? 'N' : 'S'}, ${Math.abs(c.longitude).toFixed(5)}° ${c.longitude >= 0 ? 'E' : 'W'}${c.altitude == null ? '' : ` · altitude ${fmtM(c.altitude)}`} · accurate to ${fmtM(c.accuracy)}`;
+          out.textContent = `${Math.abs(c.latitude).toFixed(5)}° ${c.latitude >= 0 ? 'N' : 'S'}, ${Math.abs(c.longitude).toFixed(5)}° ${c.longitude >= 0 ? 'E' : 'O'}${c.altitude == null ? '' : ` · altitude ${fmtM(c.altitude)}`} · précision ${fmtM(c.accuracy)}`;
         },
         (err) => {
-          out.textContent = `No position (${err.message}). Give the nearest name on the map and your altitude.`;
+          out.textContent = `Pas de position (${err.message}). Donne le nom le plus proche sur la carte et ton altitude.`;
         },
         { enableHighAccuracy: true, timeout: 20000 },
       );
