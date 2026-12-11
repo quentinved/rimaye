@@ -3,6 +3,7 @@
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, closest, dualRange, escapeHtml } from './ui.ts';
 import type { Range } from './ui.ts';
+import { heightOf, heightUnit } from './units.ts';
 import { ASPECTS, FILTER_RGB, formatRange, formatSlopeRange } from './geo.ts';
 import { toggleChips } from './controls.ts';
 import { dangerZones, middle } from './avalanche.ts';
@@ -36,7 +37,9 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
     const [smin, smax] = tfSlope.get();
     const [emin, emax] = tfEle.get();
     $('#tf-slope-value').textContent = formatSlopeRange(smin ?? 0, smax);
-    $('#tf-ele-value').textContent = formatRange(emin, emax, ' m');
+    $('#tf-ele-value').textContent = formatRange(emin, emax, ` ${heightUnit()}`, (v) =>
+      Math.round(heightOf(v)).toLocaleString('fr-FR'),
+    );
     const url = filterTiles([smin, smax], [emin, emax], tfAspects);
     clearTimeout(tfTimer);
     tfTimer = setTimeout(() => map.getSource<RasterTileSource>('terrain-filter')?.setTiles([url]), 250);

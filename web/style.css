@@ -1115,7 +1115,7 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 .lightbox .cam-link svg { width: 22px; height: 22px; flex: none; }
 .now .now-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .now .now-item { flex: none; display: grid; gap: 4px; align-content: start; border: 0; padding: 0; background: none; color: var(--ink-2); font: inherit; font-size: 11.5px; text-decoration: none; text-align: left; cursor: pointer; }
-.now .now-item img { height: 84px; width: auto; max-width: 180px; border-radius: 9px; display: block; background: var(--fill); }
+.now .now-item img { height: auto; width: auto; max-height: 84px; max-width: 180px; border-radius: 9px; display: block; background: var(--fill); }
 .now .now-item span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .now .now-item svg { width: 13px; height: 13px; flex: none; }
 .now .now-item.link { width: 132px; height: 84px; padding: 9px; border-radius: 9px; background: var(--fill); align-content: space-between; }

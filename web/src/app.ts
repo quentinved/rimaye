@@ -478,7 +478,8 @@ function setSports(ids: string[] | null): void {
 // As the difficulty chips below them: the first press keeps that discipline alone, the next add to it, and
 // all of them pressed is everything again. Paragliding shows the take-offs and the wind in place of the itineraries.
 document.addEventListener('click', (e) => {
-  if (closest(e, '.sports [data-fly]')) return navigate(view === 'fly' ? 'explore' : 'fly');
+  if (closest(e, '.sports [data-fly]'))
+    return !flying ? navigate('fly') : view === 'fly' ? navigate('explore') : syncFlying(false);
   if (closest(e, '[data-sports-all]')) return setSports(null);
   const id = closest(e, '.sports [data-chip]')?.dataset.chip;
   if (!id) return;

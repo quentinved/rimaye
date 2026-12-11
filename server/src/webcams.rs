@@ -44,6 +44,10 @@ static STARTED: Once = Once::new();
 /// Windy's answers by view, kept less than its image addresses live (10 minutes on the free plan).
 static WINDY: LazyLock<Mutex<HashMap<String, Kept>>> = LazyLock::new(Mutex::default);
 const WINDY_KEPT: Duration = Duration::from_mins(5);
+/// Views kept at most (some 15 KB each), and Windy calls a minute for the whole site.
+const WINDY_VIEWS: usize = 2000;
+const WINDY_PER_MINUTE: u32 = 30;
+static WINDY_BUDGET: LazyLock<Mutex<(Instant, u32)>> = LazyLock::new(|| Mutex::new((Instant::now(), 0)));
 
 pub static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
@@ -53,7 +57,9 @@ pub static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .expect("http client")
 });
 
-/// Reads a list again every `every`, or a minute after it failed.
+/// Reads a list again every `every`. After a failure it tries again a minute later, then twice as long each time,
+/// never past `every`: Overpass bans a heavy query sent every minute. A list never read is empty meanwhile, so no
+/// request waits for it.
 fn keep<F: Future<Output = anyhow::Result<Vec<Webcam>>> + Send>(
     list: &'static List,
     every: Duration,
@@ -61,15 +67,22 @@ fn keep<F: Future<Output = anyhow::Result<Vec<Webcam>>> + Send>(
     read: impl Fn() -> F + Send + 'static,
 ) {
     tokio::spawn(async move {
+        let mut retry = Duration::from_mins(1);
         loop {
             let wait = match read().await {
                 Ok(cams) => {
                     list.send_replace(Some(Arc::new(cams)));
+                    retry = Duration::from_mins(1);
                     every
                 }
                 Err(e) => {
                     warn!(error = %e, "{name} webcams");
-                    Duration::from_mins(1)
+                    if list.borrow().is_none() {
+                        list.send_replace(Some(Arc::default()));
+                    }
+                    let wait = retry;
+                    retry = (retry * 2).min(every);
+                    wait
                 }
             };
             tokio::time::sleep(wait).await;
@@ -94,12 +107,35 @@ async fn windy_in(key: &str, b: Bbox) -> Arc<Vec<Webcam>> {
     {
         return cams.clone();
     }
-    let cams = Arc::new(windy::webcams(&HTTP, key, wide).await.unwrap_or_else(|e| {
-        warn!(error = %e, "windy webcams");
-        vec![]
-    }));
+    {
+        // The free plan's quota is the owner's: a crawler walking the map must not spend it.
+        let mut budget = WINDY_BUDGET.lock().await;
+        if budget.0.elapsed() >= Duration::from_mins(1) {
+            *budget = (Instant::now(), 0);
+        }
+        if budget.1 >= WINDY_PER_MINUTE {
+            return Arc::default();
+        }
+        budget.1 += 1;
+    }
+    // A slow Windy leaves its cameras out rather than the whole answer.
+    let answer = tokio::time::timeout(Duration::from_secs(5), windy::webcams(&HTTP, key, wide)).await;
+    let cams = Arc::new(match answer {
+        Ok(Ok(cams)) => cams,
+        Ok(Err(e)) => {
+            warn!(error = %e, "windy webcams");
+            vec![]
+        }
+        Err(_) => {
+            warn!("windy webcams: no answer in 5 s");
+            vec![]
+        }
+    });
     let mut kept = WINDY.lock().await;
     kept.retain(|_, (when, _)| when.elapsed() < WINDY_KEPT);
+    if kept.len() >= WINDY_VIEWS {
+        return cams;
+    }
     kept.insert(at, (Instant::now(), cams.clone()));
     cams
 }

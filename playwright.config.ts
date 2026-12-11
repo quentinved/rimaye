@@ -15,6 +15,7 @@ export default defineConfig({
   reporter: process.env['CI'] ? [['github'], ['list']] : 'list',
   use: {
     baseURL: `http://127.0.0.1:${E2E_PORT}`,
+    locale: 'fr-FR',
     trace: 'retain-on-failure',
     // The map jumps where it would fly (MapLibre's own rule): fewer frames to draw in software.
     contextOptions: { reducedMotion: 'reduce' },
