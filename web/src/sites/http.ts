@@ -24,3 +24,6 @@ export async function getBitmap(url: string, signal?: AbortSignal): Promise<Imag
   if (!r.ok) throw new HttpError(url, r.status);
   return createImageBitmap(await r.blob());
 }
+
+/** A tile as its site answers, to keep for the days without network (offline.ts says which sites allow it). */
+export const fetchToKeep = (url: string, signal: AbortSignal): Promise<Response> => fetch(url, { signal });
