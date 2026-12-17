@@ -30,7 +30,7 @@ import { card, createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
 import { createOfflineAreas } from './offline-areas.ts';
 import { createProject } from './project.ts';
-import { api } from './sites/versant.ts';
+import { api, giveAccess, hasAccess } from './sites/versant.ts';
 import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
@@ -163,6 +163,30 @@ const plannerActivity = (): Discipline => {
 $$('[data-icon]').forEach((el) => (el.innerHTML = ICON[el.dataset.icon as IconName] ?? ''));
 
 const searchBox = $<HTMLInputElement>('#search');
+
+// An access code sent as a link (#acces=…) is traded for a cookie and taken off the address: here, before the
+// map reads the address, and again when the link is opened on a page already open.
+function takeAccessCode(): Promise<void> {
+  const code = /^#acces=([\w-]+)$/.exec(location.hash)?.[1];
+  if (code) history.replaceState(null, '', location.pathname + location.search);
+  return (
+    code
+      ? giveAccess(code).then(
+          () => toast('Les fonctions IA sont ouvertes sur ce navigateur.'),
+          () => toast('Ce lien d’accès ne marche pas, ou plus.'),
+        )
+      : Promise.resolve()
+  )
+    .then(hasAccess)
+    .catch(() => false)
+    .then((ok) => {
+      for (const door of $$('[data-assistant]')) door.hidden = !ok;
+    });
+}
+void takeAccessCode();
+addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#acces=')) void takeAccessCode();
+});
 
 const initialHash = location.hash.length > 1;
 // Read before the sheets a link opens (?roadmap, ?plan) take their parameter off the address.
@@ -715,7 +739,6 @@ renderLines();
 catalog.refreshExplore();
 api<CatalogStats>('/api/stats')
   .then((s) => {
-    if (s.model) for (const door of $$('[data-assistant]')) door.hidden = false;
     $('#catalog-stats').textContent =
       `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de Camptocamp${s.sources?.skitour ? ' et Skitour' : ''}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
   })

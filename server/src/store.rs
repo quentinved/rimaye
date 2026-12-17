@@ -2185,11 +2185,13 @@ pub async fn keep_model_answer(pool: &PgPool, key: &str, answer: &Value, hours: 
     Ok(())
 }
 
-/// What the model's calls cost since midnight (UTC), in millionths of a dollar.
-pub async fn model_spent_today(pool: &PgPool) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
-        "SELECT coalesce(sum(micros), 0)::bigint FROM model_calls
-         WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+/// What the model's calls cost since midnight and since the first of the month (UTC), in millionths of a dollar.
+pub async fn model_spent(pool: &PgPool) -> sqlx::Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT coalesce(sum(micros) FILTER (
+                    WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::bigint,
+                coalesce(sum(micros), 0)::bigint
+         FROM model_calls WHERE at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
     )
     .fetch_one(pool)
     .await
@@ -2202,18 +2204,73 @@ pub async fn add_model_call(
     model: &str,
     (input, output): (i64, i64),
     micros: i64,
+    code: i64,
 ) -> sqlx::Result<()> {
     sqlx::query(
-        "INSERT INTO model_calls (feature, model, input_tokens, output_tokens, micros) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO model_calls (feature, model, input_tokens, output_tokens, micros, code)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(feature)
     .bind(model)
     .bind(input)
     .bind(output)
     .bind(micros)
+    .bind(code)
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// A new access code for `who`, given once: only its hash is kept. 80 bits from the database's strong random
+/// source, as four groups of five hex digits.
+pub async fn add_access_code(pool: &PgPool, who: &str) -> sqlx::Result<String> {
+    let code: String = sqlx::query_scalar(
+        "SELECT upper(left(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'), 20))",
+    )
+    .fetch_one(pool)
+    .await?;
+    sqlx::query("INSERT INTO access_codes (hash, who) VALUES (sha256(convert_to($1, 'UTF8')), $2)")
+        .bind(&code)
+        .bind(who)
+        .execute(pool)
+        .await?;
+    Ok(code)
+}
+
+/// The access code `code` (as `api::code_key` writes it) is, while it is not taken back; it is marked used.
+pub async fn use_access_code(pool: &PgPool, code: &str) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "UPDATE access_codes SET used_at = now()
+         WHERE hash = sha256(convert_to($1, 'UTF8')) AND revoked_at IS NULL RETURNING id",
+    )
+    .bind(code)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Every access code, the newest first: for whom, when it was made, last used and taken back, and what the
+/// model cost under it this month (UTC).
+pub async fn access_codes(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(json_build_object('id', c.id, 'who', c.who, 'made_at', c.made_at,
+                    'used_at', c.used_at, 'revoked_at', c.revoked_at, 'month_micros', coalesce(m.micros, 0))
+                ORDER BY c.id DESC), '[]'::json)
+         FROM access_codes c LEFT JOIN (
+             SELECT code, sum(micros)::bigint AS micros FROM model_calls
+             WHERE at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' GROUP BY code) m
+           ON m.code = c.id",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Takes an access code back: false when there is none such still given.
+pub async fn revoke_access_code(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
+    let r = sqlx::query("UPDATE access_codes SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(r.rows_affected() == 1)
 }
 
 /// The model's calls of the last 30 days, per day and feature: how many, and what they cost.

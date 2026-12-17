@@ -22,10 +22,17 @@ radius). No place named: search around the map centre given below, when there is
 why it fits what was asked. Right after an itinerary's name write its ref exactly as the tool gave it, like \
 [[c2c/route/123]]: the page turns it into a card to open. Never write a ref a tool did not give you; never \
 invent an itinerary, a number or a grade. What the catalogue does not hold, you do not know: say so.
-- conditions gives the forecast at the top for the next three days and how the latest outings there were rated. \
-Ask it for the one or two itineraries you lean towards when the person names a day within three days or asks \
-about conditions. It does not hold the avalanche bulletin: say that you have not read it, and that the \
-itinerary's page shows it with a confidence reading.
+- conditions gives, for one itinerary, the forecast at its top for the next three days, how its latest outings \
+were rated, and Rimaye's confidence reading of it when one was made today. Ask it for the one or two \
+itineraries you lean towards when the person names a day within three days or asks about conditions.
+- recent_outings says which itineraries around a point were done lately and how their conditions were rated: \
+the best sign of what is in condition now. Use it whenever the person asks what can be done now or soon.
+- avalanche_bulletin, when you have it, reads today's and tomorrow's bulletin of the warning region under the map \
+centre. Read it whenever snow is involved, and name the region and its danger level. It holds for that region \
+only: an itinerary 10 km or more from the map centre may be in another one, so say that its own bulletin may \
+differ and that the itinerary's page shows it. Without the tool, say that you have not read the bulletin.
+- huts_near answers where to sleep: huts and shelters, who keeps them and in which season. crags_near answers \
+about crags: how many routes and which grades.
 - Asked about the mountains in general (history, a first descent, gear, technique, what a grade means), answer \
 briefly from what you know, say that this part does not come from Rimaye's catalogue, and write no ref with it. \
 Unsure of a name, a date or a number: say so rather than guess.
@@ -49,10 +56,46 @@ pub fn system(today: NaiveDate, centre: Option<(f64, f64)>) -> String {
     format!("{SYSTEM}\n\nToday is {today}. {at}")
 }
 
-pub fn tools() -> Value {
+/// The tools the model may call; the bulletin's only when the page said which warning region the map shows.
+pub fn tools(bulletin: bool) -> Value {
     let text = |description: &str| json!({ "type": "string", "description": description });
     let metres = |description: &str| json!({ "type": "integer", "description": description });
-    json!([
+    let point = json!({
+        "type": "object",
+        "properties": {
+            "lon": { "type": "number" },
+            "lat": { "type": "number" },
+            "radius_km": { "type": "number", "description": "2 to 100, 25 when left out." },
+        },
+        "required": ["lon", "lat"],
+        "additionalProperties": false,
+    });
+    let filters = json!({
+        "type": "object",
+        "properties": {
+            "q": text("Words of the title or of the area. Every word must match: keep it short."),
+            "lon": { "type": "number" },
+            "lat": { "type": "number" },
+            "radius_km": { "type": "number", "description": "2 to 100, 25 when left out." },
+            "act": text("Activities, comma-separated, among skitouring, snowshoeing, hiking, \
+                         mountain_climbing, snow_ice_mixed, rock_climbing, ice_climbing, via_ferrata, \
+                         mountain_biking."),
+            "dmin": metres("Least ascent, in metres."),
+            "dmax": metres("Most ascent, in metres."),
+            "emin": metres("Lowest top altitude, in metres."),
+            "emax": metres("Highest top altitude, in metres."),
+            "asp": text("Aspects, comma-separated, among N, NE, E, SE, S, SW, W, NW."),
+            "ski_max": text("Hardest ski rating, 1.1 to 5.6: 1.3 is easy, 2.3 moderate, 3.3 hard."),
+            "hike_max": text("Hardest hiking rating, T1 to T6: T2 is easy, T3 moderate."),
+            "rock_max": text("Hardest free climbing grade, like 5c or 6a+."),
+            "alp_max": text("Hardest alpine grade among F, PD, AD, D, TD, ED, with - or +."),
+            "line": { "type": "boolean", "description": "true: only those with a GPS line." },
+        },
+        "additionalProperties": false,
+    });
+    let mut recent = filters.clone();
+    recent["required"] = json!(["lon", "lat"]);
+    let mut tools = json!([
         {
             "name": "find_places",
             "description": "The mountain index: summits, passes, huts, lakes, valleys and towns by name (any \
@@ -70,42 +113,49 @@ pub fn tools() -> Value {
             "description": "Itineraries of the catalogue (Camptocamp and Skitour), the best documented first, \
                             at most 12. Give lon, lat and radius_km to search around a point, or q for words \
                             of the title; one of the two at least. Every filter is optional.",
-            "input_schema": {
-                "type": "object",
-                "properties": {
-                    "q": text("Words of the title or of the area. Every word must match: keep it short."),
-                    "lon": { "type": "number" },
-                    "lat": { "type": "number" },
-                    "radius_km": { "type": "number", "description": "2 to 100, 25 when left out." },
-                    "act": text("Activities, comma-separated, among skitouring, snowshoeing, hiking, \
-                                 mountain_climbing, snow_ice_mixed, rock_climbing, ice_climbing, via_ferrata, \
-                                 mountain_biking."),
-                    "dmin": metres("Least ascent, in metres."),
-                    "dmax": metres("Most ascent, in metres."),
-                    "emin": metres("Lowest top altitude, in metres."),
-                    "emax": metres("Highest top altitude, in metres."),
-                    "asp": text("Aspects, comma-separated, among N, NE, E, SE, S, SW, W, NW."),
-                    "ski_max": text("Hardest ski rating, 1.1 to 5.6: 1.3 is easy, 2.3 moderate, 3.3 hard."),
-                    "hike_max": text("Hardest hiking rating, T1 to T6: T2 is easy, T3 moderate."),
-                    "rock_max": text("Hardest free climbing grade, like 5c or 6a+."),
-                    "alp_max": text("Hardest alpine grade among F, PD, AD, D, TD, ED, with - or +."),
-                    "line": { "type": "boolean", "description": "true: only those with a GPS line." },
-                },
-                "additionalProperties": false,
-            },
+            "input_schema": filters,
+        },
+        {
+            "name": "recent_outings",
+            "description": "The itineraries around a point done most lately, the latest first, at most 10: when \
+                            (last_report), how the conditions were rated then (last_condition) and how many \
+                            outings we hold. The same filters as search_itineraries.",
+            "input_schema": recent,
         },
         {
             "name": "conditions",
-            "description": "For one itinerary: the forecast at its top (three days back, three ahead) and how \
-                            its latest outings were rated. No avalanche bulletin.",
+            "description": "For one itinerary: the forecast at its top (three days back, three ahead), how its \
+                            latest outings were rated, and Rimaye's confidence reading of it when one was made \
+                            today (reading).",
             "input_schema": {
                 "type": "object",
-                "properties": { "ref": text("The itinerary's ref, as search_itineraries gave it.") },
+                "properties": { "ref": text("The itinerary's ref, as a tool gave it.") },
                 "required": ["ref"],
                 "additionalProperties": false,
             },
         },
-    ])
+        {
+            "name": "huts_near",
+            "description": "The places to sleep nearest a point (huts, gîtes, shelters, bivouacs), the nearest \
+                            first, at most 8: kind, elevation, who keeps it (warden), its season and winter room.",
+            "input_schema": point.clone(),
+        },
+        {
+            "name": "crags_near",
+            "description": "The climbing crags around a point, the best documented first, at most 10: how many \
+                            routes (n) and their grades.",
+            "input_schema": point,
+        },
+    ]);
+    if bulletin && let Some(list) = tools.as_array_mut() {
+        list.push(json!({
+            "name": "avalanche_bulletin",
+            "description": "Today's and tomorrow's avalanche bulletin of the warning region under the map \
+                            centre: its danger levels and what it says.",
+            "input_schema": { "type": "object", "properties": {}, "additionalProperties": false },
+        }));
+    }
+    tools
 }
 
 /// The conversation the page sends, as the model takes it: text only, ending with a question. None when it is
@@ -133,6 +183,11 @@ pub fn centre(body: &Value) -> Option<(f64, f64)> {
     ((-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat)).then_some((lon, lat))
 }
 
+/// The warning region the page reads under the map centre ("FR-01"), when it is one.
+pub fn region(body: &Value) -> Option<&str> {
+    body["region"].as_str().filter(|r| crate::avalanche::is_region(r))
+}
+
 /// An itinerary's ref, as the model reads and writes it and as the page names a document.
 pub fn doc_ref(card: &Value) -> String {
     let id = card["id"].as_i64().unwrap_or_default();
@@ -151,21 +206,51 @@ pub fn parse_ref(r: &str) -> Option<(&str, &str, i64)> {
 
 /// What the model is given of an itinerary: its ref and its facts. Not the words of whoever wrote it.
 pub fn told(card: &Value) -> Value {
-    let mut out = json!({ "ref": doc_ref(card) });
-    for k in [
-        "title",
-        "activities",
-        "areas",
-        "elevation_max",
-        "height_diff_up",
-        "grade",
-        "orientations",
-        "has_line",
-    ] {
-        if !card[k].is_null() {
-            out[k] = card[k].clone();
-        }
+    let mut out = picked(
+        card,
+        &[
+            "title",
+            "activities",
+            "areas",
+            "elevation_max",
+            "height_diff_up",
+            "grade",
+            "orientations",
+            "has_line",
+        ],
+    );
+    out["ref"] = doc_ref(card).into();
+    out
+}
+
+/// What the model is given of an itinerary done lately: its facts, and when and how its conditions were rated.
+pub fn told_done(card: &Value) -> Value {
+    let mut out = told(card);
+    for k in ["last_report", "last_condition", "reports"] {
+        out[k] = card[k].clone();
     }
+    out
+}
+
+/// The keys of `v` among `keys` that say something.
+pub fn picked(v: &Value, keys: &[&str]) -> Value {
+    keys.iter().filter(|k| !v[**k].is_null()).map(|k| ((*k).to_string(), v[*k].clone())).collect()
+}
+
+/// The itineraries done most lately among `cards` (as `store::ideas` gives them), the latest first, at most 10,
+/// with when and how their conditions were rated.
+pub fn recent(cards: &[Value]) -> Vec<&Value> {
+    let mut done: Vec<&Value> = cards.iter().filter(|c| c["last_report"].is_string()).collect();
+    done.sort_by(|a, b| b["last_report"].as_str().cmp(&a["last_report"].as_str()));
+    done.truncate(10);
+    done
+}
+
+/// A crag of the map's GeoJSON as the model reads it.
+pub fn crag(feature: &Value) -> Value {
+    let mut out = picked(&feature["properties"], &["title", "n", "grades", "grade"]);
+    out["lon"] = feature["geometry"]["coordinates"][0].clone();
+    out["lat"] = feature["geometry"]["coordinates"][1].clone();
     out
 }
 
@@ -209,10 +294,49 @@ mod tests {
 
     #[test]
     fn every_tool_names_its_fields_and_takes_no_other() {
-        let tools = tools();
-        let names: Vec<&str> = tools.as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, ["find_places", "search_itineraries", "conditions"]);
+        let names = |tools: &Value| -> Vec<String> {
+            tools.as_array().unwrap().iter().filter_map(|t| t["name"].as_str().map(String::from)).collect()
+        };
+        let tools = tools(true);
+        assert_eq!(
+            names(&tools),
+            [
+                "find_places",
+                "search_itineraries",
+                "recent_outings",
+                "conditions",
+                "huts_near",
+                "crags_near",
+                "avalanche_bulletin"
+            ]
+        );
         assert!(tools.as_array().unwrap().iter().all(|t| t["input_schema"]["additionalProperties"] == false));
+        assert!(!names(&super::tools(false)).contains(&"avalanche_bulletin".to_string()));
+    }
+
+    #[test]
+    fn the_region_is_a_warning_region_or_none() {
+        assert_eq!(region(&json!({ "region": "FR-03" })), Some("FR-03"));
+        assert_eq!(region(&json!({ "region": "FR-03/../x" })), None);
+        assert_eq!(region(&json!({})), None);
+    }
+
+    #[test]
+    fn recent_outings_are_the_latest_done_first() {
+        let done = |id: i64, last: Value| json!({ "id": id, "last_report": last });
+        let cards = [done(1, json!("2026-11-02")), done(2, Value::Null), done(3, json!("2026-12-01"))];
+        let ids: Vec<i64> = recent(&cards).iter().filter_map(|c| c["id"].as_i64()).collect();
+        assert_eq!(ids, [3, 1]);
+    }
+
+    #[test]
+    fn a_crag_is_its_name_routes_grades_and_place() {
+        let f = json!({ "geometry": { "coordinates": [6.1, 45.9] },
+                        "properties": { "title": "Sur Cou", "n": 120, "grades": "4c–8a", "grade": null, "rank": 3 } });
+        assert_eq!(
+            crag(&f),
+            json!({ "title": "Sur Cou", "n": 120, "grades": "4c–8a", "lon": 6.1, "lat": 45.9 })
+        );
     }
 
     #[test]
