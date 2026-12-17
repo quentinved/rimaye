@@ -44,19 +44,24 @@ import {
   frameRelief,
   lineLength,
   resample,
+  steepStretches,
   viewBearing,
 } from './geo.ts';
+import type { Stretch } from './geo.ts';
+import { usualMonths } from './season.ts';
 import { terrainAt } from './terrain.ts';
-import { trackParts } from './track.ts';
+import { lineKind, trackParts } from './track.ts';
+import type { LineKind } from './track.ts';
 import { waysUp } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
 import { api } from './sites/versant.ts';
 import { flyAlong } from './flyover.ts';
+import { skiTheLine } from './ski.ts';
 import { showBrief, terrainOf } from './safety.ts';
 import { showTrust } from './trust.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
-import { CRAG_ICON, foldCrags, withoutCragRoutes } from './crags.ts';
+import { CRAG_ICON, MONTH_NAMES, foldCrags, withoutCragRoutes } from './crags.ts';
 import type {
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
@@ -86,7 +91,18 @@ import type {
 import { shareable } from './sites/phone.ts';
 
 const NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
+// index.html's title, which a shared itinerary's link replaces with the itinerary's.
+const PAGE_TITLE = 'Rimaye · toutes les montagnes en un seul endroit';
 const FOLDS = 'versant.page-folds';
+
+const LINE_KIND: Record<LineKind, string> = {
+  track: 'Trace GPS enregistrée',
+  topo: 'Tracé du topo',
+  sketch: 'Tracé sommaire, suis la description',
+};
+
+// On snow and in couloirs the slope of the ground is the grade; on a trail it says little about the way itself.
+const STEEP_GROUND = new Set(['skitouring', 'snowshoeing', 'snow_ice_mixed', 'mountain_climbing', 'ice_climbing']);
 
 /** What names a document, enough to open it: a link or a card's button carries no more. `kind` is as written
  *  there ('route' or 'outing'; the server refuses anything else). */
@@ -943,12 +959,17 @@ export function createCatalog(
   }
 
   function showSelected(doc: DocDetail, move = true): void {
+    // The tab and the history name the itinerary, as its shared link does (the server writes it in the page's head).
+    document.title = `${doc.title} · Rimaye`;
     const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
       // A GPS track keeps its points in the order they were walked, so the map can show which way it went
       // (selected-arrows); a line drawn by hand on Camptocamp may run either way.
-      properties: { track: doc.line_from ? doc.line_from.kind === 'outing' : doc.kind === 'outing' },
+      properties: {
+        track: doc.line_from ? doc.line_from.kind === 'outing' : doc.kind === 'outing',
+        sketch: lineKind(doc) === 'sketch',
+      },
       geometry: parts.length
         ? { type: 'MultiLineString', coordinates: parts }
         : { type: 'Point', coordinates: [doc.lon, doc.lat] },
@@ -963,7 +984,11 @@ export function createCatalog(
       profile.show(parts, { activity, title: doc.title }).then((stats) => {
         if (!stats || selected !== doc) return; // another itinerary was opened meanwhile
         // The tiles and the safety section again, now that the terrain under the line is known.
-        redraw($('#detail-stats'), statTiles(doc, stats));
+        // Runs under 50 m are a step, not a section worth naming.
+        const steep = STEEP_GROUND.has(doc.activities?.[0] ?? '')
+          ? steepStretches(profile.samples, 30).filter((r) => r.length >= 50)
+          : [];
+        redraw($('#detail-stats'), statTiles(doc, stats, steep));
         showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
       });
     } else {
@@ -1095,7 +1120,7 @@ export function createCatalog(
   // What an itinerary asks, at a glance, as one sheet of named rows: its difficulty and headline grade first (every
   // grade a tap away, as six in a row read as jargon), then its numbers. `stats` (profile.ts) come once the terrain
   // under the line is read.
-  function statTiles(doc: OpenDoc, stats?: ProfileStats): string {
+  function statTiles(doc: OpenDoc, stats?: ProfileStats, steep: readonly Stretch[] = []): string {
     const d = difficulty(doc.activities?.[0], doc.grade);
     const grades = gradeNames(doc.ratings);
     const headline = doc.grade || grades[0]?.[1];
@@ -1104,6 +1129,7 @@ export function createCatalog(
     const km = stats?.distance ?? doc.live?.route_length;
     // Camptocamp's days out ("1", "2"... "10+"): how long, for a route without a line to time.
     const days = doc.live?.durations ?? [];
+    const kind = lineKind(doc);
     const last = days.at(-1);
     const out = days.length > 1 ? `${days[0]} à ${last} jours` : last === '1' ? '1 jour' : last && `${last} jours`;
     const all =
@@ -1124,7 +1150,14 @@ export function createCatalog(
         'Orientation',
         doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' ')),
       ],
-      [ICON.slope, 'Pente max', stats && `${Math.round(stats.steepest)}°`],
+      [
+        ICON.slope,
+        steep.length > 1 ? 'Sections raides' : steep.length ? 'Section raide' : 'Pente max',
+        steep.length
+          ? steep.map((r) => `${Math.round(r.mean)}° sur ${fmtM(r.length)} (max ${Math.round(r.max)}°)`).join(' · ')
+          : stats && `${Math.round(stats.steepest)}°`,
+      ],
+      [ICON.route, 'Ligne', kind && LINE_KIND[kind]],
     ]);
   }
 
@@ -1142,6 +1175,28 @@ export function createCatalog(
         .join('');
     return items ? `<dl class="key-rows">${items}</dl>` : '';
   };
+
+  // When a route is done, read from its outings' dates: a bar per month and the run most of them fall in.
+  function monthsBlock(doc: ShownDoc): string {
+    const counts = doc.months?.counts ?? [];
+    const run = usualMonths(counts);
+    if (!run || !doc.months) return '';
+    const [first, last] = run;
+    const span = (last - first + 12) % 12;
+    const name = (i: number): string => MONTH_NAMES[i] ?? '';
+    const from = /^[aeiou]/.test(name(first)) ? `d’${name(first)}` : `de ${name(first)}`;
+    const when = span === 11 ? 'toute l’année' : span ? `${from} à ${name(last)}` : `en ${name(first)}`;
+    const top = Math.max(...counts);
+    const counted = counts.reduce((a, b) => a + b, 0);
+    const of = doc.months.total > counted ? `les ${counted} dernières sorties` : `${counted} sorties`;
+    const bars = counts
+      .map((n, i) => {
+        const usual = (i - first + 12) % 12 <= span;
+        return `<li${usual ? ' class="usual"' : ''} title="${escapeHtml(name(i))} : ${n}"><i style="height:${Math.round((n / top) * 100)}%"></i><span>${escapeHtml(name(i).charAt(0).toUpperCase())}</span></li>`;
+      })
+      .join('');
+    return `<section class="months"><h3>Quand y aller</h3><ol class="month-bars" aria-hidden="true">${bars}</ol><p>Le plus souvent ${when}, d’après ${of} sur ${doc.source === 'c2c' ? 'Camptocamp' : 'Skitour'}.</p></section>`;
+  }
 
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
   // else where the line starts (usually the car park, but a hut on a route that begins at one).
@@ -1254,6 +1309,8 @@ export function createCatalog(
           <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
+        ${doc.line && act === 'skitouring' ? `<button type="button" class="pill ski-the-line" data-action="ski">${ICON.ski}Descendre la ligne</button>` : ''}
+        ${outing ? '' : monthsBlock(doc)}
         <div id="detail-drive"></div>
         <div id="detail-now"></div>
         ${
@@ -1325,6 +1382,7 @@ export function createCatalog(
   }
 
   function close(): void {
+    document.title = PAGE_TITLE;
     stopFlight?.();
     framing++;
     selected = null;
@@ -1368,8 +1426,21 @@ export function createCatalog(
     if (!action || !selected) return;
     const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
-    if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
-    if (action === 'fly') {
+    if ((action === 'fly' || action === 'plan' || action === 'ski') && map.getPadding().bottom) map.setPadding(NO_PAD);
+    if (action === 'ski') {
+      document.body.classList.add('flying', 'skiing');
+      // Back from the foot of the line, the camera faces the slope again: kept looking down it, it would stand
+      // behind the summit and the ridge would hide the line.
+      const face = facing(selected.orientations);
+      stopFlight = skiTheLine(map, parts, {
+        title: selected.title ?? '',
+        onEnd: () => {
+          flightEndedAt = performance.now();
+          document.body.classList.remove('flying', 'skiing');
+          void frameLine(parts, 3000, face);
+        },
+      });
+    } else if (action === 'fly') {
       document.body.classList.add('flying');
       stopFlight = flyAlong(map, parts.flat(), {
         activity: disciplineOf(selected.activities?.[0]) ?? 'hike',

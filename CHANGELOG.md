@@ -7,6 +7,22 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Ski the line**: "Descendre la ligne" on a ski touring route skis it down from its top, a scroll, a drag or
+  the arrow keys at a time, with the altitude, the slope, the way the ground faces and the height left to ski under
+  each point, over the profile coloured by slope. Escape, or Quitter, brings the route back.
+- **When to go**: a route's page shows its outings month by month and says when it is usually done ("le plus
+  souvent d'avril à juin, d'après 92 sorties sur Camptocamp").
+- **Steep sections**: the slope row names each steep stretch and how long it lasts ("48° sur 900 m (max 56°)")
+  instead of one steepest figure.
+- **Where a line comes from**: a route's facts say whether its line is a recorded GPS track, the topo's own line
+  or a rough sketch to read with the description; a sketch is dashed on the map.
+- **A route's link reads well in search results and link previews**: it carries the route's own title and a line
+  of its facts, and a sitemap lists every route. The tab's title follows the route that is open.
+- **The assistant offers three questions to start from**, and may answer about the mountains in general (history,
+  gear, technique), saying that this part is not from Rimaye's catalogue.
+
 ### Changed
 
 - **The planning assistant knows more of what Rimaye knows**: which itineraries were done lately around a point
@@ -17,6 +33,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   assistant. The admin page makes a code for someone, shown once as a link to send, and takes it back; the
   server keeps only the code's hash and what was spent under each this month. The link's code is traded for a
   cookie the page's scripts cannot read.
+- An open route folds the map's cards (Lines, Huts, Line colours) out of its way, and opens them again when it
+  closes.
+
+### Fixed
+
+- Escape during a fly-over stops the flight and no longer closes the route page behind it.
 
 ## [0.5.0] - 2026-12-17
 

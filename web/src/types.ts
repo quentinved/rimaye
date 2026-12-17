@@ -209,6 +209,9 @@ export interface DocDetail extends DocCard {
   line_from?: LineFrom;
   /** How many outings were looked at for a GPS track, when none has one. */
   outings_checked?: number;
+  /** A route's outings counted by the month they were done, January first, and how many it has in all (the counts
+   *  may cover only the latest of them). */
+  months?: { counts: number[]; total: number } | null;
   /** Without any line: other itineraries whose line passes here. */
   around?: DocCard[] | null;
   /** Where to leave the car (`parking` in api.rs): the trailheads Camptocamp links to the route, else those
