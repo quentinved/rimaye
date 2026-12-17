@@ -39,10 +39,15 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
   a drawn line is followed at once, a recorded track (with times) asks "Follow" or "Save it in Activities".
   The record map marks the line's start and end (the 3D satellite style leaves them out at the whole-line
   overview in the simulator), and a button walks it the other way. While recording, a banner says what is left
-  (distance, climb) or how far off the line you are, with an arrow to it that turns with the phone's compass
+  (distance, climb, and how long that takes with the hour you would be there: at the standard pace of 4 km/h
+  and 300 m/h up, then at your own once the recording holds 15 minutes of moving and 1 km or 150 m of climb)
+  or how far off the line you are, with an arrow to it that turns with the phone's compass
   and its compass point; the small profile becomes the line's, with you on it; the map can turn with the
   direction of travel. Leaving the line (past 60 m, once you have been on it) shakes the phone, or rings a
   notification when it is locked; it rings again only after you are back within 30 m (`OffRouteAlarm`).
+  "Tell someone", once a line is chosen, opens the share sheet with a message ready: the line, the hour you
+  leave, the hour you should be back (to the quarter of an hour above, no breaks and no way down in it, so it
+  says to correct it), and the hour to call 112 without news, two hours later.
   No universal links yet: a Versant link tapped on the phone opens Safari, not the app.
 - **Peaks**: hold the phone up and the summits, passes and huts in view are named over the camera picture, each
   where it stands, from the phone's attitude (CoreMotion) and position. A ridge in front hides them: line of
@@ -96,7 +101,8 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
 ios/Packages/VersantKit   the logic, Foundation only, with tests: stats (distance, ascent with a 4 m
                           threshold, moving time, climb rate), GPS fix filter, GPX in and out, recording log,
                           RouteGuide (place on a line, what is left, which way
-                          it is, the off-line alarm), SharedLink (a shared plan or itinerary link), Sight (bearings, line of sight, projection),
+                          it is, the off-line alarm), Pace (the time left, from your own pace), OutingMessage,
+                          SharedLink (a shared plan or itinerary link), Sight (bearings, line of sight, projection),
                           Relief (shading, slope classes, contours, the tiles an area needs), OfflineCatalog
                           (the API's answers from kept areas, with the server's filters)
 ios/Versant/Record        Recorder, LocationFeed (CoreLocation), Journal (crash-safe log), RecordScreen
