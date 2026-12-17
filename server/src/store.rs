@@ -2157,11 +2157,13 @@ pub async fn keep_model_answer(pool: &PgPool, key: &str, answer: &Value, hours: 
     Ok(())
 }
 
-/// What the model's calls cost since midnight (UTC), in millionths of a dollar.
-pub async fn model_spent_today(pool: &PgPool) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
-        "SELECT coalesce(sum(micros), 0)::bigint FROM model_calls
-         WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+/// What the model's calls cost since midnight and since the first of the month (UTC), in millionths of a dollar.
+pub async fn model_spent(pool: &PgPool) -> sqlx::Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT coalesce(sum(micros) FILTER (
+                    WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::bigint,
+                coalesce(sum(micros), 0)::bigint
+         FROM model_calls WHERE at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
     )
     .fetch_one(pool)
     .await

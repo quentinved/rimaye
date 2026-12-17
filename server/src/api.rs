@@ -37,6 +37,8 @@ const ADMIN_KEPT: Duration = Duration::from_mins(1);
 /// credit the key is paid from, whatever one night brings.
 // shortcut: one budget for every visitor; give each a share of it when one of them empties it.
 const DAILY_BUDGET: i64 = 6_000_000;
+/// And in a month (UTC): the owner's first ceiling, well under the plan's monthly credit.
+const MONTHLY_BUDGET: i64 = 50_000_000;
 
 /// An answer kept a while, with when it was computed.
 type Kept = Arc<Mutex<Option<(Instant, Value)>>>;
@@ -491,7 +493,7 @@ async fn admin(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>
         "latest": latest,
         "places": places,
         "database": database,
-        "model": { "on": app.model.is_some(), "daily_budget_micros": DAILY_BUDGET, "days": model },
+        "model": { "on": app.model.is_some(), "daily_budget_micros": DAILY_BUDGET, "monthly_budget_micros": MONTHLY_BUDGET, "days": model },
     });
     *kept = Some((Instant::now(), v.clone()));
     Ok(Json(v))
@@ -857,8 +859,8 @@ async fn doc(
     Ok(Json(doc))
 }
 
-/// A model's answer in `schema`, paid from the day's budget and counted. 503 when there is no model, when the
-/// day's budget is spent, or when the model gave no answer: the page then goes without.
+/// A model's answer in `schema`, paid from the budget and counted. 503 when there is no model, when the day's or
+/// the month's budget is spent, or when the model gave no answer: the page then goes without.
 async fn ask_model(app: &App, feature: &str, ask: &Ask<'_>, schema: &Value) -> Result<Value, ApiError> {
     let model = model_in_budget(app, feature).await?;
     let (usage, answer) = model.json(ask, schema).await;
@@ -869,11 +871,12 @@ async fn ask_model(app: &App, feature: &str, ask: &Ask<'_>, schema: &Value) -> R
     })
 }
 
-/// The model, while the day's budget lasts.
+/// The model, while the day's budget and the month's last.
 async fn model_in_budget<'a>(app: &'a App, feature: &str) -> Result<&'a anthropic::Client, ApiError> {
     let model = app.model.as_deref().ok_or_else(no_model)?;
-    if store::model_spent_today(&app.pool).await? >= DAILY_BUDGET {
-        warn!(feature, "the model's budget for today is spent");
+    let (day, month) = store::model_spent(&app.pool).await?;
+    if day >= DAILY_BUDGET || month >= MONTHLY_BUDGET {
+        warn!(feature, day, month, "the model's budget is spent");
         return Err(no_model());
     }
     Ok(model)
@@ -1007,7 +1010,7 @@ async fn dossier(
 
 /// The planning assistant (`assistant.rs`): the conversation so far, text only, and where the map looks; the
 /// model's answer, with the cards of the itineraries it names. The model looks in our own catalogue through
-/// its tools, a few turns at most, and each turn is paid from the day's budget.
+/// its tools, a few turns at most, and each turn is paid from the budget.
 // shortcut: the answer comes whole after 10 to 40 s; stream it when people wait on it every day.
 async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> Result<Json<Value>, ApiError> {
     if app.model.is_none() {
@@ -1016,20 +1019,21 @@ async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> R
     let mut messages =
         assistant::history(&body).ok_or_else(|| bad("messages: the conversation, ending with a question"))?;
     let system = assistant::system(avalanche::today(), assistant::centre(&body));
-    let tools = assistant::tools();
+    let region = assistant::region(&body);
+    let tools = assistant::tools(region.is_some());
     let started = Instant::now();
     let mut seen = Vec::new();
     for turn in 1..=assistant::TURNS {
         let model = model_in_budget(&app, "assistant").await?;
         let ask = Ask {
-            model: Model::Sonnet,
+            model: Model::Opus,
             effort: "medium",
-            max_tokens: 4000,
+            max_tokens: 8000,
             system: &system,
             messages: &messages,
         };
         // Past the last turn, or the time the route is given, it answers with what it has found.
-        let may_call = turn < assistant::TURNS && started.elapsed() < Duration::from_secs(30);
+        let may_call = turn < assistant::TURNS && started.elapsed() < Duration::from_secs(25);
         let (usage, answer) = model.turn(&ask, &tools, may_call).await;
         spent(&app, "assistant", ask.model, usage).await;
         let (blocks, calls) = answer.map_err(|e| {
@@ -1041,7 +1045,7 @@ async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> R
         }
         let mut results = Vec::new();
         for call in blocks.as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use") {
-            results.push(assistant::result(call, assistant_tool(&app, call, &mut seen).await));
+            results.push(assistant::result(call, assistant_tool(&app, call, region, &mut seen).await));
         }
         messages.push(json!({ "role": "assistant", "content": blocks }));
         messages.push(json!({ "role": "user", "content": results }));
@@ -1052,9 +1056,27 @@ async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> R
 
 /// What a tool of the assistant finds, as the model reads it; a failure is its reason, for the model to ask
 /// otherwise. The cards found are kept in `seen`: the answer may only name those.
-async fn assistant_tool(app: &App, call: &Value, seen: &mut Vec<Value>) -> Result<Value, String> {
+async fn assistant_tool(
+    app: &App,
+    call: &Value,
+    region: Option<&str>,
+    seen: &mut Vec<Value>,
+) -> Result<Value, String> {
     let said = |ApiError(_, why): ApiError| why;
     let input = &call["input"];
+    let point = || match (input["lon"].as_f64(), input["lat"].as_f64()) {
+        (Some(lon), Some(lat)) => Ok((lon, lat)),
+        _ => Err("lon and lat required".to_string()),
+    };
+    // The search's filters, around the point the model gives.
+    let filters = || -> Result<Filters, String> {
+        let mut asked = input.clone();
+        if let Ok((lon, lat)) = point() {
+            asked["bbox"] = assistant::around(lon, lat, input["radius_km"].as_f64().unwrap_or(25.0)).into();
+        }
+        asked["kind"] = "route".into();
+        serde_json::from_value(asked).map_err(|e| e.to_string())
+    };
     match call["name"].as_str() {
         Some("find_places") => {
             let name = typed(input["name"].as_str(), 80);
@@ -1064,13 +1086,7 @@ async fn assistant_tool(app: &App, call: &Value, seen: &mut Vec<Value>) -> Resul
             store::places_named(&app.pool, &name, None, None, 3.0, 6).await.map_err(|e| said(e.into()))
         }
         Some("search_itineraries") => {
-            let mut asked = input.clone();
-            if let (Some(lon), Some(lat)) = (input["lon"].as_f64(), input["lat"].as_f64()) {
-                asked["bbox"] =
-                    assistant::around(lon, lat, input["radius_km"].as_f64().unwrap_or(25.0)).into();
-            }
-            asked["kind"] = "route".into();
-            let f: Filters = serde_json::from_value(asked).map_err(|e| e.to_string())?;
+            let f = filters()?;
             let (q, b) = (typed(f.q.as_deref(), 120), f.bbox().map_err(said)?);
             if q.is_empty() && b.is_none() {
                 return Err("q, or lon and lat, required".into());
@@ -1092,9 +1108,39 @@ async fn assistant_tool(app: &App, call: &Value, seen: &mut Vec<Value>) -> Resul
                 .and_then(assistant::parse_ref)
                 .and_then(|(source, kind, id)| Some((source, Kind::parse(kind)?, id)))
                 .ok_or("ref: as search_itineraries gave it, like c2c/route/123")?;
-            // shortcut: no avalanche bulletin, the server does not know which warning region a point is in (the
-            // page reads it off the map's tiles); give it the regions' outlines when the assistant is used in winter.
-            dossier(app, source, kind, id, None).await.map_err(said)
+            let mut known = dossier(app, source, kind, id, None).await.map_err(said)?;
+            let key = trust::key(source, kind.as_str(), id, avalanche::today());
+            known["reading"] = store::model_answer(&app.pool, &key).await.map_err(|e| said(e.into()))?.into();
+            Ok(known)
+        }
+        Some("recent_outings") => {
+            point()?;
+            let f = filters()?;
+            let b = f.bbox().map_err(said)?.ok_or("lon and lat required")?;
+            let (act, extra) = (f.activities().map_err(said)?, f.extra().map_err(said)?);
+            let found = store::ideas(&app.pool, b, act, None, extra).await.map_err(|e| said(e.into()))?;
+            let done = assistant::recent(found.as_array().map(Vec::as_slice).unwrap_or_default());
+            seen.extend(done.iter().map(|c| (*c).clone()));
+            Ok(done.iter().map(|c| assistant::told_done(c)).collect())
+        }
+        Some("huts_near") => {
+            let (lon, lat) = point()?;
+            let huts = store::stays_near(&app.pool, lon, lat, 8).await.map_err(|e| said(e.into()))?;
+            let keys = ["name", "kind", "elevation", "lon", "lat", "warden", "season", "winter_room"];
+            Ok(huts.as_array().into_iter().flatten().map(|h| assistant::picked(h, &keys)).collect())
+        }
+        Some("crags_near") => {
+            point()?;
+            let b = filters()?.bbox().map_err(said)?.ok_or("lon and lat required")?;
+            let found =
+                store::crags(&app.pool, b, store::CragFilter::default()).await.map_err(|e| said(e.into()))?;
+            Ok(found["features"].as_array().into_iter().flatten().take(10).map(assistant::crag).collect())
+        }
+        Some("avalanche_bulletin") => {
+            let region = region.ok_or("no warning region under the map centre")?;
+            let mut told = avalanche::told(region).await;
+            told["region"] = region.into();
+            Ok(told)
         }
         _ => Err("no such tool".into()),
     }

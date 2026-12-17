@@ -119,6 +119,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The planning assistant knows more of what Rimaye knows**: which itineraries were done lately around a point
+  and how, huts and their seasons, crags and their grades, the avalanche bulletin of the region the map shows,
+  and an itinerary's confidence reading of the day. It runs on Claude Opus 5.5 now. Every use of a model stops
+  for the month past $50, as it does for the day past $6.
 - **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
   Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
   to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.

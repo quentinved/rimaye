@@ -63,9 +63,9 @@ export interface Answer {
   docs: DocCard[];
 }
 
-/** Asks the planning assistant, with the conversation so far and where the map looks. */
+/** Asks the planning assistant, with the conversation so far, where the map looks and its warning region. */
 export async function askAssistant(
-  body: { messages: Said[]; lon: number; lat: number },
+  body: { messages: Said[]; lon: number; lat: number; region?: string },
   signal?: AbortSignal,
 ): Promise<Answer> {
   const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal };
