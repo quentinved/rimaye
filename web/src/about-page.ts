@@ -77,7 +77,15 @@ function followScroll(): void {
   if (statement) {
     const words = statement.textContent?.trim().split(/\s+/) ?? [];
     statement.setAttribute('aria-label', statement.textContent?.trim() ?? '');
-    statement.innerHTML = words.map((w, k) => `<span aria-hidden="true" style="--k:${k}">${w}</span>`).join(' ');
+    statement.replaceChildren(
+      ...words.flatMap((w, k) => {
+        const span = document.createElement('span');
+        span.ariaHidden = 'true';
+        span.style.setProperty('--k', String(k));
+        span.textContent = w;
+        return k ? [' ', span] : [span];
+      }),
+    );
     statement.style.setProperty('--n', String(words.length));
     statement.classList.add('lit');
   }
