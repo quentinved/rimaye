@@ -2471,8 +2471,8 @@ mod tests {
     async fn an_accepted_line_stays_until_the_source_draws_its_own() {
         let pool = local().await;
         let clean = || async {
-            sqlx::query("DELETE FROM docs WHERE source = 'no such source'").execute(&pool).await.unwrap();
-            sqlx::query("DELETE FROM proposed_lines WHERE source = 'no such source'")
+            sqlx::query("DELETE FROM docs WHERE source = 'nowhere proposed'").execute(&pool).await.unwrap();
+            sqlx::query("DELETE FROM proposed_lines WHERE source = 'nowhere proposed'")
                 .execute(&pool)
                 .await
                 .unwrap();
@@ -2480,7 +2480,7 @@ mod tests {
         clean().await;
         let line = |x: f64| serde_json::json!({ "type": "LineString", "coordinates": [[x, 45.0], [x + 0.01, 45.01]] });
         let mut route = Doc {
-            source: "no such source",
+            source: "nowhere proposed",
             kind: Kind::Route,
             id: 7,
             version: 0,
@@ -2511,7 +2511,7 @@ mod tests {
         };
         upsert(&pool, &route).await.unwrap();
         let p = Proposal {
-            source: "no such source".into(),
+            source: "nowhere proposed".into(),
             route: 7,
             line: line(6.0),
             line_lo: None,
@@ -2525,17 +2525,18 @@ mod tests {
         };
         assert!(add_proposal(&pool, &p).await.unwrap());
         let waiting = proposals(&pool).await.unwrap();
-        let id = waiting.as_array().unwrap().iter().find(|w| w["source"] == "no such source").unwrap()["id"]
-            .as_i64();
+        let id =
+            waiting.as_array().unwrap().iter().find(|w| w["source"] == "nowhere proposed").unwrap()["id"]
+                .as_i64();
         assert!(judge_proposal(&pool, id.unwrap(), true).await.unwrap());
         assert!(!judge_proposal(&pool, id.unwrap(), false).await.unwrap(), "judged once");
-        let shown = || async { doc(&pool, "no such source", Kind::Route, 7).await.unwrap().unwrap().0 };
+        let shown = || async { doc(&pool, "nowhere proposed", Kind::Route, 7).await.unwrap().unwrap().0 };
         assert_eq!(
             (shown().await["line"].clone(), shown().await["line_by"]["author"].clone()),
             (line(6.0), "Lise".into())
         );
         upsert(&pool, &route).await.unwrap();
-        set_line(&pool, "no such source", Kind::Route, 7, None, None).await.unwrap();
+        set_line(&pool, "nowhere proposed", Kind::Route, 7, None, None).await.unwrap();
         assert_eq!(shown().await["line"], line(6.0), "a source with no line keeps the one proposed");
         route.line = Line::Fetched(Some(line(7.0)));
         upsert(&pool, &route).await.unwrap();
