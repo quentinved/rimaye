@@ -22,6 +22,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   of its facts, and a sitemap lists every route. The tab's title follows the route that is open.
 - **The assistant offers three questions to start from**, and may answer about the mountains in general (history,
   gear, technique), saying that this part is not from Rimaye's catalogue.
+- **8,500 more lines on the map**: the SAC's 3,060 ski and 392 snowshoe routes in and around Switzerland, from
+  swisstopo's open data (summit, grade, height gain, a link to the SAC portal), and 5,030 ski routes across the
+  French Alps and Pyrenees drawn by the Petzl Foundation with Skitourenguru, each credited as its source asks. Both
+  are read again by the hourly job, monthly and weekly, and filter like the other sources.
+- **Propose the line of a route that has none**: "Proposer sa ligne" on its page opens Plan's editor with a form.
+  Draw it on the map or import the GPX of your day, give a name to be credited and, if you like, the post where you
+  showed it, and share it under CC BY-SA 4.0. Each line is read before it shows on the route with its credit, and
+  gives way to the source's own line if one comes.
 
 ### Changed
 

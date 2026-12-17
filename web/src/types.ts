@@ -166,6 +166,15 @@ export interface DocLive {
   glacier_gear: string | null;
 }
 
+/** Who sent the line a route shows when its source has none (POST /api/lines), and under what licence. */
+export interface LineBy {
+  author: string | null;
+  /** Where they showed it: a post, a blog. */
+  link: string | null;
+  license: string;
+  at: string;
+}
+
 /** Whose line is drawn for a document that has none of its own: its route's, or the GPS track of an outing. */
 export interface LineFrom {
   kind: DocKind;
@@ -207,6 +216,8 @@ export interface DocDetail extends DocCard {
   /** An outing on Camptocamp: the one route it was on, null for a link-up of several. */
   route_id?: number | null;
   line_from?: LineFrom;
+  /** A line someone proposed and the owner accepted, drawn while the source has none: who to credit. */
+  line_by?: LineBy | null;
   /** How many outings were looked at for a GPS track, when none has one. */
   outings_checked?: number;
   /** A route's outings counted by the month they were done, January first, and how many it has in all (the counts

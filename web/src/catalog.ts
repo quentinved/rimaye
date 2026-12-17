@@ -15,6 +15,8 @@ import {
   CONDITIONS,
   ICON,
   renderText,
+  featureId,
+  siteName,
   sourceBadge,
   parkingRow,
   fitPadding,
@@ -78,6 +80,7 @@ import { nowAround, nowStrip } from './webcams.ts';
 import type { Now } from './webcams.ts';
 import type { Profile, ProfileStats } from './profile.ts';
 import type { Planner, PlanPoint } from './planner.ts';
+import type { ProposedFor } from './propose.ts';
 import type { Places } from './places.ts';
 import type {
   DocCard,
@@ -197,6 +200,8 @@ export interface CatalogOptions {
   wish: (q: string) => string;
   /** The search results' flying sites named like what is typed (fly.ts), or ''. */
   flyingSites: (q: string) => string;
+  /** Someone wants to draw or send the line of a route that has none. */
+  propose: (route: ProposedFor) => void;
 }
 
 /** The itinerary catalogue, as the app drives it. */
@@ -234,7 +239,7 @@ const fromMap = (p: MapDocProperties): CardDoc => ({
 
 /** Why a document draws no line on the map: a fact about what its source holds, not a fault. */
 export const noLineText = (d: { source: string; kind: string }): string => {
-  const site = d.source === 'skitour' ? 'Skitour' : 'Camptocamp';
+  const site = siteName(d.source);
   return d.kind === 'outing'
     ? `Pas de GPX pour celle-ci\u00a0: son auteur n’a pas ajouté de trace GPS sur ${site}.`
     : `Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur ${site}.`;
@@ -324,6 +329,7 @@ export function createCatalog(
     showPhotos,
     wish,
     flyingSites,
+    propose,
   }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
@@ -492,9 +498,6 @@ export function createCatalog(
       map.setPaintProperty(layer, prop, on ? faded : lit[layer]);
     }
   }
-  // The feature id the server gives a document on the map (store.rs map_features).
-  const featureId = (d: DocLink): number =>
-    d.source === 'c2c' ? d.id : d.id + (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000);
   function spotlight(docs: readonly DocLink[] | null): void {
     for (const id of spotlit) map.setFeatureState({ source: 'catalog', id }, { spot: false });
     spotlit = (docs ?? []).map(featureId);
@@ -1084,14 +1087,34 @@ export function createCatalog(
     }
   }
 
+  // The open data sources say how they want to be named.
+  const CREDITED: Record<string, string> = {
+    swisstopo: '© swisstopo, itinéraires du CAS',
+    skitourenguru: 'Itinéraire créé et tenu à jour par la Fondation Petzl, en coopération avec Skitourenguru GmbH',
+  };
   function credit(doc: ShownDoc): string {
-    const who = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
-    const by = doc.kind === 'outing' && doc.author ? `${escapeHtml(doc.author)} sur ${who}` : `contributeurs ${who}`;
-    return `<p class="credit">© ${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
+    const who = siteName(doc.source);
+    const by =
+      CREDITED[doc.source] ??
+      (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`);
+    return `<p class="credit">${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
 
   // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
   function lineNote(doc: OpenDoc, loading: boolean): string {
+    const by = doc.line_by;
+    if (by) {
+      const who = by.author ? `<b>${escapeHtml(by.author)}</b>` : 'un visiteur';
+      const shown = by.link
+        ? ` (<a href="${escapeHtml(by.link)}" target="_blank" rel="noopener">là où elle a été montrée</a>)`
+        : '';
+      return `<p class="note">Ligne proposée par ${who}${shown} le ${fmtDate(by.at.slice(0, 10), { year: 'always' })}, relue avant d’être montrée · ${escapeHtml(by.license.replace(/-/g, ' '))}.</p>`;
+    }
+    // A route without a line of its own: whoever went there can give it one.
+    const offer =
+      doc.kind === 'route'
+        ? '<button type="button" class="pill propose-line" data-action="propose">Proposer sa ligne</button>'
+        : '';
     const from = doc.line_from;
     if (from) {
       // One line: whose line it is, linked, with the date and licence its credit needs.
@@ -1099,11 +1122,11 @@ export function createCatalog(
         from.kind === 'route'
           ? 'la ligne de son itinéraire'
           : `la trace GPS${from.author ? ` de ${escapeHtml(from.author)}` : ' d’une sortie'}`;
-      const by = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
+      const credit = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
         .filter(Boolean)
         .map(escapeHtml)
         .join(' · ');
-      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${by ? ` (${by})` : ''}.</p>`;
+      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${credit ? ` (${credit})` : ''}.</p>${offer}`;
     }
     if (doc.line) return '';
     if (loading) return '<p class="note">Chargement de la ligne…</p>';
@@ -1114,7 +1137,7 @@ export function createCatalog(
       : doc.kind === 'route'
         ? ` ${reports} sur cet itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`
         : ` ${reports} sur son itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`;
-    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>`;
+    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>${offer}`;
   }
 
   // What an itinerary asks, at a glance, as one sheet of named rows: its difficulty and headline grade first (every
@@ -1157,7 +1180,16 @@ export function createCatalog(
           ? steep.map((r) => `${Math.round(r.mean)}° sur ${fmtM(r.length)} (max ${Math.round(r.max)}°)`).join(' · ')
           : stats && `${Math.round(stats.steepest)}°`,
       ],
-      [ICON.route, 'Ligne', kind && LINE_KIND[kind]],
+      [
+        ICON.route,
+        'Ligne',
+        doc.line_by
+          ? `Proposée par ${escapeHtml(doc.line_by.author ?? 'un visiteur')}`
+          : kind
+            ? LINE_KIND[kind]
+            : doc.kind === 'route' &&
+              '<button type="button" class="link" data-action="propose">Aucune, propose la tienne</button>',
+      ],
     ]);
   }
 
@@ -1195,7 +1227,7 @@ export function createCatalog(
         return `<li${usual ? ' class="usual"' : ''} title="${escapeHtml(name(i))} : ${n}"><i style="height:${Math.round((n / top) * 100)}%"></i><span>${escapeHtml(name(i).charAt(0).toUpperCase())}</span></li>`;
       })
       .join('');
-    return `<section class="months"><h3>Quand y aller</h3><ol class="month-bars" aria-hidden="true">${bars}</ol><p>Le plus souvent ${when}, d’après ${of} sur ${doc.source === 'c2c' ? 'Camptocamp' : 'Skitour'}.</p></section>`;
+    return `<section class="months"><h3>Quand y aller</h3><ol class="month-bars" aria-hidden="true">${bars}</ol><p>Le plus souvent ${when}, d’après ${of} sur ${siteName(doc.source)}.</p></section>`;
   }
 
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
@@ -1272,7 +1304,8 @@ export function createCatalog(
     const live = doc.live;
     const act = doc.activities?.[0];
     const outing = doc.kind === 'outing';
-    const site = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
+    // swisstopo's routes link to the SAC's own page.
+    const site = doc.source === 'swisstopo' ? 'Portail du CAS' : siteName(doc.source);
     const recent = (doc.recent_outings ?? [])
       .map((o) =>
         card({
@@ -1424,6 +1457,7 @@ export function createCatalog(
     }
     const action = closest(e, '[data-action]')?.dataset.action;
     if (!action || !selected) return;
+    if (action === 'propose') return propose({ source: selected.source, id: selected.id, title: selected.title ?? '' });
     const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
     if ((action === 'fly' || action === 'plan' || action === 'ski') && map.getPadding().bottom) map.setPadding(NO_PAD);

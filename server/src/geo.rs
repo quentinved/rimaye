@@ -46,9 +46,9 @@ pub fn first_lonlat(geojson: &str) -> Option<Point> {
     Some(to_lonlat(x, y))
 }
 
-/// Douglas-Peucker, iterative (GPS tracks can have tens of thousands of points).
+/// Douglas-Peucker, iterative (GPS tracks can have tens of thousands of points). A tolerance of 0 keeps every point.
 pub fn simplify(points: &[Point], tolerance: f64) -> Vec<Point> {
-    if points.len() < 3 {
+    if points.len() < 3 || tolerance <= 0.0 {
         return points.to_vec();
     }
     let mut keep = vec![false; points.len()];
@@ -134,6 +134,88 @@ pub fn lonlat_line_to_geojson(parts: &[Vec<Point>], tolerance: f64) -> Option<(V
     finish(&out, ext)
 }
 
+/// Swiss LV95 (EPSG 2056) to (lon, lat), by swisstopo's approximate formulas: within a metre over Switzerland.
+pub fn lv95_to_lonlat(e: f64, n: f64) -> Point {
+    let (y, x) = ((e - 2_600_000.0) / 1e6, (n - 1_200_000.0) / 1e6);
+    let lon = 2.677_909_4 + 4.728_982 * y + 0.791_484 * y * x + 0.130_6 * y * x * x - 0.043_6 * y.powi(3);
+    let lat = 16.902_389_2 + 3.238_272 * x
+        - 0.270_978 * y * y
+        - 0.002_528 * x * x
+        - 0.044_7 * y * y * x
+        - 0.014 * x.powi(3);
+    (lon / 0.36, lat / 0.36)
+}
+
+/// French Lambert-93 (EPSG 2154) to (lon, lat). Its GRS80 ellipsoid is WGS84's within a millimetre.
+pub fn lambert93_to_lonlat(x: f64, y: f64) -> Point {
+    const A: f64 = 6_378_137.0;
+    let e = (2.0 / 298.257_222_101 - 1.0 / 298.257_222_101_f64.powi(2)).sqrt();
+    let m = |p: f64| p.cos() / (1.0 - (e * p.sin()).powi(2)).sqrt();
+    let t = |p: f64| (PI / 4.0 - p / 2.0).tan() / ((1.0 - e * p.sin()) / (1.0 + e * p.sin())).powf(e / 2.0);
+    let (p1, p2, p0) = (49f64.to_radians(), 44f64.to_radians(), 46.5f64.to_radians());
+    let n = (m(p1).ln() - m(p2).ln()) / (t(p1).ln() - t(p2).ln());
+    let f = m(p1) / (n * t(p1).powf(n));
+    let (dx, dy) = (x - 700_000.0, A * f * t(p0).powf(n) - (y - 6_600_000.0));
+    let tt = (dx.hypot(dy) / (A * f)).powf(1.0 / n);
+    let mut lat = PI / 2.0 - 2.0 * tt.atan();
+    for _ in 0..6 {
+        lat = PI / 2.0 - 2.0 * (tt * ((1.0 - e * lat.sin()) / (1.0 + e * lat.sin())).powf(e / 2.0)).atan();
+    }
+    ((dx.atan2(dy) / n).to_degrees() + 3.0, lat.to_degrees())
+}
+
+/// The lines of a WKB LineString or MultiLineString as [x, y, z] (z 0 when it has none): ISO WKB as in a
+/// GeoPackage (Z types from 1000), or EWKB as SpatiaLite files hold it (Z flag in the top bit). Little-endian.
+pub fn wkb_lines(b: &[u8]) -> Option<Vec<Vec<[f64; 3]>>> {
+    let mut at = 0;
+    let lines = wkb_geometry(b, &mut at)?;
+    (at == b.len()).then_some(lines)
+}
+
+fn wkb_geometry(b: &[u8], at: &mut usize) -> Option<Vec<Vec<[f64; 3]>>> {
+    let word = |at: &mut usize| -> Option<u32> {
+        let w = u32::from_le_bytes(b.get(*at..*at + 4)?.try_into().ok()?);
+        *at += 4;
+        Some(w)
+    };
+    if *b.get(*at)? != 1 {
+        return None;
+    }
+    *at += 1;
+    let code = word(at)?;
+    let (flags, iso) = (code >> 30, (code & 0x0FFF_FFFF) / 1000);
+    let z = flags & 2 != 0 || matches!(iso, 1 | 3);
+    let dims = 2 + usize::from(z) + usize::from(flags & 1 != 0 || matches!(iso, 2 | 3));
+    let count = word(at)? as usize;
+    match (code & 0x0FFF_FFFF) % 1000 {
+        2 => {
+            let coords = b.get(*at..*at + count * dims * 8)?;
+            *at += coords.len();
+            let read = |i: usize| f64::from_le_bytes(coords[i * 8..i * 8 + 8].try_into().unwrap_or_default());
+            Some(vec![
+                (0..count)
+                    .map(|p| [read(p * dims), read(p * dims + 1), if z { read(p * dims + 2) } else { 0.0 }])
+                    .collect(),
+            ])
+        }
+        5 => (0..count).map(|_| wkb_geometry(b, at).filter(|l| l.len() == 1)?.pop()).collect(),
+        _ => None,
+    }
+}
+
+/// The WKB of a GeoPackage geometry, after its header: "GP", a version, flags whose bits 1-3 give the
+/// envelope's size, the SRS id.
+pub fn gpkg_wkb(b: &[u8]) -> Option<&[u8]> {
+    let envelope = match (b.get(3)? >> 1) & 7 {
+        0 => 0,
+        1 => 32,
+        2 | 3 => 48,
+        4 => 64,
+        _ => return None,
+    };
+    (b.get(..2)? == b"GP").then(|| b.get(8 + envelope..))?
+}
+
 fn lonlat_part(points: impl Iterator<Item = Point>, ext: &mut Bbox) -> Vec<[f64; 2]> {
     points
         .map(|(lon, lat)| {
@@ -207,5 +289,47 @@ mod tests {
         let (g, ext) = mercator_line_to_geojson(&parts, 5.0).unwrap();
         assert_eq!(g["type"], "LineString");
         assert!(ext[0] <= ext[2] && ext[1] <= ext[3]);
+    }
+
+    #[test]
+    fn swiss_grid_lands_where_swisstopo_says() {
+        // swisstopo's worked example, and Bern's old observatory, the grid's origin.
+        let (lon, lat) = lv95_to_lonlat(2_700_000.0, 1_100_000.0);
+        assert!((lon - 8.730_497).abs() < 1e-5 && (lat - 46.044_131).abs() < 1e-5, "{lon} {lat}");
+        let (lon, lat) = lv95_to_lonlat(2_600_000.0, 1_200_000.0);
+        assert!((lon - 7.438_637).abs() < 1e-5 && (lat - 46.951_081).abs() < 1e-5, "{lon} {lat}");
+    }
+
+    #[test]
+    fn french_grid_lands_on_the_summit_camptocamp_gives() {
+        let (lon, lat) = lambert93_to_lonlat(700_000.0, 6_600_000.0);
+        assert!((lon - 3.0).abs() < 1e-12 && (lat - 46.5).abs() < 1e-12, "the grid's origin: {lon} {lat}");
+        // The end of Skitourenguru's line up the Dôme de Neige des Écrins, 3 m from Camptocamp's summit.
+        let (lon, lat) = lambert93_to_lonlat(964_536.23, 6_430_626.0);
+        assert!((lon - 6.353_56).abs() < 1e-4 && (lat - 44.924_3).abs() < 1e-4, "{lon} {lat}");
+    }
+
+    fn wkb(code: u32, body: &[u8]) -> Vec<u8> {
+        [&[1u8][..], &code.to_le_bytes(), body].concat()
+    }
+
+    fn coords(points: &[&[f64]]) -> Vec<u8> {
+        let n = u32::try_from(points.len()).unwrap().to_le_bytes();
+        [n.to_vec(), points.iter().flat_map(|p| p.iter().flat_map(|v| v.to_le_bytes())).collect()].concat()
+    }
+
+    #[test]
+    fn reads_lines_as_geopackages_and_spatialite_write_them() {
+        let line = wkb(1002, &coords(&[&[1.0, 2.0, 300.0], &[3.0, 4.0, 500.0]]));
+        let multi = wkb(1005, &[&2u32.to_le_bytes()[..], &line, &line].concat());
+        assert_eq!(wkb_lines(&multi).unwrap(), vec![vec![[1.0, 2.0, 300.0], [3.0, 4.0, 500.0]]; 2]);
+        let ewkb_z = wkb(0x8000_0002, &coords(&[&[1.0, 2.0, 0.0], &[3.0, 4.0, 0.0]]));
+        assert_eq!(wkb_lines(&ewkb_z).unwrap(), vec![vec![[1.0, 2.0, 0.0], [3.0, 4.0, 0.0]]]);
+        let flat = wkb(2, &coords(&[&[1.0, 2.0], &[3.0, 4.0]]));
+        assert_eq!(wkb_lines(&flat).unwrap(), vec![vec![[1.0, 2.0, 0.0], [3.0, 4.0, 0.0]]]);
+        assert!(wkb_lines(&line[..line.len() - 1]).is_none(), "cut short");
+        assert!(wkb_lines(&wkb(3, &[0; 4])).is_none(), "a polygon");
+        let header = [b"GP".as_slice(), &[0, 0b11], &2056u32.to_le_bytes(), &[0; 32]].concat();
+        assert_eq!(gpkg_wkb(&[header, line.clone()].concat()), Some(line.as_slice()));
     }
 }
