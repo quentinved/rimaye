@@ -119,6 +119,23 @@ test('a tool switched on folds the sheet, and its button counts it', async ({ pa
   await expect(page.locator('.dock-fold')).toHaveAttribute('data-on', '1');
 });
 
+test('Parapente, a tool of its own, opens its card and the take-offs, and its button turns it off', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('.dock-fold').tap();
+  await page.locator('.tool-dock [data-tool="fly"]').tap();
+  await expect(page.locator('#wind-card')).toBeVisible();
+  await expect(page.locator('body')).toHaveClass(/sheet-collapsed/);
+  await page.locator('#wind-card .wind-where').tap();
+  await expect.poll(() => sheetTop(page)).toBeLessThan(SCREEN.height - 200);
+  await expect(page.locator('.view[data-view="fly"]')).toBeVisible();
+  await page.locator('.dock-fold').tap();
+  await page.locator('.tool-dock [data-tool="fly"]').tap();
+  await expect(page.locator('#wind-card')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'explore');
+});
+
 test.describe('in the iPhone app, which has a tab bar of its own under the page', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Mobile/15E148 VersantApp/1.0' });
 
