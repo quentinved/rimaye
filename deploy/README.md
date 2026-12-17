@@ -1,4 +1,4 @@
-# Deploying Versant
+# Deploying Rimaye
 
 The server runs on an Oracle Linux 9 arm64 VM behind an HTTPS front proxy, with Postgres 17 on the same
 machine. It needs about 550 MB of database and 50 MB of RAM, and its hourly sync asks Camptocamp at most 2.5
@@ -10,7 +10,7 @@ times a second for up to an hour.
   to 2 million tiles a month. The deploy's build reads it from Whisper as `ARCGIS_KEY`; a local build from
   `ARCGIS_KEY=...` in a `.env` at the top of the repository. Keep pay-as-you-go off and the key limited to the
   site's addresses at location.arcgis.com; a new key is `whisper-secrets rotate ARCGIS_KEY`.
-- **Camptocamp**: Versant mirrors their routes and outings and asks their API live when someone opens an
+- **Camptocamp**: Rimaye mirrors their routes and outings and asks their API live when someone opens an
   itinerary. Agree on that with them, and on drawing an outing's GPS track (CC BY-NC-ND) on a route that has none.
 - **No money**: winds.mobi, Open-Meteo and Camptocamp's outings forbid commercial use: no ads, in-app purchase or
   paid tier while they are used. BRouter, Nominatim and OpenTopoMap are community servers: fine for a beta, to
@@ -20,7 +20,7 @@ times a second for up to an hour.
 ## Install
 
 ```bash
-# 1. Postgres: a database and a role for Versant (pg_trgm and unaccent come with contrib)
+# 1. Postgres: a database and a role for Rimaye (pg_trgm and unaccent come with contrib)
 sudo dnf install -y postgresql17-contrib
 sudo -u postgres createuser versant
 sudo -u postgres createdb -O versant versant

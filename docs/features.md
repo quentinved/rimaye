@@ -1,4 +1,4 @@
-# What Versant does
+# What Rimaye does
 
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
@@ -134,14 +134,14 @@
   **Plan this trip** turns a way into a trip in the line editor, leg by leg like directions: the drive from
   where you say (a place you type, kept for next time, or where you are) to the car park, by OSRM, with Google
   and Apple Maps one click away; the documented line, named and credited, cut where the trip reaches the
-  goal; and, where the line starts or stops more than 150 m from an end, a leg **Versant draws** (in orange,
+  goal; and, where the line starts or stops more than 150 m from an end, a leg **Rimaye draws** (in orange,
   said to be a guess). Each leg has its distance, ascent and time, and the trip a door-to-door total. Any
-  documented leg can be handed to Versant ("Let Versant draw it", and back again); click the line to leave it
-  at that point and let Versant draw on from there. A stop typed in goes on the leg passing nearest it, stops
+  documented leg can be handed to Rimaye ("Let Rimaye draw it", and back again); click the line to leave it
+  at that point and let Rimaye draw on from there. A stop typed in goes on the leg passing nearest it, stops
   drag (or move with the arrow keys) to another place, and a leg whose ends still meet keeps its line. The
   profile, GPX, Save and Share take the whole trip, the drive left out.
 
-  Where nobody wrote the line, **The Versant line** draws one, and says what it is: a computer's guess from
+  Where nobody wrote the line, **The Rimaye line** draws one, and says what it is: a computer's guess from
   the paths on the map and the angle of the slopes. It opens the line editor, which also takes a line from a
   file, a shared link, the catalogue or the saved ones. A guess is asked of the catalogue again each time its
   start or end moves, or the activity changes: once every line to its end starts more than 2 km from its
@@ -224,7 +224,7 @@
   like a Trello board (Suggested, Planned, In progress, Shipped), each card saying how many people asked for
   it; **What's new**, read from `CHANGELOG.md`, with a dot on the badge while a new version is unread; and the
   versions running (web, server, and the iPhone app when the page is inside it).
-- **Feedback** (the Feedback button on the map while Versant is in beta, the Beta sheet, the line under Explore):
+- **Feedback** (the Feedback button on the map while Rimaye is in beta, the Beta sheet, the line under Explore):
   a message, and an email if they want an answer.
   It is kept on our server with the address of what was on screen (`POST /api/feedback`, the `feedback`
   table, at most 100 an hour) and never shown to anyone else. The owner signs in at `?roadmap=owner` with
