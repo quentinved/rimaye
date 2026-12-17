@@ -1097,7 +1097,7 @@ export function createCatalog(
   };
   // Licence Ouverte asks for the licensor's name and the day its data was last updated.
   const parkCredit = (doc: ShownDoc): string =>
-    `Source\u00a0: ${escapeHtml(doc.author ?? 'le parc')}${doc.ratings?.updated ? `, mise à jour ${escapeHtml(doc.ratings.updated)}` : ''}`;
+    `Source\u00a0: ${escapeHtml(doc.author ?? 'le parc')}${doc.ratings?.updated ? `, mise à jour le ${escapeHtml(fmtDate(doc.ratings.updated, { year: 'always' }))}` : ''}`;
   function credit(doc: ShownDoc): string {
     const who = siteName(doc.source);
     const by =

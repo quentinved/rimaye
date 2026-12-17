@@ -143,7 +143,7 @@ enum Job {
     /// France's ski routes from Skitourenguru and the Petzl Foundation (the hourly job: weekly).
     Skitourenguru,
     /// The French parks' own hikes from their open Geotrek catalogues (the hourly job: weekly). `--only`: one
-    /// publisher, by its name there (ecrins, vercors, alpes-haute-provence, chemins-des-parcs, cevennes).
+    /// publisher, by its name there (ecrins, alpes-haute-provence, chemins-des-parcs, cevennes).
     Geotrek {
         #[arg(long)]
         only: Option<String>,
