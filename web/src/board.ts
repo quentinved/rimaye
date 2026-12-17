@@ -25,6 +25,9 @@ const RELEASES = releases(changelog);
 /** This build's version: the newest entry of CHANGELOG.md. */
 const VERSION = RELEASES[0]?.version ?? 'dev';
 const SEEN = 'versant.seen-version';
+// Put in by the build (build.ts): the commit this page was built from, so a page says whether it is the one deployed.
+declare const COMMIT: { sha: string; date: string; edited: boolean } | null | undefined;
+const built = typeof COMMIT === 'object' && COMMIT ? COMMIT : null;
 // Where versions before the sign-in cookie kept the token, open to any script on the page.
 const TOKEN = 'versant.owner';
 const SESSION = '/api/board/session';
@@ -170,7 +173,10 @@ function whatsNew(): string {
 function versions(): string {
   // The iPhone app names itself in its web view's user agent (MapScreen.swift).
   const phone = /VersantApp\/(\S+) \(([^)]+)\)/.exec(navigator.userAgent);
-  return [`Web ${VERSION}`, `Serveur ${server}`, phone ? `App iPhone ${phone[1]} (${phone[2]})` : '']
+  const web = built
+    ? `Web ${VERSION} (${built.sha} du ${fmtDate(built.date, { year: 'always' })}${built.edited ? ', modifié en local' : ''})`
+    : `Web ${VERSION}`;
+  return [web, `Serveur ${server}`, phone ? `App iPhone ${phone[1]} (${phone[2]})` : '']
     .filter(Boolean)
     .map((v) => `<span>${escapeHtml(v)}</span>`)
     .join('');
@@ -385,6 +391,7 @@ export function createBoard(): void {
   const seenVersion = readStored(SEEN, '');
   if (!seenVersion) writeStored(SEEN, VERSION);
   else if (seenVersion !== VERSION) for (const b of $$('[data-board]')) b.dataset.news = '';
+  for (const b of $$('.footnote [data-board="new"]')) b.textContent = `Nouveautés (v${VERSION})`;
   const asked = new URLSearchParams(location.search);
   if (asked.has('whats-new') || asked.has('roadmap')) {
     open(asked.has('whats-new') ? 'new' : 'roadmap');
