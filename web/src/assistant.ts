@@ -35,12 +35,18 @@ const HELLO = `<p class="lead">Dis-moi ce que tu cherches : l’activité, le co
 const COACH: Record<string, ((title: string) => string) | undefined> = {
   prepare: (title) => `Prépare ma sortie\u00a0: ${title}.`,
   quiz: (title) => `Interroge-moi sur ma sortie\u00a0: ${title}.`,
+  debrief: (title) => `Je l’ai fait, on fait le débrief\u00a0: ${title}.`,
 };
 
-/** The coach buttons of an itinerary's page: a briefing, or questions on the person's own plan. */
+/** The coach buttons of an itinerary's page: a briefing, questions on the person's own plan, and the debrief once
+ *  it is in their logbook. */
 export function coachButtons(doc: { source: string; kind: string; id: number; title?: string }, fam: Family): string {
-  const data = `data-about="${escapeHtml(`${doc.source}/${doc.kind}/${doc.id}`)}" data-title="${escapeHtml(doc.title ?? '')}" data-family="${fam}"`;
-  return `<div class="button-row coach"><button type="button" class="pill" data-coach="prepare" ${data}>Prépare-moi</button><button type="button" class="pill" data-coach="quiz" ${data}>Interroge-moi</button></div>`;
+  const ref = `${doc.source}/${doc.kind}/${doc.id}`;
+  const data = `data-about="${escapeHtml(ref)}" data-title="${escapeHtml(doc.title ?? '')}" data-family="${fam}"`;
+  const did = logbook().some((d) => `${d.source}/${d.kind}/${d.id}` === ref);
+  const button = (mode: string, label: string): string =>
+    `<button type="button" class="pill" data-coach="${mode}" ${data}>${label}</button>`;
+  return `<div class="button-row coach">${button('prepare', 'Prépare-moi')}${button('quiz', 'Interroge-moi')}${did ? button('debrief', 'Débrief') : ''}</div>`;
 }
 
 export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard) => string }): void {
