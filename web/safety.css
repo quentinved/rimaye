@@ -128,3 +128,11 @@
 .trust .button-row { margin-bottom: 10px; }
 .trust .coach-lead { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); color: var(--ink-2); }
 .trust .footnote { margin-top: 10px; }
+
+/* Wildlife on the line (wildlife.ts): shown only when the line crosses a sensitive area */
+.wildlife-list { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 10px; }
+.wildlife-list li { padding-left: 10px; border-left: 3px solid var(--hairline); font-size: 13.5px; line-height: 1.4; }
+.wildlife-list li[data-now="true"] { border-left-color: var(--warn); }
+.wildlife-list small { color: var(--ink-2); font-size: 12.5px; }
+.wildlife-list li[data-now="true"] small { color: var(--warn); }
+.wildlife-list p { margin: 3px 0 0; color: var(--ink-2); font-size: 13px; }
