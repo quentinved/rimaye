@@ -43,7 +43,7 @@ export function skiTheLine(
   hud.className = 'ski-hud';
   hud.setAttribute('role', 'dialog');
   hud.setAttribute('aria-label', `Descendre ${title}`);
-  hud.innerHTML = `<header><span class="ski-tag">${ICON.ski}Descendre la ligne</span><b>${escapeHtml(title)}</b>
+  hud.innerHTML = `<header><span class="ski-tag">${ICON.ski}<span>Descendre la ligne</span></span><b>${escapeHtml(title)}</b>
       <button type="button" class="ski-exit">Quitter <kbd>esc</kbd></button></header>
     <p class="ski-hint">Fais défiler, ou glisse vers le haut, pour descendre</p>
     <footer><dl>

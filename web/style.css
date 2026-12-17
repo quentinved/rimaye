@@ -515,6 +515,7 @@ body.skiing .stop-flight, body.skiing .flight-bar { display: none; }
   .ski-hud footer { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
   .ski-hud dl { gap: 4px 22px; }
   .ski-hud dl > div { min-width: calc(50% - 11px); }
+  .ski-tag span { display: none; }
 }
 
 body.flying .sidebar, body.flying .profile, body.flying .map-tools, body.flying .winter-chip,
