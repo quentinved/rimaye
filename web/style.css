@@ -1419,6 +1419,22 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
 .print-profile .ele { text-anchor: end; }
 .print-profile .ticks line { stroke: #333; }
 .print-facts { margin: 2mm 0 0; font-size: 12px; font-weight: 600; }
+/* The time plan, on a sheet of its own (print.ts). */
+.print-start { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.print-start input { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--fill); color: var(--ink); color-scheme: dark; }
+.print-plan { break-before: page; }
+.print-plan h2 { margin: 0; font: 700 17px/1.2 var(--display); }
+.print-plan h2 small { margin-left: 6px; font: 500 13px var(--text); color: #444; }
+.print-plan p { margin: 2px 0 4mm; font-size: 11px; color: #444; }
+.print-plan table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.print-plan th, .print-plan td { padding: 2.4mm 2mm; border: 1px solid #999; text-align: right; white-space: nowrap; }
+.print-plan thead th { background: #eef0f3; font-weight: 650; text-align: center; }
+.print-plan tbody th { text-align: left; font-weight: 600; }
+.print-plan td.write { width: 34%; }
+.print-blanks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; margin: 5mm 0 4mm; }
+.print-blanks div { display: flex; align-items: baseline; gap: 2mm; padding: 3mm 0 1mm; border-bottom: 1px solid #999; font-size: 12px; }
+.print-blanks dt { font-weight: 600; white-space: nowrap; }
+.print-blanks dd { margin: 0; }
 .print-sheet footer { margin-top: 2mm; font-size: 9px; line-height: 1.4; color: #555; }
 @page { size: A4 portrait; margin: 0; }
 @media print {
