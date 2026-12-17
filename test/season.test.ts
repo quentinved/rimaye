@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarSeason, periodOf, seasonStart, seasonToShow } from '../web/src/season.ts';
+import { calendarSeason, periodOf, seasonStart, seasonToShow, usualMonths } from '../web/src/season.ts';
 
 const day = (iso: string): Date => new Date(`${iso}T12:00:00`);
 
@@ -38,4 +38,19 @@ test('a choice saved before choices expired counts as an earlier one', () => {
 test('a choice made in December still holds in March', () => {
   const since = periodOf(day('2026-12-11'));
   assert.equal(seasonToShow('summer', since, day('2027-03-20')), 'summer');
+});
+
+test('a line is usually done in the months around its busiest that hold at least half as many', () => {
+  //                         J  F  M  A   M   J   J  A  S  O  N  D
+  assert.deepEqual(usualMonths([0, 1, 3, 12, 20, 15, 4, 1, 0, 0, 0, 0]), [3, 5]);
+});
+
+test('the months of a winter line wrap past December', () => {
+  assert.deepEqual(usualMonths([10, 12, 4, 1, 0, 0, 0, 0, 0, 0, 2, 8]), [11, 1]);
+});
+
+test('a line done all year long spans twelve months, and a few outings say nothing', () => {
+  const [first, last] = usualMonths(Array<number>(12).fill(3)) ?? [0, 0];
+  assert.equal((last - first + 12) % 12, 11);
+  assert.equal(usualMonths([0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0]), null);
 });

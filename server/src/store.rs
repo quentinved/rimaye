@@ -1612,6 +1612,20 @@ pub async fn outings_on(pool: &PgPool, source: &str, route: i64, limit: i64) -> 
     .await
 }
 
+/// How many of the outings we hold on a route were done in each month, January first.
+pub async fn outing_months(pool: &PgPool, source: &str, route: i64) -> sqlx::Result<Vec<i64>> {
+    sqlx::query_scalar(
+        "SELECT array_agg(coalesce(c.n, 0) ORDER BY m)
+         FROM generate_series(1, 12) m
+         LEFT JOIN (SELECT extract(month FROM date_start)::int AS month, count(*) AS n FROM docs
+                    WHERE source = $1 AND kind = 'outing' AND routes @> ARRAY[$2::bigint] GROUP BY 1) c ON c.month = m",
+    )
+    .bind(source)
+    .bind(route)
+    .fetch_one(pool)
+    .await
+}
+
 /// Trailheads of the mountain index: those with the `linked` ids, else those within ~500 m of the point.
 /// The nearest to the point first, four at most.
 pub async fn parking(

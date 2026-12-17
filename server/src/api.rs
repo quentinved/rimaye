@@ -829,6 +829,9 @@ async fn doc(
             };
         }
         doc["recent_outings"] = outings.as_ref().map_or(Value::Null, c2c::recent_outings);
+        if let Some(page) = &outings {
+            doc["months"] = json!({ "counts": c2c::outing_months(page), "total": c2c::total(page) });
+        }
         if doc["line"].is_null() && !stored_track(&app, &source, kind, id, &mut doc).await {
             borrow_line(&app, kind, id, &mut doc, live.as_ref(), outings).await;
         }
@@ -851,6 +854,13 @@ async fn doc(
     if kind == Kind::Route && doc["recent_outings"].as_array().is_none_or(Vec::is_empty) {
         let held = logged(store::outings_on(&app.pool, &source, id, 8).await, "outings on a route");
         doc["recent_outings"] = held.unwrap_or(Value::Null);
+    }
+    if kind == Kind::Route
+        && doc["months"].is_null()
+        && let Some(counts) = logged(store::outing_months(&app.pool, &source, id).await, "outings by month")
+    {
+        let total: i64 = counts.iter().sum();
+        doc["months"] = json!({ "counts": counts, "total": total });
     }
     doc["has_line"] = Value::Bool(!doc["line"].is_null());
     doc["parking"] = parking(&app, &trailheads, &doc["line"]).await;

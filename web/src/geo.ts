@@ -341,6 +341,50 @@ export function cruxes(
     .slice(0, max);
 }
 
+/** A run of a line over steep terrain: its length in metres, the mean slope under it and the steepest (degrees). */
+export interface Stretch {
+  length: number;
+  mean: number;
+  max: number;
+}
+
+// The runs of a line over terrain steeper than `limit` degrees, the longest first, at most `max`: "48° over
+// 850 m" says more about a couloir than its steepest point. Runs less than `join` metres apart count as one.
+export function steepStretches(
+  samples: readonly Pick<ProfileSample, 'd' | 'slope' | 'part'>[],
+  limit: number,
+  { max = 2, join = 40 }: { max?: number; join?: number } = {},
+): Stretch[] {
+  const first = samples[0];
+  const last = samples.at(-1);
+  const step = first && last && samples.length > 1 ? (last.d - first.d) / (samples.length - 1) : 0;
+  const runs: { part: number; from: number; to: number; sum: number; n: number; max: number }[] = [];
+  for (const s of samples) {
+    if (!(s.slope > limit)) continue;
+    const run = runs.at(-1);
+    if (run && run.part === s.part && s.d - run.to <= join) {
+      run.to = s.d;
+      run.sum += s.slope;
+      run.n++;
+      run.max = Math.max(run.max, s.slope);
+    } else runs.push({ part: s.part, from: s.d, to: s.d, sum: s.slope, n: 1, max: s.slope });
+  }
+  return runs
+    .map((r) => ({ length: r.to - r.from + step, mean: r.sum / r.n, max: r.max }))
+    .sort((a, b) => b.length - a.length)
+    .slice(0, max);
+}
+
+/** The middle distance between a line's points, in metres: tens on a GPS track, hundreds on a line drawn in a few
+ *  clicks. 0 for a line of one point. */
+export function pointGap(parts: readonly (readonly Coord[])[]): number {
+  const gaps = parts
+    .flatMap((p) => p.slice(1).map((b, i) => haversine(p[i]!, b)))
+    .filter((g) => g > 0)
+    .sort((a, b) => a - b);
+  return gaps[Math.floor((gaps.length - 1) / 2)] ?? 0;
+}
+
 // ---- A line in a link ----
 
 // A line as text safe in a URL: per part its point count, then each point as the difference from the one

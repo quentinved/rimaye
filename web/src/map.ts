@@ -1312,8 +1312,18 @@ function style(): StyleSpecification {
         id: 'selected-line',
         type: 'line',
         source: 'selected',
+        filter: ['!=', ['get', 'sketch'], true],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#ff6a3d', 'line-width': 4.5 },
+      },
+      // A line drawn in a few clicks (catalog.ts lineKind): dashed, as it gives the way and not the ground.
+      {
+        id: 'selected-sketch',
+        type: 'line',
+        source: 'selected',
+        filter: ['==', ['get', 'sketch'], true],
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5, 'line-dasharray': [2, 1.4] },
       },
       // Which way a GPS track went: small chevrons along it, pointing the way it was walked.
       {

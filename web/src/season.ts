@@ -18,3 +18,17 @@ export const periodOf = (d: Date): string => seasonStart(calendarSeason(d), d);
  *  periodOf), else the calendar's. A choice saved without `since` was made before choices expired: an earlier one. */
 export const seasonToShow = (chosen: Season, since: string | undefined, today: Date): Season =>
   since === periodOf(today) ? chosen : calendarSeason(today);
+
+/** The months a line is usually done, first and last (0 for January), from its outings counted by month: the run of
+ *  months around the busiest one that each hold at least half as many. It may wrap past December. Null under `least`
+ *  outings, too few to say. */
+export function usualMonths(counts: readonly number[], least = 5): [first: number, last: number] | null {
+  if (counts.reduce((a, b) => a + b, 0) < least) return null;
+  const top = Math.max(...counts);
+  const busy = (m: number): boolean => (counts[(m + 12) % 12] ?? 0) * 2 >= top;
+  let first = counts.indexOf(top);
+  let last = first;
+  while (last - first < 11 && busy(first - 1)) first--;
+  while (last - first < 11 && busy(last + 1)) last++;
+  return [(first + 12) % 12, last % 12];
+}

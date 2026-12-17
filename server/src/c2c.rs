@@ -164,7 +164,7 @@ fn listed(page: &Value) -> &[Value] {
 }
 
 /// How many documents the whole list holds, all pages together.
-fn total(page: &Value) -> u64 {
+pub fn total(page: &Value) -> u64 {
     page.get("total").and_then(Value::as_u64).unwrap_or(0)
 }
 
@@ -1024,6 +1024,19 @@ pub fn recent_outings(page: &Value) -> Value {
     list.iter().take(8).filter_map(card).collect()
 }
 
+/// How many outings of a route's list were done in each month, January first: when the route is in condition.
+pub fn outing_months(page: &Value) -> [u32; 12] {
+    let mut months = [0; 12];
+    for o in listed(page) {
+        let month = o.get("date_start").and_then(Value::as_str).and_then(|d| d.get(5..7)?.parse::<usize>().ok());
+        if let Some(n) = month.and_then(|m| months.get_mut(m.checked_sub(1)?)) {
+            *n += 1;
+        }
+    }
+    months
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1085,6 +1098,18 @@ mod tests {
         let outing = json!({ "associations": { "route_waypoints": [{ "document_id": 113_000, "waypoint_type": "access" }] } });
         assert_eq!(linked_trailheads(&outing), [113_000]);
         assert_eq!(linked_trailheads(&json!({ "associations": {} })), Vec::<i64>::new());
+    }
+
+    #[test]
+    fn a_routes_outings_are_counted_by_the_month_they_were_done() {
+        let page = json!({ "total": 140, "documents": [
+            { "date_start": "2019-06-24" }, { "date_start": "2021-06-02" }, { "date_start": "2024-02-11" },
+            { "date_start": "2024-13-01" }, { "date_start": null }, {},
+        ] });
+        let months = outing_months(&page);
+        assert_eq!((months[1], months[5]), (1, 2));
+        assert_eq!(months.iter().sum::<u32>(), 3);
+        assert_eq!(total(&page), 140);
     }
 
     #[test]
