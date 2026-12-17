@@ -1434,6 +1434,8 @@ table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
 .assistant[open] { display: flex; flex-direction: column; max-height: min(88dvh, 860px); }
 .assistant-log { flex: 1; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding: 10px 0 4px; }
 .assistant-log .lead { margin: 0; }
+.assistant-starters { display: flex; flex-wrap: wrap; gap: 8px; }
+.assistant-starters .pill { font-size: 13px; text-align: start; }
 .assistant-msg { font-size: 14px; line-height: 1.5; }
 .assistant-msg p { margin: 0 0 6px; }
 .assistant-msg[data-who="user"] { justify-self: end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--fill-2); }
