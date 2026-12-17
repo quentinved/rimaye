@@ -7,6 +7,18 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
+### Changed
+
+- **The About page tells a mountain day**: a whole July day passes over the Mont Blanc massif on the first screen,
+  and as you scroll the same mountain turns into each layer of the map, the slopes, the snow, the wind, every route,
+  edge to edge on the same view. Then the page follows a trip from the evening before: find where to go, plan it,
+  read the slope and the snow, fly over the line, take it in your pocket. The fly-over is shot in 4K on the map
+  itself and keeps the whole Vallée Blanche in sight; it stays on screen while three short lines go by. The French
+  is plain French, the iPhone app takes emails for its waiting list instead of pointing to TestFlight, and the
+  credits and the legal notice fold at the end. The page is about 18 screens long on a laptop, down from 27.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

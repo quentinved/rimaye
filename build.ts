@@ -127,15 +127,8 @@ async function run(): Promise<string[]> {
   assert(adminHtml.includes(ADMIN_REF), `web/admin/index.html no longer contains: ${ADMIN_REF}`);
   writeFileSync(`${out}/admin/index.html`, adminHtml.replace(ADMIN_REF, `src="../assets/${admin}"`));
 
-  // The showcase page: a small script for its motion, which loads MapLibre and the live hero only when the hero can run.
-  const hero = await emit({ entryPoints: [`${src}/src/about-hero.ts`], entryNames: '[name]-[hash]', plugins });
-  const about = await emit({
-    entryPoints: [`${src}/src/about-page.ts`],
-    entryNames: '[name]-[hash]',
-    define: { HERO_SCRIPT: JSON.stringify(`/assets/${hero}`), MAPLIBRE_DIR: JSON.stringify(`/${maplibre}`) },
-    // Loaded when the page runs, not bundled.
-    external: ['/assets/*'],
-  });
+  // The showcase page: a small script for its motion and its waiting list.
+  const about = await emit({ entryPoints: [`${src}/src/about-page.ts`], entryNames: '[name]-[hash]' });
   const aboutPages = ABOUT_PAGES.filter((page) => existsSync(`${src}/${page}`));
   for (const page of aboutPages) {
     const html = readFileSync(`${src}/${page}`, 'utf8');
@@ -183,12 +176,12 @@ async function run(): Promise<string[]> {
   );
 
   // Earlier builds' files go once they are an hour old: by then no open page or parallel build needs them.
-  const current = [app, worker, css, admin, hero, about].flatMap((f) => [f, `${f}.map`]);
+  const current = [app, worker, css, admin, about].flatMap((f) => [f, `${f}.map`]);
   for (const f of readdirSync(`${out}/assets`)) {
     const path = `${out}/assets/${f}`;
     if (HASHED.test(f) && !current.includes(f) && Date.now() - statSync(path).mtimeMs > 3600e3) rmSync(path);
   }
-  return [app, worker, css, admin, about, hero];
+  return [app, worker, css, admin, about];
 }
 
 const report = (files: readonly string[]): string =>
