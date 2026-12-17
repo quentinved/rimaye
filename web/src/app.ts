@@ -13,6 +13,7 @@ import {
   tapTips,
   toast,
   writeStored,
+  siteName,
 } from './ui.ts';
 import type { IconName } from './ui.ts';
 import { aspectLabel, formatSlope } from './geo.ts';
@@ -717,7 +718,7 @@ api<CatalogStats>('/api/stats')
   .then((s) => {
     if (s.model) for (const door of $$('[data-assistant]')) door.hidden = false;
     $('#catalog-stats').textContent =
-      `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de Camptocamp${s.sources?.skitour ? ' et Skitour' : ''}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
+      `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de ${new Intl.ListFormat('fr-FR').format(Object.entries(s.sources ?? { c2c: 1 }).flatMap(([src, n]) => (n ? [siteName(src)] : [])))}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
   })
   .catch(
     () =>

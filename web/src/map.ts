@@ -660,7 +660,7 @@ function style(): StyleSpecification {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>',
+          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>, <a href="https://www.swisstopo.admin.ch">swisstopo</a> (CAS), Fondation Petzl et <a href="https://www.skitourenguru.com">Skitourenguru</a>',
       },
       // Fly (fly.ts): live wind stations and the official flying sites.
       'wind-stations': {

@@ -692,6 +692,10 @@ const CARD: &str = "json_build_object(
     'has_line', line IS NOT NULL OR line_from IS NOT NULL, 'url', url, 'license', license, 'summary', left(summary || '', 280),
     'photo', photo, 'quality', quality)";
 
+/// Whether a document's line is its own to follow and cut into a new one: not a borrowed track, and not under a
+/// licence forbidding derivatives (Skitourenguru's CC BY-ND).
+const OWN: &str = "(line IS NOT NULL AND license NOT LIKE '%-ND-%')";
+
 const PLACE: &str =
     "json_build_object('source', source, 'id', id, 'kind', kind, 'name', name, 'names', names,
     'elevation', elevation, 'lon', lon, 'lat', lat, 'areas', areas[1:2], 'routes', routes, 'url', url)";
@@ -704,7 +708,9 @@ pub async fn stats(pool: &PgPool) -> sqlx::Result<Value> {
             'outings', count(*) FILTER (WHERE kind = 'outing'),
             'lines', count(line),
             'sources', json_build_object('c2c', count(*) FILTER (WHERE source = 'c2c'),
-                                         'skitour', count(*) FILTER (WHERE source = 'skitour')))
+                                         'skitour', count(*) FILTER (WHERE source = 'skitour'),
+                                         'swisstopo', count(*) FILTER (WHERE source = 'swisstopo'),
+                                         'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru')))
          FROM docs",
     )
     .fetch_one(pool)
@@ -722,12 +728,13 @@ pub async fn map_features(pool: &PgPool, b: Bbox, z: f64, w: Wanted) -> sqlx::Re
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
-            'id', CASE source WHEN 'c2c' THEN id ELSE id + CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
+            'id', id + CASE source WHEN 'c2c' THEN 0 WHEN 'swisstopo' THEN 7000000000 WHEN 'skitourenguru' THEN 8000000000
+                                   ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
             'geometry', CASE WHEN $8 AND geom IS NOT NULL THEN geom
                              ELSE json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat))::jsonb END,
             'properties', json_build_object('source', source, 'kind', kind, 'id', id, 'title', title,
                 'activity', activities[1], 'grade', grade, 'date', date_start, 'condition', condition,
-                'rank', rank, 'line', geom IS NOT NULL, 'own', line IS NOT NULL, 'up', height_diff_up, 'top', elevation_max,
+                'rank', rank, 'line', geom IS NOT NULL, 'own', {OWN}, 'up', height_diff_up, 'top', elevation_max,
                 'asp', array_to_string(orientations, ' '), 'author', author)
          )), '[]'::json))
          FROM (SELECT *, CASE WHEN $9 >= 13 THEN coalesce(line, track) ELSE coalesce(line_lo, track_lo) END AS geom
@@ -1126,7 +1133,7 @@ pub async fn area_routes(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
     sqlx::query_scalar(built(format!(
         "SELECT coalesce(json_agg(json_build_object('card', {CARD}, 'ratings', ratings, 'summary', summary,
             'rank', rank, 'box', json_build_array((bbox[1])[0], (bbox[1])[1], (bbox[0])[0], (bbox[0])[1]),
-            'line', coalesce(line, track), 'own', line IS NOT NULL, 'line_from', from_card)), '[]'::json)
+            'line', coalesce(line, track), 'own', {OWN}, 'line_from', from_card)), '[]'::json)
          FROM (SELECT docs.*, t.line AS track,
                       CASE WHEN docs.line IS NULL AND t.id IS NOT NULL THEN jsonb_build_object('kind', t.kind, 'id', t.id, 'title', t.title,
                           'author', t.author, 'date', t.date_start, 'license', t.license, 'url', t.url) END AS from_card
@@ -1216,8 +1223,8 @@ pub async fn crags_near(pool: &PgPool, source: &str, id: i64, lon: f64, lat: f64
 /// `grades` ("4c–8a") and the median `grade`, those `f` keeps (`CragFilter`). The best documented first.
 pub async fn crags(pool: &PgPool, b: Bbox, f: CragFilter) -> sqlx::Result<Value> {
     let rock = format!("ARRAY['{}']", ROCK.join("','"));
-    // Feature ids above those of /api/map (documents, Skitour's offset by 2e9 and 3e9, crags.ts's by 4e9), and
-    // apart for each source: their ids overlap.
+    // Feature ids apart from those of /api/map (documents: Skitour's offset by 2e9 and 3e9, swisstopo's by 7e9,
+    // Skitourenguru's by 8e9; crags.ts's by 4e9), and apart for each source: their ids overlap.
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',

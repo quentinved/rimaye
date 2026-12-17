@@ -15,6 +15,8 @@ import {
   CONDITIONS,
   ICON,
   renderText,
+  featureId,
+  siteName,
   sourceBadge,
   parkingRow,
   fitPadding,
@@ -234,7 +236,7 @@ const fromMap = (p: MapDocProperties): CardDoc => ({
 
 /** Why a document draws no line on the map: a fact about what its source holds, not a fault. */
 export const noLineText = (d: { source: string; kind: string }): string => {
-  const site = d.source === 'skitour' ? 'Skitour' : 'Camptocamp';
+  const site = siteName(d.source);
   return d.kind === 'outing'
     ? `Pas de GPX pour celle-ci\u00a0: son auteur n’a pas ajouté de trace GPS sur ${site}.`
     : `Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur ${site}.`;
@@ -492,9 +494,6 @@ export function createCatalog(
       map.setPaintProperty(layer, prop, on ? faded : lit[layer]);
     }
   }
-  // The feature id the server gives a document on the map (store.rs map_features).
-  const featureId = (d: DocLink): number =>
-    d.source === 'c2c' ? d.id : d.id + (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000);
   function spotlight(docs: readonly DocLink[] | null): void {
     for (const id of spotlit) map.setFeatureState({ source: 'catalog', id }, { spot: false });
     spotlit = (docs ?? []).map(featureId);
@@ -1084,10 +1083,17 @@ export function createCatalog(
     }
   }
 
+  // The open data sources say how they want to be named.
+  const CREDITED: Record<string, string> = {
+    swisstopo: '© swisstopo, itinéraires du CAS',
+    skitourenguru: 'Itinéraire créé et tenu à jour par la Fondation Petzl, en coopération avec Skitourenguru GmbH',
+  };
   function credit(doc: ShownDoc): string {
-    const who = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
-    const by = doc.kind === 'outing' && doc.author ? `${escapeHtml(doc.author)} sur ${who}` : `contributeurs ${who}`;
-    return `<p class="credit">© ${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
+    const who = siteName(doc.source);
+    const by =
+      CREDITED[doc.source] ??
+      (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`);
+    return `<p class="credit">${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
 
   // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
@@ -1195,7 +1201,7 @@ export function createCatalog(
         return `<li${usual ? ' class="usual"' : ''} title="${escapeHtml(name(i))} : ${n}"><i style="height:${Math.round((n / top) * 100)}%"></i><span>${escapeHtml(name(i).charAt(0).toUpperCase())}</span></li>`;
       })
       .join('');
-    return `<section class="months"><h3>Quand y aller</h3><ol class="month-bars" aria-hidden="true">${bars}</ol><p>Le plus souvent ${when}, d’après ${of} sur ${doc.source === 'c2c' ? 'Camptocamp' : 'Skitour'}.</p></section>`;
+    return `<section class="months"><h3>Quand y aller</h3><ol class="month-bars" aria-hidden="true">${bars}</ol><p>Le plus souvent ${when}, d’après ${of} sur ${siteName(doc.source)}.</p></section>`;
   }
 
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
@@ -1272,7 +1278,8 @@ export function createCatalog(
     const live = doc.live;
     const act = doc.activities?.[0];
     const outing = doc.kind === 'outing';
-    const site = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
+    // swisstopo's routes link to the SAC's own page.
+    const site = doc.source === 'swisstopo' ? 'Portail du CAS' : siteName(doc.source);
     const recent = (doc.recent_outings ?? [])
       .map((o) =>
         card({

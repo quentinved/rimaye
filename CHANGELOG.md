@@ -9,6 +9,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **8,500 more lines on the map**: the SAC's 3,060 ski and 392 snowshoe routes in and around Switzerland, from
+  swisstopo's open data (summit, grade, height gain, a link to the SAC portal), and 5,030 ski routes across the
+  French Alps and Pyrenees drawn by the Petzl Foundation with Skitourenguru, each credited as its source asks. Both
+  are read again by the hourly job, monthly and weekly, and filter like the other sources.
 - **Keep the area the 3D map shows, or the whole itinerary open on it, from the map itself** in the iPhone app:
   Tools, then Offline. The download
   keeps the screen on so a locked phone does not cut it, and can be stopped; an area kept opens on the 3D map, or

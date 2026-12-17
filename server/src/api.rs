@@ -299,7 +299,7 @@ enum PhotoCategory {
     Topo,
 }
 
-const SOURCES: [&str; 2] = ["c2c", "skitour"];
+const SOURCES: [&str; 4] = ["c2c", "skitour", "swisstopo", "skitourenguru"];
 const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const STYLES: [&str; 4] = ["single", "multi", "bloc", "psicobloc"];
 const MONTHS: [&str; 12] =
@@ -397,7 +397,11 @@ impl Filters {
                 |s| store::ALPINE.contains(&s),
                 "alp_max: an alpine grade, F to ED7",
             )?,
-            src: list_of(self.src.as_deref(), &SOURCES, "src: comma-separated c2c, skitour")?,
+            src: list_of(
+                self.src.as_deref(),
+                &SOURCES,
+                "src: comma-separated c2c, skitour, swisstopo, skitourenguru",
+            )?,
             line: self.line,
         })
     }
