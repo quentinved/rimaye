@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 
 - **Ski the line**: "Descendre la ligne" on a ski touring route skis it down from its top, a scroll, a drag or
