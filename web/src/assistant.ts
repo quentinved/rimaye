@@ -4,6 +4,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { $, ICON, closeOnBackdrop, closest, escapeHtml } from './ui.ts';
 import { askAssistant } from './sites/versant.ts';
+import { dangerAt } from './safety.ts';
 import type { Said } from './sites/versant.ts';
 import type { DocCard } from './types.ts';
 
@@ -78,8 +79,14 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
     box.value = '';
     send.disabled = true;
     const { lng, lat } = map.getCenter();
+    // The warning region under the centre, when the map has it within a moment: the model then reads its bulletin.
+    const region = Promise.race([
+      dangerAt(lng, lat).then((d) => d?.id),
+      new Promise<undefined>((done) => setTimeout(done, 3000)),
+    ]).catch(() => undefined);
     // The server gives the model a minute at most.
-    askAssistant({ messages: said, lon: lng, lat }, AbortSignal.timeout(65000))
+    region
+      .then((r) => askAssistant({ messages: said, lon: lng, lat, region: r }, AbortSignal.timeout(65000)))
       .then((r) => {
         said.push({ role: 'assistant', content: r.text });
         add('assistant', paragraphs(r.text) + r.docs.map(card).join(''));
