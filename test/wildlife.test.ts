@@ -78,6 +78,7 @@ test('the section names the area, says when it counts and escapes what it was gi
   assert.match(html, /sensible de décembre à avril, donc en ce moment/);
   assert.match(html, /href="https:\/\/example.org\/a\?b=1&amp;c=2"/);
   assert.doesNotMatch(wildlifeHtml([area()], 6), /en ce moment/);
+  assert.doesNotMatch(wildlifeHtml([area({ period: Array<boolean>(12).fill(true) })], 0), /en ce moment/);
 });
 
 test('the areas that count this month come first', () => {
