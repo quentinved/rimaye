@@ -127,6 +127,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
   card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
   difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
+- **The About page tells a mountain day**: a whole July day passes over the Mont Blanc massif on the first screen,
+  and as you scroll the same mountain turns into each layer of the map, the slopes, the snow, the wind, every route,
+  edge to edge on the same view. Then the page follows a trip from the evening before: find where to go, plan it,
+  read the slope and the snow, fly over the line, take it in your pocket. The fly-over is shot in 4K on the map
+  itself and keeps the whole Vallée Blanche in sight; it stays on screen while three short lines go by. The French
+  is plain French, the iPhone app takes emails for its waiting list instead of pointing to TestFlight, and the
+  credits and the legal notice fold at the end. The page is about 18 screens long on a laptop, down from 27.
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest

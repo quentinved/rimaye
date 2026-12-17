@@ -53,6 +53,7 @@ a { color: var(--link); text-underline-offset: 3px; }
 .top nav { display: flex; gap: 2px; margin-left: auto; }
 .top nav a { padding: 8px 12px; border-radius: 999px; color: var(--ink-2); font: 500 15px/1 var(--display); text-decoration: none; }
 .top nav a:hover { color: var(--ink); background: rgba(255, 255, 255, 0.07); }
+.top nav a[aria-current] { color: var(--ink); background: rgba(255, 255, 255, 0.1); }
 
 /* ---------- Buttons ---------- */
 .button {
@@ -87,6 +88,10 @@ a { color: var(--link); text-underline-offset: 3px; }
   display: flex; align-items: center; gap: 12px; margin: 0;
   font: 600 13px/1.2 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ice);
 }
+.eyebrow .step {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; letter-spacing: 0;
+  background: var(--accent-soft); color: var(--link); font: 700 13px/1 var(--display); box-shadow: inset 0 0 0 0.5px rgba(157, 187, 255, 0.35);
+}
 .zig { width: 36px; height: 10px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
 h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; letter-spacing: -0.035em; margin: 16px 0 22px; }
@@ -94,21 +99,28 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .note { color: var(--ink-3); font-size: 15px; margin: 28px 0 0; max-width: 720px; }
 
 /* ---------- Hero ---------- */
-.hero {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: grid; align-content: end;
-  min-height: max(640px, 100svh);
-  padding: 120px var(--pad) 32px;
+/* The hero stays on screen while its track goes by: the same mountain, wiped skin after skin into each of the map's
+   layers by about-page.ts. Without the script it is the film and the words alone. */
+.hero { --screen: max(640px, 100svh); position: relative; }
+.hero-track { height: var(--screen); }
+.hero.layered .hero-track { height: calc(var(--screen) + 5 * 42svh); }
+.hero-stage {
+  position: sticky; top: 0; height: var(--screen); isolation: isolate; overflow: hidden;
+  display: grid; align-content: end; padding: 120px var(--pad) 32px;
 }
-.hero-media { position: absolute; inset: 0; z-index: -1; background: var(--bg-deep); }
-.hero-media img, .hero-map { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* The still shows until the live map has drawn, then gives way to it. */
-.hero-still { transition: opacity 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
-.hero.live .hero-still { opacity: 0; }
-.hero-media::after { pointer-events: none; }
-/* The map's credits sit above the shade, where a finger can open them. */
-.hero-map .maplibregl-ctrl-bottom-right { z-index: 1; }
+.hero-media { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--bg-deep); transform-origin: 50% 62%; scale: calc(1 + var(--near, 0) * 0.06); }
+.hero-media video, .skin, .skin img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.skin { clip-path: inset(0 calc(100% - var(--r, 0) * 100%) 0 0); }
+.hero:not(.layered) .skin { display: none; }
+/* The line between two layers, a little light where one map gives way to the next. */
+.edge {
+  position: absolute; top: 0; bottom: 0; left: calc(var(--at, 0) * 100%); width: 2px; margin-left: -1px; opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 16%, #fff 84%, rgba(255, 255, 255, 0));
+  box-shadow: 0 0 26px 6px rgba(157, 187, 255, 0.5); transition: opacity 0.3s;
+}
+.edge.on { opacity: 1; }
 .hero-media::after {
+  pointer-events: none; transition: opacity 0.6s;
   content: ""; position: absolute; inset: 0;
   background:
     linear-gradient(180deg, rgba(11, 13, 18, 0.6) 0%, rgba(11, 13, 18, 0) 18%, rgba(11, 13, 18, 0.08) 36%, rgba(11, 13, 18, 0.82) 72%, var(--bg) 100%),
@@ -117,6 +129,31 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 /* The film is snow and rock: the words keep a soft shadow, whatever passes behind them. The gradient words take it
    as a filter, as a text shadow would show through their transparent fill. */
+.hero:not([data-shown="0"]) .hero-media::after { opacity: 0.45; }
+/* The words give way to the layers as the reader scrolls. */
+.hero-text, .hero-foot .readout { opacity: calc(1 - var(--gone, 0)); }
+.hero-text { translate: 0 calc(var(--gone, 0) * -40px); }
+.hero.past .hero-text, .hero.past .hero-foot .readout { visibility: hidden; }
+.rail, .said { display: none; }
+.hero.layered .rail {
+  display: flex; flex-direction: column; gap: 2px; position: absolute; top: 88px; right: var(--pad);
+  margin: 0; padding: 8px; list-style: none; border-radius: 16px;
+}
+.rail li { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border-radius: 10px; font: 600 13px/1 var(--display); color: var(--ink-3); transition: color 0.3s, background 0.3s; }
+.rail li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.rail li[aria-current] { color: var(--ink); background: rgba(255, 255, 255, 0.1); }
+.rail li[aria-current]::before { background: var(--accent); opacity: 1; box-shadow: 0 0 10px var(--accent); }
+.hero.layered .said {
+  display: grid; position: absolute; left: var(--pad); bottom: 32px; width: min(480px, calc(100% - 2 * var(--pad)));
+  margin: 0; padding: 0; list-style: none; pointer-events: none;
+}
+.said li {
+  grid-area: 1 / 1; align-self: end; padding: 18px 22px 20px; border-radius: 20px; opacity: 0; translate: 0 14px;
+  color: var(--ink-2); font-size: 15.5px; line-height: 1.5; transition: opacity 0.45s ease, translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.said b { display: block; margin-bottom: 6px; color: var(--ink); font: 700 clamp(22px, 2.2vw, 30px)/1.1 var(--display); letter-spacing: -0.02em; }
+.hero[data-shown="1"] .said li:nth-child(1), .hero[data-shown="2"] .said li:nth-child(2),
+.hero[data-shown="3"] .said li:nth-child(3), .hero[data-shown="4"] .said li:nth-child(4) { opacity: 1; translate: 0 0; }
 .hero-text { max-width: 980px; text-shadow: 0 1px 2px rgba(7, 9, 13, 0.35), 0 4px 28px rgba(7, 9, 13, 0.55); }
 .hero-text .button { text-shadow: none; }
 .hero h1 em { text-shadow: none; filter: drop-shadow(0 4px 22px rgba(7, 9, 13, 0.6)); }
@@ -128,7 +165,7 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 .hero .lede { color: #d5d7de; max-width: 640px; margin-bottom: 34px; }
 .hero-foot { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-top: clamp(40px, 7vh, 80px); }
-.readout, .chip {
+.readout, .chip, .rail, .said li {
   background: rgba(16, 18, 24, 0.66);
   -webkit-backdrop-filter: saturate(170%) blur(18px);
   backdrop-filter: saturate(170%) blur(18px);
@@ -136,12 +173,17 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 .readout { margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.4; color: var(--ink-2); max-width: 360px; }
 .readout b { display: block; color: var(--ink); font: 600 14px/1.3 var(--display); }
+/* The hour the film shows, beside what it shows. */
+.hero.live .clock {
+  display: block; float: left; margin: 1px 14px 0 0; padding-right: 14px; border-right: 0.5px solid var(--hair);
+  font: 600 28px/1.25 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: var(--ink);
+}
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 14px/1 var(--display); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .chip:hover { background: rgba(40, 44, 54, 0.8); }
 #turn-toggle:focus-visible + .chip { outline: 2px solid var(--link); outline-offset: 3px; }
-/* The switch pauses the turn; it shows once there is a live map to pause. */
+/* The switch pauses the film and plays it again; it shows once there is a film to play. */
 .hero-foot .chip { opacity: 0; visibility: hidden; transition: opacity 0.9s, visibility 0.9s; }
-/* Until the map is live there is nothing to pause: no stop for the keyboard. */
+/* Until then there is nothing to pause: no stop for the keyboard. */
 .hero:not(.live) #turn-toggle { display: none; }
 .hero.live .hero-foot .chip { opacity: 1; visibility: visible; }
 .say-play { display: none; }
@@ -159,7 +201,7 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .activities i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
 
 /* ---------- Sections ---------- */
-.section { max-width: var(--max); margin: 0 auto; padding: clamp(84px, 11vw, 168px) var(--pad) 0; }
+.section { max-width: var(--max); margin: 0 auto; padding: clamp(72px, 9vw, 140px) var(--pad) 0; }
 .head { max-width: 900px; margin-bottom: clamp(36px, 5vw, 64px); }
 .shot { margin: 0; }
 .shot picture, .shot video {
@@ -168,22 +210,13 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 .shot video { aspect-ratio: 16 / 9; object-fit: cover; }
 .shot img { display: block; width: 100%; height: auto; }
-/* A film the scroll plays (about-page.ts): it holds still in view while its block scrolls by. */
-.scrub.on { height: 260vh; }
-/* Held, the whole film fits under the header: on a short screen it narrows rather than run past the fold. */
-.scrub.on > .shot { position: sticky; top: max(76px, 10vh); max-width: calc((100svh - max(76px, 10vh) - 16px) * 16 / 9); margin-inline: auto; }
 .clock { display: none; }
-.scrub.on .clock {
-  display: block; position: absolute; top: 14px; right: 14px; padding: 8px 14px; border-radius: 999px;
-  font: 600 clamp(15px, 1.6vw, 20px)/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
-  color: var(--ink); background: rgba(16, 18, 24, 0.66); border: 0.5px solid rgba(255, 255, 255, 0.12);
-  -webkit-backdrop-filter: saturate(170%) blur(18px); backdrop-filter: saturate(170%) blur(18px);
-}
 .shot figcaption { margin-top: 14px; max-width: 780px; font-size: 15px; line-height: 1.5; color: var(--ink-3); }
 .shot figcaption b { color: var(--ink); font: 600 15px var(--display); margin-right: 6px; }
-.shot + .shot, .facts + .shot, .pair + .shot, .pair + .scrub, .shot + .pair, .numbers + .shot, .own + .shot { margin-top: clamp(40px, 5vw, 64px); }
+.shot + .shot, .facts + .shot, .pair + .shot, .shot + .pair, .numbers + .pair, .numbers + .shot, .own + .shot { margin-top: clamp(40px, 5vw, 64px); }
 .maps .shot figcaption { margin-inline: auto; text-align: center; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 2.4vw, 32px); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 2.4vw, 32px); align-items: start; }
+.pair > .shot { margin-top: 0; }
 
 .facts { list-style: none; padding: 0; margin: clamp(48px, 6vw, 72px) 0 0; display: grid; gap: 36px 44px; }
 .facts.three { grid-template-columns: repeat(3, 1fr); }
@@ -210,6 +243,59 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 }
 .steps b { color: var(--ink); font-family: var(--display); font-weight: 600; }
 
+/* ---------- The statement: the day the page follows, lit word by word as it crosses the screen ---------- */
+.statement { max-width: 1180px; margin: 0 auto; padding: clamp(110px, 15vw, 220px) var(--pad) clamp(20px, 4vw, 60px); }
+.statement p { margin: 0; font: 600 clamp(30px, 4.2vw, 60px)/1.14 var(--display); letter-spacing: -0.03em; text-wrap: pretty; }
+.statement p.lit span { opacity: clamp(0.16, calc(var(--p, 1) * (var(--n) + 5) - var(--k)), 1); transition: opacity 0.25s linear; }
+
+/* ---------- The fly-over: a stage that opens to the full width and stays while its beats go by ---------- */
+.pin-head { padding-bottom: 0; }
+.stage { position: relative; max-width: min(1600px, 100vw - 2 * clamp(12px, 2.4vw, 40px)); margin: 0 auto; }
+.stage video {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 18px; background: #141720;
+  box-shadow: 0 50px 90px -50px rgba(0, 0, 0, 0.95), 0 0 0 0.5px rgba(255, 255, 255, 0.13);
+}
+.beats { list-style: none; counter-reset: beat; margin: clamp(32px, 4vw, 48px) auto 0; padding: 0 var(--pad); max-width: var(--max); display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 44px; }
+.beats li { counter-increment: beat; }
+.beats li::before { content: counter(beat, decimal-leading-zero); display: block; margin-bottom: 10px; color: var(--link); font: 700 13px/1 var(--display); letter-spacing: 0.14em; }
+.beats h3 { margin: 0 0 8px; font-size: clamp(19px, 1.7vw, 24px); font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; }
+.beats p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.55; }
+.stage-caption { margin: 18px auto 0; padding: 0 var(--pad); max-width: var(--max); color: var(--ink-3); font-size: 15px; }
+/* With the script, on a wide screen and motion welcome: the stage stays on screen while the track goes by. */
+@media (min-width: 761px) {
+  .pin.pinned .track { height: 240svh; margin-top: clamp(24px, 3vw, 40px); }
+  .pin.pinned .stage {
+    position: sticky; top: 0; height: 100svh; max-width: none; overflow: hidden; background: var(--bg-deep);
+    clip-path: inset(calc((1 - var(--open, 1)) * 9%) calc((1 - var(--open, 1)) * 7%) round calc((1 - var(--open, 1)) * 40px + 0px));
+  }
+  .pin.pinned .stage video { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  .pin.pinned .stage::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(7, 9, 13, 0.55), rgba(7, 9, 13, 0) 16%);
+  }
+  .pin.pinned .beats { position: absolute; z-index: 1; left: var(--pad); bottom: clamp(40px, 8svh, 90px); width: min(460px, 40vw); margin: 0; padding: 22px 26px 24px; border-radius: 22px; display: grid; grid-template-columns: 1fr; background: rgba(16, 18, 24, 0.62); -webkit-backdrop-filter: saturate(170%) blur(18px); backdrop-filter: saturate(170%) blur(18px); border: 0.5px solid rgba(255, 255, 255, 0.12); }
+  .pin.pinned .beats li { grid-area: 1 / 1; opacity: 0; translate: 0 18px; transition: opacity 0.6s ease, translate 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .pin.pinned .stage[data-beat="0"] li:nth-child(1), .pin.pinned .stage[data-beat="1"] li:nth-child(2), .pin.pinned .stage[data-beat="2"] li:nth-child(3) { opacity: 1; translate: 0 0; }
+  .pin.pinned .beats h3 { font-size: clamp(24px, 2.2vw, 32px); line-height: 1.1; letter-spacing: -0.025em; }
+  .pin.pinned .beats p { font-size: 16px; color: #d5d7de; }
+  .pin.pinned .stage-caption { position: absolute; z-index: 1; right: var(--pad); bottom: clamp(40px, 8svh, 90px); max-width: 420px; margin: 0; padding: 9px 16px; border-radius: 14px; font-size: 13px; color: var(--ink-2); background: rgba(16, 18, 24, 0.62); -webkit-backdrop-filter: saturate(170%) blur(18px); backdrop-filter: saturate(170%) blur(18px); border: 0.5px solid rgba(255, 255, 255, 0.12); }
+}
+
+/* ---------- The iPhone app's waiting list ---------- */
+.waitlist { margin-top: 36px; padding: clamp(18px, 2vw, 24px); border-radius: 18px; background: var(--card); border: 0.5px solid var(--hair); }
+.waitlist label { display: block; margin-bottom: 14px; font: 600 17px/1.35 var(--display); }
+.waitlist-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.waitlist input {
+  flex: 1 1 200px; min-height: 48px; padding: 0 18px; border-radius: 999px; font: inherit; color: var(--ink);
+  background: rgba(255, 255, 255, 0.06); border: 0.5px solid rgba(255, 255, 255, 0.22);
+}
+.waitlist input::placeholder { color: var(--ink-3); }
+.waitlist input:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.waitlist-said { margin: 12px 0 0; color: var(--ink-2); font-size: 15px; }
+.waitlist-said:empty { display: none; }
+.waitlist.sent label, .waitlist.sent .waitlist-row { display: none; }
+.waitlist.sent .waitlist-said { margin: 0; color: var(--ink); font: 600 17px/1.4 var(--display); }
+
 /* ---------- The map cards: folded sheets, fanned like a hand of cards ---------- */
 .maps {
   max-width: none;
@@ -220,7 +306,7 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
     radial-gradient(40% 30% at 50% 80%, rgba(185, 211, 238, 0.06), transparent 70%),
     var(--bg-deep);
   border-block: 0.5px solid var(--hair);
-  margin-top: clamp(84px, 11vw, 168px);
+  margin-top: clamp(72px, 9vw, 140px);
 }
 .maps .head { margin-inline: auto; text-align: center; }
 .maps .eyebrow { justify-content: center; }
@@ -228,13 +314,14 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .hand-title { margin: 0; text-align: center; font: 600 13px/1.2 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
 .hand { list-style: none; margin: 0; padding: 34px 0 64px; display: flex; justify-content: center; }
 .hand li {
-  --w: clamp(190px, 18.5vw, 252px);
+  --w: clamp(150px, 14.6vw, 210px);
   position: relative; z-index: 1; flex: none; width: var(--w); margin-inline: calc(var(--w) * -0.025);
   transform: translateY(calc(var(--i) * var(--i) * 9px)) rotate(calc(var(--i) * 3.4deg));
   transform-origin: 50% 110%;
   transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.hand li:hover, .hand li:focus-within { z-index: 4; transform: translateY(-16px) rotate(0deg) scale(1.08); }
+/* Picked up, a sheet lifts and straightens; no scaling, which would blur the print. */
+.hand li:hover, .hand li:focus-within { z-index: 4; transform: translateY(-22px) rotate(0deg); }
 .hand a {
   display: block; padding: 8px 8px 0; border-radius: 4px; border-top: 5px solid var(--c);
   background: #f7f5ef; color: #1b1d22; text-decoration: none;
@@ -264,6 +351,7 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .label > span { font-size: 12px; line-height: 1.4; color: #44474f; }
 .label .credit { color: #5c5f68; }
 
+.hand-more { margin: -28px auto 0; max-width: 640px; text-align: center; color: var(--ink-3); font-size: 15px; }
 .own { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 64px); align-items: center; padding-top: 24px; }
 .own h3 { font-size: clamp(26px, 2.6vw, 36px); line-height: 1.1; letter-spacing: -0.025em; margin: 0 0 14px; }
 .own p { color: var(--ink-2); margin: 0; }
@@ -302,17 +390,27 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .credits td:last-child { color: var(--ink-3); width: 30%; }
 
 /* ---------- Beta ---------- */
-.beta { padding-bottom: clamp(84px, 11vw, 160px); }
 .beta .actions { margin-top: 30px; }
-.roadmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
-.roadmap section { padding: 16px; border-radius: 18px; background: var(--card); border: 0.5px solid var(--hair); }
-.roadmap h3 { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; font: 600 13px/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
-.roadmap h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--accent)); }
-.roadmap section:nth-child(2) { --dot: var(--ice); }
-.roadmap section:nth-child(3) { --dot: var(--ink-3); }
-.roadmap ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.roadmap li { padding: 11px 12px; border-radius: 11px; background: rgba(255, 255, 255, 0.06); font-size: 15px; line-height: 1.35; }
-.roadmap .footnote { grid-column: 1 / -1; margin: 6px 2px 0; font-size: 13px; color: var(--ink-3); }
+
+/* ---------- Credits and legal, folded ---------- */
+.fine-print { padding-bottom: clamp(72px, 9vw, 140px); display: grid; gap: 12px; }
+.fold { border-radius: 18px; background: var(--card); border: 0.5px solid var(--hair); }
+.fold summary {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 16px; padding: 22px clamp(18px, 3vw, 32px);
+  cursor: pointer; list-style: none;
+}
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after {
+  content: ""; grid-column: 2; grid-row: 1 / span 2; width: 12px; height: 12px; margin-right: 4px;
+  border: solid var(--ink-2); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -3px; transition: rotate 0.3s;
+}
+.fold[open] summary::after { rotate: 225deg; translate: 0 3px; }
+.fold summary .eyebrow { grid-column: 1; }
+.fold summary h2 { grid-column: 1; margin: 8px 0 0; font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -0.02em; line-height: 1.15; }
+.fold > :not(summary) { margin-inline: clamp(18px, 3vw, 32px); }
+.fold > .lede { margin-bottom: 24px; font-size: 17px; }
+.fold > :last-child { margin-bottom: 28px; }
+.fold .contour { display: none; }
 
 /* ---------- Footer ---------- */
 .foot { border-top: 0.5px solid var(--hair); background: var(--bg-deep); padding: clamp(56px, 8vw, 96px) var(--pad) 40px; }
@@ -342,9 +440,9 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 @media (max-width: 900px) {
   .split, .split.reverse { grid-template-columns: 1fr; }
   .pair { grid-template-columns: 1fr; }
+  .beats { grid-template-columns: 1fr; }
   .facts.three { grid-template-columns: 1fr; }
   .numbers { grid-template-columns: repeat(2, 1fr); row-gap: 30px; }
-  .roadmap { grid-template-columns: 1fr; }
   .phones { max-width: 620px; }
 }
 /* On a phone a hand of maps becomes a row to swipe through, each sheet a little askew. */
@@ -364,7 +462,11 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
   /* No room beside the logo and the button: the other language waits in the footer. */
   .top .lang { display: none; }
   .top .button { margin-left: auto; }
-  .hero { padding-bottom: 22px; }
+  .hero-stage { padding-bottom: 22px; }
+  .hero.layered .rail { top: 76px; left: var(--pad); flex-direction: row; overflow-x: auto; scrollbar-width: none; padding: 5px; }
+  .rail li { padding: 7px 9px; white-space: nowrap; font-size: 12.5px; }
+  .rail li::before { display: none; }
+  .hero.layered .said { bottom: 84px; }
   .hero-media::after { background: linear-gradient(180deg, rgba(11, 13, 18, 0.55) 0%, rgba(11, 13, 18, 0.1) 16%, rgba(11, 13, 18, 0.72) 42%, rgba(11, 13, 18, 0.9) 70%, var(--bg) 100%); }
   .hero .lede { font-size: 17px; }
   .hero-foot .readout { display: none; }
@@ -381,8 +483,23 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
   .credits th, .credits td { padding: 0; border: 0; width: auto !important; }
 }
 /* ---------- Coming into view (about-page.ts adds the classes; without it nothing is hidden) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* The hero's words rise in once, one after the other, while the map behind them loads. */
+  .hero-text > * { animation: rise 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .hero-text > :nth-child(2) { animation-delay: 0.08s; }
+  .hero-text > :nth-child(3) { animation-delay: 0.16s; }
+  .hero-text > :nth-child(4) { animation-delay: 0.24s; }
+  @keyframes rise { from { opacity: 0; translate: 0 18px; } }
+  /* Run by the scroll itself where the browser can: the hero's film draws back into a card as it is left, and each
+     picture tilts up into place as it comes in, like a print lifted off the table. */
+  @supports (animation-timeline: view()) {
+    .section .shot picture { transform-origin: 50% 100%; animation: tilt-in linear both; animation-timeline: view(); animation-range: entry 0% cover 32%; }
+    @keyframes tilt-in { from { transform: perspective(1400px) rotateX(16deg) translateY(56px) scale(0.94); opacity: 0.3; } }
+  }
+}
 .reveal { opacity: 0; translate: 0 24px; transition: opacity 1.1s cubic-bezier(0.2, 0.7, 0.2, 1), translate 1.1s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .reveal.in { opacity: 1; translate: 0 0; }
+.phone.reveal { transition-delay: calc(var(--n, 0) * 140ms); }
 /* A contour line under each title, traced as the title comes in. */
 .contour { display: block; width: min(220px, 60%); height: 14px; margin: 16px 0 0; overflow: visible; }
 .maps .head .contour { margin-inline: auto; }
@@ -401,9 +518,12 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .deal:not(.in) li { opacity: 0; translate: 0 60px; rotate: calc(var(--i) * 9deg); }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }
-  .hand li, .print::after, .button { transition: none; }
+  .print::after, .button, .fold summary::after { transition: none; }
+  /* A sheet picked up still eases into place: a short move the reader asked for, not one that snaps. */
+  .hand li { transition: transform 0.25s ease; }
   /* Fades only. */
-  .reveal, .deal:not(.in) li { translate: none; rotate: none; }
-  .deal li { transition: opacity 0.9s ease; }
+  .reveal, .deal:not(.in) li, .said li { translate: none; rotate: none; }
+  .hero-text { translate: none; }
+  .deal li { transition: opacity 0.9s ease, transform 0.25s ease; }
   .contour path { transition: none; stroke-dashoffset: 0; }
 }
