@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  pointGap,
+  steepStretches,
   clearBeyond,
   clearBlankTile,
   clearWhitePixels,
@@ -677,4 +679,37 @@ test('passage_hours_reach_the_whole_lines_time_and_count_no_climb_in_a_flat_wigg
     hours.every((h, i) => i === 0 || h >= hours[i - 1]!),
     'time only goes forward',
   );
+});
+
+test('a couloir reads as its steep run: mean slope over its length, and its steepest', () => {
+  // 20 m steps: flat approach, 8 samples at 45-55 degrees, a short 35 degree step after a flat gap.
+  const slopes = [10, 12, 45, 50, 55, 52, 48, 46, 47, 45, 15, 10, 10, 35, 36, 10];
+  const samples = slopes.map((slope, i) => ({ d: i * 20, slope, part: 0 }));
+  const [couloir, step] = steepStretches(samples, 30);
+  assert.ok(couloir && step);
+  assert.equal(couloir.length, 160);
+  assert.equal(couloir.max, 55);
+  assert.equal(Math.round(couloir.mean), 49);
+  assert.equal(step.length, 40);
+  assert.deepEqual(steepStretches(samples, 60), []);
+});
+
+test('steep runs never join across two parts of a line', () => {
+  const samples = [
+    { d: 0, slope: 40, part: 0 },
+    { d: 10, slope: 40, part: 1 },
+  ];
+  assert.equal(steepStretches(samples, 30, { max: 5 }).length, 2);
+});
+
+test('a line drawn in a few clicks has its points hundreds of metres apart, a GPS track tens', () => {
+  const sketch: [number, number][] = [
+    [6.95, 45.93],
+    [6.955, 45.935],
+    [6.96, 45.94],
+  ];
+  const track: [number, number][] = Array.from({ length: 50 }, (_, i) => [6.95 + i * 0.0002, 45.93 + i * 0.0002]);
+  assert.ok(pointGap([sketch]) > 600);
+  assert.ok(pointGap([track]) < 30);
+  assert.equal(pointGap([[[6.95, 45.93]]]), 0);
 });

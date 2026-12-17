@@ -2,6 +2,7 @@
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
 use crate::anthropic::{self, Ask, Model};
 use crate::geo::{Bbox, Point};
+use crate::page;
 use crate::store::{Kind, Line};
 use crate::{
     assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, webcams,
@@ -11,7 +12,7 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -58,6 +59,8 @@ struct App {
     model: Option<Arc<anthropic::Client>>,
     /// Windy's webcams key; None leaves them out.
     windy: Option<Arc<str>>,
+    /// The web app's files.
+    web: Arc<std::path::Path>,
 }
 
 pub async fn serve(
@@ -91,6 +94,7 @@ pub async fn serve(
         owner: owner.map(Arc::from),
         model: model.map(Arc::new),
         windy: windy.map(Arc::from),
+        web: Arc::from(web),
     };
     // What waits for the model: its answer takes 5 to 40 s, past the patience the other routes are given.
     let slow = Router::new()
@@ -137,6 +141,8 @@ pub async fn serve(
         .route("/api/latest", get(latest))
         .route("/api/webcams", get(webcams_in_view))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
+        .route("/", get(home))
+        .route("/sitemap.xml", get(sitemap))
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
         .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
         .merge(slow)
@@ -801,6 +807,60 @@ async fn borrow_line(
 
 /// One document with its full line, plus what only the source has right now: description, photos, the
 /// latest outings on a route.
+#[derive(Deserialize)]
+struct HomeQuery {
+    doc: Option<String>,
+}
+
+/// The app's page. An itinerary's link (`/?doc=c2c/route/42`) gets that itinerary in its head (page.rs); a link
+/// to nothing known, or a query the app reads itself, gets the page as it is.
+async fn home(
+    State(app): State<App>,
+    q: Result<axum::extract::Query<HomeQuery>, QueryRejection>,
+) -> Response {
+    let Ok(html) = tokio::fs::read_to_string(app.web.join("index.html")).await else {
+        return not_found().into_response();
+    };
+    let wanted = q.ok().and_then(|q| q.0.doc).and_then(|d| {
+        let mut parts = d.splitn(3, '/');
+        let source = parts.next()?.to_owned();
+        let kind = Kind::parse(parts.next()?)?;
+        Some((source, kind, parts.next()?.parse::<i64>().ok()?))
+    });
+    let Some((source, kind, id)) = wanted else { return Html(html).into_response() };
+    match store::doc(&app.pool, &source, kind, id).await {
+        Ok(Some((doc, _))) => Html(page::with_doc(&html, &doc, &page::doc_url(&source, kind.as_str(), id))),
+        Ok(None) => Html(html),
+        Err(e) => {
+            error!(error = %e, "an itinerary's page head");
+            Html(html)
+        }
+    }
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct SitemapQuery {
+    page: Option<i64>,
+}
+
+/// The sitemaps' index, or with `?page=` one of the sitemaps it lists: every route, for search engines.
+async fn sitemap(State(app): State<App>, Query(q): Query<SitemapQuery>) -> Result<Response, ApiError> {
+    let body = match q.page {
+        None => page::sitemap_index(store::route_count(&app.pool).await?),
+        Some(p @ 1..=1000) => {
+            let routes =
+                store::routes_page(&app.pool, (p - 1) * page::PER_SITEMAP, page::PER_SITEMAP).await?;
+            if routes.is_empty() && p > 1 {
+                return Err(not_found());
+            }
+            page::sitemap(&routes, p == 1)
+        }
+        Some(_) => return Err(bad("page")),
+    };
+    Ok(([(header::CONTENT_TYPE, "application/xml; charset=utf-8")], body).into_response())
+}
+
 async fn doc(
     State(app): State<App>,
     Path((source, kind, id)): Path<(String, String, i64)>,
@@ -834,6 +894,9 @@ async fn doc(
             };
         }
         doc["recent_outings"] = outings.as_ref().map_or(Value::Null, c2c::recent_outings);
+        if let Some(page) = &outings {
+            doc["months"] = json!({ "counts": c2c::outing_months(page), "total": c2c::total(page) });
+        }
         if doc["line"].is_null() && !stored_track(&app, &source, kind, id, &mut doc).await {
             borrow_line(&app, kind, id, &mut doc, live.as_ref(), outings).await;
         }
@@ -856,6 +919,13 @@ async fn doc(
     if kind == Kind::Route && doc["recent_outings"].as_array().is_none_or(Vec::is_empty) {
         let held = logged(store::outings_on(&app.pool, &source, id, 8).await, "outings on a route");
         doc["recent_outings"] = held.unwrap_or(Value::Null);
+    }
+    if kind == Kind::Route
+        && doc["months"].is_null()
+        && let Some(counts) = logged(store::outing_months(&app.pool, &source, id).await, "outings by month")
+    {
+        let total: i64 = counts.iter().sum();
+        doc["months"] = json!({ "counts": counts, "total": total });
     }
     doc["has_line"] = Value::Bool(!doc["line"].is_null());
     doc["parking"] = parking(&app, &trailheads, &doc["line"]).await;
@@ -1201,7 +1271,7 @@ fn gpx(card: &Value, parts: &[Vec<Point>]) -> String {
 }
 
 /// Text as XML holds it, between tags or inside a double-quoted attribute.
-fn xml(text: &str) -> String {
+pub(crate) fn xml(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
@@ -2033,6 +2103,7 @@ mod tests {
             owner: Some(Arc::from(token.as_str())),
             model: None,
             windy: None,
+            web: Arc::from(std::path::Path::new("../web")),
         };
         let refused = |app: &App, h: &HeaderMap| owner(app, h).err().map(|ApiError(status, _)| status);
         let by_cookie = headers(&[("cookie", &format!("lang=fr; versant_owner={token}"))]);

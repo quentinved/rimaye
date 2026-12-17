@@ -337,6 +337,7 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   // On a phone the open filters are the whole sheet, and their button is Explore's alone.
   if (next !== 'explore' && onPhone()) filters.close();
   if (view === 'detail' && !keepSelection) catalog.close();
+  if ((next === 'detail') !== (view === 'detail')) makeWay(next === 'detail');
   // A place stays pinned while one of its itineraries is open: Back returns to it.
   if (next !== 'place' && next !== 'detail') {
     places.close();
@@ -691,9 +692,22 @@ map.on('mouseout', () => {
 // Which map cards someone folded, kept across visits: once the colours are learned, the map stays clear.
 const FOLDED = 'versant.folded';
 const folded = new Set(readStored<string[]>(FOLDED, []));
+// The cards folded for an open line, given back as they were when it closes; folding them is not the person's choice.
+const madeWay = new Set<HTMLDetailsElement>();
+function makeWay(on: boolean): void {
+  for (const card of $$<HTMLDetailsElement>('.tray details[id]')) {
+    if (on && card.open && !card.hidden) {
+      madeWay.add(card);
+      card.open = false;
+    } else if (!on && madeWay.has(card)) card.open = true;
+  }
+  if (!on) madeWay.clear();
+}
 for (const card of $$<HTMLDetailsElement>('.tray details[id]')) {
   card.open = !folded.has(card.id);
   card.addEventListener('toggle', () => {
+    if (!card.open && madeWay.has(card)) return;
+    madeWay.delete(card);
     if (card.open) folded.delete(card.id);
     else folded.add(card.id);
     writeStored(FOLDED, [...folded]);
