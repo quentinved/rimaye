@@ -43,7 +43,7 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   assistant. The admin page makes a code for someone, shown once as a link to send, and takes it back; the
   server keeps only the code's hash and what was spent under each this month. The link's code is traded for a
   cookie the page's scripts cannot read.
-- An open route folds the map's cards (Lines, Huts, Line colours) out of its way, and opens them again when it
+- An open route folds the map's cards (Lines, Huts, Line colours, Parapente) out of its way, and opens them again when it
   closes.
 - **Parapente, a tool of its own on the map**: a Parapente button in the dock, beside Huts, turns paragliding on
   and off; its switch in the Lines menu is gone. It opens a card like the others, half as wide as the old wind bar:

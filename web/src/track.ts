@@ -332,9 +332,13 @@ const SKETCH_GAP = 150;
 
 /** What the line drawn for `doc` is, or null when it has none. A track or topo line drawn in a few clicks is a sketch:
  *  it gives the way, not where to put one's feet. */
-export function lineKind(doc: { kind: string } & Pick<Partial<DocDetail>, 'line' | 'line_from'>): LineKind | null {
+export function lineKind(
+  doc: { kind: string } & Pick<Partial<DocDetail>, 'line' | 'line_from' | 'source'>,
+): LineKind | null {
   const parts = trackParts(doc.line);
   if (!parts.length) return null;
-  if (pointGap(parts) > SKETCH_GAP) return 'sketch';
+  // Drawn by cartographers: few points on a straight stretch is the simplification, not a sketch.
+  const mapped = doc.source === 'swisstopo' || doc.source === 'skitourenguru';
+  if (!mapped && pointGap(parts) > SKETCH_GAP) return 'sketch';
   return (doc.line_from ? doc.line_from.kind : doc.kind) === 'outing' ? 'track' : 'topo';
 }

@@ -544,7 +544,7 @@ document.addEventListener('click', (e) => {
   if (!id) return;
   if (id === 'fly' || id === 'all') {
     setSports(null);
-    if (id === 'fly') navigate('fly');
+    if (id === 'fly') startFlying();
     return;
   }
   if (!CHIPS[prefs.season].some((c) => c.id === id)) setSeason(otherSeason());
