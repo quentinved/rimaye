@@ -12,6 +12,7 @@ import { FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
 import type { Bounds } from './sites/aerial.ts';
 import { DEM_URL } from './sites/mapterhorn.ts';
 import { KEPT } from './sites/phone.ts';
+import { featureId } from './ui.ts';
 
 export interface Tile {
   z: number;
@@ -253,8 +254,7 @@ function matches(r: PackRoute, q: URLSearchParams, bbox: Bounds | null): boolean
   );
 }
 
-/** The route as `/api/map` draws it: a point zoomed out, its line closer in. Skitour's ids are offset, as on the
- *  server: both sources count from 1. */
+/** The route as `/api/map` draws it: a point zoomed out, its line closer in, with the server's feature id. */
 function feature(r: PackRoute, lines: boolean): Json {
   const { card } = r;
   const point = { type: 'Point', coordinates: [num(card.lon) ?? 0, num(card.lat) ?? 0] };
@@ -262,7 +262,7 @@ function feature(r: PackRoute, lines: boolean): Json {
   const field = (k: string): unknown => card[k] ?? null;
   return {
     type: 'Feature',
-    id: (num(card.id) ?? 0) + (card.source === 'c2c' ? 0 : 2_000_000_000),
+    id: featureId({ source: String(card.source), kind: 'route', id: num(card.id) ?? 0 }),
     geometry,
     properties: {
       source: field('source'),

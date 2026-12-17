@@ -181,11 +181,18 @@ function source(
 }
 
 /** A list read again weekly: its `step` in the hourly run failing, or its last reading (`at`) over a week old. */
-function weekly(name: string, step: string, cron: Run | undefined, at: string | undefined, now: number): Check {
+function weekly(
+  name: string,
+  step: string,
+  cron: Run | undefined,
+  at: string | undefined,
+  now: number,
+  late = WEEKLY_LATE,
+): Check {
   const s = cron?.steps.find((x) => x.step === step);
   if (s?.error) return { name, status: 'failed', detail: `The hourly ${step} step failed: ${s.error}` };
   if (!at) return { name, status: 'unknown', detail: 'Not read yet' };
-  return { name, status: now - Date.parse(at) > WEEKLY_LATE ? 'late' : 'ok', detail: `Last read ${ago(at, now)}` };
+  return { name, status: now - Date.parse(at) > late ? 'late' : 'ok', detail: `Last read ${ago(at, now)}` };
 }
 
 /** Whether the sync keeps each source fresh, from the last runs it recorded and the newest documents stored. */
@@ -202,6 +209,8 @@ export function checks(a: Admin, now: number): Check[] {
     source('Skitour', 'skitour', cron, stored('skitour'), SKITOUR_LATE, now),
     weekly('Mountain index', 'waypoints', cron, at('c2c.waypoint.list_done'), now),
     weekly('ClimbingAway list', 'climbingaway', cron, at('climbingaway.index'), now),
+    weekly('Skitourenguru routes', 'skitourenguru', cron, at('skitourenguru.done'), now),
+    weekly('swisstopo × SAC routes', 'swisstopo', cron, at('swisstopo.done'), now, 32 * DAY),
     {
       name: 'Database',
       status: 'ok',
@@ -239,6 +248,8 @@ const SOURCES: Record<string, string | undefined> = {
   c2c: 'Camptocamp',
   skitour: 'Skitour',
   climbingaway: 'ClimbingAway',
+  swisstopo: 'swisstopo × SAC',
+  skitourenguru: 'Skitourenguru',
 };
 const sourceName = (s: string): string => SOURCES[s] ?? s;
 // The two sources of documents, in the order of the categorical palette (admin.css): colour follows the source.

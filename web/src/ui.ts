@@ -628,7 +628,18 @@ export function renderMarkdown(src: string | null | undefined): string {
 }
 
 // Where an itinerary comes from, as the source's own icon (their licences ask for visible credit).
-const SOURCES: Record<string, string | undefined> = { c2c: 'Camptocamp', skitour: 'Skitour' };
+const SOURCES: Record<string, string | undefined> = {
+  c2c: 'Camptocamp',
+  skitour: 'Skitour',
+  swisstopo: 'swisstopo',
+  skitourenguru: 'Skitourenguru',
+};
+export const siteName = (source: string): string => SOURCES[source] ?? source;
+
+// Each source counts its ids from 1: on the map they are offset as store.rs map_features does.
+const FEATURE_BASE: Record<string, number> = { c2c: 0, swisstopo: 7_000_000_000, skitourenguru: 8_000_000_000 };
+export const featureId = (d: { source: string; kind: string; id: number }): number =>
+  d.id + (FEATURE_BASE[d.source] ?? (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000));
 export function sourceBadge(source: string, label = false): string {
   const name = SOURCES[source];
   return name

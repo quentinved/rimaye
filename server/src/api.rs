@@ -141,6 +141,10 @@ pub async fn serve(
         .route("/api/latest", get(latest))
         .route("/api/webcams", get(webcams_in_view))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
+        // A GPS track of a long day: some 20,000 points.
+        .route("/api/lines", post(propose_line).layer(DefaultBodyLimit::max(1024 * 1024)))
+        .route("/api/board/lines", get(proposed_lines))
+        .route("/api/board/lines/{id}", patch(judge_line))
         .route("/", get(home))
         .route("/sitemap.xml", get(sitemap))
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
@@ -304,7 +308,7 @@ enum PhotoCategory {
     Topo,
 }
 
-const SOURCES: [&str; 2] = ["c2c", "skitour"];
+const SOURCES: [&str; 4] = ["c2c", "skitour", "swisstopo", "skitourenguru"];
 const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const STYLES: [&str; 4] = ["single", "multi", "bloc", "psicobloc"];
 const MONTHS: [&str; 12] =
@@ -402,7 +406,11 @@ impl Filters {
                 |s| store::ALPINE.contains(&s),
                 "alp_max: an alpine grade, F to ED7",
             )?,
-            src: list_of(self.src.as_deref(), &SOURCES, "src: comma-separated c2c, skitour")?,
+            src: list_of(
+                self.src.as_deref(),
+                &SOURCES,
+                "src: comma-separated c2c, skitour, swisstopo, skitourenguru",
+            )?,
             line: self.line,
         })
     }
@@ -1511,9 +1519,7 @@ impl FeedbackForm {
             return Err(bad("écris un message de 4\u{202f}000 caractères au plus"));
         }
         let email = self.email.trim();
-        let plausible = email.len() <= 254
-            && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'));
-        if !email.is_empty() && !plausible {
+        if !email.is_empty() && !plausible_email(email) {
             return Err(bad("cette adresse email n’a pas l’air juste"));
         }
         let given = |s: String| (!s.is_empty()).then_some(s);
@@ -1525,6 +1531,132 @@ impl FeedbackForm {
             agent: given(typed(agent, 300)),
         })
     }
+}
+
+fn plausible_email(email: &str) -> bool {
+    email.len() <= 254
+        && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'))
+}
+
+/// What the form for a route without a line sends: the route, the line as GeoJSON, whether it was drawn on the
+/// map or comes from a GPS file, who to credit, and their yes to the licence.
+#[derive(Deserialize)]
+struct LineForm {
+    source: String,
+    id: i64,
+    line: Value,
+    drawn: bool,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    link: String,
+    #[serde(default)]
+    note: String,
+    agreed: bool,
+}
+
+/// What a proposed line is shared under, as the form says.
+const PROPOSED_LICENSE: &str = "CC-BY-SA-4.0";
+/// A proposed line must come this close to the route's point: it is for that route.
+const PROPOSED_NEAR_M: f64 = 3000.0;
+const PROPOSED_LONGEST_M: f64 = 80_000.0;
+
+impl LineForm {
+    /// Refuses a line that is not one, too long or far from `at` (the route's point), and fields that cannot be
+    /// what they say.
+    fn checked(&self, at: Point) -> Result<store::Proposal, ApiError> {
+        if !self.agreed {
+            return Err(bad("accepte de partager ta ligne sous CC BY-SA 4.0 pour l’envoyer"));
+        }
+        let parts: Vec<Vec<Point>> = geo::parts(&self.line)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| p.len() > 1 && p.iter().all(|&(lon, lat)| lon.abs() <= 180.0 && lat.abs() <= 90.0))
+            .collect();
+        let points: usize = parts.iter().map(Vec::len).sum();
+        if parts.is_empty() || points > 20_000 {
+            return Err(bad("une ligne de 2 à 20\u{202f}000 points"));
+        }
+        let gap = |a: Point, b: Point| {
+            let (x, y) = plan::metres(a, b);
+            x.hypot(y)
+        };
+        let length: f64 = parts.iter().flat_map(|p| p.windows(2)).map(|w| gap(w[0], w[1])).sum();
+        if length > PROPOSED_LONGEST_M {
+            return Err(bad("une ligne de 80 km au plus"));
+        }
+        if !parts.iter().flatten().any(|&p| gap(at, p) <= PROPOSED_NEAR_M) {
+            return Err(bad("cette ligne passe à plus de 3 km de l’itinéraire"));
+        }
+        let email = self.email.trim();
+        if !email.is_empty() && !plausible_email(email) {
+            return Err(bad("cette adresse email n’a pas l’air juste"));
+        }
+        let shown_at = self.link.trim();
+        if !shown_at.is_empty() && (!shown_at.starts_with("https://") || shown_at.len() > 500) {
+            return Err(bad("un lien commence par https://"));
+        }
+        let (line, bbox) = geo::lonlat_line_to_geojson(&parts, geo::DETAIL_M)
+            .ok_or_else(|| bad("une ligne de 2 points au moins"))?;
+        let given = |s: String| (!s.is_empty()).then_some(s);
+        Ok(store::Proposal {
+            source: self.source.clone(),
+            route: self.id,
+            line,
+            line_lo: geo::lonlat_line_to_geojson(&parts, geo::OVERVIEW_M).map(|(g, _)| g),
+            bbox,
+            drawn: self.drawn,
+            author: given(typed(Some(&self.author), 80)),
+            email: given(email.to_owned()),
+            link: given(shown_at.to_owned()),
+            note: given(typed(Some(&self.note), 1000)),
+            license: PROPOSED_LICENSE,
+        })
+    }
+}
+
+async fn propose_line(
+    State(app): State<App>,
+    JsonBody(form): JsonBody<LineForm>,
+) -> Result<Json<Value>, ApiError> {
+    let (lon, lat, has_line) =
+        store::proposed_for(&app.pool, &form.source, form.id).await?.ok_or_else(not_found)?;
+    if has_line {
+        return Err(ApiError(StatusCode::CONFLICT, "cet itinéraire a déjà sa ligne".into()));
+    }
+    if !store::add_proposal(&app.pool, &form.checked((lon, lat))?).await? {
+        return Err(ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            "trop de lignes cette heure-ci, réessaie plus tard".into(),
+        ));
+    }
+    Ok(Json(json!({ "sent": true })))
+}
+
+async fn proposed_lines(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    Ok(Json(store::proposals(&app.pool).await?))
+}
+
+/// The owner's answer to a proposed line.
+#[derive(Deserialize)]
+struct Judged {
+    accept: bool,
+}
+
+async fn judge_line(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    JsonBody(j): JsonBody<Judged>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    if !store::judge_proposal(&app.pool, id, j.accept).await? {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "judged": true })))
 }
 
 async fn feedback(
@@ -2006,6 +2138,49 @@ mod tests {
     #[case::an_email_without_a_domain("x", "a@local")]
     fn feedback_needs_a_message_and_a_real_looking_email(#[case] message: &str, #[case] email: &str) {
         assert!(feedback(message, email).checked(None).is_err(), "{message:.9} {email} should be refused");
+    }
+
+    fn proposed(line: Value) -> LineForm {
+        LineForm {
+            source: "c2c".into(),
+            id: 1,
+            line,
+            drawn: true,
+            author: " Lise ".into(),
+            email: String::new(),
+            link: String::new(),
+            note: String::new(),
+            agreed: true,
+        }
+    }
+
+    const ROUTE: Point = (6.8652, 45.8326);
+
+    #[test]
+    fn a_proposed_line_is_kept_with_its_credit_and_licence() {
+        let p = proposed(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.8652, 45.8326]] }))
+            .checked(ROUTE)
+            .ok()
+            .unwrap();
+        assert_eq!((p.author.as_deref(), p.license, p.email), (Some("Lise"), "CC-BY-SA-4.0", None));
+        assert_eq!(p.line["type"], "LineString");
+    }
+
+    #[rstest]
+    #[case::not_agreed(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.87, 45.84]] }), false, "")]
+    #[case::one_point(json!({ "type": "LineString", "coordinates": [[6.86, 45.83]] }), true, "")]
+    #[case::not_a_line(json!({ "type": "Polygon", "coordinates": [] }), true, "")]
+    #[case::far_away(json!({ "type": "LineString", "coordinates": [[7.5, 46.0], [7.51, 46.0]] }), true, "")]
+    #[case::off_the_globe(json!({ "type": "LineString", "coordinates": [[686.0, 45.83], [6.87, 45.84]] }), true, "")]
+    #[case::too_long(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.86, 46.83]] }), true, "")]
+    #[case::link_not_web(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.87, 45.84]] }), true, "javascript:x")]
+    fn a_proposed_line_is_refused_when_it_cannot_be_the_route(
+        #[case] line: Value,
+        #[case] agreed: bool,
+        #[case] link: &str,
+    ) {
+        let form = LineForm { agreed, link: link.into(), ..proposed(line) };
+        assert!(form.checked(ROUTE).is_err());
     }
 
     fn card(lane: &str, title: &str, position: f64) -> CardForm {
