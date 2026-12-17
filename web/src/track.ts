@@ -338,7 +338,7 @@ export function lineKind(
   const parts = trackParts(doc.line);
   if (!parts.length) return null;
   // Drawn by cartographers: few points on a straight stretch is the simplification, not a sketch.
-  const mapped = doc.source === 'swisstopo' || doc.source === 'skitourenguru';
+  const mapped = doc.source === 'swisstopo' || doc.source === 'skitourenguru' || doc.source === 'geotrek';
   if (!mapped && pointGap(parts) > SKETCH_GAP) return 'sketch';
   return (doc.line_from ? doc.line_from.kind : doc.kind) === 'outing' ? 'track' : 'topo';
 }

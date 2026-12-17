@@ -1095,10 +1095,13 @@ export function createCatalog(
     swisstopo: '© swisstopo, itinéraires du CAS',
     skitourenguru: 'Itinéraire créé et tenu à jour par la Fondation Petzl, en coopération avec Skitourenguru GmbH',
   };
+  // Licence Ouverte asks for the licensor's name and the day its data was last updated.
+  const parkCredit = (doc: ShownDoc): string =>
+    `Source\u00a0: ${escapeHtml(doc.author ?? 'le parc')}${doc.ratings?.updated ? `, mise à jour ${escapeHtml(doc.ratings.updated)}` : ''}`;
   function credit(doc: ShownDoc): string {
     const who = siteName(doc.source);
     const by =
-      CREDITED[doc.source] ??
+      (doc.source === 'geotrek' ? parkCredit(doc) : CREDITED[doc.source]) ??
       (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`);
     return `<p class="credit">${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
@@ -1308,8 +1311,9 @@ export function createCatalog(
     const live = doc.live;
     const act = doc.activities?.[0];
     const outing = doc.kind === 'outing';
-    // swisstopo's routes link to the SAC's own page.
-    const site = doc.source === 'swisstopo' ? 'Portail du CAS' : siteName(doc.source);
+    // swisstopo's routes link to the SAC's own page, a park's to the park's, where its text and photos are.
+    const site =
+      doc.source === 'swisstopo' ? 'Portail du CAS' : doc.source === 'geotrek' ? 'Site du parc' : siteName(doc.source);
     const recent = (doc.recent_outings ?? [])
       .map((o) =>
         card({

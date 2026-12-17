@@ -8,7 +8,10 @@ const ALL: Chip = { id: 'all', label: 'All', acts: ['skitouring', 'snowshoeing']
 const SKI: Chip = { id: 'ski', label: 'Ski de rando', acts: ['skitouring'] };
 
 test('every source chosen is no source filter', () => {
-  assert.equal(docQuery({ ...NO_FILTERS, src: ['c2c', 'skitour', 'swisstopo', 'skitourenguru'] }, undefined).src, '');
+  assert.equal(
+    docQuery({ ...NO_FILTERS, src: ['c2c', 'skitour', 'swisstopo', 'skitourenguru', 'geotrek'] }, undefined).src,
+    '',
+  );
   assert.equal(docQuery({ ...NO_FILTERS, src: ['c2c', 'skitour'] }, undefined).src, 'c2c,skitour');
   assert.equal(docQuery({ ...NO_FILTERS, src: ['skitour'] }, undefined).src, 'skitour');
   assert.equal(docQuery({ ...NO_FILTERS, asp: ['N', 'NE'] }, undefined).asp, 'N,NE');
