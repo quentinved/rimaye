@@ -27,7 +27,7 @@ Each part of the screen has one place, taken from the map apps that do it best:
   Saved) named in a row so nobody misses them (Mapy, Apple Maps), the search, then Filters and the season on
   one row, since both change what the lists and the map show.
 - **The map's tools stand in one labelled column at the right edge** (Windy): Relief (Sun, Slope, Terrain), Photos,
-  Lines, Huts. The card a tool opens sits beside the column, at its top; the Lines menu opens there too.
+  Lines, Huts, Parapente. The card a tool opens sits beside the column, at its top; the Lines menu opens there too.
 - **Moving the map** (base map, zoom, north, where I am) is a column at the foot of the same edge (Komoot, Gaia).
 - **Time and the snow imagery** sit along the bottom of the map; the elevation profile above them.
 - On a phone the panel is a sheet, the sections a bar at its foot (at its top in the iPhone app), the tools a row

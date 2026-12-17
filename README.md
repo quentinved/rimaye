@@ -30,7 +30,7 @@ It runs at https://rimaye.quentinvedrenne.com (https://versant.quentinvedrenne.c
 - **Safety** on every itinerary and planned line: who it suits, its steep ground against today's avalanche
   bulletin, the weather, daylight, what to bring. A reading aid, never a go.
 - **Places** with their own pages: summits, huts with their beds and winter rooms, crags, where to park.
-- **Paragliding**, in the Lines menu: the forecast wind over the relief, live stations and take-off cards for paragliding.
+- **Paragliding**, a tool on the map: the forecast wind over the relief, live stations and take-off cards for paragliding.
 - **An iPhone app**: GPS recording with a line to follow, a camera peak finder, offline areas.
 
 Everything in detail: [docs/features.md](docs/features.md). Sources and their terms: [docs/data.md](docs/data.md).

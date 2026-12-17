@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 
 - **Ski the line**: "Descendre la ligne" on a ski touring route skis it down from its top, a scroll, a drag or
@@ -41,8 +43,16 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   assistant. The admin page makes a code for someone, shown once as a link to send, and takes it back; the
   server keeps only the code's hash and what was spent under each this month. The link's code is traded for a
   cookie the page's scripts cannot read.
-- An open route folds the map's cards (Lines, Huts, Line colours) out of its way, and opens them again when it
+- An open route folds the map's cards (Lines, Huts, Line colours, Parapente) out of its way, and opens them again when it
   closes.
+- **Parapente, a tool of its own on the map**: a Parapente button in the dock, beside Huts, turns paragliding on
+  and off; its switch in the Lines menu is gone. It opens a card like the others, half as wide as the old wind bar:
+  the hour first, the altitude, a chip for each thing the map draws (wind, stations, take-offs and landings, launch
+  slopes, thermals) that turns it on or off, and "Où voler autour de toi". Colour, streaks and model are under
+  Settings, and the card folds to one line that still says the hour and the wind.
+- **Where to fly, around you**: the list takes the take-offs nearest you, wherever the map is, for the day and the
+  hours you pick, and puts first the longest window the wind gives, a little less the further it is. Each says how
+  far, and from when to when.
 
 ### Fixed
 

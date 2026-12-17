@@ -8,6 +8,8 @@ import {
   windVerdict,
   nearestStation,
   daySummary,
+  aroundScore,
+  AROUND_HALF_KM,
   launchCheck,
   sunOnSlope,
   cloudBase,
@@ -307,4 +309,27 @@ test('a measured tailwind wins over a good forecast, and one source alone decide
   assert.equal(launchVerdict(null, { dir: 180, avg: 10, gust: 15 }, S).by, 'forecast');
   assert.equal(launchVerdict({ dir: 180, avg: 10, gust: 15 }, null, S).by, 'measured');
   assert.equal(launchVerdict(null, null, S).level, 'unknown');
+});
+
+test('aroundScore: hours to fly weighed against the drive', () => {
+  const day = (flyable: [number, number][], level: 'good' | 'ok' | 'bad' = flyable.length ? 'good' : 'bad') => ({
+    dir: null,
+    min: 0,
+    max: 0,
+    gust: 0,
+    flyable,
+    level,
+    label: '',
+  });
+  const six = day([[11, 16]]);
+  const three = day([[12, 14]]);
+  // Twice the hours, one half-distance further: the same.
+  assert.equal(aroundScore(six, AROUND_HALF_KM), aroundScore(three, 0));
+  // A long day a little further beats a short one next door; much further, it does not.
+  assert.ok(aroundScore(six, 15) > aroundScore(three, 0));
+  assert.ok(aroundScore(six, 120) < aroundScore(three, 0));
+  // Borderline beats unsuitable, and anything flyable beats borderline when close.
+  assert.ok(aroundScore(day([], 'ok'), 5) > aroundScore(day([], 'bad'), 0));
+  assert.ok(aroundScore(day([[13, 13]]), 20) > aroundScore(day([], 'ok'), 0));
+  assert.equal(aroundScore(null, 0), 0);
 });

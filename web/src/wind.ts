@@ -546,3 +546,17 @@ export function daySummary<T extends Wind & { h: number }>(
     label: flyable.length ? `Vent adapté ${flyable.map(([a, b]) => `${a}–${b + 1} h`).join(', ')}` : usual,
   };
 }
+
+/** Distance at which a take-off counts for half: six flyable hours 40 km away weigh as three next door. */
+export const AROUND_HALF_KM = 40;
+
+/**
+ * How high a take-off ranks among those around: its flyable hours of the day, halved every `AROUND_HALF_KM` of
+ * distance. A day that is borderline at best counts a quarter of an hour, so it stays above one that does not
+ * suit at all; 0 for those, which then go by distance.
+ */
+export function aroundScore(day: DaySummary | null, km: number): number {
+  const hours = day?.flyable.reduce((n, [a, b]) => n + b - a + 1, 0) ?? 0;
+  const worth = hours || (day?.level === 'ok' ? 0.25 : 0);
+  return worth * 0.5 ** (km / AROUND_HALF_KM);
+}
