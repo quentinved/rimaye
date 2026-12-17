@@ -22,6 +22,7 @@ mod geo;
 mod hikefly;
 mod open_meteo;
 mod osm;
+mod page;
 mod plan;
 mod season;
 mod skitour;

@@ -1,3 +1,5 @@
 User-agent: *
 Disallow: /api/
 Disallow: /admin/
+
+Sitemap: https://rimaye.quentinvedrenne.com/sitemap.xml

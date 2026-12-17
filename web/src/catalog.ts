@@ -91,6 +91,8 @@ import type {
 import { shareable } from './sites/phone.ts';
 
 const NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
+// index.html's title, which a shared itinerary's link replaces with the itinerary's.
+const PAGE_TITLE = 'Rimaye · toutes les montagnes en un seul endroit';
 const FOLDS = 'versant.page-folds';
 
 const LINE_KIND: Record<LineKind, string> = {
@@ -957,6 +959,8 @@ export function createCatalog(
   }
 
   function showSelected(doc: DocDetail, move = true): void {
+    // The tab and the history name the itinerary, as its shared link does (the server writes it in the page's head).
+    document.title = `${doc.title} · Rimaye`;
     const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
@@ -1378,6 +1382,7 @@ export function createCatalog(
   }
 
   function close(): void {
+    document.title = PAGE_TITLE;
     stopFlight?.();
     framing++;
     selected = null;

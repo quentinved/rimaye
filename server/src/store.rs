@@ -1308,6 +1308,20 @@ pub async fn doc(pool: &PgPool, source: &str, kind: Kind, id: i64) -> sqlx::Resu
     .await
 }
 
+/// How many routes the sitemaps list.
+pub async fn route_count(pool: &PgPool) -> sqlx::Result<i64> {
+    sqlx::query_scalar("SELECT count(*) FROM docs WHERE kind = 'route'").fetch_one(pool).await
+}
+
+/// A page of the routes, as (source, id), always in the same order: a sitemap's share of them.
+pub async fn routes_page(pool: &PgPool, offset: i64, limit: i64) -> sqlx::Result<Vec<(String, i64)>> {
+    sqlx::query_as("SELECT source, id FROM docs WHERE kind = 'route' ORDER BY source, id OFFSET $1 LIMIT $2")
+        .bind(offset)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+}
+
 /// The card photo of these Camptocamp documents, as (id, photo, looked up). Ids not stored are left out.
 pub async fn photos(
     pool: &PgPool,
