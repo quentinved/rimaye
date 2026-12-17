@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, axisTop, checks, perDay, size, took } from '../web/src/admin.ts';
-import type { Admin, Check, DocCount, Run } from '../web/src/admin.ts';
+import { ago, axisTop, checks, codesTable, perDay, size, took } from '../web/src/admin.ts';
+import type { AccessCode, Admin, Check, DocCount, Run } from '../web/src/admin.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
 const before = (ms: number): string => new Date(NOW - ms).toISOString();
@@ -163,4 +163,22 @@ test('a chart axis ends on a round number at or above the highest bar', () => {
   assert.equal(axisTop(120), 200);
   assert.equal(axisTop(371979), 500000);
   assert.equal(axisTop(500), 500);
+});
+
+test('an access code given can be taken back, one taken back cannot, and names are escaped', () => {
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  const code = (id: number, who: string, revoked_at: string | null): AccessCode => ({
+    id,
+    who,
+    made_at: '2026-12-16T12:00:00Z',
+    used_at: null,
+    revoked_at,
+    month_micros: 123_456,
+  });
+  const html = codesTable([code(2, '<Paul>', null), code(1, 'Léa', '2026-12-17T11:00:00Z')], now);
+  assert.match(html, /data-revoke="2"/);
+  assert.doesNotMatch(html, /data-revoke="1"/);
+  assert.match(html, /&lt;Paul&gt;/);
+  assert.match(html, /\$0\.12/);
+  assert.equal(codesTable([], now), '<p class="empty">No code given yet.</p>');
 });

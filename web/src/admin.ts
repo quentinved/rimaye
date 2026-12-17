@@ -1,6 +1,6 @@
 /** The admin page (/admin/): what each source brought, whether the sync keeps it fresh, and the database. */
 import { LANES } from './roadmap.ts';
-import { api } from './sites/versant.ts';
+import { api, owner } from './sites/versant.ts';
 import type { DocCard } from './types.ts';
 import { activityLabel, closest, escapeHtml, fmtDate, placeKind } from './ui.ts';
 
@@ -85,6 +85,16 @@ export interface Admin {
   latest: { days: DayCount[]; outings: Latest[]; routes: Latest[] };
   places: PlaceCount[];
   database: Database;
+}
+
+/** An access code to the features that read with the model, as /api/board/codes lists it. */
+export interface AccessCode {
+  id: number;
+  who: string;
+  made_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+  month_micros: number;
 }
 
 export type Status = 'ok' | 'late' | 'failed' | 'unknown';
@@ -492,6 +502,21 @@ function state(list: Database['state'], now: number): string {
 const section = (title: string, body: string, wide = false, note = ''): string =>
   `<section class="panel${wide ? ' wide' : ''}"><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ''}${body}</section>`;
 
+/** The access codes given: for whom, made, last used, what the model cost under it this month, and a button to
+ *  take it back. */
+export function codesTable(list: readonly AccessCode[], now: number): string {
+  if (!list.length) return '<p class="empty">No code given yet.</p>';
+  const rows = list
+    .map(
+      (c) => `<tr${c.revoked_at ? ' class="revoked"' : ''}><th>${escapeHtml(c.who)}</th>
+        <td>${when(c.made_at, now)}</td><td>${when(c.used_at, now)}</td>
+        <td class="num">$${(c.month_micros / 1e6).toFixed(2)}</td>
+        <td>${c.revoked_at ? `taken back ${when(c.revoked_at, now)}` : `<button type="button" class="refresh" data-revoke="${c.id}">Take back</button>`}</td></tr>`,
+    )
+    .join('');
+  return `<div class="scroll"><table><thead><tr><th>For</th><th>Made</th><th>Last used</th><th class="num">This month</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function page(a: Admin, now: number): string {
   const list = checks(a, now);
   const bad = list.filter((c) => c.status === 'late' || c.status === 'failed').length;
@@ -525,7 +550,14 @@ export function createAdmin(root: HTMLElement): void {
     </header>
     <p class="problem" role="alert" hidden></p>
     <div class="body"><p class="empty">Reading the database…</p></div>
-    <footer class="foot">Only the owner sees this page. It only reads, and counts the feedback without showing it.</footer>`;
+    <section class="panel wide codes" hidden>
+      <h2>AI access codes</h2>
+      <p class="note">A code opens the confidence reading, the sentence search and the assistant to the browser that opens its link. It is shown once: the server keeps only its hash.</p>
+      <form class="code-form"><input name="who" required maxlength="80" placeholder="For whom" aria-label="For whom" autocomplete="off"> <button class="refresh">Make a code</button></form>
+      <p class="made" role="status" hidden></p>
+      <div class="code-list"></div>
+    </section>
+    <footer class="foot">Only the owner sees this page. It reads, counts the feedback without showing it, and writes only the access codes.</footer>`;
   const body = root.querySelector<HTMLElement>('.body');
   const updated = root.querySelector<HTMLElement>('.updated');
   const problem = root.querySelector<HTMLElement>('.problem');
@@ -549,6 +581,7 @@ export function createAdmin(root: HTMLElement): void {
       }
       const a = await api<Admin>('/api/board/admin');
       body.innerHTML = page(a, Date.now());
+      await showCodes();
       updated.textContent = `Read at ${new Date(a.at).toLocaleTimeString()}`;
       problem.hidden = true;
     } catch (e) {
@@ -560,6 +593,45 @@ export function createAdmin(root: HTMLElement): void {
       root.removeAttribute('aria-busy');
     }
   };
+
+  const codes = root.querySelector<HTMLElement>('.codes');
+  const codeList = root.querySelector<HTMLElement>('.code-list');
+  const made = root.querySelector<HTMLElement>('.made');
+  const showCodes = async (): Promise<void> => {
+    if (!codes || !codeList) return;
+    codeList.innerHTML = codesTable(await api<AccessCode[]>('/api/board/codes'), Date.now());
+    codes.hidden = false;
+  };
+  root.querySelector<HTMLFormElement>('.code-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
+    const who = String(new FormData(form).get('who') ?? '').trim();
+    if (!who || !made) return;
+    owner<{ who: string; code: string }>('POST', '/api/board/codes', { who })
+      .then(async (c) => {
+        const link = `${location.origin}/#acces=${c.code}`;
+        made.innerHTML = `Link for ${escapeHtml(c.who)}, shown this once: <code>${escapeHtml(link)}</code> <button type="button" class="refresh" data-copy="${escapeHtml(link)}">Copy</button>`;
+        made.hidden = false;
+        form.reset();
+        await showCodes();
+      })
+      .catch((err: unknown) => {
+        made.textContent = `No code made: ${err instanceof Error ? err.message : String(err)}`;
+        made.hidden = false;
+      });
+  });
+  root.addEventListener('click', (e) => {
+    const copy = closest<HTMLButtonElement>(e, '[data-copy]');
+    if (copy) void navigator.clipboard.writeText(copy.dataset.copy ?? '').then(() => (copy.textContent = 'Copied'));
+    const revoke = closest<HTMLButtonElement>(e, '[data-revoke]');
+    if (revoke) {
+      revoke.disabled = true;
+      void owner('DELETE', `/api/board/codes/${revoke.dataset.revoke}`).then(
+        showCodes,
+        () => (revoke.disabled = false),
+      );
+    }
+  });
 
   button.addEventListener('click', () => void load());
   setInterval(() => {

@@ -2,6 +2,9 @@ Feature: What the language model writes is asked for once, checked and kept
   The server asks the model only what it has not kept, counts what each call cost, and gives the page only
   what it checked. Here the model is a fake that answers what each scenario gives it.
 
+  Background:
+    Given the owner gave me an access code
+
   Scenario: A sentence the search box does not read is read once, then kept
     Given the model answers:
       """
