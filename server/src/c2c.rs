@@ -1028,14 +1028,14 @@ pub fn recent_outings(page: &Value) -> Value {
 pub fn outing_months(page: &Value) -> [u32; 12] {
     let mut months = [0; 12];
     for o in listed(page) {
-        let month = o.get("date_start").and_then(Value::as_str).and_then(|d| d.get(5..7)?.parse::<usize>().ok());
+        let month =
+            o.get("date_start").and_then(Value::as_str).and_then(|d| d.get(5..7)?.parse::<usize>().ok());
         if let Some(n) = month.and_then(|m| months.get_mut(m.checked_sub(1)?)) {
             *n += 1;
         }
     }
     months
 }
-
 
 #[cfg(test)]
 mod tests {
