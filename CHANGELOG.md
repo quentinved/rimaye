@@ -7,6 +7,31 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **The planning assistant knows more of what Rimaye knows**: which itineraries were done lately around a point
+  and how, huts and their seasons, crags and their grades, the avalanche bulletin of the region the map shows,
+  and an itinerary's confidence reading of the day. It runs on Claude Opus 5.5 now. Every use of a model stops
+  for the month past $50, as it does for the day past $6.
+- **The AI features open only to a code the owner gives**: the confidence reading, the sentence search and the
+  assistant. The admin page makes a code for someone, shown once as a link to send, and takes it back; the
+  server keeps only the code's hash and what was spent under each this month. The link's code is traded for a
+  cookie the page's scripts cannot read.
+
+## [0.5.0] - 2026-12-17
+
+### Changed
+
+- **The About page tells a mountain day**: a whole July day passes over the Mont Blanc massif on the first screen,
+  and as you scroll the same mountain turns into each layer of the map, the slopes, the snow, the wind, every route,
+  edge to edge on the same view. Then the page follows a trip from the evening before: find where to go, plan it,
+  read the slope and the snow, fly over the line, take it in your pocket. The fly-over is shot in 4K on the map
+  itself and keeps the whole Vallée Blanche in sight; it stays on screen while three short lines go by. The French
+  is plain French, the iPhone app takes emails for its waiting list instead of pointing to TestFlight, and the
+  credits and the legal notice fold at the end. The page is about 18 screens long on a laptop, down from 27.
+
+## [0.4.0] - 2026-12-11
+
 ### Added
 
 - **Keep the area the 3D map shows, or the whole itinerary open on it, from the map itself** in the iPhone app:
@@ -32,13 +57,37 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   image; the webcams OpenStreetMap lists are linked only.
 - **"En ce moment" on a place's and an itinerary's page**: one row with the nearest webcams (within 10 km, those
   looking toward it and not far below it first) and the latest Camptocamp photos around it.
-
 - **Offline areas in the browser**: Hors ligne, in the Saved tab, keeps the area the map
   shows on this device, with its size told before the download, a Stop that keeps what arrived and a Resume.
   With no network the page still opens there, with its relief, IGN's and swisstopo's photos, the names and paths,
   its itineraries and huts, and the pages saved. Esri's photos and the other maps cannot be kept and stay blank, as
   in the iPhone app. Safari on an iPhone wipes a site's data after a few weeks unused unless it is on the Home
   Screen.
+
+### Changed
+
+- **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
+  Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
+  to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
+  Paragliding is an activity in the Lines menu: picked, it shows the take-offs, the wind and the stations in
+  Explore's place, as the Fly tab and the Wind button did.
+- **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
+  card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
+  difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
+
+### Fixed
+
+- **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
+  Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
+  now fetched from Camptocamp when it is not held yet.
+- **The season follows the calendar.** A season you picked held for good: someone who chose summer in July still
+  saw summer routes and photos in December. A choice now lasts until the next season begins (1 October for
+  winter, 1 April for summer); then the map turns to the calendar's season and says so, with Annuler to go back.
+
+## [0.3.0] - 2026-12-10
+
+### Added
+
 - **A project** in the Saved tab, a first version: several lines seen together on the map, numbered in the order
   you do them, each joined to the next by bike, on foot or by car, with the ascent and the kilometres of the
   whole. Press Project on an itinerary's page, or the + beside one of your own lines.
@@ -119,29 +168,6 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
-- **The planning assistant knows more of what Rimaye knows**: which itineraries were done lately around a point
-  and how, huts and their seasons, crags and their grades, the avalanche bulletin of the region the map shows,
-  and an itinerary's confidence reading of the day. It runs on Claude Opus 5.5 now. Every use of a model stops
-  for the month past $50, as it does for the day past $6.
-- **The AI features open only to a code the owner gives**: the confidence reading, the sentence search and the
-  assistant. The admin page makes a code for someone, shown once as a link to send, and takes it back; the
-  server keeps only the code's hash and what was spent under each this month. The link's code is traded for a
-  cookie the page's scripts cannot read.
-- **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
-  Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
-  to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
-  Paragliding is an activity in the Lines menu: picked, it shows the take-offs, the wind and the stations in
-  Explore's place, as the Fly tab and the Wind button did.
-- **Grades in plain words**: wherever a card shows a grade (Explore, Ideas, a place's ways up, the map's hover
-  card), its difficulty follows in a word with the dot of its colour on the map (Facile, Moyen, Difficile, Très
-  difficile). Hover or tap the grade for its scale and what it asks: "T3: a demanding path, exposed passages".
-- **The About page tells a mountain day**: a whole July day passes over the Mont Blanc massif on the first screen,
-  and as you scroll the same mountain turns into each layer of the map, the slopes, the snow, the wind, every route,
-  edge to edge on the same view. Then the page follows a trip from the evening before: find where to go, plan it,
-  read the slope and the snow, fly over the line, take it in your pocket. The fly-over is shot in 4K on the map
-  itself and keeps the whole Vallée Blanche in sight; it stays on screen while three short lines go by. The French
-  is plain French, the iPhone app takes emails for its waiting list instead of pointing to TestFlight, and the
-  credits and the legal notice fold at the end. The page is about 18 screens long on a laptop, down from 27.
 - **The colours on the map's cards are filters**: every colour of Line colours and every kind of night on the
   Huts card is lit while the map shows it. Press one and the map keeps it alone, the others dimmed; press more to
   add them, and the last one lit to bring everything back. Explore's lists follow the difficulty kept, and Nearest
@@ -206,12 +232,6 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
-- **An outing posted in the last hour opens.** A route's page lists its latest outings straight from
-  Camptocamp, but opening one read only what the last sync had kept, so the newest said "introuvable". It is
-  now fetched from Camptocamp when it is not held yet.
-- **The season follows the calendar.** A season you picked held for good: someone who chose summer in July still
-  saw summer routes and photos in December. A choice now lasts until the next season begins (1 October for
-  winter, 1 April for summer); then the map turns to the calendar's season and says so, with Annuler to go back.
 - **A line Rimaye drew from your home now points to the car parks.** Drag the start of a guessed line down to
   your door, or keep it for another activity, and it went on drawing the whole day on foot or on skis from
   there, as if no line existed. The editor now says how many documented lines go to that place and from how
