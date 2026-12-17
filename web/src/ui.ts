@@ -452,6 +452,7 @@ export const ICON = {
     '<path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M8.5 9h7M8.5 12h4.5"/>',
   ),
   trash: path('<path d="M4 7h16M9 7V4.5h6V7m-8 0 1 13h8l1-13"/>'),
+  check: path('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   filter: path('<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   help: path(
     '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><path d="M12 16.8v.1" stroke-width="2.4"/>',

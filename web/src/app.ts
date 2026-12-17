@@ -30,6 +30,7 @@ import { createIdeas } from './ideas.ts';
 import { createPlaces } from './places.ts';
 import { card, createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
+import { createMe } from './me.ts';
 import { createOfflineAreas } from './offline-areas.ts';
 import { createProject } from './project.ts';
 import { api, giveAccess, hasAccess } from './sites/versant.ts';
@@ -319,6 +320,7 @@ const catalog = createCatalog(map, {
 const saved = createSaved({
   open: (p) => void (p.kind === 'place' ? places.open({ source: p.source, id: p.id }) : catalog.open(p)),
 });
+createMe({ open: (d) => void catalog.open(d) });
 const offline = createOfflineAreas(map);
 const project = createProject(map, {
   open: (doc) => void catalog.open(doc),
