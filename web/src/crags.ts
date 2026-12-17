@@ -8,7 +8,7 @@ import type { CragFacts, MapCragFeature, MapDocFeature, MapDocProperties } from 
 
 const CLIMBING = new Set(['rock_climbing', 'mountain_climbing', 'snow_ice_mixed']);
 const ALPINE = ['F', 'PD', 'AD', 'D', 'TD', 'ED'];
-// Map feature ids of the server stay under 4e9 (api.rs offsets Skitour's by 2e9 and 3e9).
+// Apart from the server's map feature ids (store.rs offsets Skitour's by 2e9 and 3e9, the open data's by 7e9 and 8e9).
 const CRAG_ID = 4_000_000_000;
 
 /** Pictograms of the crag marker, in a 24 grid: a climber reaching up for rock, a peak for alpine routes. */
@@ -182,7 +182,7 @@ const RAIN: Record<string, string | undefined> = {
 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 // The same months as people read them.
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'janvier',
   'février',
   'mars',

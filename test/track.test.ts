@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lineLength } from '../web/src/geo.ts';
 import type { LngLat } from '../web/src/geo.ts';
-import { tidyTrack, trackParts } from '../web/src/track.ts';
+import { lineKind, tidyTrack, trackParts } from '../web/src/track.ts';
 
 const LAT = 45.9;
 const KX = 111320 * Math.cos((LAT * Math.PI) / 180);
@@ -97,4 +97,34 @@ test('a document without a line has no track, and a line is read once', () => {
   const line = { type: 'LineString' as const, coordinates: hairpins };
   assert.deepEqual(trackParts(line), [hairpins]);
   assert.equal(trackParts(line), trackParts(line));
+});
+
+test('a line says whether it was recorded, drawn for the topo, or sketched in a few clicks', () => {
+  const fine = Array.from({ length: 40 }, (_, i): LngLat => [6.95 + i * 0.0003, 45.93 + i * 0.0003]);
+  const rough: LngLat[] = [
+    [6.95, 45.93],
+    [6.96, 45.94],
+    [6.97, 45.96],
+  ];
+  const line = (coordinates: LngLat[]) => ({ type: 'LineString' as const, coordinates });
+  assert.equal(lineKind({ kind: 'outing', line: line(fine) }), 'track');
+  assert.equal(lineKind({ kind: 'route', line: line(fine) }), 'topo');
+  const borrowed = { kind: 'outing' as const, id: 1, title: '', author: null, date: null, url: '', license: '' };
+  assert.equal(lineKind({ kind: 'route', line: line(fine), line_from: borrowed }), 'track');
+  assert.equal(lineKind({ kind: 'route', line: line(rough) }), 'sketch');
+  assert.equal(lineKind({ kind: 'route', source: 'swisstopo', line: line(rough) }), 'topo');
+  assert.equal(lineKind({ kind: 'route', line: null }), null);
+  // The Couturier on Camptocamp: nine points for 1.6 km, some 300 m apart, drawn straight up the couloir.
+  const couturier: LngLat[] = [
+    [6.98574, 45.94228],
+    [6.98182, 45.94171],
+    [6.97697, 45.93927],
+    [6.97648, 45.93876],
+    [6.97592, 45.93849],
+    [6.97514, 45.93736],
+    [6.97162, 45.93649],
+    [6.97063, 45.93563],
+    [6.97039, 45.93452],
+  ];
+  assert.equal(lineKind({ kind: 'route', line: line(couturier) }), 'sketch');
 });

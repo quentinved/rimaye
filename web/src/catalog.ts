@@ -15,6 +15,8 @@ import {
   CONDITIONS,
   ICON,
   renderText,
+  featureId,
+  siteName,
   sourceBadge,
   parkingRow,
   fitPadding,
@@ -44,19 +46,24 @@ import {
   frameRelief,
   lineLength,
   resample,
+  steepStretches,
   viewBearing,
 } from './geo.ts';
+import type { Stretch } from './geo.ts';
+import { usualMonths } from './season.ts';
 import { terrainAt } from './terrain.ts';
-import { trackParts } from './track.ts';
+import { lineKind, trackParts } from './track.ts';
+import type { LineKind } from './track.ts';
 import { waysUp } from './wish.ts';
 import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
 import { api } from './sites/versant.ts';
 import { flyAlong } from './flyover.ts';
+import { skiTheLine } from './ski.ts';
 import { showBrief, terrainOf } from './safety.ts';
 import { showTrust } from './trust.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
-import { CRAG_ICON, foldCrags, withoutCragRoutes } from './crags.ts';
+import { CRAG_ICON, MONTH_NAMES, foldCrags, withoutCragRoutes } from './crags.ts';
 import type {
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
@@ -73,6 +80,7 @@ import { nowAround, nowStrip } from './webcams.ts';
 import type { Now } from './webcams.ts';
 import type { Profile, ProfileStats } from './profile.ts';
 import type { Planner, PlanPoint } from './planner.ts';
+import type { ProposedFor } from './propose.ts';
 import type { Places } from './places.ts';
 import type {
   DocCard,
@@ -86,7 +94,18 @@ import type {
 import { shareable } from './sites/phone.ts';
 
 const NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
+// index.html's title, which a shared itinerary's link replaces with the itinerary's.
+const PAGE_TITLE = 'Rimaye · toutes les montagnes en un seul endroit';
 const FOLDS = 'versant.page-folds';
+
+const LINE_KIND: Record<LineKind, string> = {
+  track: 'Trace GPS enregistrée',
+  topo: 'Tracé du topo',
+  sketch: 'Tracé sommaire, suis la description',
+};
+
+// On snow and in couloirs the slope of the ground is the grade; on a trail it says little about the way itself.
+const STEEP_GROUND = new Set(['skitouring', 'snowshoeing', 'snow_ice_mixed', 'mountain_climbing', 'ice_climbing']);
 
 /** What names a document, enough to open it: a link or a card's button carries no more. `kind` is as written
  *  there ('route' or 'outing'; the server refuses anything else). */
@@ -181,6 +200,8 @@ export interface CatalogOptions {
   wish: (q: string) => string;
   /** The search results' flying sites named like what is typed (fly.ts), or ''. */
   flyingSites: (q: string) => string;
+  /** Someone wants to draw or send the line of a route that has none. */
+  propose: (route: ProposedFor) => void;
 }
 
 /** The itinerary catalogue, as the app drives it. */
@@ -218,7 +239,7 @@ const fromMap = (p: MapDocProperties): CardDoc => ({
 
 /** Why a document draws no line on the map: a fact about what its source holds, not a fault. */
 export const noLineText = (d: { source: string; kind: string }): string => {
-  const site = d.source === 'skitour' ? 'Skitour' : 'Camptocamp';
+  const site = siteName(d.source);
   return d.kind === 'outing'
     ? `Pas de GPX pour celle-ci\u00a0: son auteur n’a pas ajouté de trace GPS sur ${site}.`
     : `Pas de GPX pour celui-ci\u00a0: personne n’a encore tracé sa ligne sur ${site}.`;
@@ -308,6 +329,7 @@ export function createCatalog(
     showPhotos,
     wish,
     flyingSites,
+    propose,
   }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
@@ -476,9 +498,6 @@ export function createCatalog(
       map.setPaintProperty(layer, prop, on ? faded : lit[layer]);
     }
   }
-  // The feature id the server gives a document on the map (store.rs map_features).
-  const featureId = (d: DocLink): number =>
-    d.source === 'c2c' ? d.id : d.id + (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000);
   function spotlight(docs: readonly DocLink[] | null): void {
     for (const id of spotlit) map.setFeatureState({ source: 'catalog', id }, { spot: false });
     spotlit = (docs ?? []).map(featureId);
@@ -943,12 +962,17 @@ export function createCatalog(
   }
 
   function showSelected(doc: DocDetail, move = true): void {
+    // The tab and the history name the itinerary, as its shared link does (the server writes it in the page's head).
+    document.title = `${doc.title} · Rimaye`;
     const parts = trackParts(doc.line);
     geojsonSource(map, 'selected').setData({
       type: 'Feature',
       // A GPS track keeps its points in the order they were walked, so the map can show which way it went
       // (selected-arrows); a line drawn by hand on Camptocamp may run either way.
-      properties: { track: doc.line_from ? doc.line_from.kind === 'outing' : doc.kind === 'outing' },
+      properties: {
+        track: doc.line_from ? doc.line_from.kind === 'outing' : doc.kind === 'outing',
+        sketch: lineKind(doc) === 'sketch',
+      },
       geometry: parts.length
         ? { type: 'MultiLineString', coordinates: parts }
         : { type: 'Point', coordinates: [doc.lon, doc.lat] },
@@ -963,7 +987,11 @@ export function createCatalog(
       profile.show(parts, { activity, title: doc.title }).then((stats) => {
         if (!stats || selected !== doc) return; // another itinerary was opened meanwhile
         // The tiles and the safety section again, now that the terrain under the line is known.
-        redraw($('#detail-stats'), statTiles(doc, stats));
+        // Runs under 50 m are a step, not a section worth naming.
+        const steep = STEEP_GROUND.has(doc.activities?.[0] ?? '')
+          ? steepStretches(profile.samples, 30).filter((r) => r.length >= 50)
+          : [];
+        redraw($('#detail-stats'), statTiles(doc, stats, steep));
         showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
       });
     } else {
@@ -1059,14 +1087,34 @@ export function createCatalog(
     }
   }
 
+  // The open data sources say how they want to be named.
+  const CREDITED: Record<string, string> = {
+    swisstopo: '© swisstopo, itinéraires du CAS',
+    skitourenguru: 'Itinéraire créé et tenu à jour par la Fondation Petzl, en coopération avec Skitourenguru GmbH',
+  };
   function credit(doc: ShownDoc): string {
-    const who = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
-    const by = doc.kind === 'outing' && doc.author ? `${escapeHtml(doc.author)} sur ${who}` : `contributeurs ${who}`;
-    return `<p class="credit">© ${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
+    const who = siteName(doc.source);
+    const by =
+      CREDITED[doc.source] ??
+      (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`);
+    return `<p class="credit">${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
 
   // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
   function lineNote(doc: OpenDoc, loading: boolean): string {
+    const by = doc.line_by;
+    if (by) {
+      const who = by.author ? `<b>${escapeHtml(by.author)}</b>` : 'un visiteur';
+      const shown = by.link
+        ? ` (<a href="${escapeHtml(by.link)}" target="_blank" rel="noopener">là où elle a été montrée</a>)`
+        : '';
+      return `<p class="note">Ligne proposée par ${who}${shown} le ${fmtDate(by.at.slice(0, 10), { year: 'always' })}, relue avant d’être montrée · ${escapeHtml(by.license.replace(/-/g, ' '))}.</p>`;
+    }
+    // A route without a line of its own: whoever went there can give it one.
+    const offer =
+      doc.kind === 'route'
+        ? '<button type="button" class="pill propose-line" data-action="propose">Proposer sa ligne</button>'
+        : '';
     const from = doc.line_from;
     if (from) {
       // One line: whose line it is, linked, with the date and licence its credit needs.
@@ -1074,11 +1122,11 @@ export function createCatalog(
         from.kind === 'route'
           ? 'la ligne de son itinéraire'
           : `la trace GPS${from.author ? ` de ${escapeHtml(from.author)}` : ' d’une sortie'}`;
-      const by = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
+      const credit = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
         .filter(Boolean)
         .map(escapeHtml)
         .join(' · ');
-      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${by ? ` (${by})` : ''}.</p>`;
+      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${credit ? ` (${credit})` : ''}.</p>${offer}`;
     }
     if (doc.line) return '';
     if (loading) return '<p class="note">Chargement de la ligne…</p>';
@@ -1089,13 +1137,13 @@ export function createCatalog(
       : doc.kind === 'route'
         ? ` ${reports} sur cet itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`
         : ` ${reports} sur son itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`;
-    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>`;
+    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>${offer}`;
   }
 
   // What an itinerary asks, at a glance, as one sheet of named rows: its difficulty and headline grade first (every
   // grade a tap away, as six in a row read as jargon), then its numbers. `stats` (profile.ts) come once the terrain
   // under the line is read.
-  function statTiles(doc: OpenDoc, stats?: ProfileStats): string {
+  function statTiles(doc: OpenDoc, stats?: ProfileStats, steep: readonly Stretch[] = []): string {
     const d = difficulty(doc.activities?.[0], doc.grade);
     const grades = gradeNames(doc.ratings);
     const headline = doc.grade || grades[0]?.[1];
@@ -1104,6 +1152,7 @@ export function createCatalog(
     const km = stats?.distance ?? doc.live?.route_length;
     // Camptocamp's days out ("1", "2"... "10+"): how long, for a route without a line to time.
     const days = doc.live?.durations ?? [];
+    const kind = lineKind(doc);
     const last = days.at(-1);
     const out = days.length > 1 ? `${days[0]} à ${last} jours` : last === '1' ? '1 jour' : last && `${last} jours`;
     const all =
@@ -1124,7 +1173,23 @@ export function createCatalog(
         'Orientation',
         doc.orientations?.length && escapeHtml(doc.orientations.map(aspectLabel).join(' ')),
       ],
-      [ICON.slope, 'Pente max', stats && `${Math.round(stats.steepest)}°`],
+      [
+        ICON.slope,
+        steep.length > 1 ? 'Sections raides' : steep.length ? 'Section raide' : 'Pente max',
+        steep.length
+          ? steep.map((r) => `${Math.round(r.mean)}° sur ${fmtM(r.length)} (max ${Math.round(r.max)}°)`).join(' · ')
+          : stats && `${Math.round(stats.steepest)}°`,
+      ],
+      [
+        ICON.route,
+        'Ligne',
+        doc.line_by
+          ? `Proposée par ${escapeHtml(doc.line_by.author ?? 'un visiteur')}`
+          : kind
+            ? LINE_KIND[kind]
+            : doc.kind === 'route' &&
+              '<button type="button" class="link" data-action="propose">Aucune, propose la tienne</button>',
+      ],
     ]);
   }
 
@@ -1142,6 +1207,28 @@ export function createCatalog(
         .join('');
     return items ? `<dl class="key-rows">${items}</dl>` : '';
   };
+
+  // When a route is done, read from its outings' dates: a bar per month and the run most of them fall in.
+  function monthsBlock(doc: ShownDoc): string {
+    const counts = doc.months?.counts ?? [];
+    const run = usualMonths(counts);
+    if (!run || !doc.months) return '';
+    const [first, last] = run;
+    const span = (last - first + 12) % 12;
+    const name = (i: number): string => MONTH_NAMES[i] ?? '';
+    const from = /^[aeiou]/.test(name(first)) ? `d’${name(first)}` : `de ${name(first)}`;
+    const when = span === 11 ? 'toute l’année' : span ? `${from} à ${name(last)}` : `en ${name(first)}`;
+    const top = Math.max(...counts);
+    const counted = counts.reduce((a, b) => a + b, 0);
+    const of = doc.months.total > counted ? `les ${counted} dernières sorties` : `${counted} sorties`;
+    const bars = counts
+      .map((n, i) => {
+        const usual = (i - first + 12) % 12 <= span;
+        return `<li${usual ? ' class="usual"' : ''} title="${escapeHtml(name(i))} : ${n}"><i style="height:${Math.round((n / top) * 100)}%"></i><span>${escapeHtml(name(i).charAt(0).toUpperCase())}</span></li>`;
+      })
+      .join('');
+    return `<section class="months"><h3>Quand y aller</h3><ol class="month-bars" aria-hidden="true">${bars}</ol><p>Le plus souvent ${when}, d’après ${of} sur ${siteName(doc.source)}.</p></section>`;
+  }
 
   // Where to leave the car, each with its pin in Google Maps and Apple Maps: the trailheads the server found,
   // else where the line starts (usually the car park, but a hut on a route that begins at one).
@@ -1217,7 +1304,8 @@ export function createCatalog(
     const live = doc.live;
     const act = doc.activities?.[0];
     const outing = doc.kind === 'outing';
-    const site = doc.source === 'c2c' ? 'Camptocamp' : 'Skitour';
+    // swisstopo's routes link to the SAC's own page.
+    const site = doc.source === 'swisstopo' ? 'Portail du CAS' : siteName(doc.source);
     const recent = (doc.recent_outings ?? [])
       .map((o) =>
         card({
@@ -1254,6 +1342,8 @@ export function createCatalog(
           <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
+        ${doc.line && act === 'skitouring' ? `<button type="button" class="pill ski-the-line" data-action="ski">${ICON.ski}Descendre la ligne</button>` : ''}
+        ${outing ? '' : monthsBlock(doc)}
         <div id="detail-drive"></div>
         <div id="detail-now"></div>
         ${
@@ -1325,6 +1415,7 @@ export function createCatalog(
   }
 
   function close(): void {
+    document.title = PAGE_TITLE;
     stopFlight?.();
     framing++;
     selected = null;
@@ -1366,10 +1457,24 @@ export function createCatalog(
     }
     const action = closest(e, '[data-action]')?.dataset.action;
     if (!action || !selected) return;
+    if (action === 'propose') return propose({ source: selected.source, id: selected.id, title: selected.title ?? '' });
     const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
-    if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
-    if (action === 'fly') {
+    if ((action === 'fly' || action === 'plan' || action === 'ski') && map.getPadding().bottom) map.setPadding(NO_PAD);
+    if (action === 'ski') {
+      document.body.classList.add('flying', 'skiing');
+      // Back from the foot of the line, the camera faces the slope again: kept looking down it, it would stand
+      // behind the summit and the ridge would hide the line.
+      const face = facing(selected.orientations);
+      stopFlight = skiTheLine(map, parts, {
+        title: selected.title ?? '',
+        onEnd: () => {
+          flightEndedAt = performance.now();
+          document.body.classList.remove('flying', 'skiing');
+          void frameLine(parts, 3000, face);
+        },
+      });
+    } else if (action === 'fly') {
       document.body.classList.add('flying');
       stopFlight = flyAlong(map, parts.flat(), {
         activity: disciplineOf(selected.activities?.[0]) ?? 'hike',

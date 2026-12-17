@@ -237,6 +237,18 @@
         <div id="plan-editor" hidden>
           <div class="view-bar"><button type="button" class="back" id="plan-editor-back"><span data-icon="back"></span>Retour</button></div>
           <div id="plan-editor-head"></div>
+          <form id="plan-propose" class="plan-propose" hidden>
+            <small class="propose-kicker">Proposer sa ligne</small>
+            <h3 id="plan-propose-title"></h3>
+            <p class="plan-note">Trace-la sur la carte point par point, ou importe le GPX de ta sortie. Elle est relue avant d’apparaître sur l’itinéraire.</p>
+            <button type="button" class="pill" data-propose-gpx>Importer un GPX</button>
+            <label class="field"><span>Ton nom ou ton pseudo, pour te citer</span><input name="author" maxlength="80" autocomplete="nickname"></label>
+            <label class="field"><span>Là où tu l’as montrée (facultatif)</span><input name="link" type="url" placeholder="https://… un post, un blog"></label>
+            <label class="field"><span>Ton email, pour te répondre (facultatif)</span><input name="email" type="email" autocomplete="email"></label>
+            <label class="field"><span>Un mot (facultatif)</span><textarea name="note" rows="2" maxlength="1000" placeholder="Les conditions, une variante, le passage clé"></textarea></label>
+            <label class="propose-agree"><input type="checkbox" name="agreed" required><span>Je l’ai tracée ou parcourue moi-même, et je la partage sous <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 4.0</a>&nbsp;: chacun pourra la voir et la réutiliser en me citant.</span></label>
+            <div class="button-row"><button type="submit" class="pill primary">Envoyer la ligne</button><button type="button" class="pill" data-propose-cancel>Annuler</button></div>
+          </form>
           <details class="plan-options">
             <summary>Options</summary>
             <div class="plan-row"><span>Tracé</span><div id="plan-mode" class="seg small" role="group" aria-label="Comment la ligne est tracée"></div></div>

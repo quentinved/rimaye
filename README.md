@@ -1,8 +1,9 @@
-# Versant: free 3D mountain maps
+# Rimaye: free 3D mountain maps
 
 A free, FATMAP-style mountain map. Every Camptocamp itinerary and outing, searchable and drawn on a 3D map,
 real winter satellite imagery, slope angles, an itinerary planner with elevation profile, and fly-overs.
-"Versant" is a working name.
+Rimaye was first called Versant, and the code still is: the server binary, the database, the `VERSANT_*`
+variables, the iPhone project and the first address keep that name.
 
 ```
 web/      the app: HTML, CSS and strict TypeScript (web/src), MapLibre GL JS from npm; built by build.ts
@@ -14,16 +15,17 @@ test/     unit tests of the web app's rules
 scripts/  setup.sh (a new machine, once) and local.sh (run it here)
 ```
 
-It runs at https://versant.quentinvedrenne.com.
+It runs at https://rimaye.quentinvedrenne.com (https://versant.quentinvedrenne.com serves the same).
 
-- **A 3D map** with every Camptocamp and Skitour itinerary and outing on it, searchable by name, in any language,
-  or in plain words ("easy hike near me", "rando à ski facile moins de 1000 m").
+- **A 3D map** with every Camptocamp and Skitour itinerary and outing on it, the SAC's routes from swisstopo and
+  France's ski routes from Skitourenguru and the Petzl Foundation, searchable by name, in any language, or in plain
+  words ("easy hike near me", "rando à ski facile moins de 1000 m").
 - **The terrain read for you**: slope angles, a filter by slope, aspect and altitude, the sun at any hour, and real
   winter satellite snow.
 - **Plan** a day from where it starts to where it goes: the lines Camptocamp and Skitour hold for it, the same
   line told by both shown once, with the car park, the arrival and the latest trip reports. A mountain alone
   gives the car parks it is climbed from, a car park alone where its lines go. Where nobody wrote the line,
-  Versant draws its own along trails or across the terrain, with its elevation profile, walking or skinning
+  Rimaye draws its own along trails or across the terrain, with its elevation profile, walking or skinning
   time, GPX in and out, and a link to share.
 - **Safety** on every itinerary and planned line: who it suits, its steep ground against today's avalanche
   bulletin, the weather, daylight, what to bring. A reading aid, never a go.
@@ -113,8 +115,8 @@ The code is MIT (`LICENSE`). The data is not ours: each source keeps its own lic
 [docs/data.md](docs/data.md). In this repository that means `ios/Versant/Resources/Peaks.json` (Camptocamp
 waypoints, CC BY-SA 3.0) and the Skitour topos and refuge in `server/fixtures/skitour/` (skitour.fr, CC BY-SA
 4.0, the refuge's phone number taken out), kept as test fixtures; the outing beside them is made up. The
-Camptocamp and Skitour logos in `web/img/` are theirs, and the maps and photos in the pictures under
+Camptocamp, Skitour and Skitourenguru logos in `web/img/` are theirs, and the maps and photos in the pictures under
 `web/about/media/` belong to the sources credited on the map.
 
-Versant is an independent project, not affiliated with Camptocamp, Skitour, ClimbingAway, Strava (FATMAP) or any
-other source it shows.
+Rimaye is an independent project, not affiliated with Camptocamp, Skitour, ClimbingAway, swisstopo, the SAC,
+Skitourenguru, the Petzl Foundation, Strava (FATMAP) or any other source it shows.

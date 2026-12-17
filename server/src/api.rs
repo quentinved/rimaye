@@ -2,6 +2,7 @@
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
 use crate::anthropic::{self, Ask, Model};
 use crate::geo::{Bbox, Point};
+use crate::page;
 use crate::store::{Kind, Line};
 use crate::{
     assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, webcams,
@@ -11,7 +12,7 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -37,6 +38,8 @@ const ADMIN_KEPT: Duration = Duration::from_mins(1);
 /// credit the key is paid from, whatever one night brings.
 // shortcut: one budget for every visitor; give each a share of it when one of them empties it.
 const DAILY_BUDGET: i64 = 6_000_000;
+/// And in a month (UTC): the owner's first ceiling, well under the plan's monthly credit.
+const MONTHLY_BUDGET: i64 = 50_000_000;
 
 /// An answer kept a while, with when it was computed.
 type Kept = Arc<Mutex<Option<(Instant, Value)>>>;
@@ -56,6 +59,8 @@ struct App {
     model: Option<Arc<anthropic::Client>>,
     /// Windy's webcams key; None leaves them out.
     windy: Option<Arc<str>>,
+    /// The web app's files.
+    web: Arc<std::path::Path>,
 }
 
 pub async fn serve(
@@ -89,6 +94,7 @@ pub async fn serve(
         owner: owner.map(Arc::from),
         model: model.map(Arc::new),
         windy: windy.map(Arc::from),
+        web: Arc::from(web),
     };
     // What waits for the model: its answer takes 5 to 40 s, past the patience the other routes are given.
     let slow = Router::new()
@@ -106,6 +112,9 @@ pub async fn serve(
         .route("/api/board/cards/{id}", put(save_card).delete(delete_card))
         .route("/api/stats", get(stats))
         .route("/api/board/admin", get(admin))
+        .route("/api/board/codes", get(codes).post(add_code))
+        .route("/api/board/codes/{id}", axum::routing::delete(revoke_code))
+        .route("/api/access", get(has_access).post(give_access).delete(drop_access))
         .route("/api/map", get(map))
         .route("/api/search", get(search))
         .route("/api/wish", get(wish))
@@ -132,6 +141,12 @@ pub async fn serve(
         .route("/api/latest", get(latest))
         .route("/api/webcams", get(webcams_in_view))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
+        // A GPS track of a long day: some 20,000 points.
+        .route("/api/lines", post(propose_line).layer(DefaultBodyLimit::max(1024 * 1024)))
+        .route("/api/board/lines", get(proposed_lines))
+        .route("/api/board/lines/{id}", patch(judge_line))
+        .route("/", get(home))
+        .route("/sitemap.xml", get(sitemap))
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
         .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
         .merge(slow)
@@ -293,7 +308,7 @@ enum PhotoCategory {
     Topo,
 }
 
-const SOURCES: [&str; 2] = ["c2c", "skitour"];
+const SOURCES: [&str; 4] = ["c2c", "skitour", "swisstopo", "skitourenguru"];
 const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const STYLES: [&str; 4] = ["single", "multi", "bloc", "psicobloc"];
 const MONTHS: [&str; 12] =
@@ -391,7 +406,11 @@ impl Filters {
                 |s| store::ALPINE.contains(&s),
                 "alp_max: an alpine grade, F to ED7",
             )?,
-            src: list_of(self.src.as_deref(), &SOURCES, "src: comma-separated c2c, skitour")?,
+            src: list_of(
+                self.src.as_deref(),
+                &SOURCES,
+                "src: comma-separated c2c, skitour, swisstopo, skitourenguru",
+            )?,
             line: self.line,
         })
     }
@@ -491,7 +510,7 @@ async fn admin(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>
         "latest": latest,
         "places": places,
         "database": database,
-        "model": { "on": app.model.is_some(), "daily_budget_micros": DAILY_BUDGET, "days": model },
+        "model": { "on": app.model.is_some(), "daily_budget_micros": DAILY_BUDGET, "monthly_budget_micros": MONTHLY_BUDGET, "days": model },
     });
     *kept = Some((Instant::now(), v.clone()));
     Ok(Json(v))
@@ -796,6 +815,60 @@ async fn borrow_line(
 
 /// One document with its full line, plus what only the source has right now: description, photos, the
 /// latest outings on a route.
+#[derive(Deserialize)]
+struct HomeQuery {
+    doc: Option<String>,
+}
+
+/// The app's page. An itinerary's link (`/?doc=c2c/route/42`) gets that itinerary in its head (page.rs); a link
+/// to nothing known, or a query the app reads itself, gets the page as it is.
+async fn home(
+    State(app): State<App>,
+    q: Result<axum::extract::Query<HomeQuery>, QueryRejection>,
+) -> Response {
+    let Ok(html) = tokio::fs::read_to_string(app.web.join("index.html")).await else {
+        return not_found().into_response();
+    };
+    let wanted = q.ok().and_then(|q| q.0.doc).and_then(|d| {
+        let mut parts = d.splitn(3, '/');
+        let source = parts.next()?.to_owned();
+        let kind = Kind::parse(parts.next()?)?;
+        Some((source, kind, parts.next()?.parse::<i64>().ok()?))
+    });
+    let Some((source, kind, id)) = wanted else { return Html(html).into_response() };
+    match store::doc(&app.pool, &source, kind, id).await {
+        Ok(Some((doc, _))) => Html(page::with_doc(&html, &doc, &page::doc_url(&source, kind.as_str(), id))),
+        Ok(None) => Html(html),
+        Err(e) => {
+            error!(error = %e, "an itinerary's page head");
+            Html(html)
+        }
+    }
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct SitemapQuery {
+    page: Option<i64>,
+}
+
+/// The sitemaps' index, or with `?page=` one of the sitemaps it lists: every route, for search engines.
+async fn sitemap(State(app): State<App>, Query(q): Query<SitemapQuery>) -> Result<Response, ApiError> {
+    let body = match q.page {
+        None => page::sitemap_index(store::route_count(&app.pool).await?),
+        Some(p @ 1..=1000) => {
+            let routes =
+                store::routes_page(&app.pool, (p - 1) * page::PER_SITEMAP, page::PER_SITEMAP).await?;
+            if routes.is_empty() && p > 1 {
+                return Err(not_found());
+            }
+            page::sitemap(&routes, p == 1)
+        }
+        Some(_) => return Err(bad("page")),
+    };
+    Ok(([(header::CONTENT_TYPE, "application/xml; charset=utf-8")], body).into_response())
+}
+
 async fn doc(
     State(app): State<App>,
     Path((source, kind, id)): Path<(String, String, i64)>,
@@ -829,6 +902,9 @@ async fn doc(
             };
         }
         doc["recent_outings"] = outings.as_ref().map_or(Value::Null, c2c::recent_outings);
+        if let Some(page) = &outings {
+            doc["months"] = json!({ "counts": c2c::outing_months(page), "total": c2c::total(page) });
+        }
         if doc["line"].is_null() && !stored_track(&app, &source, kind, id, &mut doc).await {
             borrow_line(&app, kind, id, &mut doc, live.as_ref(), outings).await;
         }
@@ -852,39 +928,54 @@ async fn doc(
         let held = logged(store::outings_on(&app.pool, &source, id, 8).await, "outings on a route");
         doc["recent_outings"] = held.unwrap_or(Value::Null);
     }
+    if kind == Kind::Route
+        && doc["months"].is_null()
+        && let Some(counts) = logged(store::outing_months(&app.pool, &source, id).await, "outings by month")
+    {
+        let total: i64 = counts.iter().sum();
+        doc["months"] = json!({ "counts": counts, "total": total });
+    }
     doc["has_line"] = Value::Bool(!doc["line"].is_null());
     doc["parking"] = parking(&app, &trailheads, &doc["line"]).await;
     Ok(Json(doc))
 }
 
-/// A model's answer in `schema`, paid from the day's budget and counted. 503 when there is no model, when the
-/// day's budget is spent, or when the model gave no answer: the page then goes without.
-async fn ask_model(app: &App, feature: &str, ask: &Ask<'_>, schema: &Value) -> Result<Value, ApiError> {
+/// A model's answer in `schema`, paid from the budget and counted. 503 when there is no model, when the day's or
+/// the month's budget is spent, or when the model gave no answer: the page then goes without.
+async fn ask_model(
+    app: &App,
+    code: i64,
+    feature: &str,
+    ask: &Ask<'_>,
+    schema: &Value,
+) -> Result<Value, ApiError> {
     let model = model_in_budget(app, feature).await?;
     let (usage, answer) = model.json(ask, schema).await;
-    spent(app, feature, ask.model, usage).await;
+    spent(app, code, feature, ask.model, usage).await;
     answer.map_err(|e| {
         error!(feature, error = %format!("{e:#}"), "the model gave no answer");
         no_model()
     })
 }
 
-/// The model, while the day's budget lasts.
+/// The model, while the day's budget and the month's last.
 async fn model_in_budget<'a>(app: &'a App, feature: &str) -> Result<&'a anthropic::Client, ApiError> {
     let model = app.model.as_deref().ok_or_else(no_model)?;
-    if store::model_spent_today(&app.pool).await? >= DAILY_BUDGET {
-        warn!(feature, "the model's budget for today is spent");
+    let (day, month) = store::model_spent(&app.pool).await?;
+    if day >= DAILY_BUDGET || month >= MONTHLY_BUDGET {
+        warn!(feature, day, month, "the model's budget is spent");
         return Err(no_model());
     }
     Ok(model)
 }
 
-/// Counts a call to the model, answered or not: its tokens were paid for.
-async fn spent(app: &App, feature: &str, model: Model, usage: anthropic::Usage) {
+/// Counts a call to the model, answered or not, under the access code it was made for: its tokens were paid for.
+async fn spent(app: &App, code: i64, feature: &str, model: Model, usage: anthropic::Usage) {
     let cost = usage.micros(model);
     if cost > 0
         && let Err(e) =
-            store::add_model_call(&app.pool, feature, model.id(), (usage.input, usage.output), cost).await
+            store::add_model_call(&app.pool, feature, model.id(), (usage.input, usage.output), cost, code)
+                .await
     {
         error!(error = %e, "count a call to the model");
     }
@@ -901,10 +992,12 @@ struct WishQuery {
 
 /// What a sentence typed in the search box asks for, as the filters of `web/src/wish.ts`, when the page's own
 /// patterns did not read it (`wish.rs`); `null` when it reads as a name. A sentence keeps its reading a month.
-async fn wish(State(app): State<App>, Query(q): Query<WishQuery>) -> Result<Json<Value>, ApiError> {
-    if app.model.is_none() {
-        return Err(no_model());
-    }
+async fn wish(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Query(q): Query<WishQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let code = access(&app, &headers).await?;
     let Some(sentence) = wish::sentence(&typed(q.q.as_deref(), 160)) else {
         return Ok(Json(Value::Null));
     };
@@ -915,7 +1008,7 @@ async fn wish(State(app): State<App>, Query(q): Query<WishQuery>) -> Result<Json
     let told = [json!({ "role": "user", "content": sentence })];
     let ask =
         Ask { model: Model::Haiku, effort: "low", max_tokens: 2000, system: wish::SYSTEM, messages: &told };
-    let read = wish::checked(&ask_model(&app, "wish", &ask, &wish::schema()).await?);
+    let read = wish::checked(&ask_model(&app, code, "wish", &ask, &wish::schema()).await?);
     store::keep_model_answer(&app.pool, &key, &read, wish::KEPT_HOURS).await?;
     Ok(Json(read))
 }
@@ -936,12 +1029,11 @@ struct TrustQuery {
 // logs show it happening.
 async fn trust(
     State(app): State<App>,
+    headers: HeaderMap,
     Path((source, kind, id)): Path<(String, String, i64)>,
     Query(q): Query<TrustQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    if app.model.is_none() {
-        return Err(no_model());
-    }
+    let code = access(&app, &headers).await?;
     let kind = Kind::parse(&kind).ok_or_else(|| bad("kind"))?;
     let region = q.region.filter(|r| !r.is_empty());
     if region.as_deref().is_some_and(|r| !avalanche::is_region(r)) {
@@ -964,7 +1056,7 @@ async fn trust(
         system: trust::SYSTEM,
         messages: &told,
     };
-    let answer = ask_model(&app, "trust", &ask, &trust::schema()).await?;
+    let answer = ask_model(&app, code, "trust", &ask, &trust::schema()).await?;
     let Some(mut reading) = trust::checked(&answer, today) else {
         error!(%answer, "a reading without its three days");
         return Err(no_model());
@@ -1007,31 +1099,34 @@ async fn dossier(
 
 /// The planning assistant (`assistant.rs`): the conversation so far, text only, and where the map looks; the
 /// model's answer, with the cards of the itineraries it names. The model looks in our own catalogue through
-/// its tools, a few turns at most, and each turn is paid from the day's budget.
+/// its tools, a few turns at most, and each turn is paid from the budget.
 // shortcut: the answer comes whole after 10 to 40 s; stream it when people wait on it every day.
-async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> Result<Json<Value>, ApiError> {
-    if app.model.is_none() {
-        return Err(no_model());
-    }
+async fn assistant(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let code = access(&app, &headers).await?;
     let mut messages =
         assistant::history(&body).ok_or_else(|| bad("messages: the conversation, ending with a question"))?;
     let system = assistant::system(avalanche::today(), assistant::centre(&body));
-    let tools = assistant::tools();
+    let region = assistant::region(&body);
+    let tools = assistant::tools(region.is_some());
     let started = Instant::now();
     let mut seen = Vec::new();
     for turn in 1..=assistant::TURNS {
         let model = model_in_budget(&app, "assistant").await?;
         let ask = Ask {
-            model: Model::Sonnet,
+            model: Model::Opus,
             effort: "medium",
-            max_tokens: 4000,
+            max_tokens: 8000,
             system: &system,
             messages: &messages,
         };
         // Past the last turn, or the time the route is given, it answers with what it has found.
-        let may_call = turn < assistant::TURNS && started.elapsed() < Duration::from_secs(30);
+        let may_call = turn < assistant::TURNS && started.elapsed() < Duration::from_secs(25);
         let (usage, answer) = model.turn(&ask, &tools, may_call).await;
-        spent(&app, "assistant", ask.model, usage).await;
+        spent(&app, code, "assistant", ask.model, usage).await;
         let (blocks, calls) = answer.map_err(|e| {
             error!(error = %format!("{e:#}"), "the assistant gave no answer");
             no_model()
@@ -1041,7 +1136,7 @@ async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> R
         }
         let mut results = Vec::new();
         for call in blocks.as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use") {
-            results.push(assistant::result(call, assistant_tool(&app, call, &mut seen).await));
+            results.push(assistant::result(call, assistant_tool(&app, call, region, &mut seen).await));
         }
         messages.push(json!({ "role": "assistant", "content": blocks }));
         messages.push(json!({ "role": "user", "content": results }));
@@ -1052,9 +1147,27 @@ async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> R
 
 /// What a tool of the assistant finds, as the model reads it; a failure is its reason, for the model to ask
 /// otherwise. The cards found are kept in `seen`: the answer may only name those.
-async fn assistant_tool(app: &App, call: &Value, seen: &mut Vec<Value>) -> Result<Value, String> {
+async fn assistant_tool(
+    app: &App,
+    call: &Value,
+    region: Option<&str>,
+    seen: &mut Vec<Value>,
+) -> Result<Value, String> {
     let said = |ApiError(_, why): ApiError| why;
     let input = &call["input"];
+    let point = || match (input["lon"].as_f64(), input["lat"].as_f64()) {
+        (Some(lon), Some(lat)) => Ok((lon, lat)),
+        _ => Err("lon and lat required".to_string()),
+    };
+    // The search's filters, around the point the model gives.
+    let filters = || -> Result<Filters, String> {
+        let mut asked = input.clone();
+        if let Ok((lon, lat)) = point() {
+            asked["bbox"] = assistant::around(lon, lat, input["radius_km"].as_f64().unwrap_or(25.0)).into();
+        }
+        asked["kind"] = "route".into();
+        serde_json::from_value(asked).map_err(|e| e.to_string())
+    };
     match call["name"].as_str() {
         Some("find_places") => {
             let name = typed(input["name"].as_str(), 80);
@@ -1064,13 +1177,7 @@ async fn assistant_tool(app: &App, call: &Value, seen: &mut Vec<Value>) -> Resul
             store::places_named(&app.pool, &name, None, None, 3.0, 6).await.map_err(|e| said(e.into()))
         }
         Some("search_itineraries") => {
-            let mut asked = input.clone();
-            if let (Some(lon), Some(lat)) = (input["lon"].as_f64(), input["lat"].as_f64()) {
-                asked["bbox"] =
-                    assistant::around(lon, lat, input["radius_km"].as_f64().unwrap_or(25.0)).into();
-            }
-            asked["kind"] = "route".into();
-            let f: Filters = serde_json::from_value(asked).map_err(|e| e.to_string())?;
+            let f = filters()?;
             let (q, b) = (typed(f.q.as_deref(), 120), f.bbox().map_err(said)?);
             if q.is_empty() && b.is_none() {
                 return Err("q, or lon and lat, required".into());
@@ -1092,9 +1199,39 @@ async fn assistant_tool(app: &App, call: &Value, seen: &mut Vec<Value>) -> Resul
                 .and_then(assistant::parse_ref)
                 .and_then(|(source, kind, id)| Some((source, Kind::parse(kind)?, id)))
                 .ok_or("ref: as search_itineraries gave it, like c2c/route/123")?;
-            // shortcut: no avalanche bulletin, the server does not know which warning region a point is in (the
-            // page reads it off the map's tiles); give it the regions' outlines when the assistant is used in winter.
-            dossier(app, source, kind, id, None).await.map_err(said)
+            let mut known = dossier(app, source, kind, id, None).await.map_err(said)?;
+            let key = trust::key(source, kind.as_str(), id, avalanche::today());
+            known["reading"] = store::model_answer(&app.pool, &key).await.map_err(|e| said(e.into()))?.into();
+            Ok(known)
+        }
+        Some("recent_outings") => {
+            point()?;
+            let f = filters()?;
+            let b = f.bbox().map_err(said)?.ok_or("lon and lat required")?;
+            let (act, extra) = (f.activities().map_err(said)?, f.extra().map_err(said)?);
+            let found = store::ideas(&app.pool, b, act, None, extra).await.map_err(|e| said(e.into()))?;
+            let done = assistant::recent(found.as_array().map(Vec::as_slice).unwrap_or_default());
+            seen.extend(done.iter().map(|c| (*c).clone()));
+            Ok(done.iter().map(|c| assistant::told_done(c)).collect())
+        }
+        Some("huts_near") => {
+            let (lon, lat) = point()?;
+            let huts = store::stays_near(&app.pool, lon, lat, 8).await.map_err(|e| said(e.into()))?;
+            let keys = ["name", "kind", "elevation", "lon", "lat", "warden", "season", "winter_room"];
+            Ok(huts.as_array().into_iter().flatten().map(|h| assistant::picked(h, &keys)).collect())
+        }
+        Some("crags_near") => {
+            point()?;
+            let b = filters()?.bbox().map_err(said)?.ok_or("lon and lat required")?;
+            let found =
+                store::crags(&app.pool, b, store::CragFilter::default()).await.map_err(|e| said(e.into()))?;
+            Ok(found["features"].as_array().into_iter().flatten().take(10).map(assistant::crag).collect())
+        }
+        Some("avalanche_bulletin") => {
+            let region = region.ok_or("no warning region under the map centre")?;
+            let mut told = avalanche::told(region).await;
+            told["region"] = region.into();
+            Ok(told)
         }
         _ => Err("no such tool".into()),
     }
@@ -1142,7 +1279,7 @@ fn gpx(card: &Value, parts: &[Vec<Point>]) -> String {
 }
 
 /// Text as XML holds it, between tags or inside a double-quoted attribute.
-fn xml(text: &str) -> String {
+pub(crate) fn xml(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
@@ -1382,9 +1519,7 @@ impl FeedbackForm {
             return Err(bad("écris un message de 4\u{202f}000 caractères au plus"));
         }
         let email = self.email.trim();
-        let plausible = email.len() <= 254
-            && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'));
-        if !email.is_empty() && !plausible {
+        if !email.is_empty() && !plausible_email(email) {
             return Err(bad("cette adresse email n’a pas l’air juste"));
         }
         let given = |s: String| (!s.is_empty()).then_some(s);
@@ -1396,6 +1531,132 @@ impl FeedbackForm {
             agent: given(typed(agent, 300)),
         })
     }
+}
+
+fn plausible_email(email: &str) -> bool {
+    email.len() <= 254
+        && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'))
+}
+
+/// What the form for a route without a line sends: the route, the line as GeoJSON, whether it was drawn on the
+/// map or comes from a GPS file, who to credit, and their yes to the licence.
+#[derive(Deserialize)]
+struct LineForm {
+    source: String,
+    id: i64,
+    line: Value,
+    drawn: bool,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    link: String,
+    #[serde(default)]
+    note: String,
+    agreed: bool,
+}
+
+/// What a proposed line is shared under, as the form says.
+const PROPOSED_LICENSE: &str = "CC-BY-SA-4.0";
+/// A proposed line must come this close to the route's point: it is for that route.
+const PROPOSED_NEAR_M: f64 = 3000.0;
+const PROPOSED_LONGEST_M: f64 = 80_000.0;
+
+impl LineForm {
+    /// Refuses a line that is not one, too long or far from `at` (the route's point), and fields that cannot be
+    /// what they say.
+    fn checked(&self, at: Point) -> Result<store::Proposal, ApiError> {
+        if !self.agreed {
+            return Err(bad("accepte de partager ta ligne sous CC BY-SA 4.0 pour l’envoyer"));
+        }
+        let parts: Vec<Vec<Point>> = geo::parts(&self.line)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| p.len() > 1 && p.iter().all(|&(lon, lat)| lon.abs() <= 180.0 && lat.abs() <= 90.0))
+            .collect();
+        let points: usize = parts.iter().map(Vec::len).sum();
+        if parts.is_empty() || points > 20_000 {
+            return Err(bad("une ligne de 2 à 20\u{202f}000 points"));
+        }
+        let gap = |a: Point, b: Point| {
+            let (x, y) = plan::metres(a, b);
+            x.hypot(y)
+        };
+        let length: f64 = parts.iter().flat_map(|p| p.windows(2)).map(|w| gap(w[0], w[1])).sum();
+        if length > PROPOSED_LONGEST_M {
+            return Err(bad("une ligne de 80 km au plus"));
+        }
+        if !parts.iter().flatten().any(|&p| gap(at, p) <= PROPOSED_NEAR_M) {
+            return Err(bad("cette ligne passe à plus de 3 km de l’itinéraire"));
+        }
+        let email = self.email.trim();
+        if !email.is_empty() && !plausible_email(email) {
+            return Err(bad("cette adresse email n’a pas l’air juste"));
+        }
+        let shown_at = self.link.trim();
+        if !shown_at.is_empty() && (!shown_at.starts_with("https://") || shown_at.len() > 500) {
+            return Err(bad("un lien commence par https://"));
+        }
+        let (line, bbox) = geo::lonlat_line_to_geojson(&parts, geo::DETAIL_M)
+            .ok_or_else(|| bad("une ligne de 2 points au moins"))?;
+        let given = |s: String| (!s.is_empty()).then_some(s);
+        Ok(store::Proposal {
+            source: self.source.clone(),
+            route: self.id,
+            line,
+            line_lo: geo::lonlat_line_to_geojson(&parts, geo::OVERVIEW_M).map(|(g, _)| g),
+            bbox,
+            drawn: self.drawn,
+            author: given(typed(Some(&self.author), 80)),
+            email: given(email.to_owned()),
+            link: given(shown_at.to_owned()),
+            note: given(typed(Some(&self.note), 1000)),
+            license: PROPOSED_LICENSE,
+        })
+    }
+}
+
+async fn propose_line(
+    State(app): State<App>,
+    JsonBody(form): JsonBody<LineForm>,
+) -> Result<Json<Value>, ApiError> {
+    let (lon, lat, has_line) =
+        store::proposed_for(&app.pool, &form.source, form.id).await?.ok_or_else(not_found)?;
+    if has_line {
+        return Err(ApiError(StatusCode::CONFLICT, "cet itinéraire a déjà sa ligne".into()));
+    }
+    if !store::add_proposal(&app.pool, &form.checked((lon, lat))?).await? {
+        return Err(ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            "trop de lignes cette heure-ci, réessaie plus tard".into(),
+        ));
+    }
+    Ok(Json(json!({ "sent": true })))
+}
+
+async fn proposed_lines(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    Ok(Json(store::proposals(&app.pool).await?))
+}
+
+/// The owner's answer to a proposed line.
+#[derive(Deserialize)]
+struct Judged {
+    accept: bool,
+}
+
+async fn judge_line(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    JsonBody(j): JsonBody<Judged>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    if !store::judge_proposal(&app.pool, id, j.accept).await? {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "judged": true })))
 }
 
 async fn feedback(
@@ -1448,15 +1709,116 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .find_map(|(n, v)| (n.trim() == name).then(|| v.trim()))
 }
 
-/// The sign-in cookie: sent only to the board's API and out of reach of the page's scripts. Secure when the
-/// front proxy says the request came over HTTPS, so plain HTTP on localhost keeps working.
+/// The sign-in cookie: sent only to the board's API and out of reach of the page's scripts.
 fn owner_cookie(headers: &HeaderMap, value: &str, max_age: u32) -> String {
+    a_cookie(headers, OWNER_COOKIE, "/api/board", value, max_age)
+}
+
+/// A cookie no script on the page can read, sent only to `path`. Secure when the front proxy says the request
+/// came over HTTPS, so plain HTTP on localhost keeps working.
+fn a_cookie(headers: &HeaderMap, name: &str, path: &str, value: &str, max_age: u32) -> String {
     let https = headers
         .get("x-forwarded-proto")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|p| p.trim().eq_ignore_ascii_case("https"));
     let secure = if https { "; Secure" } else { "" };
-    format!("{OWNER_COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/api/board; Max-Age={max_age}{secure}")
+    format!("{name}={value}; HttpOnly; SameSite=Strict; Path={path}; Max-Age={max_age}{secure}")
+}
+
+const ACCESS_COOKIE: &str = "rimaye_access";
+/// How long a browser keeps its access code: 180 days.
+const ACCESS_KEPT: u32 = 180 * 24 * 3600;
+
+/// An access code as it is hashed: its hex digits, upper case, whatever was typed around them. None when it
+/// cannot be one.
+fn code_key(typed: &str) -> Option<String> {
+    let key: String =
+        typed.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect();
+    (key.len() == 20 && key.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
+}
+
+/// The access code this request carries, while the server has a model: the id the model's calls are counted
+/// under. 503 without a model, 403 without a code the owner gave and has not taken back.
+async fn access(app: &App, headers: &HeaderMap) -> Result<i64, ApiError> {
+    if app.model.is_none() {
+        return Err(no_model());
+    }
+    match cookie(headers, ACCESS_COOKIE).and_then(code_key) {
+        Some(key) => store::use_access_code(&app.pool, &key).await?,
+        None => None,
+    }
+    .ok_or_else(|| ApiError(StatusCode::FORBIDDEN, "an access code is needed".into()))
+}
+
+/// Whether this browser may use the features that call the model.
+async fn has_access(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    let ai = match access(&app, &headers).await {
+        Ok(_) => true,
+        Err(ApiError(StatusCode::FORBIDDEN | StatusCode::SERVICE_UNAVAILABLE, _)) => false,
+        Err(e) => return Err(e),
+    };
+    Ok(Json(json!({ "ai": ai })))
+}
+
+#[derive(Deserialize)]
+struct AccessForm {
+    code: String,
+}
+
+/// Trades an access code, from the link the owner sent, for a cookie no script on the page can read.
+async fn give_access(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<AccessForm>,
+) -> Result<impl IntoResponse, ApiError> {
+    let wrong = || ApiError(StatusCode::UNAUTHORIZED, "unknown access code".into());
+    let key = code_key(&form.code).ok_or_else(wrong)?;
+    store::use_access_code(&app.pool, &key).await?.ok_or_else(wrong)?;
+    let kept = a_cookie(&headers, ACCESS_COOKIE, "/api", &key, ACCESS_KEPT);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, kept)]))
+}
+
+async fn drop_access(headers: HeaderMap) -> impl IntoResponse {
+    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, a_cookie(&headers, ACCESS_COOKIE, "/api", "", 0))])
+}
+
+/// The access codes the owner gave, with what each cost this month.
+async fn codes(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    Ok(Json(store::access_codes(&app.pool).await?))
+}
+
+#[derive(Deserialize)]
+struct CodeForm {
+    who: String,
+}
+
+/// A new access code for someone, shown this once: the server keeps only its hash.
+async fn add_code(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<CodeForm>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    let who = typed(Some(&form.who), 80);
+    if who.is_empty() {
+        return Err(bad("who: the name of whom the code is for"));
+    }
+    let code = store::add_access_code(&app.pool, &who).await?;
+    let shown: Vec<&str> = (0..4).map(|k| &code[k * 5..k * 5 + 5]).collect();
+    Ok(Json(json!({ "who": who, "code": shown.join("-") })))
+}
+
+async fn revoke_code(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    owner(&app, &headers)?;
+    if !store::revoke_access_code(&app.pool, id).await? {
+        return Err(not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// What the board asks on opening: whether this browser is signed in as the owner.
@@ -1778,6 +2140,49 @@ mod tests {
         assert!(feedback(message, email).checked(None).is_err(), "{message:.9} {email} should be refused");
     }
 
+    fn proposed(line: Value) -> LineForm {
+        LineForm {
+            source: "c2c".into(),
+            id: 1,
+            line,
+            drawn: true,
+            author: " Lise ".into(),
+            email: String::new(),
+            link: String::new(),
+            note: String::new(),
+            agreed: true,
+        }
+    }
+
+    const ROUTE: Point = (6.8652, 45.8326);
+
+    #[test]
+    fn a_proposed_line_is_kept_with_its_credit_and_licence() {
+        let p = proposed(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.8652, 45.8326]] }))
+            .checked(ROUTE)
+            .ok()
+            .unwrap();
+        assert_eq!((p.author.as_deref(), p.license, p.email), (Some("Lise"), "CC-BY-SA-4.0", None));
+        assert_eq!(p.line["type"], "LineString");
+    }
+
+    #[rstest]
+    #[case::not_agreed(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.87, 45.84]] }), false, "")]
+    #[case::one_point(json!({ "type": "LineString", "coordinates": [[6.86, 45.83]] }), true, "")]
+    #[case::not_a_line(json!({ "type": "Polygon", "coordinates": [] }), true, "")]
+    #[case::far_away(json!({ "type": "LineString", "coordinates": [[7.5, 46.0], [7.51, 46.0]] }), true, "")]
+    #[case::off_the_globe(json!({ "type": "LineString", "coordinates": [[686.0, 45.83], [6.87, 45.84]] }), true, "")]
+    #[case::too_long(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.86, 46.83]] }), true, "")]
+    #[case::link_not_web(json!({ "type": "LineString", "coordinates": [[6.86, 45.83], [6.87, 45.84]] }), true, "javascript:x")]
+    fn a_proposed_line_is_refused_when_it_cannot_be_the_route(
+        #[case] line: Value,
+        #[case] agreed: bool,
+        #[case] link: &str,
+    ) {
+        let form = LineForm { agreed, link: link.into(), ..proposed(line) };
+        assert!(form.checked(ROUTE).is_err());
+    }
+
     fn card(lane: &str, title: &str, position: f64) -> CardForm {
         CardForm {
             lane: lane.into(),
@@ -1817,6 +2222,13 @@ mod tests {
     fn the_owner_token_must_match_exactly() {
         assert!(same("4f1c-token", "4f1c-token"));
         assert!(!same("4f1c-token", "4f1c-tokeN") && !same("4f1c", "4f1c-token") && !same("", "x"));
+    }
+
+    #[test]
+    fn an_access_code_is_its_twenty_hex_digits_however_typed() {
+        assert_eq!(code_key(" abcd1-23456-789ab-cdef0 ").as_deref(), Some("ABCD123456789ABCDEF0"));
+        assert_eq!(code_key("ABCD1-23456-789AB-CDEF"), None, "one digit short");
+        assert_eq!(code_key("GBCD1-23456-789AB-CDEF0"), None, "not hex");
     }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
@@ -1866,6 +2278,7 @@ mod tests {
             owner: Some(Arc::from(token.as_str())),
             model: None,
             windy: None,
+            web: Arc::from(std::path::Path::new("../web")),
         };
         let refused = |app: &App, h: &HeaderMap| owner(app, h).err().map(|ApiError(status, _)| status);
         let by_cookie = headers(&[("cookie", &format!("lang=fr; versant_owner={token}"))]);

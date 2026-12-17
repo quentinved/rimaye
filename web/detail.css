@@ -47,6 +47,20 @@
   .key-rows > div:nth-child(2):not(.level) { border-top: 0; }
 }
 
+/* When to go (catalog.ts monthsBlock): a bar per month, the usual ones in the accent, the sentence under them. */
+.months { margin: 6px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+.months h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.month-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.month-bars li { display: grid; grid-template-rows: 34px auto; justify-items: center; gap: 3px; }
+.month-bars i { align-self: end; width: 100%; min-height: 2px; border-radius: 3px; background: var(--hairline); }
+.month-bars .usual i { background: var(--accent); }
+.month-bars span { font-size: 11px; color: var(--ink-3); }
+.months p { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+
+/* Ski the line (ski.ts): under the actions, on ski lines only. */
+.detail .ski-the-line { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0 0 8px; min-height: 42px; }
+.detail .ski-the-line svg { width: 18px; height: 18px; }
+
 /* The actions: tiles of one size, the icon over its name, three or six to a row as the panel allows. */
 .detail .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 6px; }
 @container page (min-width: 440px) { .detail .actions { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -193,3 +207,5 @@
   body.side-full .page-main :is(.stat-grid, .kv) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   body.side-full .page-main .actions { max-width: 600px; }
 }
+/* Under the note that a route has no line: the way to give it one (propose.ts) */
+.propose-line { margin: -4px 0 12px; }

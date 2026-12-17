@@ -1,10 +1,10 @@
 // A recorded GPS track read as the way someone went: what the receiver added at a belay or under a wall is
 // left out, and a way back along the way out lies on it. Pure rules, in metres on a flat frame around the
 // track's first point.
-import { lineParts } from './geo.ts';
+import { lineParts, pointGap } from './geo.ts';
 import type { LngLat } from './geo.ts';
 import { simplifyPath } from './pathfind.ts';
-import type { DocGeometry } from './types.ts';
+import type { DocDetail, DocGeometry } from './types.ts';
 
 type XY = readonly [x: number, y: number];
 
@@ -321,4 +321,24 @@ export function trackParts(line: DocGeometry | null | undefined): LngLat[][] {
   let parts = read.get(line);
   if (!parts) read.set(line, (parts = tidyTrack(lineParts(line))));
   return parts;
+}
+
+/** Where the line on the map comes from: a GPS track someone recorded, the line of the topo, or a rough sketch. */
+export type LineKind = 'track' | 'topo' | 'sketch';
+
+// Measured on 1,500 lines of each kind (December 2026): points sit 51 m apart on average on a Camptocamp outing's track
+// and 69 m on a route's line; past 150 m a line is a few clicks (20 % of Camptocamp's routes, 1 % of Skitour's outings).
+const SKETCH_GAP = 150;
+
+/** What the line drawn for `doc` is, or null when it has none. A track or topo line drawn in a few clicks is a sketch:
+ *  it gives the way, not where to put one's feet. */
+export function lineKind(
+  doc: { kind: string } & Pick<Partial<DocDetail>, 'line' | 'line_from' | 'source'>,
+): LineKind | null {
+  const parts = trackParts(doc.line);
+  if (!parts.length) return null;
+  // Drawn by cartographers: few points on a straight stretch is the simplification, not a sketch.
+  const mapped = doc.source === 'swisstopo' || doc.source === 'skitourenguru';
+  if (!mapped && pointGap(parts) > SKETCH_GAP) return 'sketch';
+  return (doc.line_from ? doc.line_from.kind : doc.kind) === 'outing' ? 'track' : 'topo';
 }

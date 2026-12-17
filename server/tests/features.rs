@@ -58,13 +58,18 @@ struct Versant {
     /// The same answer as it came, for the ones that are no JSON, and what it said it was.
     text: String,
     content_type: String,
+    /// The cookie the server last set, as it came, and the access code this browser keeps.
+    set_cookie: String,
+    access: Option<String>,
+    /// The code the owner made last.
+    code: String,
 }
 
 impl Versant {
     /// Every scenario starts on empty tables, with a Camptocamp that answers.
     async fn new() -> Self {
         let h = harness();
-        sqlx::query("TRUNCATE docs, places, model_answers, model_calls")
+        sqlx::query("TRUNCATE docs, places, model_answers, model_calls, access_codes")
             .execute(&h.pool)
             .await
             .expect("empty the tables");
@@ -81,23 +86,33 @@ impl Versant {
 
     async fn get_as(&mut self, path: &str, token: Option<&str>) {
         let h = harness();
-        let mut request = h.http.get(format!("{}{path}", h.base));
+        self.send(h.http.get(format!("{}{path}", h.base)), token).await;
+    }
+
+    async fn post(&mut self, path: &str, body: &Value) {
+        self.post_as(path, body, None).await;
+    }
+
+    async fn post_as(&mut self, path: &str, body: &Value, token: Option<&str>) {
+        let h = harness();
+        self.send(h.http.post(format!("{}{path}", h.base)).json(body), token).await;
+    }
+
+    /// Sends as the browser would: with the access code it keeps, and the owner's token when given.
+    async fn send(&mut self, mut request: reqwest::RequestBuilder, token: Option<&str>) {
         if let Some(token) = token {
             request = request.bearer_auth(token);
+        }
+        if let Some(code) = &self.access {
+            request = request.header("cookie", format!("rimaye_access={code}"));
         }
         self.read(request.send().await.expect("the server answers")).await;
     }
 
-    async fn post(&mut self, path: &str, body: &Value) {
-        let h = harness();
-        self.read(
-            h.http.post(format!("{}{path}", h.base)).json(body).send().await.expect("the server answers"),
-        )
-        .await;
-    }
-
     async fn read(&mut self, r: reqwest::Response) {
         self.status = r.status().as_u16();
+        let cookie = r.headers().get("set-cookie").and_then(|v| v.to_str().ok());
+        self.set_cookie = cookie.unwrap_or_default().to_string();
         let said = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default();
         self.content_type = said.to_string();
         self.text = r.text().await.unwrap_or_default();
@@ -463,6 +478,83 @@ fn with_query(path: &str, name: &str, value: &str) -> String {
 async fn ask_assistant(w: &mut Versant, question: String) {
     let body = json!({ "messages": [{ "role": "user", "content": question }], "lon": 6.5, "lat": 45.9 });
     w.post("/api/assistant", &body).await;
+}
+
+#[given(expr = "the owner makes an access code for {string}")]
+async fn owner_makes_code(w: &mut Versant, who: String) {
+    w.post_as("/api/board/codes", &json!({ "who": who }), Some(OWNER)).await;
+    assert_eq!(w.status, 200, "{}", w.text);
+    w.code = w.answer["code"].as_str().expect("the code, shown once").to_string();
+}
+
+#[given("the owner gave me an access code")]
+async fn given_a_code(w: &mut Versant) {
+    owner_makes_code(w, "me".into()).await;
+    give_that_code(w).await;
+    assert_eq!(w.status, 204, "{}", w.text);
+}
+
+#[when("I give that code, typed in small letters")]
+async fn give_that_code(w: &mut Versant) {
+    let typed = w.code.to_lowercase();
+    give_code(w, typed).await;
+}
+
+/// As the page does with the code of the link it was opened from, keeping the cookie it is given.
+#[when(expr = "I give the code {string}")]
+async fn give_code(w: &mut Versant, code: String) {
+    w.post("/api/access", &json!({ "code": code })).await;
+    if let Some(kept) = w.set_cookie.strip_prefix("rimaye_access=") {
+        w.access = kept.split(';').next().map(String::from);
+    }
+}
+
+#[then("it is kept in a cookie no script can read")]
+fn kept_in_cookie(w: &mut Versant) {
+    assert_eq!(w.status, 204, "{}", w.text);
+    assert!(
+        w.set_cookie.contains("HttpOnly") && w.set_cookie.contains("SameSite=Strict"),
+        "{}",
+        w.set_cookie
+    );
+}
+
+#[then(expr = "I have {word} access")]
+async fn have_access(w: &mut Versant, how: String) {
+    w.get("/api/access").await;
+    assert_eq!(w.answer, json!({ "ai": how == "my" }), "{}", w.text);
+}
+
+#[then("the server keeps only the code's hash")]
+async fn only_hash(w: &mut Versant) {
+    let key: String = w.code.chars().filter(|c| *c != '-').collect();
+    let (hashed, plain): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE hash = sha256(convert_to($1, 'UTF8'))),
+                count(*) FILTER (WHERE position($1 in upper(who || encode(hash, 'hex'))) > 0)
+         FROM access_codes",
+    )
+    .bind(key)
+    .fetch_one(&harness().pool)
+    .await
+    .expect("read the codes");
+    assert_eq!((hashed, plain), (1, 0));
+}
+
+#[when(expr = "the owner takes back the code of {string}")]
+async fn owner_takes_back(w: &mut Versant, who: String) {
+    w.get_as("/api/board/codes", Some(OWNER)).await;
+    let id = w.answer.as_array().into_iter().flatten().find(|c| c["who"] == who.as_str()).expect("the code")
+        ["id"]
+        .as_i64()
+        .expect("its id");
+    let h = harness();
+    let r = h.http.delete(format!("{}/api/board/codes/{id}", h.base)).bearer_auth(OWNER).send().await;
+    assert_eq!(r.expect("the server answers").status().as_u16(), 204);
+}
+
+#[then("I am asked for a code")]
+fn asked_for_code(w: &mut Versant) {
+    assert_eq!(w.status, 403, "{}", w.text);
 }
 
 #[then("the answer is:")]

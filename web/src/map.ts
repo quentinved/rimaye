@@ -660,7 +660,7 @@ function style(): StyleSpecification {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>',
+          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>, <a href="https://www.swisstopo.admin.ch">swisstopo</a> (CAS), Fondation Petzl et <a href="https://www.skitourenguru.com">Skitourenguru</a>',
       },
       // Fly (fly.ts): live wind stations and the official flying sites.
       'wind-stations': {
@@ -1312,8 +1312,18 @@ function style(): StyleSpecification {
         id: 'selected-line',
         type: 'line',
         source: 'selected',
+        filter: ['!=', ['get', 'sketch'], true],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#ff6a3d', 'line-width': 4.5 },
+      },
+      // A line drawn in a few clicks (catalog.ts lineKind): dashed, as it gives the way and not the ground.
+      {
+        id: 'selected-sketch',
+        type: 'line',
+        source: 'selected',
+        filter: ['==', ['get', 'sketch'], true],
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: { 'line-color': '#ff6a3d', 'line-width': 4.5, 'line-dasharray': [2, 1.4] },
       },
       // Which way a GPS track went: small chevrons along it, pointing the way it was walked.
       {

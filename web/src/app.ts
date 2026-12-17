@@ -13,6 +13,7 @@ import {
   tapTips,
   toast,
   writeStored,
+  siteName,
 } from './ui.ts';
 import type { IconName } from './ui.ts';
 import { aspectLabel, formatSlope } from './geo.ts';
@@ -23,6 +24,7 @@ import { createMap } from './map.ts';
 import type { MapView } from './map.ts';
 import { createProfile } from './profile.ts';
 import { createPlanner } from './planner.ts';
+import { createProposal } from './propose.ts';
 import { createWays } from './ways.ts';
 import { createIdeas } from './ideas.ts';
 import { createPlaces } from './places.ts';
@@ -30,7 +32,7 @@ import { card, createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
 import { createOfflineAreas } from './offline-areas.ts';
 import { createProject } from './project.ts';
-import { api } from './sites/versant.ts';
+import { api, giveAccess, hasAccess } from './sites/versant.ts';
 import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
@@ -164,6 +166,30 @@ $$('[data-icon]').forEach((el) => (el.innerHTML = ICON[el.dataset.icon as IconNa
 
 const searchBox = $<HTMLInputElement>('#search');
 
+// An access code sent as a link (#acces=…) is traded for a cookie and taken off the address: here, before the
+// map reads the address, and again when the link is opened on a page already open.
+function takeAccessCode(): Promise<void> {
+  const code = /^#acces=([\w-]+)$/.exec(location.hash)?.[1];
+  if (code) history.replaceState(null, '', location.pathname + location.search);
+  return (
+    code
+      ? giveAccess(code).then(
+          () => toast('Les fonctions IA sont ouvertes sur ce navigateur.'),
+          () => toast('Ce lien d’accès ne marche pas, ou plus.'),
+        )
+      : Promise.resolve()
+  )
+    .then(hasAccess)
+    .catch(() => false)
+    .then((ok) => {
+      for (const door of $$('[data-assistant]')) door.hidden = !ok;
+    });
+}
+void takeAccessCode();
+addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#acces=')) void takeAccessCode();
+});
+
 const initialHash = location.hash.length > 1;
 // Read before the sheets a link opens (?roadmap, ?plan) take their parameter off the address.
 const linked = new URLSearchParams(location.search);
@@ -203,6 +229,7 @@ const planner = createPlanner(map, profile, {
   onSport: () => ways.refresh(),
   onEnds: (from, to) => ways.drawn(from, to),
 });
+const proposal = createProposal(() => planner.line());
 const ways = createWays(map, {
   planner,
   profile,
@@ -269,6 +296,13 @@ const catalog = createCatalog(map, {
   wish: (q) => wishRow(q),
   flyingSites: (q) => fly.find(q),
   navigate: (v, opts) => navigate(v, opts),
+  // Plan's editor, empty, with the form to send what is drawn there.
+  propose: (route) => {
+    planner.clear();
+    navigate('plan', { keepSelection: true });
+    ways.edit();
+    proposal.start(route);
+  },
   filters: () => ({
     act: chip().acts.join(','),
     routes: prefs.routes,
@@ -319,6 +353,7 @@ function navigate(next: View, { keepSelection = false }: { keepSelection?: boole
   // On a phone the open filters are the whole sheet, and their button is Explore's alone.
   if (next !== 'explore' && onPhone()) filters.close();
   if (view === 'detail' && !keepSelection) catalog.close();
+  if ((next === 'detail') !== (view === 'detail')) makeWay(next === 'detail');
   // A place stays pinned while one of its itineraries is open: Back returns to it.
   if (next !== 'place' && next !== 'detail') {
     places.close();
@@ -509,7 +544,7 @@ document.addEventListener('click', (e) => {
   if (!id) return;
   if (id === 'fly' || id === 'all') {
     setSports(null);
-    if (id === 'fly') navigate('fly');
+    if (id === 'fly') startFlying();
     return;
   }
   if (!CHIPS[prefs.season].some((c) => c.id === id)) setSeason(otherSeason());
@@ -676,9 +711,22 @@ map.on('mouseout', () => {
 // Which map cards someone folded, kept across visits: once the colours are learned, the map stays clear.
 const FOLDED = 'versant.folded';
 const folded = new Set(readStored<string[]>(FOLDED, []));
+// The cards folded for an open line, given back as they were when it closes; folding them is not the person's choice.
+const madeWay = new Set<HTMLDetailsElement>();
+function makeWay(on: boolean): void {
+  for (const card of $$<HTMLDetailsElement>('.tray details[id]')) {
+    if (on && card.open && !card.hidden) {
+      madeWay.add(card);
+      card.open = false;
+    } else if (!on && madeWay.has(card)) card.open = true;
+  }
+  if (!on) madeWay.clear();
+}
 for (const card of $$<HTMLDetailsElement>('.tray details[id]')) {
   card.open = !folded.has(card.id);
   card.addEventListener('toggle', () => {
+    if (!card.open && madeWay.has(card)) return;
+    madeWay.delete(card);
     if (card.open) folded.delete(card.id);
     else folded.add(card.id);
     writeStored(FOLDED, [...folded]);
@@ -710,9 +758,8 @@ renderLines();
 catalog.refreshExplore();
 api<CatalogStats>('/api/stats')
   .then((s) => {
-    if (s.model) for (const door of $$('[data-assistant]')) door.hidden = false;
     $('#catalog-stats').textContent =
-      `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de Camptocamp${s.sources?.skitour ? ' et Skitour' : ''}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
+      `${s.routes.toLocaleString('fr-FR')} itinéraires et ${s.outings.toLocaleString('fr-FR')} sorties de ${new Intl.ListFormat('fr-FR').format(Object.entries(s.sources ?? { c2c: 1 }).flatMap(([src, n]) => (n ? [siteName(src)] : [])))}, dont ${s.lines.toLocaleString('fr-FR')} avec leur ligne pour l’instant.`;
   })
   .catch(
     () =>

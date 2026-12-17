@@ -348,11 +348,15 @@ pub async fn upsert(pool: &PgPool, d: &Doc) -> Result<()> {
             version = EXCLUDED.version, title = EXCLUDED.title, lang = EXCLUDED.lang,
             summary = coalesce(EXCLUDED.summary, docs.summary), activities = EXCLUDED.activities,
             areas = EXCLUDED.areas, lon = EXCLUDED.lon, lat = EXCLUDED.lat,
-            -- A list record (no line) keeps the stored line and its extent until the detail is fetched again.
-            bbox = CASE WHEN $18 OR docs.line IS NULL THEN EXCLUDED.bbox ELSE docs.bbox END,
+            -- A list record (no line) keeps the stored line and its extent until the detail is fetched again. A
+            -- line someone proposed stays until the source draws its own.
+            bbox = CASE WHEN ($18 AND (EXCLUDED.line IS NOT NULL OR docs.line_by IS NULL)) OR docs.line IS NULL
+                        THEN EXCLUDED.bbox ELSE docs.bbox END,
             line_available = EXCLUDED.line_available,
-            line = CASE WHEN $18 THEN EXCLUDED.line ELSE docs.line END,
-            line_lo = CASE WHEN $18 THEN EXCLUDED.line_lo ELSE docs.line_lo END,
+            line = CASE WHEN $18 AND (EXCLUDED.line IS NOT NULL OR docs.line_by IS NULL) THEN EXCLUDED.line ELSE docs.line END,
+            line_lo = CASE WHEN $18 AND (EXCLUDED.line IS NOT NULL OR docs.line_by IS NULL) THEN EXCLUDED.line_lo
+                           ELSE docs.line_lo END,
+            line_by = CASE WHEN $18 AND EXCLUDED.line IS NOT NULL THEN NULL ELSE docs.line_by END,
             line_checked_at = CASE WHEN $18 THEN now()
                                    WHEN docs.version = EXCLUDED.version THEN docs.line_checked_at END,
             elevation_max = EXCLUDED.elevation_max, height_diff_up = EXCLUDED.height_diff_up,
@@ -593,7 +597,9 @@ pub async fn set_line(
 ) -> Result<()> {
     let ext = line.as_ref().map(|(_, e)| *e);
     sqlx::query(
-        "UPDATE docs SET line = $4, line_lo = $5, line_checked_at = now(),
+        "UPDATE docs SET line = coalesce($4, CASE WHEN line_by IS NOT NULL THEN line END),
+             line_lo = coalesce($5, CASE WHEN line_by IS NOT NULL THEN line_lo END), line_checked_at = now(),
+             line_by = CASE WHEN $4 IS NULL THEN line_by END,
              bbox = CASE WHEN $4 IS NULL THEN bbox ELSE box(point($6, $7), point($8, $9)) END
          WHERE source = $1 AND kind = $2 AND id = $3",
     )
@@ -692,6 +698,10 @@ const CARD: &str = "json_build_object(
     'has_line', line IS NOT NULL OR line_from IS NOT NULL, 'url', url, 'license', license, 'summary', left(summary || '', 280),
     'photo', photo, 'quality', quality)";
 
+/// Whether a document's line is its own to follow and cut into a new one: not a borrowed track, and not under a
+/// licence forbidding derivatives (Skitourenguru's CC BY-ND).
+const OWN: &str = "(line IS NOT NULL AND license NOT LIKE '%-ND-%')";
+
 const PLACE: &str =
     "json_build_object('source', source, 'id', id, 'kind', kind, 'name', name, 'names', names,
     'elevation', elevation, 'lon', lon, 'lat', lat, 'areas', areas[1:2], 'routes', routes, 'url', url)";
@@ -704,7 +714,9 @@ pub async fn stats(pool: &PgPool) -> sqlx::Result<Value> {
             'outings', count(*) FILTER (WHERE kind = 'outing'),
             'lines', count(line),
             'sources', json_build_object('c2c', count(*) FILTER (WHERE source = 'c2c'),
-                                         'skitour', count(*) FILTER (WHERE source = 'skitour')))
+                                         'skitour', count(*) FILTER (WHERE source = 'skitour'),
+                                         'swisstopo', count(*) FILTER (WHERE source = 'swisstopo'),
+                                         'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru')))
          FROM docs",
     )
     .fetch_one(pool)
@@ -722,12 +734,13 @@ pub async fn map_features(pool: &PgPool, b: Bbox, z: f64, w: Wanted) -> sqlx::Re
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
-            'id', CASE source WHEN 'c2c' THEN id ELSE id + CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
+            'id', id + CASE source WHEN 'c2c' THEN 0 WHEN 'swisstopo' THEN 7000000000 WHEN 'skitourenguru' THEN 8000000000
+                                   ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
             'geometry', CASE WHEN $8 AND geom IS NOT NULL THEN geom
                              ELSE json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat))::jsonb END,
             'properties', json_build_object('source', source, 'kind', kind, 'id', id, 'title', title,
                 'activity', activities[1], 'grade', grade, 'date', date_start, 'condition', condition,
-                'rank', rank, 'line', geom IS NOT NULL, 'own', line IS NOT NULL, 'up', height_diff_up, 'top', elevation_max,
+                'rank', rank, 'line', geom IS NOT NULL, 'own', {OWN}, 'up', height_diff_up, 'top', elevation_max,
                 'asp', array_to_string(orientations, ' '), 'author', author)
          )), '[]'::json))
          FROM (SELECT *, CASE WHEN $9 >= 13 THEN coalesce(line, track) ELSE coalesce(line_lo, track_lo) END AS geom
@@ -1126,7 +1139,7 @@ pub async fn area_routes(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
     sqlx::query_scalar(built(format!(
         "SELECT coalesce(json_agg(json_build_object('card', {CARD}, 'ratings', ratings, 'summary', summary,
             'rank', rank, 'box', json_build_array((bbox[1])[0], (bbox[1])[1], (bbox[0])[0], (bbox[0])[1]),
-            'line', coalesce(line, track), 'own', line IS NOT NULL, 'line_from', from_card)), '[]'::json)
+            'line', coalesce(line, track), 'own', {OWN}, 'line_from', from_card)), '[]'::json)
          FROM (SELECT docs.*, t.line AS track,
                       CASE WHEN docs.line IS NULL AND t.id IS NOT NULL THEN jsonb_build_object('kind', t.kind, 'id', t.id, 'title', t.title,
                           'author', t.author, 'date', t.date_start, 'license', t.license, 'url', t.url) END AS from_card
@@ -1216,8 +1229,8 @@ pub async fn crags_near(pool: &PgPool, source: &str, id: i64, lon: f64, lat: f64
 /// `grades` ("4c–8a") and the median `grade`, those `f` keeps (`CragFilter`). The best documented first.
 pub async fn crags(pool: &PgPool, b: Bbox, f: CragFilter) -> sqlx::Result<Value> {
     let rock = format!("ARRAY['{}']", ROCK.join("','"));
-    // Feature ids above those of /api/map (documents, Skitour's offset by 2e9 and 3e9, crags.ts's by 4e9), and
-    // apart for each source: their ids overlap.
+    // Feature ids apart from those of /api/map (documents: Skitour's offset by 2e9 and 3e9, swisstopo's by 7e9,
+    // Skitourenguru's by 8e9; crags.ts's by 4e9), and apart for each source: their ids overlap.
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
@@ -1297,7 +1310,9 @@ pub async fn skitour_topos(pool: &PgPool, name: &str, lon: f64, lat: f64) -> sql
 /// line for it that was never fetched.
 pub async fn doc(pool: &PgPool, source: &str, kind: Kind, id: i64) -> sqlx::Result<Option<(Value, bool)>> {
     sqlx::query_as(built(format!(
-        "SELECT {CARD}::jsonb || jsonb_build_object('line', line, 'ratings', ratings, 'summary', summary),
+        "SELECT {CARD}::jsonb || jsonb_build_object('line', line, 'ratings', ratings, 'summary', summary,
+                    'line_by', (SELECT jsonb_build_object('author', author, 'link', link, 'license', license, 'at', at)
+                                FROM proposed_lines WHERE id = docs.line_by)),
                 line_available AND line_checked_at IS NULL
          FROM docs WHERE source = $1 AND kind = $2 AND id = $3"
     )))
@@ -1306,6 +1321,20 @@ pub async fn doc(pool: &PgPool, source: &str, kind: Kind, id: i64) -> sqlx::Resu
     .bind(id)
     .fetch_optional(pool)
     .await
+}
+
+/// How many routes the sitemaps list.
+pub async fn route_count(pool: &PgPool) -> sqlx::Result<i64> {
+    sqlx::query_scalar("SELECT count(*) FROM docs WHERE kind = 'route'").fetch_one(pool).await
+}
+
+/// A page of the routes, as (source, id), always in the same order: a sitemap's share of them.
+pub async fn routes_page(pool: &PgPool, offset: i64, limit: i64) -> sqlx::Result<Vec<(String, i64)>> {
+    sqlx::query_as("SELECT source, id FROM docs WHERE kind = 'route' ORDER BY source, id OFFSET $1 LIMIT $2")
+        .bind(offset)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
 }
 
 /// The card photo of these Camptocamp documents, as (id, photo, looked up). Ids not stored are left out.
@@ -1608,6 +1637,20 @@ pub async fn outings_on(pool: &PgPool, source: &str, route: i64, limit: i64) -> 
     .bind(source)
     .bind(route)
     .bind(limit)
+    .fetch_one(pool)
+    .await
+}
+
+/// How many of the outings we hold on a route were done in each month, January first.
+pub async fn outing_months(pool: &PgPool, source: &str, route: i64) -> sqlx::Result<Vec<i64>> {
+    sqlx::query_scalar(
+        "SELECT array_agg(coalesce(c.n, 0) ORDER BY m)
+         FROM generate_series(1, 12) m
+         LEFT JOIN (SELECT extract(month FROM date_start)::int AS month, count(*) AS n FROM docs
+                    WHERE source = $1 AND kind = 'outing' AND routes @> ARRAY[$2::bigint] GROUP BY 1) c ON c.month = m",
+    )
+    .bind(source)
+    .bind(route)
     .fetch_one(pool)
     .await
 }
@@ -2128,7 +2171,102 @@ pub async fn forget_old_feedback(db: &mut PgConnection) -> Result<u64> {
     let gone = sqlx::query("DELETE FROM feedback WHERE at < now() - interval '12 months' AND card IS NULL")
         .execute(&mut *db)
         .await?;
-    Ok(emptied.rows_affected() + gone.rows_affected())
+    // A line proposed keeps its credit, not the address it was sent from.
+    let lines = sqlx::query(
+        "UPDATE proposed_lines SET email = NULL WHERE at < now() - interval '12 months' AND email IS NOT NULL",
+    )
+    .execute(&mut *db)
+    .await?;
+    Ok(emptied.rows_affected() + gone.rows_affected() + lines.rows_affected())
+}
+
+// ---- Lines proposed for routes without one ----
+
+/// A line someone sends for a route, as the API checked it.
+pub struct Proposal {
+    pub source: String,
+    pub route: i64,
+    pub line: Value,
+    pub line_lo: Option<Value>,
+    pub bbox: Bbox,
+    pub drawn: bool,
+    pub author: Option<String>,
+    pub email: Option<String>,
+    pub link: Option<String>,
+    pub note: Option<String>,
+    pub license: &'static str,
+}
+
+/// The route a line is proposed for: where it stands, and whether it has a line of its own.
+pub async fn proposed_for(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<(f64, f64, bool)>> {
+    sqlx::query_as(
+        "SELECT lon, lat, line IS NOT NULL FROM docs WHERE source = $1 AND kind = 'route' AND id = $2",
+    )
+    .bind(source)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Keeps a proposed line for the owner to read; false once fifty came in the last hour, so a script cannot fill
+/// the table.
+pub async fn add_proposal(pool: &PgPool, p: &Proposal) -> sqlx::Result<bool> {
+    let added = sqlx::query(
+        "INSERT INTO proposed_lines (source, route, line, line_lo, bbox, drawn, author, email, link, note, license)
+         SELECT $1, $2, $3, $4, box(point($5, $6), point($7, $8)), $9, $10, $11, $12, $13, $14
+         WHERE (SELECT count(*) FROM proposed_lines WHERE at > now() - interval '1 hour') < 50",
+    )
+    .bind(&p.source)
+    .bind(p.route)
+    .bind(&p.line)
+    .bind(&p.line_lo)
+    .bind(p.bbox[0])
+    .bind(p.bbox[1])
+    .bind(p.bbox[2])
+    .bind(p.bbox[3])
+    .bind(p.drawn)
+    .bind(&p.author)
+    .bind(&p.email)
+    .bind(&p.link)
+    .bind(&p.note)
+    .bind(p.license)
+    .execute(pool)
+    .await?;
+    Ok(added.rows_affected() == 1)
+}
+
+/// The lines waiting for the owner, oldest first, each with its route's title and activity, and whether the
+/// route has drawn a line of its own since.
+pub async fn proposals(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(json_build_object(
+                    'id', p.id, 'at', p.at, 'source', p.source, 'route', p.route, 'title', d.title,
+                    'activity', d.activities[1], 'line', p.line, 'drawn', p.drawn, 'author', p.author, 'email', p.email,
+                    'link', p.link, 'note', p.note, 'license', p.license, 'has_line', d.line IS NOT NULL)
+                ORDER BY p.at), '[]'::json)
+         FROM proposed_lines p LEFT JOIN docs d ON d.source = p.source AND d.kind = 'route' AND d.id = p.route
+         WHERE p.state = 'new'",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Accepts a line waiting for the owner, which becomes its route's line unless the route has one by now, or
+/// refuses it. False when no such line waits.
+pub async fn judge_proposal(pool: &PgPool, id: i64, accept: bool) -> sqlx::Result<bool> {
+    let judged: i64 = sqlx::query_scalar(
+        "WITH p AS (UPDATE proposed_lines SET state = CASE WHEN $2 THEN 'accepted' ELSE 'refused' END
+                    WHERE id = $1 AND state = 'new' RETURNING *),
+              d AS (UPDATE docs SET line = p.line, line_lo = p.line_lo, bbox = p.bbox, line_by = p.id FROM p
+                    WHERE $2 AND docs.source = p.source AND docs.kind = 'route' AND docs.id = p.route
+                      AND docs.line IS NULL)
+         SELECT count(*) FROM p",
+    )
+    .bind(id)
+    .bind(accept)
+    .fetch_one(pool)
+    .await?;
+    Ok(judged == 1)
 }
 
 // ---- What the language model answered ----
@@ -2157,11 +2295,13 @@ pub async fn keep_model_answer(pool: &PgPool, key: &str, answer: &Value, hours: 
     Ok(())
 }
 
-/// What the model's calls cost since midnight (UTC), in millionths of a dollar.
-pub async fn model_spent_today(pool: &PgPool) -> sqlx::Result<i64> {
-    sqlx::query_scalar(
-        "SELECT coalesce(sum(micros), 0)::bigint FROM model_calls
-         WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+/// What the model's calls cost since midnight and since the first of the month (UTC), in millionths of a dollar.
+pub async fn model_spent(pool: &PgPool) -> sqlx::Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT coalesce(sum(micros) FILTER (
+                    WHERE at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::bigint,
+                coalesce(sum(micros), 0)::bigint
+         FROM model_calls WHERE at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
     )
     .fetch_one(pool)
     .await
@@ -2174,18 +2314,73 @@ pub async fn add_model_call(
     model: &str,
     (input, output): (i64, i64),
     micros: i64,
+    code: i64,
 ) -> sqlx::Result<()> {
     sqlx::query(
-        "INSERT INTO model_calls (feature, model, input_tokens, output_tokens, micros) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO model_calls (feature, model, input_tokens, output_tokens, micros, code)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(feature)
     .bind(model)
     .bind(input)
     .bind(output)
     .bind(micros)
+    .bind(code)
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// A new access code for `who`, given once: only its hash is kept. 80 bits from the database's strong random
+/// source, as four groups of five hex digits.
+pub async fn add_access_code(pool: &PgPool, who: &str) -> sqlx::Result<String> {
+    let code: String = sqlx::query_scalar(
+        "SELECT upper(left(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'), 20))",
+    )
+    .fetch_one(pool)
+    .await?;
+    sqlx::query("INSERT INTO access_codes (hash, who) VALUES (sha256(convert_to($1, 'UTF8')), $2)")
+        .bind(&code)
+        .bind(who)
+        .execute(pool)
+        .await?;
+    Ok(code)
+}
+
+/// The access code `code` (as `api::code_key` writes it) is, while it is not taken back; it is marked used.
+pub async fn use_access_code(pool: &PgPool, code: &str) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "UPDATE access_codes SET used_at = now()
+         WHERE hash = sha256(convert_to($1, 'UTF8')) AND revoked_at IS NULL RETURNING id",
+    )
+    .bind(code)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Every access code, the newest first: for whom, when it was made, last used and taken back, and what the
+/// model cost under it this month (UTC).
+pub async fn access_codes(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(json_build_object('id', c.id, 'who', c.who, 'made_at', c.made_at,
+                    'used_at', c.used_at, 'revoked_at', c.revoked_at, 'month_micros', coalesce(m.micros, 0))
+                ORDER BY c.id DESC), '[]'::json)
+         FROM access_codes c LEFT JOIN (
+             SELECT code, sum(micros)::bigint AS micros FROM model_calls
+             WHERE at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' GROUP BY code) m
+           ON m.code = c.id",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Takes an access code back: false when there is none such still given.
+pub async fn revoke_access_code(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
+    let r = sqlx::query("UPDATE access_codes SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(r.rows_affected() == 1)
 }
 
 /// The model's calls of the last 30 days, per day and feature: how many, and what they cost.
@@ -2268,6 +2463,88 @@ mod tests {
     async fn local() -> PgPool {
         let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://localhost/versant".into());
         PgPool::connect(&url).await.unwrap()
+    }
+
+    /// A line accepted on the board is the route's until its source draws one; a source with none keeps it.
+    #[tokio::test]
+    #[ignore = "needs the local database, migrated"]
+    async fn an_accepted_line_stays_until_the_source_draws_its_own() {
+        let pool = local().await;
+        let clean = || async {
+            sqlx::query("DELETE FROM docs WHERE source = 'nowhere proposed'").execute(&pool).await.unwrap();
+            sqlx::query("DELETE FROM proposed_lines WHERE source = 'nowhere proposed'")
+                .execute(&pool)
+                .await
+                .unwrap();
+        };
+        clean().await;
+        let line = |x: f64| serde_json::json!({ "type": "LineString", "coordinates": [[x, 45.0], [x + 0.01, 45.01]] });
+        let mut route = Doc {
+            source: "nowhere proposed",
+            kind: Kind::Route,
+            id: 7,
+            version: 0,
+            title: "x".into(),
+            lang: None,
+            summary: None,
+            activities: vec![],
+            areas: vec![],
+            lon: 6.0,
+            lat: 45.0,
+            bbox: [6.0, 45.0, 6.0, 45.0],
+            line_available: false,
+            line: Line::Fetched(None),
+            line_lo: None,
+            elevation_max: None,
+            height_diff_up: None,
+            grade: None,
+            ratings: serde_json::json!({}),
+            orientations: vec![],
+            date_start: None,
+            condition: None,
+            quality: None,
+            author: None,
+            license: "x".into(),
+            url: "x".into(),
+            routes: None,
+            photo: None,
+        };
+        upsert(&pool, &route).await.unwrap();
+        let p = Proposal {
+            source: "nowhere proposed".into(),
+            route: 7,
+            line: line(6.0),
+            line_lo: None,
+            bbox: [6.0, 45.0, 6.01, 45.01],
+            drawn: true,
+            author: Some("Lise".into()),
+            email: None,
+            link: None,
+            note: None,
+            license: "CC-BY-SA-4.0",
+        };
+        assert!(add_proposal(&pool, &p).await.unwrap());
+        let waiting = proposals(&pool).await.unwrap();
+        let id =
+            waiting.as_array().unwrap().iter().find(|w| w["source"] == "nowhere proposed").unwrap()["id"]
+                .as_i64();
+        assert!(judge_proposal(&pool, id.unwrap(), true).await.unwrap());
+        assert!(!judge_proposal(&pool, id.unwrap(), false).await.unwrap(), "judged once");
+        let shown = || async { doc(&pool, "nowhere proposed", Kind::Route, 7).await.unwrap().unwrap().0 };
+        assert_eq!(
+            (shown().await["line"].clone(), shown().await["line_by"]["author"].clone()),
+            (line(6.0), "Lise".into())
+        );
+        upsert(&pool, &route).await.unwrap();
+        set_line(&pool, "nowhere proposed", Kind::Route, 7, None, None).await.unwrap();
+        assert_eq!(shown().await["line"], line(6.0), "a source with no line keeps the one proposed");
+        route.line = Line::Fetched(Some(line(7.0)));
+        upsert(&pool, &route).await.unwrap();
+        assert_eq!(
+            (shown().await["line"].clone(), shown().await["line_by"].clone()),
+            (line(7.0), Value::Null)
+        );
+        clean().await;
     }
 
     /// In a transaction that is never committed, with a source of its own.

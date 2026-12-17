@@ -1,4 +1,5 @@
-//! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway into Postgres.
+//! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway / swisstopo /
+//! Skitourenguru into Postgres.
 //!
 //!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
 //!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
@@ -8,6 +9,8 @@
 //!   versant sync climbingaway     ClimbingAway's crags: new ones on the map, the others filling Camptocamp's gaps
 //!   versant sync seasons          when each hut is kept, from its page (~20 min the first time, then monthly)
 //!   versant sync hikefly          hike & fly: walks up to a take-off, from Camptocamp's outings and FFVL's sites
+//!   versant sync swisstopo        the SAC's ski and snowshoe routes, from swisstopo's open data
+//!   versant sync skitourenguru    France's ski routes, from Skitourenguru and the Petzl Foundation
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
@@ -21,7 +24,9 @@ mod foto_webcam;
 mod geo;
 mod hikefly;
 mod open_meteo;
+mod opendata;
 mod osm;
+mod page;
 mod plan;
 mod season;
 mod skitour;
@@ -131,6 +136,10 @@ enum Job {
     },
     /// Skitour refuges (weekly), topos, outings and GPX lines (needs SKITOUR_KEY).
     Skitour,
+    /// The SAC's ski and snowshoe routes from swisstopo's open data (the hourly job: monthly).
+    Swisstopo,
+    /// France's ski routes from Skitourenguru and the Petzl Foundation (the hourly job: weekly).
+    Skitourenguru,
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
     Cron {
         #[arg(long, default_value_t = 40)]
@@ -151,6 +160,8 @@ impl Job {
             Self::Seasons { .. } => "seasons",
             Self::Hikefly { .. } => "hikefly",
             Self::Skitour => "skitour",
+            Self::Swisstopo => "swisstopo",
+            Self::Skitourenguru => "skitourenguru",
             Self::Cron { .. } => "cron",
         }
     }
@@ -256,6 +267,12 @@ async fn run_job(
             };
             run_skitour(pool, key).await?;
         }
+        Job::Swisstopo => {
+            opendata::sync_swisstopo(pool, true).await?;
+        }
+        Job::Skitourenguru => {
+            opendata::sync_skitourenguru(pool, true).await?;
+        }
         Job::Cron { lines_minutes } => {
             // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
             let mut since = Instant::now();
@@ -281,6 +298,8 @@ async fn run_job(
             if let Some(key) = skitour_key {
                 step("skitour", run_skitour(pool, key).await);
             }
+            step("swisstopo", opendata::sync_swisstopo(pool, false).await.map(drop));
+            step("skitourenguru", opendata::sync_skitourenguru(pool, false).await.map(drop));
             step("feedback", run_feedback(pool).await);
         }
     }

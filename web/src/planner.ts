@@ -136,6 +136,8 @@ export interface Planner {
   follow(parts: readonly LngLat[][], from: PlanPoint | null, to: PlanPoint | null, line: Followed): void;
   /** Forgets the line. */
   clear(): void;
+  /** The line as it is drawn now, in parts. */
+  line(): LngLat[][];
   /** Where the car leaves from, from now on: kept between visits, like a start typed in the drive box, unless
    *  it is where the person is now (`keep` false). */
   setDriveFrom(point: PlanPoint, keep?: boolean): void;
@@ -1242,6 +1244,7 @@ export function createPlanner(
   renderPoints();
 
   return {
+    line: parts,
     setActive(on: boolean): void {
       active = on;
       map.getCanvas().style.cursor = on ? 'crosshair' : '';

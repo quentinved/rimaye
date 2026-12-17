@@ -30,6 +30,11 @@ export interface FlyoverOptions {
   activity?: Discipline;
   /** The line's name, in the video's caption and file name. */
   title?: string;
+  /** Moved along by the person, scrolling, dragging or pressing the arrow keys, not by the clock; it waits at the end
+   *  until stopped. Whatever covers the map takes the drags, so the map does not pan under them. */
+  scrub?: boolean;
+  /** Where the flight is, each frame: metres from the line's start. */
+  onPlace?: (d: number) => void;
 }
 
 /** A place between two samples of the line: the sample before it and how far towards the next one (0–1). */
@@ -192,9 +197,12 @@ function firstLight(at: Coord | undefined): string {
 export function flyAlong(
   map: MapLibreMap,
   coords: readonly Coord[],
-  { onEnd, activity = 'hike', title = '' }: FlyoverOptions = {},
+  { onEnd, activity = 'hike', title = '', scrub = false, onPlace }: FlyoverOptions = {},
 ): () => void {
   let stopped = false;
+  let total = 0;
+  let want = 0; // scrubbing: where the person asked to be, metres along the line
+  let dragY: number | null = null;
   let frame = 0;
   let recording: Recording | null = null;
   let restart = false;
@@ -229,18 +237,44 @@ export function flyAlong(
   };
   startInput.addEventListener('input', onStart);
   recordButton.addEventListener('click', onRecord);
-  bar.hidden = false;
+  bar.hidden = scrub;
 
   // The day's light is the flight's own on the photo bases with the sun dial closed; the dial, or the topographic
-  // map's printed relief, keep theirs.
-  const lights = map.getLayoutProperty('hillshade', 'visibility') === 'visible';
+  // map's printed relief, keep theirs. Scrubbed, the flight has no hour to light: the map keeps its own light.
+  const lights = !scrub && map.getLayoutProperty('hillshade', 'visibility') === 'visible';
   if (lights) {
     setVisible(map, ['hillshade'], false);
     setVisible(map, ['sun-shade'], true);
   }
 
-  const events = ['mousedown', 'wheel', 'touchstart', 'keydown'];
+  const events = scrub
+    ? ['wheel', 'keydown', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel']
+    : ['mousedown', 'wheel', 'touchstart', 'keydown'];
+  const KEYS: Record<string, number> = { ArrowDown: 1, ' ': 1, PageDown: 4, ArrowUp: -1, PageUp: -4 };
+  // A whole line is about 2,500 pixels of wheel and 1,200 of drag, whatever its length: a couloir and a long tour
+  // take the same gesture.
+  const move = (e: Event): void => {
+    if (e instanceof KeyboardEvent) {
+      if (e.key === 'Escape') return stop();
+      const keyed = KEYS[e.key];
+      if (keyed === undefined) return;
+      want += (keyed * total) / 40;
+    } else if (e instanceof WheelEvent) want += (e.deltaY * total) / 2500;
+    else if (e instanceof PointerEvent) {
+      if (e.target instanceof Element && e.target.closest('button, a')) return;
+      if (e.type === 'pointerdown') dragY = e.clientY;
+      else if (e.type === 'pointermove' && dragY !== null) {
+        want += ((dragY - e.clientY) * total) / 1200;
+        dragY = e.clientY;
+      } else dragY = null;
+    }
+    want = Math.min(total, Math.max(0, want));
+    if (e.cancelable) e.preventDefault();
+  };
   const interrupt = (e: Event): void => {
+    // The Escape that ends the flight is the flight's: the page under it would close too (app.ts).
+    if (e instanceof KeyboardEvent && e.key === 'Escape') e.stopPropagation();
+    if (scrub) return move(e);
     if (e.target instanceof Node && bar.contains(e.target) && !(e instanceof KeyboardEvent && e.key === 'Escape'))
       return;
     if (e.type !== 'keydown' || (e instanceof KeyboardEvent && e.key === 'Escape')) stop();
@@ -263,7 +297,7 @@ export function flyAlong(
     map.setCenterClampedToGround(true);
     onEnd?.(finished);
   }
-  events.forEach((ev) => window.addEventListener(ev, interrupt, true));
+  events.forEach((ev) => window.addEventListener(ev, interrupt, { capture: true, passive: false }));
 
   (async () => {
     const pts = resample(coords, 20);
@@ -287,7 +321,7 @@ export function flyAlong(
     const eyeLat = glide(lat, GLIDE);
     const eyeGround = glide(raw, GLIDE);
     const exaggeration = map.getTerrain()?.exaggeration ?? 1;
-    const total = end.d;
+    total = end.d;
     const duration = Math.min(60000, Math.max(12000, (total / SPEED) * 1000)); // 12–60 s, so a long line flies faster
     const lookAhead = Math.min(900, total / 4);
     const zoom = zoomFor(map, start.lat, DISTANCE);
@@ -334,12 +368,32 @@ export function flyAlong(
       }
     };
 
+    // The pitch that keeps the ground under the camera, or between it and the line, out of the view. At a share s of
+    // the way back, the sight line is s·DISTANCE·cos(pitch) up.
+    const clearPitch = (centre: LngLat, elevation: number, heading: number): number => {
+      const back = DISTANCE * Math.sin(rad(pitch));
+      let target = PITCH;
+      for (const s of [0.3, 0.55, 0.8, 1]) {
+        const at: LngLat = [
+          centre[0] - (Math.sin(rad(heading)) * back * s) / (111_320 * Math.cos(rad(centre[1]))),
+          centre[1] - (Math.cos(rad(heading)) * back * s) / 111_320,
+        ];
+        const under = map.queryTerrainElevation(at) ?? elevation;
+        const room = Math.min(1, Math.max(-1, (under + CLEAR * s - elevation) / (s * DISTANCE)));
+        target = Math.min(target, deg(Math.acos(room)));
+      }
+      return Math.max(LOWEST, target);
+    };
+
     map.setCenterClampedToGround(false);
     const first = spot(0);
     let heading = bearing(eye(first), eye(spot(lookAhead)));
+    // A line that starts on a summit or under a wall starts lifted already, not inside the ground for the first seconds.
+    pitch = clearPitch(eye(first), mix(eyeGround, first) * exaggeration, heading);
     let course = bearing(onLine(first), onLine(spot(Math.min(total, 60))));
     arrow.setLngLat(onLine(first)).setRotation(course).addTo(map);
     light(first);
+    onPlace?.(0);
     map.easeTo({
       center: eye(first),
       elevation: mix(eyeGround, first) * exaggeration,
@@ -355,6 +409,8 @@ export function flyAlong(
     let clock = 0; // the flight's own time: it runs slower while the map is behind
     let pace = 1;
     let complete = last; // when the map last had all its tiles
+    let along = 0; // scrubbing: where the flight is, easing towards where it was asked to be
+    let settled = false; // scrubbing: the camera got there, lifted and turned, and has nothing left to redraw
 
     const step = (now: number): void => {
       if (stopped) return;
@@ -375,7 +431,13 @@ export function flyAlong(
       pace += ((now - complete > LAG_MS ? SLOW : 1) - pace) * (1 - Math.exp(-dt / 500)); // eased, so the speed never jumps
       clock += dt * pace;
       const t = Math.min(1, clock / duration);
-      const d = ease(t) * total;
+      // Scrubbed and come to rest: the view holds still until the next scroll, with nothing redrawn meanwhile.
+      if (scrub && settled && Math.abs(want - along) < 0.05) {
+        frame = requestAnimationFrame(step);
+        return;
+      }
+      along += (want - along) * (1 - Math.exp(-dt / 250));
+      const d = scrub ? along : ease(t) * total;
       const here = spot(d);
       const centre = eye(here);
       // The direction is taken from a little behind to well ahead, so a bend is turned into early and left late.
@@ -387,29 +449,23 @@ export function flyAlong(
           -most,
           Math.min(most, turn(heading, bearing(behind, ahead)) * (1 - Math.exp(-dt / TURN_MS))),
         );
-      // The camera stays low unless the ground rises into its view of the line, under it or between: then it lifts,
-      // quickly, and settles back slowly. At a share s of the way back, the sight line is s·DISTANCE·cos(pitch) up.
+      // The camera stays low unless the ground rises into its view of the line: then it lifts, quickly, and settles
+      // back slowly.
       const elevation = mix(eyeGround, here) * exaggeration;
-      const back = DISTANCE * Math.sin(rad(pitch));
-      let target = PITCH;
-      for (const s of [0.3, 0.55, 0.8, 1]) {
-        const at: LngLat = [
-          centre[0] - (Math.sin(rad(heading)) * back * s) / (111_320 * Math.cos(rad(centre[1]))),
-          centre[1] - (Math.cos(rad(heading)) * back * s) / 111_320,
-        ];
-        const under = map.queryTerrainElevation(at) ?? elevation;
-        const room = Math.min(1, Math.max(-1, (under + CLEAR * s - elevation) / (s * DISTANCE)));
-        target = Math.min(target, deg(Math.acos(room)));
-      }
-      target = Math.max(LOWEST, target);
+      const target = clearPitch(centre, elevation, heading);
       pitch += (target - pitch) * (1 - Math.exp(-dt / (target < pitch ? 250 : 2000)));
+      settled =
+        Math.abs(want - along) < 0.05 &&
+        Math.abs(target - pitch) < 0.05 &&
+        (haversine(behind, ahead) <= 5 || Math.abs(turn(heading, bearing(behind, ahead))) < 0.05);
       map.jumpTo({ center: centre, elevation, bearing: heading, pitch, zoom });
       const position = onLine(here);
       const next = onLine(spot(Math.min(total, d + 60)));
       if (haversine(position, next) > 5) course = bearing(position, next);
       arrow.setLngLat(position).setRotation(course);
       light(here);
-      if (t >= 1) return stop(true);
+      onPlace?.(d);
+      if (t >= 1 && !scrub) return stop(true);
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);

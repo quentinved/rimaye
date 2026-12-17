@@ -4,6 +4,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { $, ICON, closeOnBackdrop, closest, escapeHtml } from './ui.ts';
 import { askAssistant } from './sites/versant.ts';
+import { dangerAt } from './safety.ts';
 import type { Said } from './sites/versant.ts';
 import type { DocCard } from './types.ts';
 
@@ -18,7 +19,15 @@ export function paragraphs(text: string): string {
     .join('');
 }
 
-const HELLO = `<p class="lead">Dis-moi ce que tu cherches : l’activité, le coin, ton niveau, le dénivelé, le jour. Je regarde dans les itinéraires de Rimaye et je t’en propose quelques-uns.</p>`;
+// What to ask, for whoever does not know where to start: one tap sends it.
+const STARTERS = [
+  'Une sortie à ski facile vers Chamonix, 1 000 m max',
+  'Une course d’alpinisme pour débuter, avec un refuge',
+  'Que prendre pour une course sur glacier ?',
+];
+
+const HELLO = `<p class="lead">Dis-moi ce que tu cherches : l’activité, le coin, ton niveau, le dénivelé, le jour. Je regarde dans les itinéraires de Rimaye et je t’en propose quelques-uns.</p>
+  <div class="assistant-starters">${STARTERS.map((q) => `<button type="button" class="pill" data-ask>${escapeHtml(q)}</button>`).join('')}</div>`;
 
 export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard) => string }): void {
   const dialog = document.createElement('dialog');
@@ -27,7 +36,7 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
   dialog.innerHTML = `<header><h2 id="assistant-title">Assistant</h2><button type="button" class="icon-btn" data-close aria-label="Fermer">${ICON.close}</button></header>
     <div class="assistant-log" aria-live="polite">${HELLO}</div>
     <form>
-      <label class="field"><textarea name="q" required maxlength="2000" rows="2" aria-label="Ton message" placeholder="Une rando à ski facile vers Chamonix, 1000 m max"></textarea></label>
+      <label class="field"><textarea name="q" required maxlength="2000" rows="2" aria-label="Ton message" placeholder="Écris ce que tu cherches…"></textarea></label>
       <div class="button-row"><button type="button" class="pill" data-new>Nouvelle conversation</button><button class="pill primary">Envoyer</button></div>
     </form>
     <p class="footnote">Une IA qui peut se tromper : vérifie l’itinéraire, le bulletin d’avalanche et la météo avant de partir. Tes messages partent chez Anthropic, qui fait tourner l’IA : n’y mets rien de personnel.</p>`;
@@ -55,7 +64,11 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
   closeOnBackdrop(dialog);
   // A card opens its itinerary (catalog.ts listens on the document) behind the dialog: the dialog goes.
   dialog.addEventListener('click', (e) => {
-    if (closest(e, '[data-close]') || closest(e, '[data-doc]')) dialog.close();
+    const ask = closest(e, '[data-ask]');
+    if (ask && !send.disabled) {
+      box.value = ask.textContent ?? '';
+      form.requestSubmit();
+    } else if (closest(e, '[data-close]') || closest(e, '[data-doc]')) dialog.close();
     else if (closest(e, '[data-new]') && !send.disabled) {
       said.length = 0;
       log.innerHTML = HELLO;
@@ -72,14 +85,21 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
     e.preventDefault();
     const q = box.value.trim();
     if (!q || send.disabled) return;
+    log.querySelector('.assistant-starters')?.remove();
     said.push({ role: 'user', content: q });
     const mine = add('user', paragraphs(q));
     const wait = add('wait', '<p>Je cherche dans les itinéraires…</p>');
     box.value = '';
     send.disabled = true;
     const { lng, lat } = map.getCenter();
+    // The warning region under the centre, when the map has it within a moment: the model then reads its bulletin.
+    const region = Promise.race([
+      dangerAt(lng, lat).then((d) => d?.id),
+      new Promise<undefined>((done) => setTimeout(done, 3000)),
+    ]).catch(() => undefined);
     // The server gives the model a minute at most.
-    askAssistant({ messages: said, lon: lng, lat }, AbortSignal.timeout(65000))
+    region
+      .then((r) => askAssistant({ messages: said, lon: lng, lat, region: r }, AbortSignal.timeout(65000)))
       .then((r) => {
         said.push({ role: 'assistant', content: r.text });
         add('assistant', paragraphs(r.text) + r.docs.map(card).join(''));
