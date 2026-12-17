@@ -2,7 +2,7 @@
 
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
-  Faces are shaded by their angle to the sun; ridges do not cast shadows across valleys yet.
+  Faces are shaded by their angle to the sun, and ridges cast their shadows across the valleys.
 - **Tools on the map**: Relief, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
   under the Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
   winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, and
