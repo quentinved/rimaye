@@ -116,9 +116,24 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **Your day, step by step**: a line opened from a start a drive away says the whole day: the drive to its car
   park (distance and time, Google Maps or Waze one tap away), up the line to the top, the rest of the line,
   each with its time, and door to door. **See the road** shows the drive on the map.
+- **Ski the line**: "Descendre la ligne" on a ski touring route skis it down from its top, a scroll, a drag or
+  the arrow keys at a time, with the altitude, the slope, the way the ground faces and the height left to ski under
+  each point, over the profile coloured by slope. Escape, or Quitter, brings the route back.
+- **When to go**: a route's page shows its outings month by month and says when it is usually done ("le plus
+  souvent d'avril à juin, d'après 92 sorties sur Camptocamp").
+- **Steep sections**: the slope row names each steep stretch and how long it lasts ("48° sur 900 m (max 56°)")
+  instead of one steepest figure.
+- **Where a line comes from**: a route's facts say whether its line is a recorded GPS track, the topo's own line
+  or a rough sketch to read with the description; a sketch is dashed on the map.
+- **A route's link reads well in search results and link previews**: it carries the route's own title and a line
+  of its facts, and a sitemap lists every route. The tab's title follows the route that is open.
+- **The assistant offers three questions to start from**, and may answer about the mountains in general (history,
+  gear, technique), saying that this part is not from Rimaye's catalogue.
 
 ### Changed
 
+- An open route folds the map's cards (Lines, Huts, Line colours) out of its way, and opens them again when it
+  closes.
 - **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
   Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
   to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.
@@ -258,6 +273,7 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **With a line** in Filters keeps the itineraries drawn with the GPS track of their best outing, as the map
   draws them, instead of hiding them.
 - Camptocamp and Skitour both show as on under Filters › Source until you turn one off.
+- Escape during a fly-over stops the flight and no longer closes the route page behind it.
 
 ## [0.2.0] - 2026-11-27
 
