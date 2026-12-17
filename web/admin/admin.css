@@ -146,3 +146,11 @@ details .scroll { max-height: 260px; overflow-y: auto; }
 .facts dd { margin: 0; }
 
 .foot { margin-top: 20px; color: var(--ink-3); font-size: 12px; }
+
+.code-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.code-form input {
+  font: inherit; color: var(--ink); background: rgba(255, 255, 255, 0.06); border: 0.5px solid var(--hairline);
+  border-radius: 999px; padding: 7px 14px; min-width: 200px;
+}
+.made code { overflow-wrap: anywhere; user-select: all; }
+tr.revoked { opacity: 0.5; }

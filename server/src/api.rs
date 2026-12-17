@@ -108,6 +108,9 @@ pub async fn serve(
         .route("/api/board/cards/{id}", put(save_card).delete(delete_card))
         .route("/api/stats", get(stats))
         .route("/api/board/admin", get(admin))
+        .route("/api/board/codes", get(codes).post(add_code))
+        .route("/api/board/codes/{id}", axum::routing::delete(revoke_code))
+        .route("/api/access", get(has_access).post(give_access).delete(drop_access))
         .route("/api/map", get(map))
         .route("/api/search", get(search))
         .route("/api/wish", get(wish))
@@ -861,10 +864,16 @@ async fn doc(
 
 /// A model's answer in `schema`, paid from the budget and counted. 503 when there is no model, when the day's or
 /// the month's budget is spent, or when the model gave no answer: the page then goes without.
-async fn ask_model(app: &App, feature: &str, ask: &Ask<'_>, schema: &Value) -> Result<Value, ApiError> {
+async fn ask_model(
+    app: &App,
+    code: i64,
+    feature: &str,
+    ask: &Ask<'_>,
+    schema: &Value,
+) -> Result<Value, ApiError> {
     let model = model_in_budget(app, feature).await?;
     let (usage, answer) = model.json(ask, schema).await;
-    spent(app, feature, ask.model, usage).await;
+    spent(app, code, feature, ask.model, usage).await;
     answer.map_err(|e| {
         error!(feature, error = %format!("{e:#}"), "the model gave no answer");
         no_model()
@@ -882,12 +891,13 @@ async fn model_in_budget<'a>(app: &'a App, feature: &str) -> Result<&'a anthropi
     Ok(model)
 }
 
-/// Counts a call to the model, answered or not: its tokens were paid for.
-async fn spent(app: &App, feature: &str, model: Model, usage: anthropic::Usage) {
+/// Counts a call to the model, answered or not, under the access code it was made for: its tokens were paid for.
+async fn spent(app: &App, code: i64, feature: &str, model: Model, usage: anthropic::Usage) {
     let cost = usage.micros(model);
     if cost > 0
         && let Err(e) =
-            store::add_model_call(&app.pool, feature, model.id(), (usage.input, usage.output), cost).await
+            store::add_model_call(&app.pool, feature, model.id(), (usage.input, usage.output), cost, code)
+                .await
     {
         error!(error = %e, "count a call to the model");
     }
@@ -904,10 +914,12 @@ struct WishQuery {
 
 /// What a sentence typed in the search box asks for, as the filters of `web/src/wish.ts`, when the page's own
 /// patterns did not read it (`wish.rs`); `null` when it reads as a name. A sentence keeps its reading a month.
-async fn wish(State(app): State<App>, Query(q): Query<WishQuery>) -> Result<Json<Value>, ApiError> {
-    if app.model.is_none() {
-        return Err(no_model());
-    }
+async fn wish(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Query(q): Query<WishQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let code = access(&app, &headers).await?;
     let Some(sentence) = wish::sentence(&typed(q.q.as_deref(), 160)) else {
         return Ok(Json(Value::Null));
     };
@@ -918,7 +930,7 @@ async fn wish(State(app): State<App>, Query(q): Query<WishQuery>) -> Result<Json
     let told = [json!({ "role": "user", "content": sentence })];
     let ask =
         Ask { model: Model::Haiku, effort: "low", max_tokens: 2000, system: wish::SYSTEM, messages: &told };
-    let read = wish::checked(&ask_model(&app, "wish", &ask, &wish::schema()).await?);
+    let read = wish::checked(&ask_model(&app, code, "wish", &ask, &wish::schema()).await?);
     store::keep_model_answer(&app.pool, &key, &read, wish::KEPT_HOURS).await?;
     Ok(Json(read))
 }
@@ -939,12 +951,11 @@ struct TrustQuery {
 // logs show it happening.
 async fn trust(
     State(app): State<App>,
+    headers: HeaderMap,
     Path((source, kind, id)): Path<(String, String, i64)>,
     Query(q): Query<TrustQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    if app.model.is_none() {
-        return Err(no_model());
-    }
+    let code = access(&app, &headers).await?;
     let kind = Kind::parse(&kind).ok_or_else(|| bad("kind"))?;
     let region = q.region.filter(|r| !r.is_empty());
     if region.as_deref().is_some_and(|r| !avalanche::is_region(r)) {
@@ -967,7 +978,7 @@ async fn trust(
         system: trust::SYSTEM,
         messages: &told,
     };
-    let answer = ask_model(&app, "trust", &ask, &trust::schema()).await?;
+    let answer = ask_model(&app, code, "trust", &ask, &trust::schema()).await?;
     let Some(mut reading) = trust::checked(&answer, today) else {
         error!(%answer, "a reading without its three days");
         return Err(no_model());
@@ -1012,10 +1023,12 @@ async fn dossier(
 /// model's answer, with the cards of the itineraries it names. The model looks in our own catalogue through
 /// its tools, a few turns at most, and each turn is paid from the budget.
 // shortcut: the answer comes whole after 10 to 40 s; stream it when people wait on it every day.
-async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> Result<Json<Value>, ApiError> {
-    if app.model.is_none() {
-        return Err(no_model());
-    }
+async fn assistant(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let code = access(&app, &headers).await?;
     let mut messages =
         assistant::history(&body).ok_or_else(|| bad("messages: the conversation, ending with a question"))?;
     let system = assistant::system(avalanche::today(), assistant::centre(&body));
@@ -1035,7 +1048,7 @@ async fn assistant(State(app): State<App>, JsonBody(body): JsonBody<Value>) -> R
         // Past the last turn, or the time the route is given, it answers with what it has found.
         let may_call = turn < assistant::TURNS && started.elapsed() < Duration::from_secs(25);
         let (usage, answer) = model.turn(&ask, &tools, may_call).await;
-        spent(&app, "assistant", ask.model, usage).await;
+        spent(&app, code, "assistant", ask.model, usage).await;
         let (blocks, calls) = answer.map_err(|e| {
             error!(error = %format!("{e:#}"), "the assistant gave no answer");
             no_model()
@@ -1494,15 +1507,116 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .find_map(|(n, v)| (n.trim() == name).then(|| v.trim()))
 }
 
-/// The sign-in cookie: sent only to the board's API and out of reach of the page's scripts. Secure when the
-/// front proxy says the request came over HTTPS, so plain HTTP on localhost keeps working.
+/// The sign-in cookie: sent only to the board's API and out of reach of the page's scripts.
 fn owner_cookie(headers: &HeaderMap, value: &str, max_age: u32) -> String {
+    a_cookie(headers, OWNER_COOKIE, "/api/board", value, max_age)
+}
+
+/// A cookie no script on the page can read, sent only to `path`. Secure when the front proxy says the request
+/// came over HTTPS, so plain HTTP on localhost keeps working.
+fn a_cookie(headers: &HeaderMap, name: &str, path: &str, value: &str, max_age: u32) -> String {
     let https = headers
         .get("x-forwarded-proto")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|p| p.trim().eq_ignore_ascii_case("https"));
     let secure = if https { "; Secure" } else { "" };
-    format!("{OWNER_COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/api/board; Max-Age={max_age}{secure}")
+    format!("{name}={value}; HttpOnly; SameSite=Strict; Path={path}; Max-Age={max_age}{secure}")
+}
+
+const ACCESS_COOKIE: &str = "rimaye_access";
+/// How long a browser keeps its access code: 180 days.
+const ACCESS_KEPT: u32 = 180 * 24 * 3600;
+
+/// An access code as it is hashed: its hex digits, upper case, whatever was typed around them. None when it
+/// cannot be one.
+fn code_key(typed: &str) -> Option<String> {
+    let key: String =
+        typed.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect();
+    (key.len() == 20 && key.bytes().all(|b| b.is_ascii_hexdigit())).then_some(key)
+}
+
+/// The access code this request carries, while the server has a model: the id the model's calls are counted
+/// under. 503 without a model, 403 without a code the owner gave and has not taken back.
+async fn access(app: &App, headers: &HeaderMap) -> Result<i64, ApiError> {
+    if app.model.is_none() {
+        return Err(no_model());
+    }
+    match cookie(headers, ACCESS_COOKIE).and_then(code_key) {
+        Some(key) => store::use_access_code(&app.pool, &key).await?,
+        None => None,
+    }
+    .ok_or_else(|| ApiError(StatusCode::FORBIDDEN, "an access code is needed".into()))
+}
+
+/// Whether this browser may use the features that call the model.
+async fn has_access(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    let ai = match access(&app, &headers).await {
+        Ok(_) => true,
+        Err(ApiError(StatusCode::FORBIDDEN | StatusCode::SERVICE_UNAVAILABLE, _)) => false,
+        Err(e) => return Err(e),
+    };
+    Ok(Json(json!({ "ai": ai })))
+}
+
+#[derive(Deserialize)]
+struct AccessForm {
+    code: String,
+}
+
+/// Trades an access code, from the link the owner sent, for a cookie no script on the page can read.
+async fn give_access(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<AccessForm>,
+) -> Result<impl IntoResponse, ApiError> {
+    let wrong = || ApiError(StatusCode::UNAUTHORIZED, "unknown access code".into());
+    let key = code_key(&form.code).ok_or_else(wrong)?;
+    store::use_access_code(&app.pool, &key).await?.ok_or_else(wrong)?;
+    let kept = a_cookie(&headers, ACCESS_COOKIE, "/api", &key, ACCESS_KEPT);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, kept)]))
+}
+
+async fn drop_access(headers: HeaderMap) -> impl IntoResponse {
+    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, a_cookie(&headers, ACCESS_COOKIE, "/api", "", 0))])
+}
+
+/// The access codes the owner gave, with what each cost this month.
+async fn codes(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    Ok(Json(store::access_codes(&app.pool).await?))
+}
+
+#[derive(Deserialize)]
+struct CodeForm {
+    who: String,
+}
+
+/// A new access code for someone, shown this once: the server keeps only its hash.
+async fn add_code(
+    State(app): State<App>,
+    headers: HeaderMap,
+    JsonBody(form): JsonBody<CodeForm>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    let who = typed(Some(&form.who), 80);
+    if who.is_empty() {
+        return Err(bad("who: the name of whom the code is for"));
+    }
+    let code = store::add_access_code(&app.pool, &who).await?;
+    let shown: Vec<&str> = (0..4).map(|k| &code[k * 5..k * 5 + 5]).collect();
+    Ok(Json(json!({ "who": who, "code": shown.join("-") })))
+}
+
+async fn revoke_code(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    owner(&app, &headers)?;
+    if !store::revoke_access_code(&app.pool, id).await? {
+        return Err(not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// What the board asks on opening: whether this browser is signed in as the owner.
@@ -1863,6 +1977,13 @@ mod tests {
     fn the_owner_token_must_match_exactly() {
         assert!(same("4f1c-token", "4f1c-token"));
         assert!(!same("4f1c-token", "4f1c-tokeN") && !same("4f1c", "4f1c-token") && !same("", "x"));
+    }
+
+    #[test]
+    fn an_access_code_is_its_twenty_hex_digits_however_typed() {
+        assert_eq!(code_key(" abcd1-23456-789ab-cdef0 ").as_deref(), Some("ABCD123456789ABCDEF0"));
+        assert_eq!(code_key("ABCD1-23456-789AB-CDEF"), None, "one digit short");
+        assert_eq!(code_key("GBCD1-23456-789AB-CDEF0"), None, "not hex");
     }
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {

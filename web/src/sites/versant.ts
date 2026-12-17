@@ -63,6 +63,15 @@ export interface Answer {
   docs: DocCard[];
 }
 
+/** Whether this browser may use the features that read with the model: a code the owner gave. */
+export const hasAccess = (): Promise<boolean> => api<{ ai: boolean }>('/api/access').then((a) => a.ai);
+
+/** Trades an access code for a cookie the page's scripts cannot read. */
+export async function giveAccess(code: string): Promise<void> {
+  const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) };
+  return answer<void>(await fetch('/api/access', init));
+}
+
 /** Asks the planning assistant, with the conversation so far, where the map looks and its warning region. */
 export async function askAssistant(
   body: { messages: Said[]; lon: number; lat: number; region?: string },
