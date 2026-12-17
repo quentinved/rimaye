@@ -519,3 +519,13 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
   border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 .relief-card > .sun-bar { padding-top: 10px; }
+
+/* The form to send the line of a route that has none (propose.ts) */
+.plan-propose { margin: 4px 0 14px; padding: 12px 14px 14px; border-radius: 14px; background: var(--accent-soft); }
+.plan-propose h3 { margin: 0 0 2px; font-size: 15px; }
+.propose-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.plan-propose .plan-note { margin: 4px 0 10px; color: var(--ink-2); }
+.plan-propose .field { margin: 10px 0; }
+.plan-propose .field textarea { min-height: 56px; }
+.propose-agree { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.propose-agree input { flex: none; margin: 2px 0 0; }

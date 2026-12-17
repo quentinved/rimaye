@@ -207,3 +207,5 @@
   body.side-full .page-main :is(.stat-grid, .kv) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   body.side-full .page-main .actions { max-width: 600px; }
 }
+/* Under the note that a route has no line: the way to give it one (propose.ts) */
+.propose-line { margin: -4px 0 12px; }

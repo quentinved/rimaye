@@ -18,7 +18,9 @@ import {
   writeStored,
 } from './ui.ts';
 import { LANES, placeAt, releases } from './roadmap.ts';
-import type { Card, InboxItem, Lane } from './roadmap.ts';
+import type { Card, InboxItem, Lane, ProposedLineItem } from './roadmap.ts';
+import { disciplineOf, lineParts } from './geo.ts';
+import { linkText } from './route.ts';
 import { api, owner } from './sites/versant.ts';
 
 const RELEASES = releases(changelog);
@@ -43,6 +45,7 @@ let dialog: HTMLDialogElement;
 let tab: Tab = 'roadmap';
 let cards: Card[] = [];
 let inbox: InboxItem[] = [];
+let lines: ProposedLineItem[] = [];
 let problem = '';
 let server = '…';
 let signedIn = false;
@@ -130,7 +133,31 @@ function inboxLane(): string {
       <h3>Boîte de réception <small>${inbox.length}</small></h3>
       <p class="lane-hint">Toi seul vois ceci. Fais une fiche d’un message, ajoute-le à une fiche, ou mets-le de côté.</p>
       ${inbox.map(message).join('') || '<p class="lane-hint">Aucun nouveau message.</p>'}
+      ${lines.length ? `<h3>Lignes proposées <small>${lines.length}</small></h3>${lines.map(proposed).join('')}` : ''}
     </section>`;
+}
+
+// A line opens in Plan from its link, as a shared one does: on the map, with its profile, before it is accepted.
+function proposed(l: ProposedLineItem): string {
+  const route = `?doc=${encodeURIComponent(`${l.source}/route/${l.route}`)}`;
+  const text = linkText(lineParts(l.line));
+  const plan = text && `?plan=${disciplineOf(l.activity) ?? 'hike'}.${text}&name=${encodeURIComponent(l.title ?? '')}`;
+  const who = [
+    l.author ? escapeHtml(l.author) : 'sans nom',
+    l.drawn ? 'tracée sur la carte' : 'depuis un GPX',
+    l.email && `<a href="mailto:${escapeHtml(l.email)}">${escapeHtml(l.email)}</a>`,
+    l.link && `<a href="${escapeHtml(l.link)}" target="_blank" rel="noopener">là où elle a été montrée</a>`,
+  ].filter(Boolean);
+  return `<article class="board-card">
+      <b><a href="${route}" target="_blank" rel="noopener">${escapeHtml(l.title ?? 'Itinéraire disparu')}</a></b>
+      ${l.note ? `<p>${escapeHtml(l.note)}</p>` : ''}
+      <small>${day(l.at)} · ${who.join(' · ')}${l.has_line ? ' · l’itinéraire a sa ligne depuis' : ''}</small>
+      <div class="card-tools">
+        ${plan ? `<a class="link" href="${plan}" target="_blank" rel="noopener">Voir la ligne</a>` : ''}
+        <button type="button" class="link" data-board-accept="${l.id}">Accepter</button>
+        <button type="button" class="link" data-board-refuse="${l.id}">Refuser</button>
+      </div>
+    </article>`;
 }
 
 function message(m: InboxItem): string {
@@ -203,6 +230,7 @@ async function load(): Promise<void> {
         return [];
       })
     : [];
+  lines = signedIn ? await owner<ProposedLineItem[]>('GET', '/api/board/lines').catch(() => []) : [];
   render();
 }
 
@@ -265,6 +293,8 @@ function onClick(e: MouseEvent): void {
     if (m) edit({ lane: 'idea', title: m.message.slice(0, 120), body: '', from: m.id });
   } else if (d.boardAside) {
     change(owner('PATCH', `/api/board/inbox/${d.boardAside}`, { card: null }));
+  } else if (d.boardAccept || d.boardRefuse) {
+    change(owner('PATCH', `/api/board/lines/${d.boardAccept ?? d.boardRefuse}`, { accept: !!d.boardAccept }));
   } else if (d.boardCancel !== undefined) {
     draft = null;
     render();
@@ -279,6 +309,7 @@ function onClick(e: MouseEvent): void {
       () => {
         signedIn = false;
         inbox = [];
+        lines = [];
         render();
       },
       (err: unknown) => toast(`Pas déconnecté\u00a0: ${errorText(err)}`),

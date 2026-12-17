@@ -24,6 +24,7 @@ import { createMap } from './map.ts';
 import type { MapView } from './map.ts';
 import { createProfile } from './profile.ts';
 import { createPlanner } from './planner.ts';
+import { createProposal } from './propose.ts';
 import { createWays } from './ways.ts';
 import { createIdeas } from './ideas.ts';
 import { createPlaces } from './places.ts';
@@ -204,6 +205,7 @@ const planner = createPlanner(map, profile, {
   onSport: () => ways.refresh(),
   onEnds: (from, to) => ways.drawn(from, to),
 });
+const proposal = createProposal(() => planner.line());
 const ways = createWays(map, {
   planner,
   profile,
@@ -270,6 +272,13 @@ const catalog = createCatalog(map, {
   wish: (q) => wishRow(q),
   flyingSites: (q) => fly.find(q),
   navigate: (v, opts) => navigate(v, opts),
+  // Plan's editor, empty, with the form to send what is drawn there.
+  propose: (route) => {
+    planner.clear();
+    navigate('plan', { keepSelection: true });
+    ways.edit();
+    proposal.start(route);
+  },
   filters: () => ({
     act: chip().acts.join(','),
     routes: prefs.routes,

@@ -80,6 +80,7 @@ import { nowAround, nowStrip } from './webcams.ts';
 import type { Now } from './webcams.ts';
 import type { Profile, ProfileStats } from './profile.ts';
 import type { Planner, PlanPoint } from './planner.ts';
+import type { ProposedFor } from './propose.ts';
 import type { Places } from './places.ts';
 import type {
   DocCard,
@@ -199,6 +200,8 @@ export interface CatalogOptions {
   wish: (q: string) => string;
   /** The search results' flying sites named like what is typed (fly.ts), or ''. */
   flyingSites: (q: string) => string;
+  /** Someone wants to draw or send the line of a route that has none. */
+  propose: (route: ProposedFor) => void;
 }
 
 /** The itinerary catalogue, as the app drives it. */
@@ -326,6 +329,7 @@ export function createCatalog(
     showPhotos,
     wish,
     flyingSites,
+    propose,
   }: CatalogOptions,
 ): Catalog {
   let mapAbort: AbortController | null = null;
@@ -1098,6 +1102,19 @@ export function createCatalog(
 
   // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
   function lineNote(doc: OpenDoc, loading: boolean): string {
+    const by = doc.line_by;
+    if (by) {
+      const who = by.author ? `<b>${escapeHtml(by.author)}</b>` : 'un visiteur';
+      const shown = by.link
+        ? ` (<a href="${escapeHtml(by.link)}" target="_blank" rel="noopener">là où elle a été montrée</a>)`
+        : '';
+      return `<p class="note">Ligne proposée par ${who}${shown} le ${fmtDate(by.at.slice(0, 10), { year: 'always' })}, relue avant d’être montrée · ${escapeHtml(by.license.replace(/-/g, ' '))}.</p>`;
+    }
+    // A route without a line of its own: whoever went there can give it one.
+    const offer =
+      doc.kind === 'route'
+        ? '<button type="button" class="pill propose-line" data-action="propose">Proposer sa ligne</button>'
+        : '';
     const from = doc.line_from;
     if (from) {
       // One line: whose line it is, linked, with the date and licence its credit needs.
@@ -1105,11 +1122,11 @@ export function createCatalog(
         from.kind === 'route'
           ? 'la ligne de son itinéraire'
           : `la trace GPS${from.author ? ` de ${escapeHtml(from.author)}` : ' d’une sortie'}`;
-      const by = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
+      const credit = [from.date && fmtDate(from.date, { year: 'always' }), from.license?.replace(/-/g, ' ')]
         .filter(Boolean)
         .map(escapeHtml)
         .join(' · ');
-      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${by ? ` (${by})` : ''}.</p>`;
+      return `<p class="note">Pas de ligne tracée\u00a0: la carte montre <button type="button" data-doc="${escapeHtml(ref({ source: doc.source, kind: from.kind, id: from.id }))}" title="${escapeHtml(from.title)}"><b>${what}</b></button>${credit ? ` (${credit})` : ''}.</p>${offer}`;
     }
     if (doc.line) return '';
     if (loading) return '<p class="note">Chargement de la ligne…</p>';
@@ -1120,7 +1137,7 @@ export function createCatalog(
       : doc.kind === 'route'
         ? ` ${reports} sur cet itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`
         : ` ${reports} sur son itinéraire n’a ${n === 1 ? 'pas ' : ''}de trace GPS non plus.`;
-    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>`;
+    return `<p class="note no-gpx-note">${noLineText(doc)}${checked} Le repère montre l’endroit\u202f; la description dit par où passer.</p>${offer}`;
   }
 
   // What an itinerary asks, at a glance, as one sheet of named rows: its difficulty and headline grade first (every
@@ -1163,7 +1180,16 @@ export function createCatalog(
           ? steep.map((r) => `${Math.round(r.mean)}° sur ${fmtM(r.length)} (max ${Math.round(r.max)}°)`).join(' · ')
           : stats && `${Math.round(stats.steepest)}°`,
       ],
-      [ICON.route, 'Ligne', kind && LINE_KIND[kind]],
+      [
+        ICON.route,
+        'Ligne',
+        doc.line_by
+          ? `Proposée par ${escapeHtml(doc.line_by.author ?? 'un visiteur')}`
+          : kind
+            ? LINE_KIND[kind]
+            : doc.kind === 'route' &&
+              '<button type="button" class="link" data-action="propose">Aucune, propose la tienne</button>',
+      ],
     ]);
   }
 
@@ -1431,6 +1457,7 @@ export function createCatalog(
     }
     const action = closest(e, '[data-action]')?.dataset.action;
     if (!action || !selected) return;
+    if (action === 'propose') return propose({ source: selected.source, id: selected.id, title: selected.title ?? '' });
     const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
     if ((action === 'fly' || action === 'plan' || action === 'ski') && map.getPadding().bottom) map.setPadding(NO_PAD);

@@ -230,6 +230,13 @@
   table, at most 100 an hour) and never shown to anyone else. The owner signs in at `?roadmap=owner` with
   `VERSANT_OWNER_TOKEN` (kept as an HttpOnly cookie for 30 days; scripts send it as `Authorization: Bearer`): an Inbox lane appears, where each message becomes a card (in the owner's words),
   joins one, or is set aside; cards are written, moved and dragged there.
+- **Propose a line** for a route that has none ("Proposer sa ligne" on its page, and in its Ligne row): Plan's
+  editor opens empty with a form beside it. The line is drawn on the map or imported from a GPX, then sent with a
+  name to credit, an optional link to where it was shown (a post, a blog), an email and a note, and a yes to CC
+  BY-SA 4.0 (`POST /api/lines`, the `proposed_lines` table, at most 50 an hour, within 3 km of the route and 80 km
+  long). The owner reads them in the Inbox lane under "Lignes proposées", opens each in Plan from its link, and
+  accepts or refuses it. An accepted line becomes the route's line (`docs.line_by`), credited on its page, until
+  the route's source draws one of its own.
 
 ## Not built yet
 

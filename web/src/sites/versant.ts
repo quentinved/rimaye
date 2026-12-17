@@ -51,6 +51,26 @@ export async function sendFeedback(f: Feedback): Promise<void> {
   await answer(await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
 }
 
+/** A line for a route that has none, as the proposal form sends it (`LineForm` in api.rs). */
+export interface ProposedLine {
+  source: string;
+  id: number;
+  line: { type: 'MultiLineString'; coordinates: number[][][] };
+  /** Drawn on the map, or brought from a GPS file. */
+  drawn: boolean;
+  author: string;
+  email: string;
+  link: string;
+  note: string;
+  agreed: boolean;
+}
+
+/** Sends a line for the owner to read before it shows on its route; rejects with the server's reason. */
+export async function proposeLine(p: ProposedLine): Promise<void> {
+  const body = JSON.stringify(p);
+  await answer(await fetch('/api/lines', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
+}
+
 /** One message of a conversation with the planning assistant. */
 export interface Said {
   role: 'user' | 'assistant';

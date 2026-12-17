@@ -1,4 +1,5 @@
 // The Beta sheet's data: the roadmap's lanes and cards, and CHANGELOG.md read into releases.
+import type { DocGeometry } from './types.ts';
 
 export type Lane = 'idea' | 'planned' | 'doing' | 'done';
 
@@ -28,6 +29,26 @@ export interface InboxItem {
   email: string | null;
   page: string | null;
   agent: string | null;
+}
+
+/** A line sent for a route without one, waiting for the owner (`proposals` in store.rs). */
+export interface ProposedLineItem {
+  id: number;
+  at: string;
+  source: string;
+  route: number;
+  /** The route's, or null when it is gone. */
+  title: string | null;
+  activity: string | null;
+  line: DocGeometry;
+  drawn: boolean;
+  author: string | null;
+  email: string | null;
+  link: string | null;
+  note: string | null;
+  license: string;
+  /** The route has drawn a line of its own since: accepting changes nothing. */
+  has_line: boolean;
 }
 
 /** The position that puts a card at `index` in a lane whose other cards sit at `positions` (ascending). */
