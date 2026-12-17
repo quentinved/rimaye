@@ -14,10 +14,8 @@ const FALLBACK: &str = "server-side-fallback-2026-07-01";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
-    /// Judgement: the confidence reading.
+    /// Judgement: the confidence reading, and the assistant's conversation with its tools.
     Opus,
-    /// A conversation with tools: the assistant.
-    Sonnet,
     /// Reading a sentence into filters.
     Haiku,
 }
@@ -26,7 +24,6 @@ impl Model {
     pub const fn id(self) -> &'static str {
         match self {
             Self::Opus => "claude-opus-5-5",
-            Self::Sonnet => "claude-sonnet-5-5",
             Self::Haiku => "claude-haiku-5-5",
         }
     }
@@ -36,7 +33,6 @@ impl Model {
     const fn price(self) -> (i64, i64) {
         match self {
             Self::Opus => (4_000, 20_000),
-            Self::Sonnet => (2_000, 10_000),
             Self::Haiku => (100, 500),
         }
     }
@@ -197,13 +193,12 @@ mod tests {
         assert_eq!(usage, Usage { input: 4000, output: 500 });
         assert_eq!(usage.micros(Model::Opus), 26_000); // $0.016 read + $0.010 written
         assert_eq!(usage.micros(Model::Haiku), 650);
-        assert_eq!(Usage::of(&json!({})).micros(Model::Sonnet), 0);
+        assert_eq!(Usage::of(&json!({})).micros(Model::Opus), 0);
     }
 
     #[test]
     fn only_the_models_that_have_one_ask_for_a_fallback() {
         assert_eq!(body(&ask(Model::Opus))["fallbacks"], "default");
-        assert_eq!(body(&ask(Model::Sonnet))["fallbacks"], "default");
         assert!(body(&ask(Model::Haiku)).get("fallbacks").is_none());
     }
 

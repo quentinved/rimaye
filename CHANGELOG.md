@@ -7,6 +7,17 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **The planning assistant knows more of what Rimaye knows**: which itineraries were done lately around a point
+  and how, huts and their seasons, crags and their grades, the avalanche bulletin of the region the map shows,
+  and an itinerary's confidence reading of the day. It runs on Claude Opus 5.5 now. Every use of a model stops
+  for the month past $50, as it does for the day past $6.
+- **The AI features open only to a code the owner gives**: the confidence reading, the sentence search and the
+  assistant. The admin page makes a code for someone, shown once as a link to send, and takes it back; the
+  server keeps only the code's hash and what was spent under each this month. The link's code is traded for a
+  cookie the page's scripts cannot read.
+
 ## [0.5.0] - 2026-12-17
 
 ### Changed
