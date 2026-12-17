@@ -6,6 +6,8 @@ import { $, ICON, closeOnBackdrop, closest, escapeHtml } from './ui.ts';
 import { askAssistant } from './sites/versant.ts';
 import { dangerAt } from './safety.ts';
 import type { Said } from './sites/versant.ts';
+import { levels, logbook, mineOn } from './me.ts';
+import type { Family } from './safety.ts';
 import type { DocCard } from './types.ts';
 
 /** The model's words as paragraphs, the refs it writes after a name left out: the cards follow. */
@@ -29,6 +31,18 @@ const STARTERS = [
 const HELLO = `<p class="lead">Dis-moi ce que tu cherches : l’activité, le coin, ton niveau, le dénivelé, le jour. Je regarde dans les itinéraires de Rimaye et je t’en propose quelques-uns.</p>
   <div class="assistant-starters">${STARTERS.map((q) => `<button type="button" class="pill" data-ask>${escapeHtml(q)}</button>`).join('')}</div>`;
 
+// What a coach button asks first, about the itinerary whose page it sits on (trust.ts draws them).
+const COACH: Record<string, ((title: string) => string) | undefined> = {
+  prepare: (title) => `Prépare ma sortie\u00a0: ${title}.`,
+  quiz: (title) => `Interroge-moi sur ma sortie\u00a0: ${title}.`,
+};
+
+/** The coach buttons of an itinerary's page: a briefing, or questions on the person's own plan. */
+export function coachButtons(doc: { source: string; kind: string; id: number; title?: string }, fam: Family): string {
+  const data = `data-about="${escapeHtml(`${doc.source}/${doc.kind}/${doc.id}`)}" data-title="${escapeHtml(doc.title ?? '')}" data-family="${fam}"`;
+  return `<div class="button-row coach"><button type="button" class="pill" data-coach="prepare" ${data}>Prépare-moi</button><button type="button" class="pill" data-coach="quiz" ${data}>Interroge-moi</button></div>`;
+}
+
 export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard) => string }): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'assistant feedback glass';
@@ -46,6 +60,10 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
   const box = $<HTMLTextAreaElement>('textarea', dialog);
   const send = $<HTMLButtonElement>('.primary', dialog);
   const said: Said[] = [];
+  // The itinerary a coach button was pressed on, and the level stated on its ground: sent with every message
+  // of that conversation.
+  let about: { ref: string; title: string; brief: string } | undefined;
+  let level: number | undefined;
 
   const add = (who: 'user' | 'assistant' | 'wait' | 'error', html: string): Element => {
     log.insertAdjacentHTML('beforeend', `<div class="assistant-msg" data-who="${who}">${html}</div>`);
@@ -71,11 +89,28 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
     } else if (closest(e, '[data-close]') || closest(e, '[data-doc]')) dialog.close();
     else if (closest(e, '[data-new]') && !send.disabled) {
       said.length = 0;
+      about = undefined;
+      level = undefined;
       log.innerHTML = HELLO;
       box.focus();
     }
   });
   document.addEventListener('click', (e) => {
+    const coach = closest(e, '[data-coach]');
+    const first = COACH[coach?.dataset.coach ?? ''];
+    if (coach && first && !send.disabled) {
+      const { about: ref = '', title = '', family = 'other' } = coach.dataset;
+      // What the page's safety section says of it, as the person reads it.
+      const brief = document.querySelector<HTMLElement>('#detail-safety')?.innerText ?? '';
+      about = { ref, title, brief: brief.slice(0, 2500) };
+      level = mineOn(levels(), logbook(), family as Family);
+      said.length = 0;
+      log.innerHTML = '';
+      dialog.showModal();
+      box.value = first(title);
+      form.requestSubmit();
+      return;
+    }
     if (!closest(e, '[data-assistant]')) return;
     dialog.showModal();
     box.focus();
@@ -88,7 +123,10 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
     log.querySelector('.assistant-starters')?.remove();
     said.push({ role: 'user', content: q });
     const mine = add('user', paragraphs(q));
-    const wait = add('wait', '<p>Je cherche dans les itinéraires…</p>');
+    const wait = add(
+      'wait',
+      `<p>${about ? 'Je lis la fiche, la météo et le bulletin…' : 'Je cherche dans les itinéraires…'}</p>`,
+    );
     box.value = '';
     send.disabled = true;
     const { lng, lat } = map.getCenter();
@@ -99,7 +137,12 @@ export function createAssistant(map: MapLibreMap, { card }: { card: (d: DocCard)
     ]).catch(() => undefined);
     // The server gives the model a minute at most.
     region
-      .then((r) => askAssistant({ messages: said, lon: lng, lat, region: r }, AbortSignal.timeout(65000)))
+      .then((r) =>
+        askAssistant(
+          { messages: said, lon: lng, lat, region: r, ...(about && { about }), ...(level !== undefined && { level }) },
+          AbortSignal.timeout(65000),
+        ),
+      )
       .then((r) => {
         said.push({ role: 'assistant', content: r.text });
         add('assistant', paragraphs(r.text) + r.docs.map(card).join(''));

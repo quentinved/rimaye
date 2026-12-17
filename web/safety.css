@@ -126,4 +126,5 @@
 .trust-unknowns { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
 .trust-unknowns b { display: block; font-weight: 600; color: var(--ink); }
 .trust .button-row { margin-bottom: 10px; }
+.trust .coach-lead { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); color: var(--ink-2); }
 .trust .footnote { margin-top: 10px; }

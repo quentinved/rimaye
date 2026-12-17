@@ -1109,7 +1109,12 @@ async fn assistant(
     let code = access(&app, &headers).await?;
     let mut messages =
         assistant::history(&body).ok_or_else(|| bad("messages: the conversation, ending with a question"))?;
-    let system = assistant::system(avalanche::today(), assistant::centre(&body));
+    let system = assistant::system(
+        avalanche::today(),
+        assistant::centre(&body),
+        assistant::open(&body).as_ref(),
+        assistant::level(&body),
+    );
     let region = assistant::region(&body);
     let tools = assistant::tools(region.is_some());
     let started = Instant::now();

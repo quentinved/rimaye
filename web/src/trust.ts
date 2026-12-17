@@ -3,7 +3,8 @@
 // the latest outings. A reading aid: the card names what it was read from and says a model can be wrong.
 import { closest, escapeHtml } from './ui.ts';
 import { api } from './sites/versant.ts';
-import { brief, dangerAt } from './safety.ts';
+import { brief, dangerAt, family } from './safety.ts';
+import { coachButtons } from './assistant.ts';
 import type { SafetyDoc } from './safety.ts';
 
 /** One reading, as /api/doc/…/trust answers. */
@@ -87,6 +88,10 @@ const ASK = `<h3>Indice de confiance</h3>
   <p class="trust-summary">Le bulletin d’avalanche, la météo au sommet et les dernières sorties, lus par une IA pour aujourd’hui et les deux jours suivants.</p>
   <div class="button-row"><button type="button" class="pill primary" data-trust="ask">Lire les conditions</button></div>`;
 
+// The assistant, about this itinerary: it opens on a briefing, or asks the questions a guide would.
+const coach = (doc: TrustDoc): string =>
+  `<p class="trust-summary coach-lead">L’assistant prépare la sortie avec toi, ou te pose les questions d’un guide avant de partir.</p>${coachButtons(doc, family(doc))}`;
+
 const shown = new WeakMap<HTMLElement, number>();
 /** Fills `el` with the itinerary's reading when one is kept, else with the button that asks for one. The
  *  card stays away when the server has no model. */
@@ -111,7 +116,7 @@ export function showTrust(el: HTMLElement | null, doc: TrustDoc): void {
     const r = await api<Reading | null>(path, asked, AbortSignal.timeout(65000));
     if (!fresh()) return;
     el.hidden = false;
-    el.innerHTML = r ? readingHtml(r) : ASK;
+    el.innerHTML = (r ? readingHtml(r) : ASK) + (doc.kind === 'route' ? coach(doc) : '');
   };
   read(false).catch(() => {});
   el.onclick = (e): void => {

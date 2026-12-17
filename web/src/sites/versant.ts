@@ -94,7 +94,16 @@ export async function giveAccess(code: string): Promise<void> {
 
 /** Asks the planning assistant, with the conversation so far, where the map looks and its warning region. */
 export async function askAssistant(
-  body: { messages: Said[]; lon: number; lat: number; region?: string },
+  body: {
+    messages: Said[];
+    lon: number;
+    lat: number;
+    region?: string;
+    /** The itinerary open on the page, and what its safety section says of it. */
+    about?: { ref: string; title: string; brief: string };
+    /** The level the person states on its ground: 0 starting, 1 easy to 4 very hard. */
+    level?: number;
+  },
   signal?: AbortSignal,
 ): Promise<Answer> {
   const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal };
