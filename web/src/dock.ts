@@ -44,6 +44,8 @@ export interface DockOptions {
   toolOn: () => void;
   huts: Tool;
   avalanche: Tool;
+  /** Paragliding: the wind, the take-offs and the stations on the map, where to fly in the panel. */
+  fly: Tool;
 }
 
 export interface Dock {
@@ -81,7 +83,7 @@ const LINE_LAYERS = [
 
 export function createDock(
   map: MapLibreMap,
-  { prefs, save, chip, planning, noLines, toolOn, huts, avalanche }: DockOptions,
+  { prefs, save, chip, planning, noLines, toolOn, huts, avalanche, fly }: DockOptions,
 ): Dock {
   let winter: WinterImagery | null = null;
   let sun: Sun | null = null;
@@ -109,12 +111,14 @@ export function createDock(
     $('[data-tool="avalanche"]').setAttribute('aria-pressed', String(avalanche.on || slopeOn));
     $('[data-tool="photos"]').setAttribute('aria-pressed', String(!!photos?.on));
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
+    $('[data-tool="fly"]').setAttribute('aria-pressed', String(fly.on));
     reliefOpen ||= $$('.relief-parts [aria-pressed="true"]').length > 0;
     $('[data-tool="relief"]').setAttribute('aria-pressed', String(reliefOpen));
     $('#relief-card').hidden = !reliefOpen;
-    // One activity ticked: only what it uses. A tool still on stays until it is turned off.
+    // One activity ticked: only what it uses. A tool still on stays until it is turned off. Paragliding is no
+    // activity of Lines, so it stays whatever is ticked there.
     const uses = chip().uses;
-    for (const b of $$('[data-tool]:not([data-tool="offline"])')) {
+    for (const b of $$('[data-tool]:not([data-tool="offline"], [data-tool="fly"])')) {
       const tool = b.dataset.tool ?? '';
       const used = tool === 'relief' ? RELIEF.some((t) => uses?.includes(t)) : uses?.includes(tool);
       b.hidden = !!uses && !used && b.getAttribute('aria-pressed') !== 'true';
@@ -135,6 +139,7 @@ export function createDock(
       return avalanche.on || (prefs.season === 'winter' && !slopeOn) ? avalanche.toggle() : setSlope(!slopeOn);
     if (tool === 'photos') return photos?.toggle();
     if (tool === 'huts') return huts.toggle();
+    if (tool === 'fly') return fly.toggle();
     if (tool === 'terrain') return terrain.toggle();
     if (tool === 'lines') toggleLinesMenu();
   }

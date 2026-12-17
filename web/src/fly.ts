@@ -1,6 +1,6 @@
 // Fly: the wind over the mountain, read the way a pilot needs it. The forecast wind on the map, its strength as
-// colour and its flow as streaks steered by the valleys (windmap.ts), a Wind card with the hour (yesterday to three days
-// ahead), live wind stations (balises), the official take-offs, and for any
+// colour and its flow as streaks steered by the valleys (windmap.ts), the Parapente card with the hour (yesterday
+// to three days ahead), live wind stations (balises), the official take-offs, and for any
 // take-off or any point tapped on a slope a launch card: the wind that spot needs and, for the chosen hour,
 // everything that decides a take-off (direction, strength, gusts, lee side, slope, sun, cloud, rain).
 // shortcut: winds.mobi, data.gouv.fr and Open-Meteo are called straight from the browser, free for a
@@ -185,6 +185,8 @@ interface FlyOptions {
   readsTaps?: () => boolean;
 }
 export interface Fly {
+  /** Whether the wind, the take-offs and the stations are on the map, with the Parapente card. */
+  readonly on: boolean;
   /** `keepWind`: the wind stays on, for a search begun in the paragliding view and the pages it opens. */
   setActive(active: boolean, options?: { keepWind?: boolean }): void;
   /** The search box's rows for the flying sites named like `q`, the nearest first; '' when none. */
@@ -705,7 +707,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   // The take-offs and stations in view: wherever the page puts #fly-home, its parts are drawn here.
   $('#fly-home').innerHTML = `
     <h3 class="section-title">Parapente <button type="button" class="acts-button" data-lines aria-controls="lines-menu" title="Choisis une autre activité&nbsp;: les mêmes interrupteurs que Lignes sur la carte">Changer d’activité</button></h3>
-    <p class="hint"><b>Touche une pente sur la carte</b> pour voir si tu pourrais y décoller, et quand. Le panneau Vent, sur la carte, fait défiler le vent prévu heure par heure, d’hier à dans trois jours.</p>
+    <p class="hint"><b>Touche une pente sur la carte</b> pour voir si tu pourrais y décoller, et quand. Le panneau Parapente, sur la carte, fait défiler le vent prévu heure par heure, d’hier à dans trois jours.</p>
     <h3 class="section-title">Où voler autour de toi <small id="fly-when">aujourd’hui</small></h3>
     <div class="fly-pick">
       <div class="seg small" id="fly-days" role="group" aria-label="Jour"></div>
@@ -818,8 +820,8 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     ['stations', 'Balises', 'Les balises en direct, avec leur vent maintenant', '<i class="dot k-station"></i>'],
     [
       'sites',
-      'Décollages',
-      'Les décollages officiels, en vert quand l’heure leur convient',
+      'Décos, attéros',
+      'Les décollages et les atterrissages officiels, les décollages en vert quand l’heure leur convient',
       '<i class="dot k-site"></i>',
     ],
     [
@@ -855,6 +857,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     <div class="seg small wind-seg" id="wind-level" role="group" aria-labelledby="wind-level-name">${FIELD_LEVELS.map((l, i) => `<button type="button" data-level="${i}" aria-pressed="${!i}">${levelName(l)}</button>`).join('')}</div>
     <p class="pick-label" id="wind-show-name">Sur la carte</p>
     <div class="chips picks" id="wind-show" role="group" aria-labelledby="wind-show-name">${SHOW.map(([k, name, title, dot]) => `<button type="button" data-show="${k}" aria-pressed="${shown.has(k)}" title="${title}">${dot}${name}</button>`).join('')}</div>
+    <button type="button" class="pill wind-where" data-tab="fly" title="Les décollages les plus proches de toi, classés pour le jour et les heures que tu choisis">${ICON.locate}Où voler autour de toi</button>
     <details class="wind-more">
       <summary>Réglages</summary>
       <div class="wind-settings">
@@ -1944,6 +1947,9 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
   $('#fly-back').addEventListener('click', back);
 
   return {
+    get on() {
+      return state.on;
+    },
     // Paragliding turns the wind on, and off again on leaving.
     setActive(active, { keepWind = false } = {}) {
       if (active !== state.on && (active || !keepWind)) setOn(active);

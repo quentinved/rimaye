@@ -3,9 +3,9 @@
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
   Faces are shaded by their angle to the sun; ridges do not cast shadows across valleys yet.
-- **Tools on the map**: Relief, Photos, Lines and Huts sit in a dock at the top right, the base maps under the
-  Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
-  winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, paragliding, and
+- **Tools on the map**: Relief, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
+  under the Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
+  winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, and
   trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
   %) and aspect under the pointer show at the top of the map. Hovering an itinerary
   line shows a card (activity, title, grade, ascent, top altitude, aspect).
@@ -194,13 +194,13 @@
   then trip reports and well-written pages; a hut closed in the month asked with no room open is left out, and
   each night says what is known of it then. Each day opens its route, each night its hut, and the trip is drawn
   on the map a colour a day.
-- **Fly** (Paragliding in the Lines menu, or in Ideas; it takes Explore's place until another activity is picked): for when the way down is a wing, built like a wind
-  map. The forecast wind lies on the 3D relief: its strength (or its gusts) as colour, where it goes as streaks
+- **Fly** (Parapente in the map's dock, or in Ideas; it takes Explore's place until it is turned off or an activity
+  of Lines is picked): for when the way down is a wing, built like a wind map. The forecast wind lies on the 3D relief: its strength (or its gusts) as colour, where it goes as streaks
   that drift with it, at ground level or at 2 000, 3 000 and 4 000 m (left out where the mountain stands above
-  the level), in a Wind card (the hour from yesterday to three days ahead, play to watch it turn; chips for what the map
-  shows: wind, stations, take-offs, launch slopes, thermals; it folds to one line that still says the hour and the
-  wind) and, under the pointer, the
-  wind at that spot. The model is yours to pick (Auto, AROME, ICON-D2, ICON-CH, IFS, UKMO, GFS; the launch card
+  the level), in the Parapente card the dock's button opens (the hour from yesterday to three days ahead, play to
+  watch it turn; chips for what the map shows: wind, stations, take-offs and landings, launch slopes, thermals; a
+  way back to where to fly around you; it folds to one line that still says the hour and the wind) and, under the
+  pointer, the wind at that spot. The model is yours to pick (Auto, AROME, ICON-D2, ICON-CH, IFS, UKMO, GFS; the launch card
   follows it). Its mesh is 1 km at best, so the ground wind is steered by the relief it smooths away
   (`web/src/flow.ts`, tested): a valley's walls hold back the wind that crosses them and what is left runs along
   it, a crest speeds it up, a hollow slows it. An estimate, said so on screen. Live
@@ -212,7 +212,9 @@
   terrain) and checks the chosen hour line by line: direction, strength, gusts, the wind higher up and
   whether the slope sits in its lee, slope angle, sun or shade on the slope, cloud base, rain or storm, cold.
   Below, four days hour by hour (tap an hour to read it), what the nearest station measured, and FFVL's own
-  notes on the site. Verdicts are an indication (rules in `web/src/wind.ts`, tested), never a go.
+  notes on the site. The list in the panel ranks the 40 take-offs nearest you (the map's centre when the browser
+  gives no position) for a day and hours you pick: the hours the wind suits each one, halved every 40 km of
+  distance. Verdicts are an indication (rules in `web/src/wind.ts`, tested), never a go.
 - **Hike & fly** (Paragliding ticked in Lines): the walks up to a take-off, drawn in the walking colour and ending
   at a take-off dot, and listed in Explore. They are the Camptocamp routes people walked before a flight (their
   outings say paragliding) or that lead to a take-off waypoint, and the FFVL take-offs whose sheet tells the walk

@@ -119,10 +119,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
-- **The wind is a card like the others**: Paragliding's panel on the map is a Wind card half as wide, with the
-  hour first, the altitude, and a chip for each thing the map draws (wind, stations, take-offs, launch slopes,
-  thermals) that turns it on or off. Colour, streaks and model are under Settings, and Hide folds the card to one
-  line that still says the hour and the wind.
+- **Parapente, a tool of its own on the map**: a Parapente button in the dock, beside Huts, turns paragliding on
+  and off; its switch in the Lines menu is gone. It opens a card like the others, half as wide as the old wind bar:
+  the hour first, the altitude, a chip for each thing the map draws (wind, stations, take-offs and landings, launch
+  slopes, thermals) that turns it on or off, and "Où voler autour de toi". Colour, streaks and model are under
+  Settings, and the card folds to one line that still says the hour and the wind.
+- **Where to fly, around you**: the list takes the take-offs nearest you, wherever the map is, for the day and the
+  hours you pick, and puts first the longest window the wind gives, a little less the further it is. Each says how
+  far, and from when to when.
 - **Fewer doors to start from**: four tabs (Explore, Ideas, Plan, Saved) and four map tools (Relief, Photos,
   Lines, Huts). Relief holds what Sun, Slope and Terrain did, as three parts of one card. Plan gathers the ways
   to draw your own line: on the map, on a photo of the face (what the Topo tab opened), or from a GPX file.

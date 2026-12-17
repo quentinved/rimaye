@@ -1472,7 +1472,7 @@ function style(): StyleSpecification {
         paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [1.2, 1] },
       },
 
-      // Fly: the thermal spots, over the wind colour and under its streaks, shown from the Wind card's Thermals chip.
+      // Fly: the thermal spots, over the wind colour and under its streaks, shown from the Parapente card's Thermals chip.
       {
         id: 'thermals',
         type: 'raster',
