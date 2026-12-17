@@ -21,6 +21,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   (turn-around time, who is told, plan B).
 - **Wildlife on the line**: when a line in France crosses a reserve or an area where a species is sensitive, its
   page names it, the months it counts and what is asked there (Biodiv'sports).
+- **The parks' own hikes**: 1,158 routes, most of them easy official walks, from the Écrins and Cévennes national
+  parks, the regional parks of Provence-Alpes-Côte d'Azur and the Alpes-de-Haute-Provence. Each has its line, its
+  figures and the park's own difficulty word; the description and photos stay on the park's page, one button away.
+  Only the routes each park lists in its open file (Licence Ouverte 2.0) are taken.
 
 ## [0.6.0] - 2026-12-17
 
