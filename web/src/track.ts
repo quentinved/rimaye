@@ -326,8 +326,8 @@ export function trackParts(line: DocGeometry | null | undefined): LngLat[][] {
 /** Where the line on the map comes from: a GPS track someone recorded, the line of the topo, or a rough sketch. */
 export type LineKind = 'track' | 'topo' | 'sketch';
 
-// Measured on 1,500 lines of each kind (December 2026): the middle gap between points is 41 m on a Camptocamp outing's
-// track and 53 m on a route's line; past 150 m a line is a few clicks (16 % of Camptocamp's routes, no Skitour outing).
+// Measured on 1,500 lines of each kind (December 2026): points sit 51 m apart on average on a Camptocamp outing's track
+// and 69 m on a route's line; past 150 m a line is a few clicks (20 % of Camptocamp's routes, 1 % of Skitour's outings).
 const SKETCH_GAP = 150;
 
 /** What the line drawn for `doc` is, or null when it has none. A track or topo line drawn in a few clicks is a sketch:

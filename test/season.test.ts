@@ -49,8 +49,13 @@ test('the months of a winter line wrap past December', () => {
   assert.deepEqual(usualMonths([10, 12, 4, 1, 0, 0, 0, 0, 0, 0, 2, 8]), [11, 1]);
 });
 
-test('a line done all year long spans twelve months, and a few outings say nothing', () => {
+test('the Couturier, busiest in April, is usually done from April to June', () => {
+  // Its 92 outings on Camptocamp in December 2026: May alone is under half of April, the run goes through it.
+  assert.deepEqual(usualMonths([2, 9, 12, 31, 15, 20, 1, 0, 0, 1, 0, 1]), [3, 5]);
+});
+
+test('a line done all year long spreads over eight months, and a few outings say nothing', () => {
   const [first, last] = usualMonths(Array<number>(12).fill(3)) ?? [0, 0];
-  assert.equal((last - first + 12) % 12, 11);
+  assert.equal((last - first + 12) % 12, 7);
   assert.equal(usualMonths([0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0]), null);
 });

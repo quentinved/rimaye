@@ -113,4 +113,17 @@ test('a line says whether it was recorded, drawn for the topo, or sketched in a 
   assert.equal(lineKind({ kind: 'route', line: line(fine), line_from: borrowed }), 'track');
   assert.equal(lineKind({ kind: 'route', line: line(rough) }), 'sketch');
   assert.equal(lineKind({ kind: 'route', line: null }), null);
+  // The Couturier on Camptocamp: nine points for 1.6 km, some 300 m apart, drawn straight up the couloir.
+  const couturier: LngLat[] = [
+    [6.98574, 45.94228],
+    [6.98182, 45.94171],
+    [6.97697, 45.93927],
+    [6.97648, 45.93876],
+    [6.97592, 45.93849],
+    [6.97514, 45.93736],
+    [6.97162, 45.93649],
+    [6.97063, 45.93563],
+    [6.97039, 45.93452],
+  ];
+  assert.equal(lineKind({ kind: 'route', line: line(couturier) }), 'sketch');
 });

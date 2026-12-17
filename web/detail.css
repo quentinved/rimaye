@@ -57,6 +57,10 @@
 .month-bars span { font-size: 11px; color: var(--ink-3); }
 .months p { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
 
+/* Ski the line (ski.ts): under the actions, on ski lines only. */
+.detail .ski-the-line { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0 0 8px; min-height: 42px; }
+.detail .ski-the-line svg { width: 18px; height: 18px; }
+
 /* The actions: tiles of one size, the icon over its name, three or six to a row as the panel allows. */
 .detail .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 6px; }
 @container page (min-width: 440px) { .detail .actions { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

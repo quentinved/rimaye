@@ -57,6 +57,7 @@ import { searchPlace } from './sites/nominatim.ts';
 import { driveBetween } from './sites/osrm.ts';
 import { api } from './sites/versant.ts';
 import { flyAlong } from './flyover.ts';
+import { skiTheLine } from './ski.ts';
 import { showBrief, terrainOf } from './safety.ts';
 import { showTrust } from './trust.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
@@ -1179,7 +1180,8 @@ export function createCatalog(
     const [first, last] = run;
     const span = (last - first + 12) % 12;
     const name = (i: number): string => MONTH_NAMES[i] ?? '';
-    const when = span === 11 ? 'toute l’année' : span ? `de ${name(first)} à ${name(last)}` : `en ${name(first)}`;
+    const from = /^[aeiou]/.test(name(first)) ? `d’${name(first)}` : `de ${name(first)}`;
+    const when = span === 11 ? 'toute l’année' : span ? `${from} à ${name(last)}` : `en ${name(first)}`;
     const top = Math.max(...counts);
     const counted = counts.reduce((a, b) => a + b, 0);
     const of = doc.months.total > counted ? `les ${counted} dernières sorties` : `${counted} sorties`;
@@ -1303,6 +1305,7 @@ export function createCatalog(
           <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
           <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
         </div>
+        ${doc.line && act === 'skitouring' ? `<button type="button" class="pill ski-the-line" data-action="ski">${ICON.ski}Descendre la ligne</button>` : ''}
         ${outing ? '' : monthsBlock(doc)}
         <div id="detail-drive"></div>
         <div id="detail-now"></div>
@@ -1418,8 +1421,21 @@ export function createCatalog(
     if (!action || !selected) return;
     const parts = trackParts(selected.line);
     // The fly-over and the planner frame the whole screen themselves.
-    if ((action === 'fly' || action === 'plan') && map.getPadding().bottom) map.setPadding(NO_PAD);
-    if (action === 'fly') {
+    if ((action === 'fly' || action === 'plan' || action === 'ski') && map.getPadding().bottom) map.setPadding(NO_PAD);
+    if (action === 'ski') {
+      document.body.classList.add('flying', 'skiing');
+      // Back from the foot of the line, the camera faces the slope again: kept looking down it, it would stand
+      // behind the summit and the ridge would hide the line.
+      const face = facing(selected.orientations);
+      stopFlight = skiTheLine(map, parts, {
+        title: selected.title ?? '',
+        onEnd: () => {
+          flightEndedAt = performance.now();
+          document.body.classList.remove('flying', 'skiing');
+          void frameLine(parts, 3000, face);
+        },
+      });
+    } else if (action === 'fly') {
       document.body.classList.add('flying');
       stopFlight = flyAlong(map, parts.flat(), {
         activity: disciplineOf(selected.activities?.[0]) ?? 'hike',

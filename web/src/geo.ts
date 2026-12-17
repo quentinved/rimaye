@@ -375,14 +375,11 @@ export function steepStretches(
     .slice(0, max);
 }
 
-/** The middle distance between a line's points, in metres: tens on a GPS track, hundreds on a line drawn in a few
+/** The mean distance between a line's points, in metres: tens on a GPS track, hundreds on a line drawn in a few
  *  clicks. 0 for a line of one point. */
 export function pointGap(parts: readonly (readonly Coord[])[]): number {
-  const gaps = parts
-    .flatMap((p) => p.slice(1).map((b, i) => haversine(p[i]!, b)))
-    .filter((g) => g > 0)
-    .sort((a, b) => a - b);
-  return gaps[Math.floor((gaps.length - 1) / 2)] ?? 0;
+  const gaps = parts.reduce((n, p) => n + Math.max(0, p.length - 1), 0);
+  return gaps ? parts.reduce((m, p) => m + lineLength(p), 0) / gaps : 0;
 }
 
 // ---- A line in a link ----
