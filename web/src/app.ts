@@ -356,6 +356,11 @@ const dock = createDock(map, {
   noLines: () => view === 'ideas' || view === 'fly' || (view === 'saved' && project.shown),
   // On a phone the sheet folds: the tool's card and what it draws take the map's room.
   toolOn: () => panel.sheet('peek'),
+  draw: () => {
+    navigate('plan');
+    // A line already in the editor stays as it is: the tool only brings it back.
+    if ($('#plan-editor').hidden) ways.edit();
+  },
   huts,
   avalanche,
   fly: {

@@ -43,6 +43,8 @@ export interface DockOptions {
   noLines: () => boolean;
   /** A tool was switched on: what it shows needs the map in sight. */
   toolOn: () => void;
+  /** Opens Préparer on a line of the person's own, drawn point by point on the map. */
+  draw: () => void;
   huts: Tool;
   /** `bySlope`: the danger drawn on each slope takes the slope shading's place. */
   avalanche: Tool & { readonly bySlope: boolean };
@@ -87,7 +89,7 @@ const LINE_LAYERS = [
 
 export function createDock(
   map: MapLibreMap,
-  { prefs, save, chip, planning, noLines, toolOn, huts, avalanche, fly, snow }: DockOptions,
+  { prefs, save, chip, planning, noLines, toolOn, draw, huts, avalanche, fly, snow }: DockOptions,
 ): Dock {
   let winter: WinterImagery | null = null;
   let sun: Sun | null = null;
@@ -121,10 +123,12 @@ export function createDock(
     reliefOpen ||= $$('.relief-parts [aria-pressed="true"]:not([data-tool="sun"])').length > 0;
     $('[data-tool="relief"]').setAttribute('aria-pressed', String(reliefOpen));
     $('#relief-card').hidden = !reliefOpen;
-    // One activity ticked: only what it uses. A tool still on stays until it is turned off. Paragliding is no
-    // activity of Lines, and every activity reads the weather: they stay whatever is ticked there.
+    // One activity ticked: only what it uses. A tool still on stays until it is turned off. Paragliding and
+    // drawing are no activity of Lines, and every activity reads the weather: they stay whatever is ticked there.
     const uses = chip().uses;
-    for (const b of $$('[data-tool]:not([data-tool="offline"], [data-tool="fly"], [data-tool="snow"])')) {
+    for (const b of $$(
+      '[data-tool]:not([data-tool="offline"], [data-tool="fly"], [data-tool="snow"], [data-tool="draw"])',
+    )) {
       const tool = b.dataset.tool ?? '';
       const used = tool === 'relief' ? RELIEF.some((t) => uses?.includes(t)) : uses?.includes(tool);
       b.hidden = !!uses && !used && b.getAttribute('aria-pressed') !== 'true';
@@ -137,6 +141,10 @@ export function createDock(
     const tool = b?.dataset.tool;
     if (!b || !tool) return;
     if (tool === 'offline') return keepOffline?.();
+    if (tool === 'draw') {
+      draw();
+      return toolOn(); // after Préparer opened: on a phone the sheet folds, and the map is free for the taps
+    }
     if (tool !== 'lines' && b.getAttribute('aria-pressed') !== 'true') toolOn();
     if (tool === 'relief') return setRelief(!reliefOpen);
     if (tool === 'sun') return sun?.toggle();

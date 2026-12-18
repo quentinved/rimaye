@@ -50,6 +50,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   what you will get. **Photo story** frames the whole line in 3D in the same shape, a much lighter file, lit at the
   hour the sun stands highest on the way and seen with the sun behind. On a phone, Partager opens the share sheet,
   Instagram among its apps; a computer saves the file; in the iPhone app, the app's own share sheet takes it.
+- **Tracer**, a tool on the map beside Lignes: it opens Préparer on a line of your own, ready for your first click
+  on the map. Each click adds the next point, the line follows the paths between them, and the itinerary comes
+  with its distance, its gain, its time, its profile and the figures of each leg, to save, share or export as
+  GPX. It was only at the foot of Préparer before, out of sight once a list of lines was there.
 
 ### Fixed
 
