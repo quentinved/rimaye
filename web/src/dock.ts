@@ -112,7 +112,8 @@ export function createDock(
     $('[data-tool="photos"]').setAttribute('aria-pressed', String(!!photos?.on));
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
     $('[data-tool="fly"]').setAttribute('aria-pressed', String(fly.on));
-    reliefOpen ||= $$('.relief-parts [aria-pressed="true"]').length > 0;
+    // The sun is on from the start, with a card of its own: it does not open Relief.
+    reliefOpen ||= $$('.relief-parts [aria-pressed="true"]:not([data-tool="sun"])').length > 0;
     $('[data-tool="relief"]').setAttribute('aria-pressed', String(reliefOpen));
     $('#relief-card').hidden = !reliefOpen;
     // One activity ticked: only what it uses. A tool still on stays until it is turned off. Paragliding is no
@@ -145,10 +146,9 @@ export function createDock(
   }
   $('.tool-dock').addEventListener('click', useTool);
   $('#relief-card').addEventListener('click', useTool);
-  // Relief off: its three parts go with it.
+  // Relief off: its parts go with it, but the sun, which has its own card.
   function setRelief(open: boolean): void {
     if (!open) {
-      if (sun?.on) sun.toggle();
       if (avalanche.on) avalanche.toggle();
       if (terrain.on) terrain.toggle();
       slopeOn = false;
@@ -342,6 +342,7 @@ export function createDock(
         },
         restoreSky: () => map.setSky(SKY[prefs.season]),
       });
+      sun.toggle();
     },
     get photos() {
       return photos;

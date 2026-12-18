@@ -725,7 +725,8 @@ function makeWay(on: boolean): void {
   if (!on) madeWay.clear();
 }
 for (const card of $$<HTMLDetailsElement>('.tray details[id]')) {
-  card.open = !folded.has(card.id);
+  // The sun's card is always there: on a phone it opens folded, one line that says the hour, the map left in sight.
+  card.open = !folded.has(card.id) && !(card.id === 'sun-card' && onPhone());
   card.addEventListener('toggle', () => {
     if (!card.open && madeWay.has(card)) return;
     madeWay.delete(card);
