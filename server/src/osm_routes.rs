@@ -132,7 +132,7 @@ fn line(geometry: &[Option<At>]) -> Vec<Point> {
 }
 
 /// Ways joined end to end where they touch, a way turned round when it runs the other way. Mappers list a
-/// route's ways in order most of the time; parts left apart are joined when their ends meet.
+/// route's ways in order most of the time; parts left apart are joined when their ends meet, whichever end.
 fn chain(ways: Vec<Vec<Point>>) -> Vec<Vec<Point>> {
     let mut parts: Vec<Vec<Point>> = Vec::new();
     for mut way in ways.into_iter().filter(|w| w.len() > 1) {
@@ -160,15 +160,24 @@ fn chain(ways: Vec<Vec<Point>>) -> Vec<Vec<Point>> {
     }
     let mut i = 0;
     while i < parts.len() {
-        let tail = parts[i][parts[i].len() - 1];
-        let next =
-            (i + 1..parts.len()).find(|&j| parts[j][0] == tail || parts[j][parts[j].len() - 1] == tail);
-        if let Some(j) = next {
+        let (head, tail) = (parts[i][0], parts[i][parts[i].len() - 1]);
+        let touches = |end: Point| {
+            (i + 1..parts.len()).find(|&j| parts[j][0] == end || parts[j][parts[j].len() - 1] == end)
+        };
+        if let Some(j) = touches(tail) {
             let mut part = parts.remove(j);
             if part[0] != tail {
                 part.reverse();
             }
             parts[i].extend(part.drain(1..));
+        } else if let Some(j) = touches(head) {
+            // It comes before: the part goes on after it.
+            let mut part = parts.remove(j);
+            if part[part.len() - 1] != head {
+                part.reverse();
+            }
+            part.extend(parts[i].drain(1..));
+            parts[i] = part;
         } else {
             i += 1;
         }
@@ -198,17 +207,26 @@ fn bare(name: &str) -> &str {
     }
 }
 
-/// A route's title: its name; or, for a stage nobody named, where it runs from and to after the trek's sign
-/// ("TMB : Les Contamines – Col du Bonhomme").
+/// A route's title: its name, and where it runs from and to when the name says neither, as a trek's stages
+/// all carry the trek's name ("SICAI Ciclo : Bardineto – Colle di Melogno"). For a stage nobody named, its
+/// ends after the trek's sign ("TMB : Les Contamines – Col du Bonhomme"). None for a name that is only a
+/// number or a code ("1", "F30").
 fn title(tags: &HashMap<String, String>) -> Option<String> {
-    if let Some(name) = named(tags) {
-        let name = bare(name);
-        return (!name.is_empty()).then(|| name.to_string());
+    let end = |key: &str| tags.get(key).map(|v| v.trim()).filter(|v| !v.is_empty());
+    let ends = end("from").zip(end("to")).filter(|(from, to)| from != to);
+    if let Some(name) = named(tags).map(bare) {
+        if name.chars().filter(|c| c.is_alphabetic()).count() < 3 {
+            return None;
+        }
+        let low = name.to_lowercase();
+        return Some(match ends {
+            Some((from, to)) if !low.contains(&from.to_lowercase()) && !low.contains(&to.to_lowercase()) => {
+                format!("{name} : {from} – {to}")
+            }
+            _ => name.to_string(),
+        });
     }
-    let (from, to) = (tags.get("from")?.trim(), tags.get("to")?.trim());
-    if from.is_empty() || to.is_empty() {
-        return None;
-    }
+    let (from, to) = ends?;
     // `osmc:symbol` is "way colour:background:foreground:text:text colour". A `ref` is free text: only a
     // short code is a sign.
     let sign =
@@ -611,6 +629,9 @@ mod tests {
     #[case::no_name_and_no_ends(json!({ "ref": "GR 5" }))]
     #[case::one_end_only(json!({ "from": "Le Tour" }))]
     #[case::a_name_that_is_only_the_word(json!({ "name": "skitour:" }))]
+    #[case::a_name_that_is_a_number(json!({ "name": "1" }))]
+    #[case::a_name_that_is_a_code(json!({ "name": "F30" }))]
+    #[case::a_loop_nobody_named(json!({ "from": "Le Tour", "to": "Le Tour" }))]
     fn a_route_only_proposed_or_with_no_title_is_left_out(#[case] tags: Value) {
         assert!(read_all(HIKE, &[relation(7, &tags, &[("", north(0, 4))])]).is_empty());
     }
@@ -621,6 +642,16 @@ mod tests {
     #[case::a_ski_tour_in_french(json!({ "name:fr": "Randonnée à ski: La Fava" }), "La Fava")]
     #[case::a_snowshoe_trail(json!({ "name": "Snowshoes: Le Molard" }), "Le Molard")]
     #[case::a_colon_of_its_own(json!({ "name": "Sentier : Le Molard" }), "Sentier : Le Molard")]
+    #[case::a_short_name(json!({ "name": "Daù" }), "Daù")]
+    #[case::a_trek_s_stage(
+        json!({ "name": "SICAI Ciclo", "from": "Bardineto", "to": "Colle di Melogno" }),
+        "SICAI Ciclo : Bardineto – Colle di Melogno"
+    )]
+    #[case::a_name_that_says_where(
+        json!({ "name": "Finkenberg - Penkenjoch", "from": "Finkenberg", "to": "Penkenjoch" }),
+        "Finkenberg - Penkenjoch"
+    )]
+    #[case::a_loop(json!({ "name": "Le Beuletin", "from": "Parking", "to": "Parking" }), "Le Beuletin")]
     #[case::its_ends(json!({ "from": "Le Tour", "to": "Trient" }), "Le Tour – Trient")]
     #[case::its_number(json!({ "ref": "GR 5", "from": "Le Tour", "to": "Trient" }), "GR 5 : Le Tour – Trient")]
     #[case::its_sign(json!({ "osmc:symbol": "red:white:red_bar:E5:black", "from": "A", "to": "B" }), "E5 : A – B")]
@@ -654,6 +685,7 @@ mod tests {
     #[case::the_second_backwards(vec![north(0, 1), back(north(1, 2))], 2)]
     #[case::the_first_backwards(vec![back(north(0, 1)), north(1, 2)], 2)]
     #[case::out_of_order(vec![north(0, 1), north(2, 3), north(1, 2)], 3)]
+    #[case::the_start_listed_last(vec![north(1, 2), north(3, 4), north(0, 1), north(2, 3)], 4)]
     #[case::a_node_alone_among_them(vec![north(0, 1), north(1, 1), north(1, 2)], 2)]
     fn ways_that_touch_are_one_line(#[case] ways: Vec<Vec<Point>>, #[case] to: i32) {
         assert_eq!(chain(ways), [north(0, to)]);
