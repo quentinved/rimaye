@@ -477,10 +477,14 @@ body.flying .stop-flight { transform: translate(-50%, 0); }
 .flight-bar input { font: inherit; font-weight: 600; color: var(--ink); background: transparent; border: 1px solid var(--hairline); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
 .flight-bar #flight-time { font-variant-numeric: tabular-nums; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .flight-bar .pill { min-height: 40px; }
+.flight-bar .flight-story { display: flex; gap: 8px; }
 @media (max-width: 600px) {
   .flight-bar { flex-wrap: wrap; justify-content: center; border-radius: 18px; gap: 8px 10px; padding: 10px 12px; width: min(380px, calc(100vw - 24px)); }
   .flight-bar #flight-time { flex-basis: 100%; text-align: center; order: -1; }
+  .flight-bar .flight-story { flex-basis: 100%; justify-content: center; }
 }
+/* A story being filmed or photographed (story.ts): the map in a phone story's shape, in the middle of the screen. */
+body.story #map { margin: auto; width: min(100vw, 56.25dvh); height: min(100dvh, 177.78vw); }
 /* Ski the line (ski.ts): the map behind a pane that takes the scroll and the drags, its numbers at the foot. */
 body.skiing .stop-flight, body.skiing .flight-bar { display: none; }
 .ski-hud {

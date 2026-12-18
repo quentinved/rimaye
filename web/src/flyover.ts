@@ -1,11 +1,13 @@
 // 3D fly-over: the camera follows the line from low behind, looking ahead along it, and an arrow marks where it is on
 // the line. The light is the day's at each place: from the hour you leave, the walk's own pace (DIN or Munter) gives
 // the hour you pass, and the sun lights the relief and casts its shadows from where it is then. Any touch, scroll or
-// Esc stops it; Record flies it again from the start and saves it as a video.
+// Esc stops it; the story video flies it again from the start, 15 s in a phone's shape, and hands it on to share
+// (story.ts); the story photo frames the whole line.
 // The view centre's altitude comes from the terrain model along the route (smoothed): left to MapLibre,
 // it lags behind on a climb and the camera ends up inside the mountain.
 import {
   aspectLabel,
+  climbStats,
   deg,
   haversine,
   metersPerPixel,
@@ -17,8 +19,10 @@ import {
 } from './geo.ts';
 import type { Coord, Discipline, LngLat } from './geo.ts';
 import { castShadows, setVisible } from './map.ts';
+import { STORY, drawMap, drawWords, handOver, storyFrame, storyName, storyPhoto } from './story.ts';
+import type { StoryText } from './story.ts';
 import { terrainAt } from './terrain.ts';
-import { $, readStored, writeStored } from './ui.ts';
+import { $, fmtKm, fmtM, readStored, toast, writeStored } from './ui.ts';
 import { compass } from './wind.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
@@ -28,8 +32,11 @@ export interface FlyoverOptions {
   onEnd?: (finished: boolean) => void;
   /** The pace the hours of passage are worked out at. */
   activity?: Discipline;
-  /** The line's name, in the video's caption and file name. */
+  /** The line's name, in the story's words and file name. */
   title?: string;
+  /** The line's headline grade and its climb in metres, in the story's figures; without a climb the terrain gives it. */
+  grade?: string | null | undefined;
+  gain?: number | null | undefined;
   /** Moved along by the person, scrolling, dragging or pressing the arrow keys, not by the clock; it waits at the end
    *  until stopped. Whatever covers the map takes the drags, so the map does not pan under them. */
   scrub?: boolean;
@@ -63,6 +70,7 @@ const SLOW = 0.75; // share of its speed the flight keeps once the map has falle
 const LAG_MS = 1500; // without all its tiles for longer than this, the map has fallen behind (a moving map is rarely complete)
 const MAX_TURN = 20; // degrees per second at most: a hairpin is a slow sweep, the line stays in the centre meanwhile
 const SHADOW_EVERY = 15; // minutes of the walk between two redraws of the shadows: each is a screen of tiles
+const STORY_MS = 15000; // a story's length, whatever the line's
 const START = 'versant.flight.start';
 
 /** Each value averaged with its neighbours, `reach` of them on each side. */
@@ -99,36 +107,26 @@ const VIDEO = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'v
 const canRecord = (): boolean =>
   typeof MediaRecorder !== 'undefined' &&
   'captureStream' in HTMLCanvasElement.prototype &&
-  !navigator.userAgent.includes('VersantApp/') && // the app's web view saves no downloads
   VIDEO.some((t) => MediaRecorder.isTypeSupported(t));
 
 interface Recording {
   finish(keep: boolean): void;
 }
 
-/** Records the map as drawn, with the arrow, a caption and the map's credits burnt in, until finished. */
-function record(
-  map: MapLibreMap,
-  title: string,
-  now: () => { at: LngLat; course: number; caption: string },
-): Recording | null {
-  const type = VIDEO.find((t) => MediaRecorder.isTypeSupported(t));
-  const source = map.getCanvas();
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1920 / source.width);
-  canvas.width = 2 * Math.round((source.width * scale) / 2); // even sides: H.264 takes no odd ones
-  canvas.height = 2 * Math.round((source.height * scale) / 2);
+/** Records the map as drawn, shaped as a story, with the arrow and the story's words burnt in, until finished; a
+ *  finished one is handed on to share. */
+function record(map: MapLibreMap, now: () => { at: LngLat; course: number; text: StoryText }): Recording | null {
+  const mime = VIDEO.find((t) => MediaRecorder.isTypeSupported(t));
+  const canvas = Object.assign(document.createElement('canvas'), STORY);
   const g = canvas.getContext('2d');
-  if (!type || !g) return null;
-  const credits = (document.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const px = canvas.width / map.getContainer().clientWidth;
+  if (!mime || !g) return null;
+  const type = mime.split(';')[0] ?? mime; // a shared file takes a plain type
   // Drawn as the map draws each frame: its picture is still there then, before the browser clears it.
   const draw = (): void => {
-    g.drawImage(source, 0, 0, canvas.width, canvas.height);
-    const { at, course, caption } = now();
+    drawMap(g, map);
+    const { at, course, text } = now();
     const p = map.project(at);
+    const px = canvas.width / map.getContainer().clientWidth;
     g.save();
     g.translate(p.x * px, p.y * px);
     g.rotate(rad(course - map.getBearing()));
@@ -145,22 +143,10 @@ function record(
     g.stroke();
     g.fill();
     g.restore();
-    const u = canvas.height / 100;
-    g.shadowColor = 'rgba(0, 0, 0, 0.6)';
-    g.shadowBlur = u;
-    g.fillStyle = '#fff';
-    g.font = `700 ${3.2 * u}px system-ui, sans-serif`;
-    g.fillText(title || 'Rimaye', 3 * u, canvas.height - 9 * u);
-    g.font = `500 ${2.4 * u}px system-ui, sans-serif`;
-    g.fillText(caption, 3 * u, canvas.height - 5.5 * u);
-    g.font = `400 ${1.5 * u}px system-ui, sans-serif`;
-    g.globalAlpha = 0.85;
-    g.fillText(`Rimaye · ${credits}`, 3 * u, canvas.height - 2.2 * u, canvas.width - 6 * u);
-    g.globalAlpha = 1;
-    g.shadowBlur = 0;
+    drawWords(g, text);
   };
   const chunks: Blob[] = [];
-  const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8_000_000 });
+  const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8_000_000 });
   recorder.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
   };
@@ -171,16 +157,8 @@ function record(
       map.off('render', draw);
       recorder.onstop = () => {
         if (!keep) return;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob(chunks, { type }));
-        const name = (title || 'survol')
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^\w]+/g, '-')
-          .replace(/^-|-$/g, '');
-        a.download = `rimaye-${name.toLowerCase() || 'survol'}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        const name = storyName(now().text.title, type === 'video/mp4' ? 'mp4' : 'webm');
+        handOver(new File(chunks, name, { type }), 'Ta vidéo est prête.');
       };
       recorder.stop();
     },
@@ -197,10 +175,12 @@ function firstLight(at: Coord | undefined): string {
 export function flyAlong(
   map: MapLibreMap,
   coords: readonly Coord[],
-  { onEnd, activity = 'hike', title = '', scrub = false, onPlace }: FlyoverOptions = {},
+  { onEnd, activity = 'hike', title = '', grade, gain, scrub = false, onPlace }: FlyoverOptions = {},
 ): () => void {
   let stopped = false;
   let total = 0;
+  let facts = ''; // the story's figures, once the terrain under the line is read
+  let unshape: (() => void) | null = null; // gives the map its screen back after a story
   let want = 0; // scrubbing: where the person asked to be, metres along the line
   let dragY: number | null = null;
   let frame = 0;
@@ -216,10 +196,12 @@ export function flyAlong(
   const bar = $('#flight-bar');
   const startInput = $<HTMLInputElement>('#flight-start');
   const recordButton = $<HTMLButtonElement>('#flight-record');
+  const photoButton = $<HTMLButtonElement>('#flight-photo');
   startInput.value = readStored<string | null>(START, null) ?? firstLight(coords[0]);
   recordButton.hidden = !canRecord();
-  recordButton.disabled = false;
-  recordButton.textContent = 'Enregistrer la vidéo';
+  recordButton.disabled = photoButton.disabled = false;
+  recordButton.textContent = 'Vidéo story';
+  photoButton.textContent = 'Photo story';
   const minutesOf = (v: string): number => {
     const [h = 8, m = 0] = v.split(':').map(Number);
     return h * 60 + m;
@@ -232,11 +214,31 @@ export function flyAlong(
   };
   const onRecord = (): void => {
     restart = true;
-    recordButton.disabled = true;
+    unshape ??= storyFrame(map);
+    recordButton.disabled = photoButton.disabled = true;
     recordButton.textContent = 'Enregistrement…';
+  };
+  // The flight holds still while the photo frames the whole line, then ends; an interrupted one keeps no photo.
+  let snapping = false;
+  const onPhoto = (): void => {
+    snapping = true;
+    unshape ??= storyFrame(map);
+    recordButton.disabled = photoButton.disabled = true;
+    photoButton.textContent = 'Photo…';
+    arrow.remove();
+    storyPhoto(map, coords, () => ({ title, facts })).then(
+      (file) => {
+        if (stopped) return;
+        stop();
+        if (file) handOver(file, 'Ta photo est prête.');
+        else toast('La photo n’a pas pu être prise : réessaie une fois la carte chargée.');
+      },
+      () => stop(),
+    );
   };
   startInput.addEventListener('input', onStart);
   recordButton.addEventListener('click', onRecord);
+  photoButton.addEventListener('click', onPhoto);
   bar.hidden = scrub;
 
   // Wherever the map is lit, the light is the flight's own, from its hour of passage; the topographic map without the
@@ -292,8 +294,10 @@ export function flyAlong(
     events.forEach((ev) => window.removeEventListener(ev, interrupt, true));
     startInput.removeEventListener('input', onStart);
     recordButton.removeEventListener('click', onRecord);
+    photoButton.removeEventListener('click', onPhoto);
     bar.hidden = true;
     recording?.finish(finished);
+    unshape?.();
     if (lights) {
       castShadows(map, null);
       for (const [id, v] of before) setVisible(map, [id], v === 'visible');
@@ -314,6 +318,8 @@ export function flyAlong(
     // A hole in the terrain model takes the first height known along the line.
     const known = ground.find((g) => Number.isFinite(g.e))?.e ?? 0;
     const raw = ground.map((g) => (Number.isFinite(g.e) ? g.e : known));
+    const up = gain ?? climbStats(raw).gain;
+    facts = [up >= 1 && `↑ ${fmtM(up)}`, fmtKm(end.d), grade].filter(Boolean).join(' · ');
     const lng = pts.map((p) => p.lng);
     const lat = pts.map((p) => p.lat);
     const hours = passageHours(
@@ -327,9 +333,10 @@ export function flyAlong(
     const eyeGround = glide(raw, GLIDE);
     const exaggeration = map.getTerrain()?.exaggeration ?? 1;
     total = end.d;
-    const duration = Math.min(60000, Math.max(12000, (total / SPEED) * 1000)); // 12–60 s, so a long line flies faster
+    let duration = Math.min(60000, Math.max(12000, (total / SPEED) * 1000)); // 12–60 s, so a long line flies faster
     const lookAhead = Math.min(900, total / 4);
-    const zoom = zoomFor(map, start.lat, DISTANCE);
+    let distance = DISTANCE;
+    let zoom = zoomFor(map, start.lat, distance);
     let pitch = PITCH;
 
     const spot = (d: number): Spot => {
@@ -374,9 +381,9 @@ export function flyAlong(
     };
 
     // The pitch that keeps the ground under the camera, or between it and the line, out of the view. At a share s of
-    // the way back, the sight line is s·DISTANCE·cos(pitch) up.
+    // the way back, the sight line is s·distance·cos(pitch) up.
     const clearPitch = (centre: LngLat, elevation: number, heading: number): number => {
-      const back = DISTANCE * Math.sin(rad(pitch));
+      const back = distance * Math.sin(rad(pitch));
       let target = PITCH;
       for (const s of [0.3, 0.55, 0.8, 1]) {
         const at: LngLat = [
@@ -384,12 +391,13 @@ export function flyAlong(
           centre[1] - (Math.cos(rad(heading)) * back * s) / 111_320,
         ];
         const under = map.queryTerrainElevation(at) ?? elevation;
-        const room = Math.min(1, Math.max(-1, (under + CLEAR * s - elevation) / (s * DISTANCE)));
+        const room = Math.min(1, Math.max(-1, (under + CLEAR * s - elevation) / (s * distance)));
         target = Math.min(target, deg(Math.acos(room)));
       }
       return Math.max(LOWEST, target);
     };
 
+    if (snapping) return; // the photo has the camera
     map.setCenterClampedToGround(false);
     const first = spot(0);
     let heading = bearing(eye(first), eye(spot(lookAhead)));
@@ -416,21 +424,35 @@ export function flyAlong(
     let complete = last; // when the map last had all its tiles
     let along = 0; // scrubbing: where the flight is, easing towards where it was asked to be
     let settled = false; // scrubbing: the camera got there, lifted and turned, and has nothing left to redraw
+    let waiting: number | null = null; // the story: since when it waits at the start for the map's tiles
 
     const step = (now: number): void => {
-      if (stopped) return;
-      const dt = Math.min(100, now - last);
+      if (stopped || snapping) return;
+      let dt = Math.min(100, now - last);
       last = now;
       if (restart) {
-        // Record: from the start again, on camera.
+        // The story: from the start again, in its own length, filmed once the map in its new shape has its tiles.
         restart = false;
         clock = 0;
+        duration = STORY_MS;
+        // A long line is seen from further back, so that it goes by on screen no faster than a flight at its pace.
+        distance = Math.min(3000, Math.max(DISTANCE, (DISTANCE * total * 1000) / (SPEED * STORY_MS)));
+        zoom = zoomFor(map, start.lat, distance);
         heading = bearing(eye(first), eye(spot(lookAhead)));
-        recording = record(map, title, () => ({
-          at: onLine(spot(ease(Math.min(1, clock / duration)) * total)),
-          course,
-          caption,
-        }));
+        pitch = clearPitch(eye(first), mix(eyeGround, first) * exaggeration, heading);
+        waiting = now;
+      }
+      if (waiting !== null) {
+        if ((now - waiting > 300 && map.areTilesLoaded()) || now - waiting > 8000) {
+          waiting = null;
+          pace = 1;
+          complete = now;
+          recording = record(map, () => ({
+            at: onLine(spot(ease(Math.min(1, clock / duration)) * total)),
+            course,
+            text: { title, facts, caption },
+          }));
+        } else dt = 0;
       }
       if (map.areTilesLoaded()) complete = now;
       pace += ((now - complete > LAG_MS ? SLOW : 1) - pace) * (1 - Math.exp(-dt / 500)); // eased, so the speed never jumps

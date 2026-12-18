@@ -1509,6 +1509,8 @@ export function createCatalog(
       stopFlight = flyAlong(map, parts.flat(), {
         activity: disciplineOf(selected.activities?.[0]) ?? 'hike',
         title: selected.title ?? '',
+        grade: selected.grade,
+        gain: selected.height_diff_up,
         onEnd: (finished) => {
           flightEndedAt = performance.now();
           document.body.classList.remove('flying');
