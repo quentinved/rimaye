@@ -7,6 +7,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **The confidence reading picks the best day**: a route's reading now scores today and the four days after, one
+  bar per day, stars the best one and says why in one sentence ("Meilleur jour : dimanche. La neige de jeudi aura
+  une journée calme pour se tasser…"), or says that no day is favorable. It reads more of the forecast at the top:
+  the wind near 3000 m, the felt cold, the hours of precipitation, the daytime's lowest visibility and the storm
+  energy. The card lists everything it read, and keeps the detail of why behind a tap.
+
 ## [0.7.0] - 2026-12-18
 
 ### Added
