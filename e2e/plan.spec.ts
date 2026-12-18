@@ -127,3 +127,15 @@ test('from where the person is, a way up a mountain a drive away opens on the da
   await expect(drive.getByRole('link', { name: 'Google Maps' })).toHaveAttribute('href', /origin=45\.89900,6\.12900/);
   await expect(page.locator('#way-day .trip-stop').first()).toContainText('Là où commence la ligne');
 });
+
+test('Tracer, on the map, opens a line of your own: a click on the map is its start', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-tool="draw"]').click();
+  await expect(page.locator('.tabbar [data-tab="plan"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#plan-editor-head')).toHaveText('Ta ligne');
+  await expect(page.locator('#plan-banner')).toHaveText('Clique sur la carte pour placer ton départ');
+  // Right of the panel, below the map's cards.
+  await page.mouse.click(800, 450);
+  await expect(page.locator('#plan-points')).toContainText('Départ');
+  await expect(page.locator('#plan-banner')).toHaveText('Clique là où tu vas');
+});

@@ -337,6 +337,8 @@ body.flying .plan-banner { opacity: 0; }
 /* Eight tools in the dock: tighter until the window is wide enough for them. */
 @media (max-width: 1100px) and (min-width: 761px) and (min-height: 501px) { .tool-dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
 @media (max-width: 1020px) and (min-width: 761px) and (min-height: 501px) { .tool-dock button:not([aria-pressed="true"]) b { display: none; } }
+/* A short window: the column of tools would run into the map's zoom buttons below it, so its buttons get smaller. */
+@media (min-width: 761px) and (min-height: 501px) and (max-height: 640px) { .tool-dock button { padding: 4px 2px; } .tool-dock button span { width: 18px; height: 18px; } }
 @media (max-width: 760px) {
   .av-body { gap: 4px; }
   .avalanche-card .av-title { display: none; }
