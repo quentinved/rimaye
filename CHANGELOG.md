@@ -55,6 +55,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   with its distance, its gain, its time, its profile and the figures of each leg, to save, share or export as
   GPX. It was only at the foot of Préparer before, out of sight once a list of lines was there.
 
+### Changed
+
+- **The activities are always in sight**, on a row under the search: in every tab on a computer, on the map in
+  Explore and while searching on a phone. They filter the map, the lists and the search, so an activity picked
+  weeks ago (ice falls alone, say) no longer hides the ski tours without a word: the one kept is lit, the others
+  greyed, and "Tout afficher" stands at the start of the row. The Lines card keeps the colours of the difficulty.
+
 ### Fixed
 
 - France's national parks, reserves and biotope orders show again under Layers › Espaces protégés et zones de
