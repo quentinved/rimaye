@@ -15,6 +15,7 @@
 //!   versant sync geotrek          the French parks' own hikes, from their open Geotrek catalogues
 //!   versant sync schweizmobil     SwitzerlandMobility's signed hiking, mountain bike and snowshoe routes
 //!   versant sync osm              OpenStreetMap's signed routes: via ferrata, walks, mountain bike, ski, snowshoes
+//!   versant sync avalanches       the avalanches the warning services recorded: the SLF's accidents, Tyrol and Carinthia
 //!   versant sync openskimap       the world's ski resorts: runs, lifts, heights, from OpenSkiMap's export
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
@@ -29,6 +30,7 @@ mod foto_webcam;
 mod geo;
 mod geotrek;
 mod hikefly;
+mod meteotrentino;
 mod open_meteo;
 mod opendata;
 mod openskimap;
@@ -39,7 +41,11 @@ mod plan;
 mod schweizmobil;
 mod season;
 mod skitour;
+mod slf;
+mod snow_stations;
+mod south_tyrol;
 mod store;
+mod tirol;
 mod trips;
 mod trust;
 mod webcams;
@@ -167,6 +173,9 @@ enum Job {
         #[arg(long)]
         due: bool,
     },
+    /// The avalanches the warning services recorded: the SLF's accidents since 1970 (the hourly job: monthly),
+    /// Tyrol's and Carinthia's from avalanche.report (the hourly job: daily).
+    Avalanches,
     /// The world's ski resorts from OpenSkiMap's export: runs by difficulty, lifts, heights (the hourly job:
     /// weekly).
     Openskimap,
@@ -195,6 +204,7 @@ impl Job {
             Self::Geotrek { .. } => "geotrek",
             Self::Schweizmobil => "schweizmobil",
             Self::Osm { .. } => "osm",
+            Self::Avalanches => "avalanches",
             Self::Openskimap => "openskimap",
             Self::Cron { .. } => "cron",
         }
@@ -318,6 +328,10 @@ async fn run_job(
         Job::Osm { only, due } => {
             osm_routes::sync(pool, !due, only.as_deref(), None).await?;
         }
+        Job::Avalanches => {
+            slf::sync(pool, true).await?;
+            avalanche::sync_recorded(pool, true).await?;
+        }
         Job::Openskimap => {
             openskimap::sync(pool, true).await?;
         }
@@ -351,6 +365,8 @@ async fn run_job(
             step("geotrek", geotrek::sync(pool, false, None).await.map(drop));
             step("schweizmobil", schweizmobil::sync(pool, false).await.map(drop));
             step("osm", osm_routes::sync(pool, false, None, Some(CRON_OSM_MINUTES)).await.map(drop));
+            step("slf", slf::sync(pool, false).await.map(drop));
+            step("avalanche-report", avalanche::sync_recorded(pool, false).await.map(drop));
             step("openskimap", openskimap::sync(pool, false).await.map(drop));
             step("feedback", run_feedback(pool).await);
         }

@@ -2480,6 +2480,73 @@ pub async fn outings_rated(pool: &PgPool, source: &str, route: i64, limit: i64) 
     .await
 }
 
+/// An avalanche a warning service recorded (`avalanches` table), at the point it started from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Avalanche {
+    pub id: String,
+    pub day: NaiveDate,
+    pub lon: f64,
+    pub lat: f64,
+    /// How far the point may be off, in metres, when the source says.
+    pub within_m: Option<i32>,
+    pub elevation: Option<i32>,
+    /// N, NE ... NW.
+    pub aspect: Option<String>,
+    pub place: Option<String>,
+    /// People caught, None when not known.
+    pub caught: Option<i32>,
+    pub dead: Option<i32>,
+    pub url: String,
+}
+
+/// A source's avalanches, in place of the ones stored: each source is read whole.
+pub async fn save_avalanches(pool: &PgPool, source: &str, list: &[Avalanche]) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM avalanches WHERE source = $1").bind(source).execute(&mut *tx).await?;
+    for a in list {
+        sqlx::query(
+            "INSERT INTO avalanches (source, id, day, lon, lat, within_m, elevation, aspect, place, caught, dead, url)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING",
+        )
+        .bind(source)
+        .bind(&a.id)
+        .bind(a.day)
+        .bind(a.lon)
+        .bind(a.lat)
+        .bind(a.within_m)
+        .bind(a.elevation)
+        .bind(&a.aspect)
+        .bind(&a.place)
+        .bind(a.caught)
+        .bind(a.dead)
+        .bind(&a.url)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// The avalanches in the box `b` ([w, s, e, n]) as GeoJSON points, the latest first.
+pub async fn avalanches(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
+            'type', 'Feature',
+            'geometry', json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat)),
+            'properties', json_build_object('source', source, 'day', day, 'within', within_m,
+                'elevation', elevation, 'aspect', aspect, 'place', place, 'caught', caught, 'dead', dead, 'url', url))
+            ORDER BY day DESC), '[]'::json))
+         FROM (SELECT * FROM avalanches WHERE lon BETWEEN $1 AND $3 AND lat BETWEEN $2 AND $4
+               ORDER BY day DESC LIMIT 6000) a",
+    )
+    .bind(b[0])
+    .bind(b[1])
+    .bind(b[2])
+    .bind(b[3])
+    .fetch_one(pool)
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2874,5 +2941,37 @@ mod tests {
             assert_eq!(r["box"].as_array().unwrap().len(), 4);
             assert_eq!(r["line"].is_null(), !r["card"]["has_line"].as_bool().unwrap());
         }
+    }
+
+    /// An avalanche saved is on the map of its box with what a tap shows, and goes when its source no longer
+    /// lists it. Writes under a source of its own, and takes it away again.
+    #[tokio::test]
+    #[ignore = "needs the local database, migrated"]
+    async fn avalanches_are_saved_per_source_and_read_by_box() {
+        let pool = local().await;
+        let a = Avalanche {
+            id: "x".into(),
+            day: NaiveDate::from_ymd_opt(2001, 2, 3).unwrap(),
+            lon: -170.5,
+            lat: -80.5,
+            within_m: Some(100),
+            elevation: Some(2450),
+            aspect: Some("NE".into()),
+            place: Some("Nowhere".into()),
+            caught: Some(2),
+            dead: Some(1),
+            url: "https://example.org".into(),
+        };
+        save_avalanches(&pool, "test", std::slice::from_ref(&a)).await.unwrap();
+        let map = avalanches(&pool, [-171.0, -81.0, -170.0, -80.0]).await.unwrap();
+        save_avalanches(&pool, "test", &[]).await.unwrap();
+        let p = &map["features"][0]["properties"];
+        assert_eq!(map["features"][0]["geometry"]["coordinates"], serde_json::json!([-170.5, -80.5]));
+        assert_eq!(
+            (&p["day"], &p["aspect"], &p["caught"], &p["dead"]),
+            (&"2001-02-03".into(), &"NE".into(), &2.into(), &1.into())
+        );
+        let empty = avalanches(&pool, [-171.0, -81.0, -170.0, -80.0]).await.unwrap();
+        assert_eq!(empty["features"], serde_json::json!([]));
     }
 }

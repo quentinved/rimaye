@@ -53,6 +53,9 @@ export interface Problem {
   problemType: string;
   elevation?: Elevation;
   aspects?: string[];
+  /** The level this problem gives where it sits, when the service writes one (SLF, ALBINA). */
+  dangerRatingValue?: string;
+  validTimePeriod?: 'all_day' | 'earlier' | 'later';
 }
 /** A bulletin as its service wrote it (CAAML v6), the parts shown here. */
 export interface Bulletin {
@@ -72,6 +75,12 @@ export interface Ratings {
 export interface Avalanche {
   readonly on: boolean;
   toggle(): void;
+  /** The card's switch: the danger drawn on each slope (avalanche-slopes.ts) in place of the slope's angle. */
+  readonly bySlope: boolean;
+  /** The day of the bulletins read, YYYY-MM-DD, once they are in. */
+  readonly date: string | null;
+  /** Puts a region's bulletin on the card, until the map moves. */
+  show(id: string): void;
 }
 
 /** "au-dessus de 1 800 m", "en dessous de 2 200 m", "au-dessus de la limite de la forêt"; '' for every altitude. */
@@ -177,12 +186,15 @@ export const badge = (level: number): string => {
 export const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'Pas de neige' : 'Non évalué');
 
 export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () => void }): Avalanche {
-  const card = $('#avalanche-card');
+  const card = $<HTMLDetailsElement>('#avalanche-card');
   const body = $('#avalanche-body', card);
   let on = false;
   let day: Ratings | null = null;
   let names: Record<string, string> = {};
   let shown: string | null = null; // the region whose bulletin is on the card
+  let pinned = false; // a region tapped on the map keeps the card until the map moves
+  const bySlope = $<HTMLInputElement>('#av-slopes', card);
+  bySlope.addEventListener('change', onToggle);
 
   // Regions change every autumn and the tiles keep the old ones: only those in force today.
   function addLayers(today: string): void {
@@ -300,13 +312,14 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
   }
 
   function update(): void {
-    if (!on || !day) return; // no bulletins (yet): the card keeps its loading or failure note
+    if (!on || !day || pinned) return; // no bulletins (yet): the card keeps its loading or failure note
     const id = regionAtCentre();
     if (id === shown && id !== null) return;
     shown = id;
     render(id);
     if (id) void bulletinFor(day.date, id).then((b) => shown === id && on && render(id, b));
   }
+  map.on('movestart', () => (pinned = false));
   map.on('moveend', update);
   map.on('idle', update); // the tiles of a new place arrive after the move ends
 
@@ -323,6 +336,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       paint();
       shown = null;
       update();
+      onToggle(); // the slopes can be drawn for the day now
     } catch {
       // Stay on: the slope shading this tool also turns on needs no bulletin.
       if (on)
@@ -338,6 +352,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     if (on) {
       shown = null;
+      pinned = false;
       render(null);
       // Bulletins are rewritten through the day: ask again each time the layer is turned on (the server keeps 30 min).
       void load();
@@ -350,5 +365,19 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       return on;
     },
     toggle,
+    get bySlope() {
+      return bySlope.checked;
+    },
+    get date() {
+      return day?.date ?? null;
+    },
+    show(id) {
+      if (!day) return;
+      pinned = true;
+      shown = id;
+      render(id);
+      void bulletinFor(day.date, id).then((b) => shown === id && on && render(id, b));
+      card.open = true;
+    },
   };
 }

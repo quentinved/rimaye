@@ -678,6 +678,31 @@ function style(): StyleSpecification {
         data: EMPTY,
         attribution: 'Sites de vol © <a href="https://federation.ffvl.fr">FFVL</a>',
       },
+      // Neige & météo (snow.ts). The fresh snow is a picture the page draws over the points it read.
+      'fresh-snow': {
+        type: 'image',
+        coordinates: [
+          [0, 1],
+          [1, 1],
+          [1, 0],
+          [0, 0],
+        ],
+      },
+      // Yesterday's snow cover seen by VIIRS (NOAA-21), from NASA GIBS: no key, no restriction, credit GIBS. A daily
+      // picture to zoom 8 (about 500 m), clear where there was cloud or bare ground.
+      'snow-cover': raster(
+        `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA21_NDSI_Snow_Cover/default/${new Date(Date.now() - 864e5).toISOString().slice(0, 10)}/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png`,
+        'Couverture neigeuse <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a>',
+        8,
+      ),
+      'snow-stations': {
+        type: 'geojson',
+        data: EMPTY,
+        attribution:
+          'Hauteur de neige <a href="https://www.slf.ch">SLF</a>, <a href="https://lawinen.report">Land Tirol</a>, Province de Bolzano, <a href="https://www.meteotrentino.it">Meteotrentino</a>',
+      },
+      // The contour of the freezing level alone, at the height snow.ts writes in the address.
+      freezing: { type: 'vector', tiles: ['iso://{z}/{x}/{y}/9000'], minzoom: 8, maxzoom: 14 },
       // Where thermals were found, from millions of flight tracks: thermal.kk7.ch (Michael von Känel), CC BY-NC-SA
       // 4.0, free for an app with no ads, subscription or paid feature. Every request names the site asking (`src`)
       // and sends its Referer; tiles only for the view, no bulk prefetching. Rows numbered from the south (TMS).
@@ -901,6 +926,51 @@ function style(): StyleSpecification {
           layout: hidden,
           paint: { 'raster-opacity': id.startsWith('protected') ? 0.45 : 0.8 },
         })),
+      // Neige & météo: the fresh snow and the snow cover over the ground, under the lines and the names.
+      {
+        id: 'fresh-snow',
+        type: 'raster',
+        source: 'fresh-snow',
+        layout: hidden,
+        paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+      },
+      // GIBS paints snow yellow to red; turned to cyan, it reads as snow and leaves the relief seen through.
+      {
+        id: 'snow-cover',
+        type: 'raster',
+        source: 'snow-cover',
+        layout: hidden,
+        paint: { 'raster-opacity': 0.6, 'raster-hue-rotate': 180 },
+      },
+      {
+        id: 'freezing-line',
+        type: 'line',
+        source: 'freezing',
+        'source-layer': 'contours',
+        layout: { ...hidden, 'line-join': 'round' },
+        paint: {
+          'line-color': '#38bdf8',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 3.5],
+          'line-dasharray': [3, 1.5],
+        },
+      },
+      {
+        id: 'freezing-label',
+        type: 'symbol',
+        source: 'freezing',
+        'source-layer': 'contours',
+        layout: {
+          ...hidden,
+          'symbol-placement': 'line',
+          'text-field': '0 °C',
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 12,
+          'symbol-spacing': 280,
+          // The line follows the relief closely: a label may bend more than a road's.
+          'text-max-angle': 70,
+        },
+        paint: { 'text-color': '#e0f2fe', 'text-halo-color': 'rgba(8, 47, 73, 0.9)', 'text-halo-width': 1.6 },
+      },
       // Every OpenStreetMap path and track, from the label tiles already loaded: the ways Plan's Trails mode
       // follows, and many more than Plan IGN draws in France or the waymarked networks above.
       {
@@ -1571,6 +1641,42 @@ function style(): StyleSpecification {
         },
         // Dark figures on a light wind colour, white on a dark one (fly.ts picks).
         paint: { 'text-color': ['coalesce', ['get', 'ink'], '#fff'] },
+      },
+      // Snow depth at the stations (snow.ts): the depth, and its change over a day in blue when it grew.
+      {
+        id: 'snow-station-dots',
+        type: 'circle',
+        source: 'snow-stations',
+        minzoom: 7,
+        layout: hidden,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 3.5, 12, 6],
+          'circle-color': '#fff',
+          'circle-stroke-color': '#0c4a6e',
+          'circle-stroke-width': 1.5,
+        },
+      },
+      {
+        id: 'snow-station-labels',
+        type: 'symbol',
+        source: 'snow-stations',
+        minzoom: 8,
+        layout: {
+          ...hidden,
+          'text-field': [
+            'format',
+            ['get', 'd'],
+            {},
+            ['concat', ' ', ['get', 'c']],
+            { 'font-scale': 0.85, 'text-color': ['case', ['get', 'up'], '#7dd3fc', '#fda4af'] },
+          ],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 12,
+          'text-anchor': 'left',
+          'text-offset': [0.8, 0],
+          'text-optional': true,
+        },
+        paint: halo,
       },
       {
         id: 'water-labels',
