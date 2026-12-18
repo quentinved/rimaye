@@ -51,6 +51,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   hour the sun stands highest on the way and seen with the sun behind. On a phone, Partager opens the share sheet,
   Instagram among its apps; a computer saves the file; in the iPhone app, the app's own share sheet takes it.
 
+### Changed
+
+- **The activities are always in sight**, on a row under the search: in every tab on a computer, on the map in
+  Explore and while searching on a phone. They filter the map, the lists and the search, so an activity picked
+  weeks ago (ice falls alone, say) no longer hides the ski tours without a word: the one kept is lit, the others
+  greyed, and "Tout afficher" stands at the start of the row. The Lines card keeps the colours of the difficulty.
+
 ### Fixed
 
 - France's national parks, reserves and biotope orders show again under Layers › Espaces protégés et zones de
