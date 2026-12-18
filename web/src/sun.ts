@@ -1,5 +1,5 @@
-// The sun dial: pick an hour and the 3D terrain is lit from where the sun really is at that moment, so you
-// read which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
+// The sun dial: the 3D terrain is lit from where the sun really is, at the hour it is or at one picked, so you read
+// which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
 // Each face is shaded by its angle to the sun, and each ridge casts its shadow across the valley (shadows.ts).
 import { aspectLabel, sunPosition, sunTimes } from './geo.ts';
 import { compass } from './wind.ts';
@@ -21,6 +21,8 @@ interface SunState {
   on: boolean;
   /** Minutes after local midnight. */
   minutes: number;
+  /** Following the clock: no hour was picked, or "Maintenant" brought it back. */
+  live: boolean;
   /** Set while the day is playing. */
   timer: ReturnType<typeof setInterval> | null;
 }
@@ -36,6 +38,12 @@ export interface Sun {
   readonly on: boolean;
 }
 
+const clock = (): number => {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+};
+// A fly-over lights the map with its own hour of passage (flyover.ts) and says when it gives the light back.
+const flying = (): boolean => document.body.classList.contains('flying');
 const hhmm = (min: number): string =>
   `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(Math.round(min) % 60).padStart(2, '0')}`;
 const mix = (a: readonly number[], b: readonly number[], t: number): number[] =>
@@ -57,8 +65,7 @@ function light(alt: number): SkyLight {
 
 export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions): Sun {
   const bar = $('#sun-bar');
-  const now = new Date();
-  const state: SunState = { on: false, minutes: now.getHours() * 60 + now.getMinutes(), timer: null };
+  const state: SunState = { on: false, minutes: clock(), live: true, timer: null };
 
   bar.innerHTML = `
     <button type="button" class="icon-btn" id="sun-play" aria-label="Jouer la journée">${ICON.play}</button>
@@ -78,6 +85,8 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     const { rise, set } = sunTimes(date, lat, lng);
     slider.value = String(state.minutes);
     $('#sun-time').textContent = hhmm(state.minutes);
+    $('#sun-sum').textContent = state.live ? `${hhmm(state.minutes)} · maintenant` : hhmm(state.minutes);
+    $('#sun-now').setAttribute('aria-pressed', String(state.live));
     $('#sun-facts').textContent =
       sun.altitude > 0
         ? `Soleil côté ${aspectLabel(compass(sun.azimuth))}, ${Math.round(sun.altitude)}° de haut · coucher ${set == null ? '–' : hhmm(set)}`
@@ -125,7 +134,7 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
 
   function setOn(on: boolean): void {
     state.on = on;
-    bar.hidden = !on;
+    $('#sun-card').hidden = !on;
     stop();
     for (const id of ['sun-shade', 'night']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     if (on) apply();
@@ -138,15 +147,22 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
 
   slider.addEventListener('input', () => {
     stop();
+    state.live = false;
     state.minutes = Number(slider.value);
     apply();
   });
   $('#sun-now').addEventListener('click', () => {
     stop();
-    const d = new Date();
-    state.minutes = d.getHours() * 60 + d.getMinutes();
+    state.live = true;
+    state.minutes = clock();
     apply();
   });
+  // Live, the light moves on with the clock; the shadows ask for new tiles only every 2° of the sun (castShadows).
+  setInterval(() => {
+    if (!state.on || !state.live || flying()) return;
+    state.minutes = clock();
+    apply();
+  }, 60_000);
   // Play: the whole day in about twenty seconds, from an hour before sunrise.
   $('#sun-play').addEventListener('click', () => {
     if (state.timer) {
@@ -158,6 +174,7 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     const from = Math.max(0, (rise ?? 360) - 60);
     const to = Math.min(1435, (set ?? 1080) + 60);
     if (state.minutes < from || state.minutes >= to) state.minutes = from;
+    state.live = false;
     $('#sun-play').innerHTML = ICON.pause;
     state.timer = setInterval(() => {
       state.minutes += 4;
@@ -169,7 +186,9 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     }, 90);
   });
   // The sun is not in the same place in the sky 200 km away.
-  map.on('moveend', () => state.on && !state.timer && apply());
+  map.on('moveend', () => state.on && !state.timer && !flying() && apply());
+  document.addEventListener('flightstart', () => state.on && restoreSky());
+  document.addEventListener('flightend', () => state.on && apply());
 
   return {
     toggle: () => setOn(!state.on),

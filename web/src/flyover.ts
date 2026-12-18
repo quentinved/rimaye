@@ -239,12 +239,17 @@ export function flyAlong(
   recordButton.addEventListener('click', onRecord);
   bar.hidden = scrub;
 
-  // The day's light is the flight's own on the photo bases with the sun dial closed; the dial, or the topographic
-  // map's printed relief, keep theirs. Scrubbed, the flight has no hour to light: the map keeps its own light.
-  const lights = !scrub && map.getLayoutProperty('hillshade', 'visibility') === 'visible';
+  // Wherever the map is lit, the light is the flight's own, from its hour of passage; the topographic map without the
+  // sun keeps its printed relief. Scrubbed, the flight has no hour to light: the map keeps its own light. The sun dial
+  // (sun.ts) hears the flight start and end, and gives back its own sky, then its own hour.
+  const before = ['hillshade', 'sun-shade', 'night'].map(
+    (id) => [id, map.getLayoutProperty(id, 'visibility')] as const,
+  );
+  const lights = !scrub && before.some(([id, v]) => id !== 'night' && v === 'visible');
   if (lights) {
     setVisible(map, ['hillshade'], false);
     setVisible(map, ['sun-shade'], true);
+    document.dispatchEvent(new Event('flightstart'));
   }
 
   const events = scrub
@@ -291,8 +296,8 @@ export function flyAlong(
     recording?.finish(finished);
     if (lights) {
       castShadows(map, null);
-      setVisible(map, ['sun-shade', 'night'], false);
-      setVisible(map, ['hillshade'], true);
+      for (const [id, v] of before) setVisible(map, [id], v === 'visible');
+      document.dispatchEvent(new Event('flightend'));
     }
     map.setCenterClampedToGround(true);
     onEnd?.(finished);

@@ -399,15 +399,19 @@
     <div id="plan-banner" class="plan-banner glass" role="status" aria-live="polite"></div>
     <!-- One card per map tool that is on, titled like its button; folded cards stay folded (app.ts). -->
     <div class="tray">
+      <!-- The sun lights the map at the hour it is from the start; its card picks another hour, folded it says which (sun.ts). -->
+      <details id="sun-card" class="legend-card sun-card glass" open hidden>
+        <summary><span data-icon="sun"></span>Soleil<small id="sun-sum"></small></summary>
+        <div id="sun-bar" class="sun-bar"></div>
+      </details>
       <!-- The Relief tool: three ways to read the mountain, each with its own card under the three buttons (dock.ts). -->
       <details id="relief-card" class="legend-card relief-card glass" open hidden>
         <summary><span data-icon="slope"></span>Relief</summary>
         <div class="relief-parts" role="group" aria-label="Lire le relief">
-          <button type="button" data-tool="sun" aria-pressed="false" title="Éclaire la montagne à l’heure de ton choix"><span data-icon="sun"></span><b>Soleil</b><small>L’ombre à toute heure</small></button>
+          <button type="button" data-tool="sun" aria-pressed="false" title="La montagne éclairée par le soleil de l’heure qu’il est, ou de l’heure de ton choix"><span data-icon="sun"></span><b>Soleil</b><small>L’ombre à toute heure</small></button>
           <button type="button" data-tool="avalanche" aria-pressed="false" title="L’angle des pentes, en degrés et en pourcentage&#8239;; en Hiver, avec le risque d’avalanche du jour et le bulletin de chaque région"><span data-icon="slope"></span><b>Pente</b><small id="relief-slope-note">L’angle du terrain</small></button>
           <button type="button" data-tool="terrain" aria-pressed="false" title="Colore le terrain selon la pente, l’orientation et l’altitude"><span data-icon="terrain"></span><b>Terrain</b><small>Pente, orientation, altitude</small></button>
         </div>
-      <div id="sun-bar" class="sun-bar glass" hidden></div>
       <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
         <summary><span data-icon="slope"></span>Risque d’avalanche</summary>
         <div id="avalanche-body" class="av-body"></div>

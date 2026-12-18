@@ -548,7 +548,7 @@ body.flying .sidebar { transform: translateX(-24px); }
   .overlays > :empty { padding-block: 0; border: 0; }
   .overlays > .toast { margin-top: auto; }
   .overlays .legend-card { max-width: 100%; }
-  .overlays .sun-bar { width: 100%; max-width: none; }
+  .overlays #sun-card { width: 100%; }
   .winter-chip .seg { display: none; }
   .overlays .plan-banner { white-space: normal; border-radius: 16px; }
 }
@@ -940,7 +940,8 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
   width: 22px; height: 22px; border-radius: 6px; background: #2f6fd6; color: #fff; font: 700 13px/22px var(--display);
   text-align: center; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.4); cursor: default;
 }
-.sun-bar { display: flex; align-items: center; gap: 8px; border-radius: 16px; padding: 8px 10px; width: 420px; max-width: calc(100vw - 80px); }
+.sun-bar { display: flex; align-items: center; gap: 8px; }
+#sun-now[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .sun-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .sun-line { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
 .sun-line b { font-family: var(--display); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -1209,10 +1210,10 @@ table.models button.link { font-weight: 650; }
 table.models tr.sel td { background: var(--accent-soft, var(--fill-2)); }
 
 /* Paragliding's card in the map's tray: the hour first, what the map shows under it, the rest folded away. */
-@media (min-width: 761px) and (min-height: 501px) { .tray > #wind-card { width: 400px; max-width: calc(100vw - var(--side) - var(--dock-w) - 64px); } }
-#wind-sum { min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-#wind-card[open] #wind-sum { display: none; }
-.overlays #wind-card:not([open]) { width: auto; }
+@media (min-width: 761px) and (min-height: 501px) { .tray > #wind-card, .tray > #sun-card { width: 400px; max-width: calc(100vw - var(--side) - var(--dock-w) - 64px); } }
+#wind-sum, #sun-sum { min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#wind-card[open] #wind-sum, #sun-card[open] #sun-sum { display: none; }
+.overlays #wind-card:not([open]), .overlays #sun-card:not([open]) { width: auto; }
 /* Thermals start off: only a default someone turned off makes the folded card say it is filtered. */
 #wind-card:not([open]) > summary::after { content: "Afficher"; color: var(--ink-3); }
 #wind-card:not([open]):has([data-show]:not([data-show="thermals"])[aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
