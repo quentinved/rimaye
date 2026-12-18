@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
 ### Added
 
 - **Y aller**: in the iPhone app, a line's page and Plan have a button that puts the line on the Record tab, ready
