@@ -7,6 +7,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **The map is lit by the sun of the hour it is**: from the first look, each face is in sun or shade and the ridges
+  cast their shadows as they do now, and the light moves on with the clock. The Soleil card stays at the top of the
+  map, folded to one line that says the hour on a phone: its slider picks another hour, Maintenant comes back to the
+  clock. Relief › Soleil turns it off. A fly-over still lights the line from its own hour of passage.
+
 ## [0.7.0] - 2026-12-18
 
 ### Added
