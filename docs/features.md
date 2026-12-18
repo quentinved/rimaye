@@ -64,6 +64,13 @@
 - **Avalanche** (Slope in the Relief tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
   and the bulletin of the region in the middle of the map on a card: levels by altitude and time of day,
   the avalanche problems, until when it holds, who wrote it and a link to the full text.
+  Its card's switch, **the danger on each slope**, paints every slope of 20° and more in the level the bulletin of
+  its region gives its aspect and height (the bulletin's level where its problems, or the aspects and heights of its
+  ratings, place the danger; one less elsewhere, never below 1; morning or afternoon by the clock), hatches those
+  steeper than Munter's simplified reduction method allows for that level (45/40/35/30/25° at levels 1 to 5), and
+  a tap on a slope reads it: the rose of the eight aspects at that height, the problems there, the steepness check
+  and the region's bulletin a button away. The rule is `web/src/slope-danger.ts`, tested; the terrain worker draws
+  `danger://` tiles, each pixel in the region its EAWS outline puts it in.
 - **Open an itinerary**: photos, grade, ascent, top altitude, aspect, the full route description, the
   latest outings on that route with their conditions, the line on the 3D map and its elevation profile
   coloured by the slope of the terrain under it. **Drive** takes your position, finds the road to the

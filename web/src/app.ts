@@ -37,6 +37,7 @@ import { api, giveAccess, hasAccess } from './sites/versant.ts';
 import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
+import { createSlopeDanger } from './avalanche-slopes.ts';
 import { createHuts } from './huts.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
@@ -266,7 +267,13 @@ const places = createPlaces(map, {
   activities: () => ({ chips: everySport(), picked: prefs.sports?.length === 1 ? (prefs.sports[0] ?? null) : null }),
   spotlight: (docs) => catalog.spotlight(docs),
 });
-const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
+const avalanche = createAvalanche(map, {
+  onToggle: () => {
+    slopeDanger.sync();
+    dock.sync();
+  },
+});
+const slopeDanger = createSlopeDanger(map, avalanche);
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
 createFeedback();
