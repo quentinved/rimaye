@@ -1,5 +1,6 @@
-//! Signed routes drawn in OpenStreetMap: via ferrata, long and regional walks, mountain-bike routes and marked
-//! ski tours, asked of an Overpass server one tile of a degree at a time (no key). `osm.rs` reads its webcams.
+//! Signed routes drawn in OpenStreetMap: via ferrata, long and regional walks, mountain-bike routes, marked ski
+//! tours and snowshoe trails, asked of an Overpass server one tile of a degree at a time (no key). `osm.rs`
+//! reads its webcams.
 //! © OpenStreetMap contributors, ODbL 1.0. The credit links to openstreetmap.org/copyright and each route to
 //! its relation or way. They stay a source of their own, never joined to another source's line, so share-alike
 //! stops at them; how they are made from OpenStreetMap is this file.
@@ -48,7 +49,7 @@ struct Family {
 }
 
 /// The quick ones first: a first run fills the map with via ferrata before the walks.
-const FAMILIES: [Family; 5] = [
+const FAMILIES: [Family; 6] = [
     Family {
         slug: "via-ferrata",
         select: "relation[type=route][route=via_ferrata]",
@@ -67,6 +68,13 @@ const FAMILIES: [Family; 5] = [
         select: r#"relation[type=route]["piste:type"=skitour]"#,
         activity: "skitouring",
         km: (0.5, 80.0),
+    },
+    // Marked for the winter on foot: snowshoe trails, and the paths groomed for walkers.
+    Family {
+        slug: "snowshoe",
+        select: r#"relation[type=route]["piste:type"~"^(hike|snowshoe)$"]"#,
+        activity: "snowshoeing",
+        km: (1.0, 40.0),
     },
     Family {
         slug: "mtb",
@@ -181,14 +189,13 @@ fn named(tags: &HashMap<String, String>) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
-/// A name without the word mappers put before a ski tour's ("skitour: La Fava").
+/// A name without the kind of route mappers put before it ("skitour: La Fava", "Snowshoes: Le Molard").
 fn bare(name: &str) -> &str {
-    for word in ["skitour", "randonnée à ski"] {
-        if name.get(..word.len()).is_some_and(|head| head.to_lowercase() == word) {
-            return name[word.len()..].trim_start_matches([':', ' ']);
-        }
+    const KINDS: [&str; 5] = ["skitour", "randonnée à ski", "snowshoes", "snowshoe", "raquettes"];
+    match name.split_once(':') {
+        Some((kind, rest)) if KINDS.contains(&kind.trim().to_lowercase().as_str()) => rest.trim(),
+        _ => name,
     }
-    name
 }
 
 /// A route's title: its name; or, for a stage nobody named, where it runs from and to after the trek's sign
@@ -448,8 +455,8 @@ mod tests {
     const VIA_FERRATA: &Family = &FAMILIES[0];
     const LOOSE: &Family = &FAMILIES[1];
     const SKI: &Family = &FAMILIES[2];
-    const MTB: &Family = &FAMILIES[3];
-    const HIKE: &Family = &FAMILIES[4];
+    const MTB: &Family = &FAMILIES[4];
+    const HIKE: &Family = &FAMILIES[5];
 
     /// Real answers, read 2026-12-18: two via ferrata near Chamonix and Saint-Gervais, a stage of the Tour du
     /// Mont Blanc, a ski tour to the Diablerets, a bike loop in the Tarentaise, three via ferrata drawn as ways.
@@ -612,6 +619,8 @@ mod tests {
     #[case::its_name(json!({ "name": " Tour du Roc " }), "Tour du Roc")]
     #[case::its_french_name(json!({ "name": "Giro del Roc", "name:fr": "Tour du Roc" }), "Tour du Roc")]
     #[case::a_ski_tour_in_french(json!({ "name:fr": "Randonnée à ski: La Fava" }), "La Fava")]
+    #[case::a_snowshoe_trail(json!({ "name": "Snowshoes: Le Molard" }), "Le Molard")]
+    #[case::a_colon_of_its_own(json!({ "name": "Sentier : Le Molard" }), "Sentier : Le Molard")]
     #[case::its_ends(json!({ "from": "Le Tour", "to": "Trient" }), "Le Tour – Trient")]
     #[case::its_number(json!({ "ref": "GR 5", "from": "Le Tour", "to": "Trient" }), "GR 5 : Le Tour – Trient")]
     #[case::its_sign(json!({ "osmc:symbol": "red:white:red_bar:E5:black", "from": "A", "to": "B" }), "E5 : A – B")]

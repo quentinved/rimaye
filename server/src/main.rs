@@ -13,7 +13,7 @@
 //!   versant sync skitourenguru    France's ski routes, from Skitourenguru and the Petzl Foundation
 //!   versant sync geotrek          the French parks' own hikes, from their open Geotrek catalogues
 //!   versant sync schweizmobil     SwitzerlandMobility's signed hiking, mountain bike and snowshoe routes
-//!   versant sync osm              OpenStreetMap's signed routes: via ferrata, walks, mountain bike, ski tours
+//!   versant sync osm              OpenStreetMap's signed routes: via ferrata, walks, mountain bike, ski, snowshoes
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
@@ -156,7 +156,8 @@ enum Job {
     /// open data (the hourly job: monthly).
     Schweizmobil,
     /// OpenStreetMap's signed routes (the hourly job: a few minutes of the tiles not read this week). `--only`:
-    /// one family (via-ferrata, via-ferrata-ways, ski, mtb, hike). `--due`: only the tiles not read this week.
+    /// one family (via-ferrata, via-ferrata-ways, ski, snowshoe, mtb, hike). `--due`: only the tiles not read
+    /// this week.
     Osm {
         #[arg(long)]
         only: Option<String>,
@@ -197,8 +198,8 @@ impl Job {
 const CRON_CRAG_MINUTES: u64 = 5;
 /// ~450 hut pages an hour: the 2,700 huts and gîtes read in six runs, then again a month later.
 const CRON_SEASON_MINUTES: u64 = 3;
-/// OpenStreetMap's routes are about an hour of answers a week: a first fill takes a day of runs.
-const CRON_OSM_MINUTES: u64 = 8;
+/// OpenStreetMap's routes are about two hours of answers a week: a first fill takes a day of runs.
+const CRON_OSM_MINUTES: u64 = 5;
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ListKind {

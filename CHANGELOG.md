@@ -14,10 +14,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   figures, SwitzerlandMobility's own grade for technique and a link to its page on schweizmobil.ch. A long route
   such as the Via Alpina comes stage by stage, a day out each.
 - **OpenStreetMap's signed routes**: the via ferrata, the long and regional walks with their stages (Tour du
-  Mont Blanc, GR, Alta Via…), the signed mountain-bike routes and the marked ski tours that mappers have drawn in
-  the Alps, the Jura, the Vosges, the Pyrenees, Corsica and the Massif central. Each has its line, its length, a
-  via ferrata its K grade when it is given, and a link to OpenStreetMap, where anyone can correct it. A new source
-  in the filters, read again every week.
+  Mont Blanc, GR, Alta Via…), the signed mountain-bike routes, the marked ski tours and the snowshoe trails that
+  mappers have drawn in the Alps, the Jura, the Vosges, the Pyrenees, Corsica and the Massif central. Each has its
+  line, its length, a via ferrata its K grade when it is given, and a link to OpenStreetMap, where anyone can
+  correct it. A new source in the filters, read again every week.
 
 ## [0.7.0] - 2026-12-18
 
