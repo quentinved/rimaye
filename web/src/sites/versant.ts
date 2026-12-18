@@ -1,5 +1,6 @@
 // Our own server (server/src/api.rs): the itinerary catalogue, the mountain index, and what it fetches for
-// the browser (avalanche bulletins, Camptocamp photos, BRouter profiles).
+// the browser (avalanche bulletins, Camptocamp photos, BRouter profiles, Vorarlberg's wildlife zones).
+import type { MultiPolygon, Polygon } from 'geojson';
 import type { LngLat } from '../geo.ts';
 import type { DocCard, Place, Ways } from '../types.ts';
 
@@ -138,3 +139,17 @@ export function findWays({ from, to, act }: Trip, signal?: AbortSignal): Promise
   const at = (p?: LngLat | null): string | undefined => p?.map((v) => v.toFixed(5)).join(',');
   return api<Ways>('/api/plan', { from: at(from), to: at(to), act }, signal);
 }
+
+/** A wildlife rest zone of Vorarlberg as VoGIS publishes it, passed on by our server (vogis.rs). */
+export interface VorarlbergZone {
+  name: string;
+  /** From and to: "01.12.", "30.04", or words ("während der Fütterungsperiode"). */
+  befristet_: string | null;
+  befristet1: string | null;
+}
+
+/** Every rest zone of Vorarlberg, some fifty: VoGIS sends no cross-origin header, so our server asks it. */
+export const vorarlbergZones = (
+  signal?: AbortSignal,
+): Promise<{ features: { geometry: Polygon | MultiPolygon | null; properties: VorarlbergZone }[] }> =>
+  api('/api/wildlife/vorarlberg', {}, signal);

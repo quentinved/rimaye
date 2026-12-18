@@ -48,6 +48,7 @@ mod store;
 mod tirol;
 mod trips;
 mod trust;
+mod vogis;
 mod webcams;
 mod windy;
 mod wish;

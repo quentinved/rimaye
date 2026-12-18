@@ -34,6 +34,17 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   red and black runs it has (in the colours of its own country), its lifts, its lowest and highest points and its
   website, then the ski tours and freeride lines of the catalogue that start from its runs, and today's avalanche
   level of its region.
+- **Wildlife zones on the map**: Layers › Espaces protégés et zones de faune now draws the places where the law, or
+  the people who look after the animals, ask you to keep away, in Switzerland, France, Tyrol, Vorarlberg, Sweden and
+  Norway, each read from its authority's own service: salmon where it is the law, yellow where it is asked. A tap on
+  a zone says who asks, when it counts and what is asked: no entry, or stay on the marked way. Its card says what
+  the colours mean. A line's page lists the zones its line passes through in Switzerland, Tyrol, Vorarlberg and
+  Norway too, not only in France.
+
+### Fixed
+
+- France's national parks, reserves and biotope orders show again under Layers › Espaces protégés et zones de
+  faune: the Géoplateforme had renamed its national parks layer, and the whole French overlay stayed empty.
 
 ## [0.9.0] - 2026-12-18
 

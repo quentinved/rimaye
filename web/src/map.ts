@@ -10,6 +10,7 @@ import { chooseUnits, toast } from './ui.ts';
 import { heightUnit, units } from './units.ts';
 import { viaApp } from './sites/phone.ts';
 import { AUSTRIA, BASEMAP_AT, ESRI, ESRI_SOURCES, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
+import { SWEDEN, WMS as SWEDISH_WMS } from './sites/naturvardsverket.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -186,10 +187,14 @@ export const OFFICIAL_MAPS = [
   'official-taiwan',
   'official-nsw',
 ] as const;
+/** The wildlife zones' colours, Switzerland's own: salmon where the law forbids or keeps you on the marked ways,
+ *  yellow where it is only asked. */
+export const ZONE_COLOR = { binding: '#f4978a', asked: '#ffe17a' };
+const zoneColor: ExpressionSpecification = ['case', ['get', 'binding'], ZONE_COLOR.binding, ZONE_COLOR.asked];
 /** What each overlay switch of the Layers popover shows: its layers in the style. */
 export const OVERLAYS: Record<string, readonly string[]> = {
   'avalanche-paths': ['avalanche-paths-bavaria', 'avalanche-paths-catalonia'],
-  protected: ['protected-france', 'protected-switzerland'],
+  protected: ['protected-france', 'protected-switzerland', 'protected-sweden'],
   drones: ['drones-france', 'drones-switzerland'],
 };
 // A WMS asked for one 256 px tile at a time, transparent where it has nothing.
@@ -703,6 +708,13 @@ function style(): StyleSpecification {
       },
       // The contour of the freezing level alone, at the height snow.ts writes in the address.
       freezing: { type: 'vector', tiles: ['iso://{z}/{x}/{y}/9000'], minzoom: 8, maxzoom: 14 },
+      // The wildlife zones the app draws itself (wildlife-zones.ts).
+      zones: {
+        type: 'geojson',
+        data: EMPTY,
+        attribution:
+          'Zones de faune <a href="https://biodiv-sports.fr">Biodiv’sports</a> · Land Tirol – data.tirol.gv.at · Land Vorarlberg – data.vorarlberg.gv.at · <a href="https://www.miljodirektoratet.no">Miljødirektoratet</a> (NLOD)',
+      },
       // Where thermals were found, from millions of flight tracks: thermal.kk7.ch (Michael von Känel), CC BY-NC-SA
       // 4.0, free for an app with no ads, subscription or paid feature. Every request names the site asking (`src`)
       // and sends its Referer; tiles only for the view, no bulk prefetching. Rows numbered from the south (TMS).
@@ -822,7 +834,7 @@ function style(): StyleSpecification {
       // (FOEN, free with credit).
       'protected-france': wms(
         'https://data.geopf.fr/wms-v/ows?',
-        'Patrinat_PN_France,Patrinat_RNN_France,Patrinat_RNR_France,Patrinat_APB_France,Patrinat_RNCFS_France',
+        'Patrinat_PN2_France,Patrinat_RNN_France,Patrinat_RNR_France,Patrinat_APB_France,Patrinat_RNCFS_France',
         'Espaces protégés <a href="https://inpn.mnhn.fr">INPN</a>',
         { bounds: FRANCE, minzoom: 7 },
       ),
@@ -831,6 +843,13 @@ function style(): StyleSpecification {
         'ch.bafu.wrz-wildruhezonen_portal,ch.bafu.wrz-jagdbanngebiete_select,ch.bafu.schutzgebiete-schweizerischer_nationalpark',
         'Zones de tranquillité de la faune © <a href="https://www.bafu.admin.ch">BAFU</a>',
         { bounds: SWITZERLAND, minzoom: 7 },
+      ),
+      // Sweden's access bans (Naturvårdsverket, open data, credit asked).
+      'protected-sweden': wms(
+        SWEDISH_WMS,
+        'Tilltradesforbud',
+        'Interdictions d’accès © <a href="https://www.naturvardsverket.se">Naturvårdsverket</a>',
+        { bounds: SWEDEN, minzoom: 7 },
       ),
       // Where drones may not fly or only under conditions: DGAC's map on the Géoplateforme (Licence Ouverte) and
       // the FOCA's (free with credit). Both say they are for information, not the law itself.
@@ -971,6 +990,15 @@ function style(): StyleSpecification {
         },
         paint: { 'text-color': '#e0f2fe', 'text-halo-color': 'rgba(8, 47, 73, 0.9)', 'text-halo-width': 1.6 },
       },
+      // The wildlife zones the app draws, in Switzerland's colours, so they read as the Swiss ones beside them.
+      {
+        id: 'zones-fill',
+        type: 'fill',
+        source: 'zones',
+        layout: hidden,
+        paint: { 'fill-color': zoneColor, 'fill-opacity': 0.45 },
+      },
+      { id: 'zones-line', type: 'line', source: 'zones', layout: hidden, paint: { 'line-color': zoneColor } },
       // Every OpenStreetMap path and track, from the label tiles already loaded: the ways Plan's Trails mode
       // follows, and many more than Plan IGN draws in France or the waymarked networks above.
       {

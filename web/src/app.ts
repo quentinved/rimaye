@@ -42,6 +42,7 @@ import { createSlopeDanger } from './avalanche-slopes.ts';
 import { createHuts } from './huts.ts';
 import { createSnow } from './snow.ts';
 import { createResorts } from './resorts.ts';
+import { createWildlifeZones } from './wildlife-zones.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
@@ -288,6 +289,7 @@ const avalanche = createAvalanche(map, {
 const slopeDanger = createSlopeDanger(map, avalanche);
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
+createWildlifeZones(map);
 createFeedback();
 createAssistant(map, { card });
 // Before the Beta and review sheets, which take ?roadmap and ?review off the address: a link to them is not a

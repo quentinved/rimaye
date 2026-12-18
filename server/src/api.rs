@@ -6,7 +6,7 @@ use crate::page;
 use crate::store::{Kind, Line};
 use crate::{
     assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, snow_stations, store, trips,
-    trust, webcams, wish,
+    trust, vogis, webcams, wish,
 };
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
@@ -134,6 +134,7 @@ pub async fn serve(
         .route("/api/avalanche/ratings", get(avalanche::ratings))
         .route("/api/avalanche/bulletin", get(avalanche::bulletin))
         .route("/api/avalanches", get(avalanches))
+        .route("/api/wildlife/vorarlberg", get(vogis::zones))
         .route("/api/doc/{source}/{kind}/{id}", get(doc))
         .route("/api/doc/{source}/{kind}/{id}/line.gpx", get(line_gpx))
         .route("/api/watch/lines", get(watch_lines))
