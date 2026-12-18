@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
 ### Added
 
 - **Switzerland's signed routes**: 1,600 days out on SwitzerlandMobility's official routes, 976 on foot, 403 by
