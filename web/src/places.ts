@@ -886,7 +886,7 @@ export function createPlaces(
         <button type="button" class="action" data-place-action="fly">${ICON.locate}<span>Y aller</span></button>
         <button type="button" class="action" data-place-action="plan">${ICON.plan}<span>Préparer</span></button>
         <button type="button" class="action" data-place-action="share">${ICON.share}<span>Partager</span></button>
-        ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${p.source === 'openskimap' ? (p.url?.includes('skimap.org') ? 'Skimap.org' : 'OSM') : (SOURCE_NAME[p.source] ?? 'Camptocamp')}</span></a>` : ''}
+        ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${p.source === 'openskimap' ? (hostOf(p.url) === 'skimap.org' ? 'Skimap.org' : 'OSM') : (SOURCE_NAME[p.source] ?? 'Camptocamp')}</span></a>` : ''}
       </div>
       ${nowStrip(more?.now, [p.lon, p.lat])}
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
