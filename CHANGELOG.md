@@ -7,12 +7,26 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
 ### Added
 
 - **Y aller**: in the iPhone app, a line's page and Plan have a button that puts the line on the Record tab, ready
   to start. Start then brings the map down to you, tilted and turned the way the line goes, as a navigation app
   does, under a banner that says which way to go, what is left and when you would be there, or on the way to the
   line where it is.
+
+### Changed
+
+- **The map is lit by the sun of the hour it is**: from the first look, each face is in sun or shade and the ridges
+  cast their shadows as they do now, and the light moves on with the clock. The Soleil card stays at the top of the
+  map, folded to one line that says the hour on a phone: its slider picks another hour, Maintenant comes back to the
+  clock. Relief › Soleil turns it off. A fly-over still lights the line from its own hour of passage.
+- **The confidence reading picks the best day**: a route's reading now scores today and the four days after, one
+  bar per day, stars the best one and says why in one sentence ("Meilleur jour : dimanche. La neige de jeudi aura
+  une journée calme pour se tasser…"), or says that no day is favorable. It reads more of the forecast at the top:
+  the wind near 3000 m, the felt cold, the hours of precipitation, the daytime's lowest visibility and the storm
+  energy. The card lists everything it read, and keeps the detail of why behind a tap.
 
 ## [0.7.0] - 2026-12-18
 
