@@ -660,7 +660,7 @@ function style(): StyleSpecification {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>, <a href="https://www.swisstopo.admin.ch">swisstopo</a> (CAS), Fondation Petzl et <a href="https://www.skitourenguru.com">Skitourenguru</a> ; randonnées des parcs des Écrins, des Cévennes, de Provence-Alpes-Côte d’Azur et du département des Alpes-de-Haute-Provence (Licence Ouverte 2.0)',
+          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>, <a href="https://www.swisstopo.admin.ch">swisstopo</a> (CAS), Fondation Petzl et <a href="https://www.skitourenguru.com">Skitourenguru</a> ; randonnées des parcs des Écrins, des Cévennes, de Provence-Alpes-Côte d’Azur et du département des Alpes-de-Haute-Provence (Licence Ouverte 2.0) ; itinéraires balisés de <a href="https://schweizmobil.ch/fr">SuisseMobile</a> (Office fédéral des routes OFROU, cantons) ; itinéraires balisés © les contributeurs d’<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       },
       // Fly (fly.ts): live wind stations and the official flying sites.
       'wind-stations': {

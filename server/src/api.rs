@@ -308,7 +308,7 @@ enum PhotoCategory {
     Topo,
 }
 
-const SOURCES: [&str; 5] = ["c2c", "skitour", "swisstopo", "skitourenguru", "geotrek"];
+const SOURCES: [&str; 7] = ["c2c", "skitour", "swisstopo", "skitourenguru", "geotrek", "schweizmobil", "osm"];
 const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const STYLES: [&str; 4] = ["single", "multi", "bloc", "psicobloc"];
 const MONTHS: [&str; 12] =
@@ -409,7 +409,7 @@ impl Filters {
             src: list_of(
                 self.src.as_deref(),
                 &SOURCES,
-                "src: comma-separated c2c, skitour, swisstopo, skitourenguru, geotrek",
+                "src: comma-separated c2c, skitour, swisstopo, skitourenguru, geotrek, schweizmobil, osm",
             )?,
             line: self.line,
         })

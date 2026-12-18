@@ -1,5 +1,5 @@
 //! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway / swisstopo /
-//! Skitourenguru / the French parks into Postgres.
+//! Skitourenguru / the French parks / SwitzerlandMobility / OpenStreetMap's routes into Postgres.
 //!
 //!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
 //!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
@@ -12,6 +12,8 @@
 //!   versant sync swisstopo        the SAC's ski and snowshoe routes, from swisstopo's open data
 //!   versant sync skitourenguru    France's ski routes, from Skitourenguru and the Petzl Foundation
 //!   versant sync geotrek          the French parks' own hikes, from their open Geotrek catalogues
+//!   versant sync schweizmobil     SwitzerlandMobility's signed hiking, mountain bike and snowshoe routes
+//!   versant sync osm              OpenStreetMap's signed routes: via ferrata, walks, mountain bike, ski, snowshoes
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
@@ -28,8 +30,10 @@ mod hikefly;
 mod open_meteo;
 mod opendata;
 mod osm;
+mod osm_routes;
 mod page;
 mod plan;
+mod schweizmobil;
 mod season;
 mod skitour;
 mod store;
@@ -148,6 +152,18 @@ enum Job {
         #[arg(long)]
         only: Option<String>,
     },
+    /// SwitzerlandMobility's signed hiking, mountain bike and snowshoe routes, from the Federal Roads Office's
+    /// open data (the hourly job: monthly).
+    Schweizmobil,
+    /// OpenStreetMap's signed routes (the hourly job: a few minutes of the tiles not read this week). `--only`:
+    /// one family (via-ferrata, via-ferrata-ways, ski, snowshoe, mtb, hike). `--due`: only the tiles not read
+    /// this week.
+    Osm {
+        #[arg(long)]
+        only: Option<String>,
+        #[arg(long)]
+        due: bool,
+    },
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
     Cron {
         #[arg(long, default_value_t = 40)]
@@ -171,6 +187,8 @@ impl Job {
             Self::Swisstopo => "swisstopo",
             Self::Skitourenguru => "skitourenguru",
             Self::Geotrek { .. } => "geotrek",
+            Self::Schweizmobil => "schweizmobil",
+            Self::Osm { .. } => "osm",
             Self::Cron { .. } => "cron",
         }
     }
@@ -180,6 +198,8 @@ impl Job {
 const CRON_CRAG_MINUTES: u64 = 5;
 /// ~450 hut pages an hour: the 2,700 huts and gîtes read in six runs, then again a month later.
 const CRON_SEASON_MINUTES: u64 = 3;
+/// OpenStreetMap's routes are about two hours of answers a week: a first fill takes a day of runs.
+const CRON_OSM_MINUTES: u64 = 5;
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ListKind {
@@ -285,6 +305,12 @@ async fn run_job(
         Job::Geotrek { only } => {
             geotrek::sync(pool, true, only.as_deref()).await?;
         }
+        Job::Schweizmobil => {
+            schweizmobil::sync(pool, true).await?;
+        }
+        Job::Osm { only, due } => {
+            osm_routes::sync(pool, !due, only.as_deref(), None).await?;
+        }
         Job::Cron { lines_minutes } => {
             // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
             let mut since = Instant::now();
@@ -313,6 +339,8 @@ async fn run_job(
             step("swisstopo", opendata::sync_swisstopo(pool, false).await.map(drop));
             step("skitourenguru", opendata::sync_skitourenguru(pool, false).await.map(drop));
             step("geotrek", geotrek::sync(pool, false, None).await.map(drop));
+            step("schweizmobil", schweizmobil::sync(pool, false).await.map(drop));
+            step("osm", osm_routes::sync(pool, false, None, Some(CRON_OSM_MINUTES)).await.map(drop));
             step("feedback", run_feedback(pool).await);
         }
     }

@@ -636,6 +636,8 @@ const SOURCES: Record<string, string | undefined> = {
   swisstopo: 'swisstopo',
   skitourenguru: 'Skitourenguru',
   geotrek: 'Parcs',
+  schweizmobil: 'SuisseMobile',
+  osm: 'OpenStreetMap',
 };
 export const siteName = (source: string): string => SOURCES[source] ?? source;
 
@@ -645,13 +647,17 @@ const FEATURE_BASE: Record<string, number> = {
   swisstopo: 7_000_000_000,
   skitourenguru: 8_000_000_000,
   geotrek: 9_000_000_000,
+  schweizmobil: 10_000_000_000,
+  osm: 11_000_000_000,
 };
 export const featureId = (d: { source: string; kind: string; id: number }): number =>
   d.id + (FEATURE_BASE[d.source] ?? (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000));
 export function sourceBadge(source: string, label = false): string {
   const name = SOURCES[source];
   if (!name) return '';
-  // The parks are several publishers under one source: no one logo is theirs, so the badge is the word.
-  const icon = source === 'geotrek' ? '' : `<img src="img/${source}.png" alt="${name}">`;
+  // The parks are several publishers under one source and OpenStreetMap is its mappers: no one logo is theirs,
+  // so the badge is the word. SuisseMobile's too: its open data comes without its mark.
+  const word = source === 'geotrek' || source === 'schweizmobil' || source === 'osm';
+  const icon = word ? '' : `<img src="img/${source}.png" alt="${name}">`;
   return `<span class="src" title="Source\u00a0: ${name}">${icon}${label || !icon ? name : ''}</span>`;
 }

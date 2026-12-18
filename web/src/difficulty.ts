@@ -15,12 +15,15 @@ export const DIFFICULTY = [
 type Step = 0 | 1 | 2 | 3 | 4;
 
 const ALPINE = ['F', 'PD', 'AD']; // then D, TD, ED: very hard
+// SuisseMobile's three words for the technique a route asks (server/src/schweizmobil.rs).
+const SWISS = ['technique facile', 'technique moyenne', 'technique difficile'];
 const step = (n: number): Step => (n <= 1 ? 1 : n === 2 ? 2 : n === 3 ? 3 : 4);
 
 // 1 easy to 4 very hard, 0 when nothing grades it. `grade` is the headline grade the server builds
 // (server/src/c2c.rs `grade`): "2.3 · PD+", "T3", "6a+", "AD-", "K4", "V2", "4+" (ice).
 export function difficulty(activity: string | undefined, grade: string | null | undefined): Step {
   const g = grade?.split(' · ')[0]?.trim() ?? '';
+  if (SWISS.includes(g)) return step(SWISS.indexOf(g) + 1);
   const ski = /^(\d)\.\d$/.exec(g)?.[1]; // 1.1 to 5.6
   if (ski) return step(+ski);
   const lettered = /^[TRKVM](\d)/.exec(g)?.[1]; // hiking T, snowshoe R, via ferrata K, mountain bike V and M
@@ -161,6 +164,8 @@ const at = (list: readonly string[], i: number): string => list[Math.max(0, Math
 export function gradeTip(activity: string | undefined, grade: string | null | undefined): string {
   const g = grade?.split(' · ')[0]?.trim() ?? '';
   const says = (scale: string, what: string): string => `${scale}. ${g}\u00a0: ${what}.`;
+  if (SWISS.includes(g))
+    return 'Cotation de SuisseMobile, en trois mots\u00a0: facile, moyen, difficile. Celui-ci dit la technique que le terrain demande\u202f; la condition physique est cotée à part.';
   const ski = /^(\d)\.\d$/.exec(g)?.[1];
   if (ski) return says('Cotation ski de la descente, de 1.1 à 5.6', at(SKI, +ski - 1));
   const hike = /^T(\d)/.exec(g)?.[1];
@@ -207,6 +212,8 @@ const RATINGS: Record<string, string> = {
   mtb_down_rating: 'Descente',
   mtb_up_rating: 'Montée',
   difficulty: 'Selon le parc',
+  technique: 'Technique (SuisseMobile)',
+  fitness: 'Condition physique (SuisseMobile)',
 };
 export const gradeNames = (ratings: Record<string, string> | null | undefined): [string, string][] =>
   Object.entries(RATINGS).flatMap(([k, name]): [string, string][] => {

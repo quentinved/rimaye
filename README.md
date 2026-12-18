@@ -18,7 +18,9 @@ scripts/  setup.sh (a new machine, once) and local.sh (run it here)
 It runs at https://rimaye.quentinvedrenne.com (https://versant.quentinvedrenne.com serves the same).
 
 - **A 3D map** with every Camptocamp and Skitour itinerary and outing on it, the SAC's routes from swisstopo,
-  France's ski routes from Skitourenguru and the Petzl Foundation and the French parks' own hikes, searchable by name, in any language, or in plain
+  France's ski routes from Skitourenguru and the Petzl Foundation, the French parks' own hikes, Switzerland's
+  signed routes from SwitzerlandMobility and the signed routes of OpenStreetMap (via ferrata, long walks,
+  mountain bike), searchable by name, in any language, or in plain
   words ("easy hike near me", "rando à ski facile moins de 1000 m").
 - **The terrain read for you**: slope angles, a filter by slope, aspect and altitude, the sun at any hour, and real
   winter satellite snow.
@@ -116,9 +118,13 @@ The code is MIT (`LICENSE`). The data is not ours: each source keeps its own lic
 waypoints, CC BY-SA 3.0) and the Skitour topos and refuge in `server/fixtures/skitour/` (skitour.fr, CC BY-SA
 4.0, the refuge's phone number taken out), kept as test fixtures; the outing beside them is made up. The two
 routes in `server/fixtures/geotrek/` are the Parc national des Écrins' (Licence Ouverte 2.0, read 2026-12-17,
-their lines cut to six points). The
+their lines cut to six points), and the rows in `server/fixtures/schweizmobil/` are the Federal Roads Office's
+(SwitzerlandMobility's routes, opendata.swiss "Open use. Must provide the source", read 2026-12-18, their lines
+cut to a few points). The routes in `server/fixtures/osm/` are © OpenStreetMap contributors (ODbL 1.0, read
+2026-12-18). The
 Camptocamp, Skitour and Skitourenguru logos in `web/img/` are theirs, and the maps and photos in the pictures under
 `web/about/media/` belong to the sources credited on the map.
 
 Rimaye is an independent project, not affiliated with Camptocamp, Skitour, ClimbingAway, swisstopo, the SAC,
-Skitourenguru, the Petzl Foundation, the French parks, Strava (FATMAP) or any other source it shows.
+Skitourenguru, the Petzl Foundation, the French parks, SwitzerlandMobility, the Federal Roads Office,
+OpenStreetMap, Strava (FATMAP) or any other source it shows.
