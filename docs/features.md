@@ -3,7 +3,7 @@
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
   Faces are shaded by their angle to the sun, and ridges cast their shadows across the valleys.
-- **Tools on the map**: Relief, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
+- **Tools on the map**: Relief, Neige & météo, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
   under the Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
   winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, and
   trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
@@ -61,6 +61,15 @@
   understood (activity, ascent, easy or moderate, aspect, a line to follow, where); Enter sets the season,
   the activity and the filters, flies there, and lists the itineraries that match before the outings. The
   reading is `web/src/wish.ts`, tested; anything it cannot read leaves the text to the name search.
+- **Neige & météo** (in the dock): one card with five parts. *Neige fraîche*: the snow a weather model gives for
+  the last 72 hours, or the next 72, on a grid of up to 10 × 10 points over the view, each at its own height,
+  smoothed between them and coloured from 1 to 80 cm and more. *Couverture*: where VIIRS saw snow yesterday (NASA
+  GIBS), clear under clouds. *Stations*: the snow depth measured in Switzerland (SLF), Tyrol, South Tyrol and
+  Trentino, with what it gained or lost in 24 hours; a tap gives the station, its height and when it measured.
+  *0 °C*: the freezing level at the map's centre drawn on the relief, with its range over the next day.
+  *Météo ici*: a card for the highest and the lowest ground within 3 km of the centre (Sommet, Vallée): now,
+  the next 24 hours in 3-hour steps and 5 days, with the temperature at that height, wind and gusts, snow and
+  rain, the freezing level and the sunshine. The rules are `web/src/snow.ts` and `web/src/meteo.ts`, tested.
 - **Avalanche** (Slope in the Relief tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
   and the bulletin of the region in the middle of the map on a card: levels by altitude and time of day,
   the avalanche problems, until when it holds, who wrote it and a link to the full text.

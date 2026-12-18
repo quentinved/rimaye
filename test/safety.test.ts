@@ -226,6 +226,47 @@ test('weather: Open-Meteo days become warnings', () => {
   assert.ok(brief({ activities: ['hiking'] }, { weather: { days: [], recentSnow: 0 }, date: summer }).kit.length > 0);
 });
 
+test('weather: the hours run from the one under way, in the point’s own time', () => {
+  const meteo = {
+    utc_offset_seconds: 3600,
+    daily: {
+      time: ['2026-12-16', '2026-12-17', '2026-12-18'],
+      weather_code: [3, 3, 71],
+      temperature_2m_max: [0, 0, -2],
+      temperature_2m_min: [-5, -5, -8],
+      wind_gusts_10m_max: [20, 20, 60],
+      snowfall_sum: [0, 0, 6],
+      rain_sum: [0, 0, 0],
+      wind_speed_10m_max: [10, 10, 30],
+      sunshine_duration: [3600, 7200, 1800],
+    },
+    hourly: {
+      time: ['2026-12-18T10:00', '2026-12-18T11:00', '2026-12-18T12:00'],
+      temperature_2m: [-6, -5, -4],
+      weather_code: [71, 73, 3],
+      wind_speed_10m: [20, 25, 30],
+      wind_gusts_10m: [40, 45, 50],
+      wind_direction_10m: [315, 320, 330],
+      snowfall: [0.7, 1.4, 0],
+      rain: [0, 0, 0],
+      sunshine_duration: [0, 0, 1800],
+      freezing_level_height: [1900, 1950, 2000],
+    },
+  };
+  // 10:30 UTC is 11:30 in the point's zone: the 11:00 hour is under way.
+  const w = weatherOf(meteo, Date.UTC(2026, 11, 18, 10, 30));
+  assert.deepEqual(
+    w.hours?.map((h) => [h.temp, h.snow, h.sun]),
+    [
+      [-5, 1.4, 0],
+      [-4, 0, 30],
+    ],
+  );
+  assert.equal(w.hours?.[0]?.at, Date.UTC(2026, 11, 18, 10));
+  assert.equal(w.hours?.[0]?.sky, 'neige');
+  assert.deepEqual([w.days[0]?.wind, w.days[0]?.sun], [30, 0.5]);
+});
+
 test('today’s bulletin: its problems are set against the steep parts of the line', () => {
   const steep: Terrain = {
     over30: 1200,

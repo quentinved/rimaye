@@ -1,4 +1,4 @@
-// Draws the slope, winter snow, rock, wall and terrain-filter raster tiles, finds lines across open terrain and reads the
+// Draws the slope, winter snow, rock, wall and terrain-filter raster tiles, the contours and the line of one height, finds lines across open terrain and reads the
 // relief under the wind map, off the main thread: panning the 3D map never waits on them.
 import { createDemLoader, DEM_SIZE, latticeElevations, paddedTile } from './dem.ts';
 import { reliefShape } from './flow.ts';
@@ -191,6 +191,8 @@ async function toPng(rgba: Rgba): Promise<ArrayBuffer> {
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
+const ONE_LEVEL = 1e5; // metres: wider than any terrain
+
 // The jobs under way. A tile panned past is cancelled by the page: its job stops at its next step.
 const running = new Set<number>();
 
@@ -242,16 +244,25 @@ scope.onmessage = async ({ data }) => {
       const png = await toPng(shadowRGBA(smooth, ray, DEM_SIZE, pad, cell, azimuth, altitude, Math.max(3, cell)));
       return scope.postMessage({ id, png }, [png]);
     }
-    if (data.kind === 'contour') {
+    if (data.kind === 'contour' || data.kind === 'iso') {
       const blur = Math.max(1, Math.round(CONTOUR_SMOOTH_M / cell));
       const pad = 2 * Math.ceil((blur + 4) / 2); // even, so the halved grid keeps whole pixels of padding
       const side = DEM_SIZE + 2 * pad;
       const ground = await paddedTile(loadDem, z, x, y, pad);
       if (!running.has(id)) return;
       const { step, index } = contourInterval(z);
-      const half = halve(boxBlur(ground, side, blur), side);
-      const lines = traceContours(withoutCliffs(half, side / 2, 2 * cell), side / 2, pad / 2, step);
-      const pbf = contourTile(lines, DEM_SIZE / 2, index).buffer as ArrayBuffer;
+      const open = withoutCliffs(halve(boxBlur(ground, side, blur), side), side / 2, 2 * cell);
+      // One height alone: the terrain lowered by it and traced at a step no mountain spans leaves the line at zero.
+      const lines =
+        data.kind === 'iso'
+          ? traceContours(
+              open.map((h) => h - data.level),
+              side / 2,
+              pad / 2,
+              ONE_LEVEL,
+            )
+          : traceContours(open, side / 2, pad / 2, step);
+      const pbf = contourTile(lines, DEM_SIZE / 2, data.kind === 'iso' ? ONE_LEVEL : index).buffer as ArrayBuffer;
       return scope.postMessage({ id, pbf }, [pbf]);
     }
     const r = Math.round(SLOPE_SCALE_M / cell);

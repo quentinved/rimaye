@@ -7,6 +7,15 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Neige & météo**: a tool in the map's dock for the snow and the weather wherever the map is. The snow a weather
+  model gives for the last three days, or the next three, coloured over the view from 1 to 80 cm and more; where
+  a satellite saw snow yesterday; the depth measured at some 300 stations in Switzerland, Tyrol, South Tyrol and
+  Trentino, with what each gained or lost in a day; the 0 °C line drawn on the relief at the height the model
+  gives; and a weather card for the highest and the lowest ground around the centre: now, the next 24 hours and
+  five days, at that height.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

@@ -520,6 +520,44 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
 }
 .relief-card > .sun-bar { padding-top: 10px; }
 
+/* Neige & météo (snow.ts): five parts as the Relief card's, then the legend of each one on; the weather card (meteo.ts). */
+.snow-card, .meteo-card { width: 360px; }
+.snow-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-bottom: 4px; }
+.snow-parts button {
+  display: grid; justify-items: center; align-content: start; gap: 2px; padding: 9px 4px 8px; border: 0; border-radius: 11px;
+  background: var(--fill); color: var(--ink-2); font: inherit; font-size: 12.5px; text-align: center; cursor: pointer;
+}
+.snow-parts button [data-icon] { width: 20px; height: 20px; }
+.snow-parts button b { font-weight: 600; color: var(--ink); }
+.snow-parts button small { font-size: 11px; line-height: 1.25; color: var(--ink-3); }
+.snow-parts button:hover { background: var(--accent-soft); }
+.snow-parts button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.snow-parts button[aria-pressed="true"] [data-icon] { color: var(--accent); }
+.snow-part { margin-top: 6px; padding-top: 8px; border-top: 0.5px solid var(--hairline); }
+.snow-part .pick-label .seg { margin-left: auto; }
+.snow-part .credit { margin-top: 4px; }
+.snow-scale { height: 10px; border-radius: 5px; }
+.snow-scale.cover { filter: hue-rotate(180deg); opacity: 0.8; } /* as the map turns GIBS's colours */
+.snow-ticks { display: flex; justify-content: space-between; margin: 3px 0 4px; font-size: 11px; color: var(--ink-3); }
+.meteo-card > summary { white-space: nowrap; }
+.meteo-card > summary small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }
+.meteo-card[open] > summary small { display: none; } /* the tabs say it */
+.meteo-tabs { display: flex; margin: 0 0 8px; }
+.meteo-tabs button { flex: 1; }
+.meteo-now { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.meteo-now b { font-family: var(--display); font-size: 34px; font-weight: 600; color: var(--ink); }
+.meteo-hours { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin-bottom: 8px; text-align: center; font-size: 12px; }
+.meteo-hours div { display: grid; gap: 1px; padding: 4px 0; border-radius: 8px; background: var(--fill); }
+.meteo-hours small { color: var(--ink-3); }
+.meteo-hours span { color: var(--ink-2); }
+.meteo-hours .meteo-fall { min-height: 1.3em; color: var(--accent); font-weight: 600; }
+.meteo-days { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--ink-2); }
+.meteo-days th { display: grid; text-align: left; font-weight: 600; color: var(--ink); }
+.meteo-days th small { font-weight: 400; color: var(--ink-3); }
+.meteo-days :is(th, td) { padding: 4px 6px 4px 0; border-top: 0.5px solid var(--hairline); vertical-align: top; white-space: nowrap; }
+.meteo-card .credit { margin-top: 8px; }
+.meteo-pin { width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+
 /* The form to send the line of a route that has none (propose.ts) */
 .plan-propose { margin: 4px 0 14px; padding: 12px 14px 14px; border-radius: 14px; background: var(--accent-soft); }
 .plan-propose h3 { margin: 0 0 2px; font-size: 15px; }

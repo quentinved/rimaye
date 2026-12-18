@@ -46,6 +46,8 @@ export interface DockOptions {
   avalanche: Tool;
   /** Paragliding: the wind, the take-offs and the stations on the map, where to fly in the panel. */
   fly: Tool;
+  /** Neige & météo: fresh snow, snow cover, stations, the 0 °C line and the weather around the centre. */
+  snow: Tool;
 }
 
 export interface Dock {
@@ -83,7 +85,7 @@ const LINE_LAYERS = [
 
 export function createDock(
   map: MapLibreMap,
-  { prefs, save, chip, planning, noLines, toolOn, huts, avalanche, fly }: DockOptions,
+  { prefs, save, chip, planning, noLines, toolOn, huts, avalanche, fly, snow }: DockOptions,
 ): Dock {
   let winter: WinterImagery | null = null;
   let sun: Sun | null = null;
@@ -112,14 +114,15 @@ export function createDock(
     $('[data-tool="photos"]').setAttribute('aria-pressed', String(!!photos?.on));
     $('[data-tool="huts"]').setAttribute('aria-pressed', String(huts.on));
     $('[data-tool="fly"]').setAttribute('aria-pressed', String(fly.on));
+    $('[data-tool="snow"]').setAttribute('aria-pressed', String(snow.on));
     // The sun is on from the start, with a card of its own: it does not open Relief.
     reliefOpen ||= $$('.relief-parts [aria-pressed="true"]:not([data-tool="sun"])').length > 0;
     $('[data-tool="relief"]').setAttribute('aria-pressed', String(reliefOpen));
     $('#relief-card').hidden = !reliefOpen;
     // One activity ticked: only what it uses. A tool still on stays until it is turned off. Paragliding is no
-    // activity of Lines, so it stays whatever is ticked there.
+    // activity of Lines, and every activity reads the weather: they stay whatever is ticked there.
     const uses = chip().uses;
-    for (const b of $$('[data-tool]:not([data-tool="offline"], [data-tool="fly"])')) {
+    for (const b of $$('[data-tool]:not([data-tool="offline"], [data-tool="fly"], [data-tool="snow"])')) {
       const tool = b.dataset.tool ?? '';
       const used = tool === 'relief' ? RELIEF.some((t) => uses?.includes(t)) : uses?.includes(tool);
       b.hidden = !!uses && !used && b.getAttribute('aria-pressed') !== 'true';
@@ -141,6 +144,7 @@ export function createDock(
     if (tool === 'photos') return photos?.toggle();
     if (tool === 'huts') return huts.toggle();
     if (tool === 'fly') return fly.toggle();
+    if (tool === 'snow') return snow.toggle();
     if (tool === 'terrain') return terrain.toggle();
     if (tool === 'lines') toggleLinesMenu();
   }

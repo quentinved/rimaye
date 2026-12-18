@@ -38,6 +38,7 @@ import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
 import { createHuts } from './huts.ts';
+import { createSnow } from './snow.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
@@ -251,6 +252,8 @@ const ideas = createIdeas(map, {
     map.flyTo({ center, zoom: 13, pitch: 60, duration: 1600, essential: true });
   },
 });
+// Before places and the catalog, as the huts: a click on a snow station is the station's.
+const snow = createSnow(map, { onToggle: () => dock.sync() });
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
   open: (p, options) => void places.open(p, options),
@@ -343,6 +346,7 @@ const dock = createDock(map, {
     },
     toggle: () => (fly.on ? stopFlying() : startFlying()),
   },
+  snow,
 });
 const filters = createFilters({ prefs, save: savePrefs, chip, onChange: refresh });
 
