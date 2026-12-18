@@ -69,7 +69,10 @@
   coloured by the slope of the terrain under it. **Drive** takes your position, finds the road to the
   car park nearest the start of the line (else the start itself), draws it on the map with the line, says how
   long it takes without traffic, and opens the turn-by-turn in Google Maps or Apple Maps: open an itinerary,
-  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D, **Plan** (edit it), export
+  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D (its bar has **Vidéo
+  story**, the flight filmed again from the start as a 15-second vertical video, and **Photo story**, the whole line
+  in 3D: both 1080 × 1920 with the name, climb, length, grade and the map's credits drawn in, offered to the phone's
+  share sheet, saved on a computer, `web/src/story.ts`), **Plan** (edit it), export
   **GPX**, **Share** a link (`?doc=c2c/route/123`, with the camera in the `#hash`) or open the source.
   A route with no drawn line (four Camptocamp routes in five, most Skitour topos) gets the GPS track of
   the best outing reported on it (on that route alone, ascent close to the route's, best written, latest),
