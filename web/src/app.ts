@@ -37,7 +37,11 @@ import { api, giveAccess, hasAccess } from './sites/versant.ts';
 import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
+import { createPastAvalanches } from './past-avalanches.ts';
+import { createSlopeDanger } from './avalanche-slopes.ts';
 import { createHuts } from './huts.ts';
+import { createSnow } from './snow.ts';
+import { createResorts } from './resorts.ts';
 import { createWildlifeZones } from './wildlife-zones.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
@@ -252,12 +256,20 @@ const ideas = createIdeas(map, {
     map.flyTo({ center, zoom: 13, pitch: 60, duration: 1600, essential: true });
   },
 });
+// Before places and the catalog, as the huts: a click on a snow station is the station's.
+const snow = createSnow(map, { onToggle: () => dock.sync() });
 // Before places and the catalog: a click on a hut is the hut's, not the summit's or the line's under it.
 const huts = createHuts(map, {
   open: (p, options) => void places.open(p, options),
   close: () => view === 'place' && $('#place-back').click(),
   busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
   onToggle: () => dock.sync(),
+});
+// Before places and the catalog too: a past avalanche's dot on a summit or a line opens the dot.
+const past = createPastAvalanches(map);
+const resorts = createResorts(map, {
+  open: (p) => void places.open(p),
+  busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
 });
 const places = createPlaces(map, {
   navigate: (v) => navigate(v),
@@ -267,7 +279,14 @@ const places = createPlaces(map, {
   activities: () => ({ chips: everySport(), picked: prefs.sports?.length === 1 ? (prefs.sports[0] ?? null) : null }),
   spotlight: (docs) => catalog.spotlight(docs),
 });
-const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
+const avalanche = createAvalanche(map, {
+  onToggle: () => {
+    slopeDanger.sync();
+    dock.sync();
+    past.follow(avalanche.on);
+  },
+});
+const slopeDanger = createSlopeDanger(map, avalanche);
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
 createWildlifeZones(map);
@@ -345,6 +364,7 @@ const dock = createDock(map, {
     },
     toggle: () => (fly.on ? stopFlying() : startFlying()),
   },
+  snow,
 });
 const filters = createFilters({ prefs, save: savePrefs, chip, onChange: refresh });
 
@@ -574,6 +594,7 @@ $$('button[data-season]').forEach((b) => b.addEventListener('click', () => setSe
 function refresh(): void {
   catalog.refreshMap();
   hikefly.refresh();
+  resorts.refresh();
   if (view === 'explore') catalog.refreshExplore();
   if (view === 'search') catalog.search(searchBox.value.trim());
   places.refresh();
