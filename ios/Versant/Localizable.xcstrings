@@ -71,6 +71,16 @@
         }
       }
     },
+    "%@ m to climb" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m à monter"
+          }
+        }
+      }
+    },
     "%@ · %@" : {
       "localizations" : {
         "fr" : {
@@ -631,6 +641,16 @@
         }
       }
     },
+    "Join the line" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoindre le tracé"
+          }
+        }
+      }
+    },
     "Keep an area" : {
       "localizations" : {
         "fr" : {
@@ -857,16 +877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
-          }
-        }
-      }
-    },
-    "Off the line · %@" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hors tracé · %@"
           }
         }
       }

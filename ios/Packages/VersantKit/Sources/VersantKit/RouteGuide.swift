@@ -11,6 +11,8 @@ public struct RouteProgress: Sendable, Equatable {
     public var remainingAscent: Double?
     /// Compass bearing from the position to that nearest point, in degrees clockwise from north: where the line is.
     public var toward: Double
+    /// Compass bearing of the line over the next 50 m from that nearest point: the way it goes on. Nil at its end.
+    public var ahead: Double?
 
     /// Further from the line than a GPS on a mountain path wanders by itself. `accuracy` is the fix's, in metres.
     public func isOffRoute(accuracy: Double) -> Bool { offRoute > max(60, accuracy * 2) }
@@ -73,8 +75,18 @@ public struct RouteGuide: Sendable, Equatable {
         let a = points[pick.index - 1], b = points[pick.index]
         let toward = atan2((a.lon + pick.t * (b.lon - a.lon) - p.lon) * east, (a.lat + pick.t * (b.lat - a.lat) - p.lat) * north)
             * 180 / .pi
+        let here = point(at: pick.along), there = point(at: pick.along + 50)
         return RouteProgress(offRoute: pick.off, along: pick.along, remaining: length - pick.along, remainingAscent: remainingAscent,
-                             toward: (toward + 360).truncatingRemainder(dividingBy: 360))
+                             toward: (toward + 360).truncatingRemainder(dividingBy: 360),
+                             ahead: here.distance(to: there) < 5 ? nil : Sight.bearing(from: here, to: there))
+    }
+
+    /// The place `along` metres from the start, the end past the end.
+    private func point(at along: Double) -> TrackPoint {
+        guard let i = distances.firstIndex(where: { $0 >= along }), i > 0 else { return along <= 0 ? points[0] : points[points.count - 1] }
+        let a = points[i - 1], b = points[i], span = distances[i] - distances[i - 1]
+        let t = span > 0 ? (along - distances[i - 1]) / span : 0
+        return TrackPoint(lat: a.lat + t * (b.lat - a.lat), lon: a.lon + t * (b.lon - a.lon))
     }
 }
 

@@ -191,6 +191,21 @@ private func line(_ eles: [Double], step: Double = 100, dt: TimeInterval = 60, f
     #expect(abs(comingDown.remaining - 100) < 1)
 }
 
+@Test func theLineAheadSaysWhichWayItGoesOn() throws {
+    // 200 m north, then 200 m east.
+    let corner = TrackPoint(lat: 46 + 200.0 / 111_195, lon: 7)
+    let guide = RouteGuide([[TrackPoint(lat: 46, lon: 7), corner,
+                             TrackPoint(lat: corner.lat, lon: 7 + 200 / (111_195 * cos(corner.lat * Double.pi / 180)))]])
+    let northward = try #require(guide.progress(at: TrackPoint(lat: 46 + 50.0 / 111_195, lon: 7))?.ahead)
+    #expect(abs(Sight.turn(from: 0, to: northward)) < 1)
+    let eastward = try #require(guide.progress(at: TrackPoint(lat: corner.lat, lon: 7.0005))?.ahead)
+    #expect(abs(eastward - 90) < 1)
+    // 20 m before the corner, the next 50 m bend right: the way on is between north and east.
+    let bending = try #require(guide.progress(at: TrackPoint(lat: corner.lat - 20 / 111_195, lon: 7))?.ahead)
+    #expect(bending > 20 && bending < 70)
+    #expect(guide.progress(at: TrackPoint(lat: corner.lat, lon: 7.01))?.ahead == nil) // past the end
+}
+
 @Test func theAlarmRingsOnceWhenTheWalkerLeavesTheLine() throws {
     let guide = RouteGuide([line([1000, 1000, 1000, 1000, 1000])])
     func east(_ metres: Double) -> TrackPoint { TrackPoint(lat: 46 + 200.0 / 111_195, lon: 7 + metres / (111_195 * cos(46 * Double.pi / 180))) }
