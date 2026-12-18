@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
 ### Added
 
 - **Past avalanches**: a switch on the avalanche card draws the avalanches the warning services recorded, a dot
@@ -50,9 +52,20 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   what you will get. **Photo story** frames the whole line in 3D in the same shape, a much lighter file, lit at the
   hour the sun stands highest on the way and seen with the sun behind. On a phone, Partager opens the share sheet,
   Instagram among its apps; a computer saves the file; in the iPhone app, the app's own share sheet takes it.
+- **Tracer**, a tool on the map beside Lignes: it opens Préparer on a line of your own, ready for your first click
+  on the map. Each click adds the next point, the line follows the paths between them, and the itinerary comes
+  with its distance, its gain, its time, its profile and the figures of each leg, to save, share or export as
+  GPX. It was only at the foot of Préparer before, out of sight once a list of lines was there.
 - **The map alone**: on a computer, the tab on the side panel's edge slides the panel away and gives the whole
   window to the map; the same tab, at the window's edge, brings it back. A page opened from the map brings it back
   too, and so does the / key, to search.
+
+### Changed
+
+- **The activities are always in sight**, on a row under the search: in every tab on a computer, on the map in
+  Explore and while searching on a phone. They filter the map, the lists and the search, so an activity picked
+  weeks ago (ice falls alone, say) no longer hides the ski tours without a word: the one kept is lit, the others
+  greyed, and "Tout afficher" stands at the start of the row. The Lines card keeps the colours of the difficulty.
 
 ### Fixed
 

@@ -356,6 +356,11 @@ const dock = createDock(map, {
   noLines: () => view === 'ideas' || view === 'fly' || (view === 'saved' && project.shown),
   // On a phone the sheet folds: the tool's card and what it draws take the map's room.
   toolOn: () => panel.sheet('peek'),
+  draw: () => {
+    navigate('plan');
+    // A line already in the editor stays as it is: the tool only brings it back.
+    if ($('#plan-editor').hidden) ways.edit();
+  },
   huts,
   avalanche,
   fly: {
@@ -508,9 +513,8 @@ document.addEventListener('keydown', (e) => {
 
 // ---- Season and activities ----
 
-// Every discipline, in the Lines card on the map and in the Lines menu (the card is hidden on a phone): their mark
-// over their name, lit while the map draws them. All of them, whatever the season: nobody should have to know it is
-// a winter discipline to find it.
+// Every discipline, under the search and in the Lines menu: their mark and their name, lit while the map draws them.
+// All of them, whatever the season: nobody should have to know it is a winter discipline to find it.
 function renderLines(): void {
   const html = SPORTS.map(
     (c) =>
@@ -534,6 +538,17 @@ function stopFlying(): void {
     dock.sync();
   }
 }
+const acts = $('.acts-row .sports');
+// A mouse wheel turns the row sideways: a laptop's panel has no room for every activity at once.
+acts.addEventListener(
+  'wheel',
+  (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    acts.scrollLeft += e.deltaY;
+    e.preventDefault();
+  },
+  { passive: false },
+);
 function syncLines(): void {
   const shown = new Set(CHIPS[prefs.season].map((c) => c.id));
   $$('.sports [data-chip]').forEach((b) => {
@@ -541,6 +556,11 @@ function syncLines(): void {
     b.setAttribute('aria-pressed', String(shown.has(id) && (!prefs.sports || prefs.sports.includes(id))));
   });
   $$('[data-sports-all]').forEach((b) => (b.hidden = !prefs.sports));
+  // The row under the search scrolls: with none of what the map keeps in sight, the first of it is brought there.
+  const lit = [...acts.querySelectorAll<HTMLElement>('[aria-pressed="true"]')];
+  const seen = (b: HTMLElement): boolean =>
+    b.offsetLeft >= acts.scrollLeft && b.offsetLeft + b.offsetWidth <= acts.scrollLeft + acts.clientWidth;
+  if (lit[0] && !lit.some(seen)) acts.scrollLeft = lit[0].offsetLeft;
   const c = chip();
   $('#explore-acts').textContent = c.id === 'all' ? 'Toutes les activités' : c.label;
   filters.render();

@@ -68,6 +68,12 @@
       <kbd aria-hidden="true">/</kbd>
     </div>
 
+    <!-- The activities filter the map, the lists and the search: always in sight, so nobody forgets one is picked. -->
+    <div class="acts-row">
+      <button type="button" class="acts-all" data-sports-all hidden>Tout afficher</button>
+      <div class="sports" role="group" aria-label="Activités sur la carte"></div>
+    </div>
+
     <div class="chips-row">
       <button type="button" id="filters-button" class="filters-button" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span>Filtres<b id="filters-badge" class="badge" hidden></b></button>
       <div class="seg season" role="group" aria-label="Saison">
@@ -355,6 +361,7 @@
       <button type="button" data-tool="snow" aria-pressed="false" aria-controls="snow-card" title="Neige et météo&nbsp;: la neige tombée ou annoncée, la couverture vue d’un satellite, la hauteur mesurée aux stations, l’isotherme 0&nbsp;°C et la météo au sommet et dans la vallée"><span data-icon="snow"></span><b>Neige &amp; météo</b></button>
       <button type="button" data-tool="photos" aria-pressed="false" title="De vraies photos prises ici, de Camptocamp, et les webcams en direct"><span data-icon="photo"></span><b>Photos</b></button>
       <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Les lignes que la carte dessine&nbsp;: les itinéraires par activité, les sentiers et les pistes"><span data-icon="route"></span><b>Lignes</b></button>
+      <button type="button" data-tool="draw" title="Trace ta propre ligne, point par point sur la carte&nbsp;: Rimaye suit les sentiers entre tes points et donne la distance, le dénivelé et l’horaire"><span data-icon="pen"></span><b>Tracer</b></button>
       <button type="button" data-tool="huts" aria-pressed="false" title="Où passer la nuit&nbsp;: refuges gardés ou non, gîtes, abris et emplacements de bivouac"><span data-icon="hut"></span><b>Refuges</b></button>
       <button type="button" data-tool="fly" aria-pressed="false" aria-controls="wind-card" title="Le parapente&nbsp;: le vent prévu sur le relief, les décollages, les atterrissages et les balises, et où voler autour de toi"><span data-icon="wind"></span><b>Parapente</b></button>
       <button type="button" data-tool="offline" hidden title="Garde la carte de cette zone sur le téléphone, pour t’en servir sans réseau"><span data-icon="download"></span><b>Hors ligne</b></button>
@@ -469,8 +476,6 @@
       </details>
       <details id="lines-card" class="legend-card glass" open>
         <summary><span data-icon="route"></span>Lignes</summary>
-        <p class="pick-label">Activités<button type="button" class="pick-reset" data-sports-all hidden>Tout afficher</button></p>
-        <div class="sports" role="group" aria-label="Disciplines sur la carte"></div>
         <p class="pick-label">Difficulté</p>
         <div class="lines-legend"></div>
       </details>
