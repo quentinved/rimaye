@@ -1,20 +1,33 @@
 // Winter: snow laid over the sharp summer photos where a real satellite pass saw it. Copernicus Sentinel-2 passes
-// every 2–5 days (sites/esri-sentinel.ts); its infrared tells snow from cloud and bare ground. We rank the passes
-// over the area in view, show the clearest, and let people step through the others. The tiles themselves are
-// drawn by the terrain worker (geo.ts winterRGBA), which also sheds snow from cliffs, fills cloud with the
-// pass's own snowline, and ends the snow on the trees and rock of the photo under it.
+// every 2–5 days (sites/esri-sentinel.ts); its infrared tells snow from cloud and bare ground. By default the snow is
+// last winter's end, each place from its clearest pass of mid-February to March (geo.ts lateWinter), so no cloud
+// leaves a hole; Latest ranks the recent passes over the area in view, shows the clearest, and lets people step
+// through the others. The tiles themselves are drawn by the terrain worker (geo.ts winterRGBA), which also sheds
+// snow from cliffs, fills cloud with the pass's own snowline, and ends the snow on the trees and rock of the photo
+// under it.
 import type { Map as MapLibreMap, RasterSourceSpecification, RasterTileSource } from 'maplibre-gl';
 import { $, closest, escapeHtml, fmtM, readStored, toast, writeStored, ICON } from './ui.ts';
 import { passImage, passDays } from './sites/esri-sentinel.ts';
-import { EARTH_CIRCUMFERENCE, mercLat, mercLng, mercX, mercY, rad, seenSnow } from './geo.ts';
+import {
+  EARTH_CIRCUMFERENCE,
+  lateWinter,
+  lateWinterYear,
+  mercLat,
+  mercLng,
+  mercX,
+  mercY,
+  rad,
+  seenSnow,
+} from './geo.ts';
 import type { Coord } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 
-/** Which passes are shown first: the clearest of the last winter, or the latest clear one. */
-type WinterMode = 'peak' | 'latest';
+/** Which snow is shown: the end of the last winter, or the latest clear pass. */
+type WinterMode = 'clean' | 'latest';
 
-/** A satellite pass over the area in view: its day (YYYY-MM-DD), the share of the area it reached and the share
- *  of that it saw through cloud (0–1), and the elevation its snow starts at (m), null when it saw none. */
+/** A satellite pass over the area in view: its day (YYYY-MM-DD), or the year (YYYY) of a late winter seen from each
+ *  place's clearest pass; the share of the area it reached and the share of that it saw through cloud (0–1), and the
+ *  elevation its snow starts at (m), null when it saw none. */
 export interface Pass {
   date: string;
   coverage: number;
@@ -71,14 +84,8 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number): Date => new Date(d.getTime() + n * 86400000);
 const isAbort = (err: unknown): boolean => err instanceof Error && err.name === 'AbortError';
 
-// Latest: the last 50 days. Peak: 8 January to mid-April of the last winter that is over (this year's from May).
-function candidateDates(mode: WinterMode): string[] {
-  const today = new Date();
-  if (mode === 'latest') return Array.from({ length: 50 }, (_, i) => iso(addDays(today, -2 - i)));
-  const year = today.getMonth() >= 4 ? today.getFullYear() : today.getFullYear() - 1;
-  const start = new Date(Date.UTC(year, 0, 8));
-  return Array.from({ length: 96 }, (_, i) => iso(addDays(start, i)));
-}
+// The passes Latest ranks: the last 50 days.
+const recentDays = (): string[] => Array.from({ length: 50 }, (_, i) => iso(addDays(new Date(), -2 - i)));
 
 /** The elevation that best parts snow from bare ground: the least snow cover (0–1) left below it and the least
  *  bare ground above it. null when there is no snow to part. */
@@ -122,11 +129,11 @@ export function readPass(px: ArrayLike<number>, elevations: ArrayLike<number>): 
 }
 
 const score = (p: Pass): number => p.coverage * p.clear;
+const usable = (p: Pass): boolean => p.coverage > 0.6 && p.clear > 0.5;
 
-/** The pass to show first: the clearest, or for Latest the newest that is mostly clear. */
-export function firstPass(passes: readonly Pass[], mode: WinterMode): Pass | null {
-  const newest =
-    mode === 'latest' ? passes.filter((p) => p.clear >= 0.8).sort((a, b) => b.date.localeCompare(a.date)) : [];
+/** The pass to show first among passes ranked clearest first: the newest that is mostly clear, else the clearest. */
+export function firstPass(passes: readonly Pass[]): Pass | null {
+  const newest = passes.filter((p) => p.clear >= 0.8).sort((a, b) => b.date.localeCompare(a.date));
   return newest[0] ?? passes[0] ?? null;
 }
 
@@ -144,8 +151,14 @@ function areaAround(lng: number, lat: number): { bbox: string; pixels: Coord[] }
   return { bbox: [x - half, y - half, x + half, y + half].map(Math.round).join(','), pixels };
 }
 
-async function scorePass(bbox: string, date: string, elevations: Float32Array, signal: AbortSignal): Promise<Pass> {
-  const picture = await passImage(bbox, SIDE, date, signal);
+async function scorePass(
+  bbox: string,
+  date: string,
+  [from, to]: readonly [string, string],
+  elevations: Float32Array,
+  signal: AbortSignal,
+): Promise<Pass> {
+  const picture = await passImage(bbox, SIDE, from, to, signal);
   if (!picture) return { date, coverage: 0, clear: 0, snowline: null };
   const bmp = await createImageBitmap(picture, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const ctx = new OffscreenCanvas(SIDE, SIDE).getContext('2d', { willReadFrequently: true });
@@ -169,21 +182,29 @@ async function rankPasses(lng: number, lat: number, dates: readonly string[], si
   const worker = async (): Promise<void> => {
     for (const date of queue) {
       try {
-        out.push(await scorePass(bbox, date, elevations, signal));
+        out.push(await scorePass(bbox, date, [date, date], elevations, signal));
       } catch (err) {
         if (isAbort(err)) throw err;
       }
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
-  return out.filter((p) => p.coverage > 0.6 && p.clear > 0.5).sort((a, b) => score(b) - score(a));
+  return out.filter(usable).sort((a, b) => score(b) - score(a));
+}
+
+// The late winter of `year` over the area, as one pass: its snowline paints the snow where no pass saw the ground.
+async function lateWinterPass(lng: number, lat: number, year: number, signal: AbortSignal): Promise<Pass[]> {
+  const { bbox, pixels } = areaAround(lng, lat);
+  const elevations = Float32Array.from(await terrainAt(pixels, 10), (t) => t.e);
+  const pass = await scorePass(bbox, String(year), lateWinter(year), elevations, signal);
+  return usable(pass) ? [pass] : [];
 }
 
 // ---- Map layer and the date chip ----
 
 export function createWinterImagery(map: MapLibreMap): WinterImagery {
   const chip = $('#winter-chip');
-  const state: WinterState = { on: false, mode: 'peak', passes: [], pass: null, abort: null, areaKey: null };
+  const state: WinterState = { on: false, mode: 'clean', passes: [], pass: null, abort: null, areaKey: null };
 
   // A new area (about 10 km away) gets its own clearest pass.
   const areaKey = (): string => {
@@ -196,14 +217,19 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
     chip.hidden = !state.on;
     if (!state.on) return;
     const { pass } = state;
+    const clean = state.mode === 'clean';
     const label = pass
-      ? new Date(`${pass.date}T12:00:00`).toLocaleDateString('fr-FR', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })
+      ? clean
+        ? `Fin d’hiver ${pass.date}`
+        : new Date(`${pass.date}T12:00:00`).toLocaleDateString('fr-FR', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
       : state.abort
-        ? 'Recherche du passage le plus dégagé…'
+        ? clean
+          ? 'Lecture de la fin d’hiver…'
+          : 'Recherche du passage le plus dégagé…'
         : 'Pas de passage dégagé ici';
     const reading = !pass
       ? `Neige estimée dès ${fmtM(ESTIMATE)}`
@@ -212,14 +238,19 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
         : `Neige en terrain dégagé à partir de ${fmtM(Math.round(pass.snowline / 50) * 50)} environ`;
     const list = chrono();
     const at = list.findIndex((p) => p.date === pass?.date);
+    const more = clean ? ' · mi-février à fin mars' : list.length > 1 ? ` · ${list.length} jours dégagés` : '';
     chip.innerHTML = `
       <span class="chip-icon">${ICON.snow}</span>
-      <span class="chip-text"><b>${escapeHtml(label)}</b><small>${escapeHtml(reading)}${list.length > 1 ? ` · ${list.length} jours dégagés` : ''}</small></span>
-      <button type="button" class="icon-btn" data-step="-1" aria-label="Passage précédent" ${at <= 0 ? 'disabled' : ''}>${ICON.chevronL}</button>
-      <button type="button" class="icon-btn" data-step="1" aria-label="Passage suivant" ${at < 0 || at >= list.length - 1 ? 'disabled' : ''}>${ICON.chevronR}</button>
-      <div class="seg small" role="group" aria-label="Quel hiver">
-        <button type="button" data-mode="peak" aria-pressed="${state.mode === 'peak'}">Meilleur de l’hiver</button>
-        <button type="button" data-mode="latest" aria-pressed="${state.mode === 'latest'}">Le plus récent</button>
+      <span class="chip-text"><b>${escapeHtml(label)}</b><small>${escapeHtml(reading + more)}</small></span>
+      ${
+        clean
+          ? ''
+          : `<button type="button" class="icon-btn" data-step="-1" aria-label="Passage précédent" ${at <= 0 ? 'disabled' : ''}>${ICON.chevronL}</button>
+      <button type="button" class="icon-btn" data-step="1" aria-label="Passage suivant" ${at < 0 || at >= list.length - 1 ? 'disabled' : ''}>${ICON.chevronR}</button>`
+      }
+      <div class="seg small" role="group" aria-label="Quelle neige">
+        <button type="button" data-mode="clean" aria-pressed="${clean}">Fin d’hiver</button>
+        <button type="button" data-mode="latest" aria-pressed="${!clean}">Le plus récent</button>
       </div>`;
   }
 
@@ -238,7 +269,7 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
     if (cached && Date.now() - cached.at < (state.mode === 'latest' ? 6 : 24 * 30) * 3600e3) {
       state.passes = cached.passes;
       state.abort = null;
-      return show(firstPass(state.passes, state.mode));
+      return show(firstPass(state.passes));
     }
     state.passes = [];
     state.pass = null;
@@ -248,12 +279,15 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
       if (!map.loaded()) await map.once('idle');
       if (abort.signal.aborted) return;
       const { lng, lat } = map.getCenter();
-      const passes = await rankPasses(lng, lat, candidateDates(state.mode), abort.signal);
+      const passes =
+        state.mode === 'clean'
+          ? await lateWinterPass(lng, lat, lateWinterYear(new Date()), abort.signal)
+          : await rankPasses(lng, lat, recentDays(), abort.signal);
       if (abort.signal.aborted) return; // a newer search began while the last picture was being read
       state.passes = passes;
       state.abort = null;
       writeStored(key, { at: Date.now(), passes } satisfies CachedPasses); // storage full: ranked again next time
-      show(firstPass(passes, state.mode));
+      show(firstPass(passes));
       if (!passes.length)
         toast(`Pas de passage d’hiver dégagé ici\u00a0: la neige est estimée au-dessus de ${fmtM(ESTIMATE)}.`);
     } catch (err) {

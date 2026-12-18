@@ -11,6 +11,7 @@ import {
   aspectGrid,
   slopeRGBA,
   winterRGBA,
+  lateWinter,
   photoContrast,
   seenSnow,
   tileBbox,
@@ -92,9 +93,9 @@ const SEEN_ZOOM = 12;
 const SNOW_PATCH_M = 15;
 const seenTiles = new Map<string, Promise<Grid | null>>();
 
-async function fetchSeen(z: number, x: number, y: number, date: string): Promise<Grid | null> {
+async function fetchSeen(z: number, x: number, y: number, from: string, to: string): Promise<Grid | null> {
   // Further out, the tile's pixels are already coarser than the band: a smaller picture, scaled up below.
-  const picture = await passImage(tileBbox(z, x, y), z < SEEN_ZOOM ? DEM_SIZE / 2 : DEM_SIZE, date);
+  const picture = await passImage(tileBbox(z, x, y), z < SEEN_ZOOM ? DEM_SIZE / 2 : DEM_SIZE, from, to);
   if (!picture) return null;
   const bmp = await createImageBitmap(picture, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const ctx = new OffscreenCanvas(DEM_SIZE, DEM_SIZE).getContext('2d', { willReadFrequently: true });
@@ -103,11 +104,11 @@ async function fetchSeen(z: number, x: number, y: number, date: string): Promise
   return seenSnow(ctx.getImageData(0, 0, DEM_SIZE, DEM_SIZE).data);
 }
 
-function loadSeen(z: number, x: number, y: number, date: string): Promise<Grid | null> {
-  const key = `${date}/${z}/${x}/${y}`;
+function loadSeen(z: number, x: number, y: number, from: string, to: string): Promise<Grid | null> {
+  const key = `${from}/${to}/${z}/${x}/${y}`;
   const cached = seenTiles.get(key);
   if (cached) return cached;
-  const p = fetchSeen(z, x, y, date);
+  const p = fetchSeen(z, x, y, from, to);
   p.catch(() => seenTiles.delete(key));
   seenTiles.set(key, p);
   const oldest = seenTiles.keys().next().value;
@@ -115,13 +116,15 @@ function loadSeen(z: number, x: number, y: number, date: string): Promise<Grid |
   return p;
 }
 
-/** What the pass of `date` (YYYYMMDD) saw of a tile, or null when it is too far out to tell. */
+/** What the pass of `date` (YYYYMMDD), or the late winter of the year `date` (YYYY), saw of a tile; null when it is
+ *  too far out to tell. */
 async function seenAt(z: number, x: number, y: number, date: number): Promise<Grid | null> {
   if (!date || z < 10) return null;
   const day = String(date).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3');
-  if (z <= SEEN_ZOOM) return loadSeen(z, x, y, day);
+  const [from, to] = date < 1e4 ? lateWinter(date) : [day, day];
+  if (z <= SEEN_ZOOM) return loadSeen(z, x, y, from, to);
   const d = z - SEEN_ZOOM;
-  let grid = await loadSeen(SEEN_ZOOM, x >> d, y >> d, day);
+  let grid = await loadSeen(SEEN_ZOOM, x >> d, y >> d, from, to);
   for (let k = d - 1; k >= 0 && grid; k--) grid = upsampleQuadrant(grid, DEM_SIZE, (x >> k) & 1, (y >> k) & 1);
   return grid;
 }

@@ -112,10 +112,12 @@
 - **Winter**: the sharp aerial photos with snow laid where a real satellite pass saw it (Copernicus
   Sentinel-2). Its short-wave infrared tells snow from cloud and bare ground, so valleys without snow stay
   green and a cloud is never drawn as snow; the laser terrain keeps cliffs bare, and where cloud hid the
-  ground, snow lies above the snowline read from the same pass (shown on the date chip). For the area in
-  view the app ranks every pass of the last winter and opens on the clearest; step through the others, or
-  switch to **Latest** to see the snow as it is now. Rules in `web/src/geo.ts` (`snowCover`, `winterRGBA`)
-  and `web/src/winter.ts` (`snowline`), tested.
+  ground, snow lies above the snowline read from the same pass (shown on the date chip). It opens on **Late
+  winter**: mid-February to March of the last winter, each place from its least cloudy pass of those six weeks,
+  so a cloud never leaves a hole, and under a sun higher than January's fewer north faces are lost in deep shade.
+  **Latest** shows the snow as it is now: the app ranks the passes of the last 50 days over the area in view,
+  opens on the newest clear one, and steps through the others. Rules in `web/src/geo.ts` (`snowCover`,
+  `winterRGBA`, `lateWinter`) and `web/src/winter.ts` (`snowline`), tested.
 - **Plan**: choose the activity (hike, trail run, MTB, ski tour, snowshoe), then say where the day starts,
   where it goes, or both, by typing a place or clicking the map. The server answers with the lines Camptocamp
   and Skitour hold for it (`/api/plan`, the rules in `server/src/plan.rs`):

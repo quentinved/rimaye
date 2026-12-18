@@ -7,6 +7,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **The end of winter, without a cloud**: the Winter map now opens on the end of last winter, mid-February to March,
+  each place painted from its clearest satellite pass of those six weeks. A cloud no longer leaves a hole filled by
+  guesswork, and under a sun higher than January's fewer north faces are lost in deep shade. Le plus récent still
+  shows the snow as it is now, pass by pass.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
