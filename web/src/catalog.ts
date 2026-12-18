@@ -64,6 +64,7 @@ import { skiTheLine } from './ski.ts';
 import { family, showBrief, terrainOf } from './safety.ts';
 import { showTrust } from './trust.ts';
 import { showWildlife } from './wildlife.ts';
+import { showPastNear } from './past-avalanches.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
 import { CRAG_ICON, MONTH_NAMES, foldCrags, withoutCragRoutes } from './crags.ts';
 import type {
@@ -996,6 +997,7 @@ export function createCatalog(
         redraw($('#detail-stats'), statTiles(doc, stats, steep));
         showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
         showWildlife($('#detail-wildlife'), profile.samples, family(doc));
+        showPastNear($('#detail-past'), parts, family(doc));
       });
     } else {
       profile.hide();
@@ -1097,7 +1099,7 @@ export function createCatalog(
     osm: '© les contributeurs d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   };
   // Licence Ouverte asks for the licensor's name and the day its data was last updated.
-  const parkCredit = (doc: ShownDoc): string =>
+  const parkCredit = (doc: OpenDoc): string =>
     `Source\u00a0: ${escapeHtml(doc.author ?? 'le parc')}${doc.ratings?.updated ? `, mise à jour le ${escapeHtml(fmtDate(doc.ratings.updated, { year: 'always' }))}` : ''}`;
   // opendata.swiss asks for the author, the title and a link to the dataset: SuisseMobile's are three, one for
   // each activity.
@@ -1106,23 +1108,27 @@ export function createCatalog(
     mountain_biking: ['Mobilité douce - la Suisse à VTT', 'mountainbikeland'],
     snowshoeing: ['Chemins de randonnée en raquettes', 'schneeschuhwanderwege'],
   };
-  function swissCredit(doc: ShownDoc): string {
+  function swissCredit(doc: OpenDoc): string {
     const [title, layer] = SWISS_SETS[doc.activities?.[0] ?? ''] ?? [];
     const set = layer
       ? `, <a href="https://data.geo.admin.ch/browser/index.html#/collections/ch.astra.${layer}" target="_blank" rel="noopener">«\u00a0${title}\u00a0»</a>`
       : '';
     return `Source\u00a0: Office fédéral des routes OFROU, cantons et SuisseMobile${set}`;
   }
-  function credit(doc: ShownDoc): string {
+  /** Whose itinerary it is, as its source asks to be credited: on its page, and in a story of its fly-over. */
+  function creditBy(doc: OpenDoc): string {
     const who = siteName(doc.source);
-    const by =
+    return (
       (doc.source === 'geotrek'
         ? parkCredit(doc)
         : doc.source === 'schweizmobil'
           ? swissCredit(doc)
           : CREDITED[doc.source]) ??
-      (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`);
-    return `<p class="credit">${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
+      (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`)
+    );
+  }
+  function credit(doc: ShownDoc): string {
+    return `<p class="credit">${creditBy(doc)} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
 
   // Whose line is on the map when the document has none of its own (the server borrows one), or that none exists.
@@ -1392,6 +1398,7 @@ export function createCatalog(
         <section id="detail-trust" class="safety trust" hidden></section>
         <section id="detail-safety" class="safety"></section>
         <section id="detail-wildlife" class="safety wildlife" hidden></section>
+        <section id="detail-past" class="safety" hidden></section>
         <footer class="small-print">
           ${doc.line ? '<p><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
           ${lineNote(doc, loading)}
@@ -1509,6 +1516,9 @@ export function createCatalog(
       stopFlight = flyAlong(map, parts.flat(), {
         activity: disciplineOf(selected.activities?.[0]) ?? 'hike',
         title: selected.title ?? '',
+        grade: selected.grade,
+        gain: selected.height_diff_up,
+        credit: [creditBy(selected), selected.license?.replace(/-/g, ' ')].filter(Boolean).join(' · '),
         onEnd: (finished) => {
           flightEndedAt = performance.now();
           document.body.classList.remove('flying');

@@ -148,3 +148,10 @@
 .wildlife-list small { color: var(--ink-2); font-size: 12.5px; }
 .wildlife-list li[data-now="true"] small { color: var(--warn); }
 .wildlife-list p { margin: 3px 0 0; color: var(--ink-2); font-size: 13px; }
+/* A tap on a wildlife zone on the map (wildlife-zones.ts): one block per zone, its colour down its side */
+.map-tip.zone-tip .maplibregl-popup-content { pointer-events: auto; padding: 10px 14px; gap: 10px; }
+.zone-tip .zone { display: grid; gap: 3px; padding-left: 10px; border-left: 3px solid; }
+.zone-tip .tip-kind { color: var(--ink-3); }
+.zone-note { color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+/* Its card's swatches keep their size beside a label that wraps */
+#zones-legend i { flex: none; }

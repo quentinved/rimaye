@@ -28,6 +28,8 @@
 
 .place-kv dd a { color: var(--accent); text-decoration: none; }
 .place-kv dd { font-weight: 550; overflow-wrap: anywhere; }
+/* A ski resort's page (resorts.ts): today's avalanche level, its badge beside the words. */
+.resort-danger { display: flex; gap: 10px; align-items: center; margin: 12px 0; }
 .place-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .place-days div { display: grid; gap: 2px; background: var(--card); border-radius: 11px; padding: 9px 10px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .place-days b { font-family: var(--display); font-size: 13.5px; font-weight: 600; color: var(--ink); text-transform: capitalize; }
@@ -305,6 +307,33 @@ body.flying .plan-banner { opacity: 0; }
 .av-note { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.4; }
 .av-note.past { color: var(--warn); }
 .av-note a { color: var(--accent); text-decoration: none; }
+/* Past avalanches (past-avalanches.ts): a switch under the bulletin, the area's summary and its rose of aspects */
+.past-toggle { margin-top: 6px; padding-bottom: 6px; border-top: 0.5px solid var(--hairline); border-bottom: 0; font-weight: 600; }
+.past-sum { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; }
+.past-sum p { margin: 0 0 3px; line-height: 1.35; }
+.past-rose { width: 64px; height: 64px; }
+.past-rose circle { fill: none; stroke: var(--hairline); }
+.past-rose path { fill: #e11d48; fill-opacity: 0.85; stroke: rgba(255, 255, 255, 0.6); stroke-width: 0.5; }
+.past-rose text { fill: var(--ink-3); font: 700 8px/1 var(--display); text-anchor: middle; }
+.past-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--ink-2); font-size: 12px; }
+.past-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; border: 1px solid #fff; vertical-align: -1px; }
+.past-tip .maplibregl-popup-content { pointer-events: auto; }
+.past-tip a { color: var(--accent); }
+/* The danger on each slope (avalanche-slopes.ts): Munter's stripes in the legend, as the map draws them, and the
+   card of a slope tapped, with its rose of the eight aspects. */
+#danger-card .legend { padding-bottom: 4px; }
+#danger-card .av-note + .av-note { margin-top: 6px; }
+.danger-hatch { background: repeating-linear-gradient(135deg, rgb(40, 24, 48) 0 2px, rgb(255, 153, 0) 2px 5px); }
+.danger-tip .maplibregl-popup-content { pointer-events: auto; padding: 10px 14px; gap: 6px; }
+.danger-face { display: flex; align-items: center; gap: 10px; }
+.danger-rose { flex: none; width: 88px; height: 88px; }
+.danger-rose path { stroke: rgba(16, 18, 24, 0.9); stroke-width: 1; }
+.danger-rose .picked { fill: none; stroke: #fff; stroke-width: 3; stroke-linejoin: round; }
+.danger-rose text { fill: var(--ink-3); font-size: 10px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.danger-level { display: flex; align-items: center; gap: 7px; margin: 0; font-weight: 600; }
+.danger-problems { margin: 5px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.35; }
+.danger-read { margin: 0; font-size: 12.5px; line-height: 1.4; }
+.danger-tip .pill { justify-self: start; color: var(--ink); cursor: pointer; }
 /* Eight tools in the dock: tighter until the window is wide enough for them. */
 @media (max-width: 1100px) and (min-width: 761px) and (min-height: 501px) { .tool-dock button { padding: 7px 8px 7px 7px; gap: 4px; font-size: 12.5px; } }
 @media (max-width: 1020px) and (min-width: 761px) and (min-height: 501px) { .tool-dock button:not([aria-pressed="true"]) b { display: none; } }
@@ -519,6 +548,44 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
   border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 .relief-card > .sun-bar { padding-top: 10px; }
+
+/* Neige & météo (snow.ts): five parts as the Relief card's, then the legend of each one on; the weather card (meteo.ts). */
+.snow-card, .meteo-card { width: 360px; }
+.snow-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-bottom: 4px; }
+.snow-parts button {
+  display: grid; justify-items: center; align-content: start; gap: 2px; padding: 9px 4px 8px; border: 0; border-radius: 11px;
+  background: var(--fill); color: var(--ink-2); font: inherit; font-size: 12.5px; text-align: center; cursor: pointer;
+}
+.snow-parts button [data-icon] { width: 20px; height: 20px; }
+.snow-parts button b { font-weight: 600; color: var(--ink); }
+.snow-parts button small { font-size: 11px; line-height: 1.25; color: var(--ink-3); }
+.snow-parts button:hover { background: var(--accent-soft); }
+.snow-parts button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.snow-parts button[aria-pressed="true"] [data-icon] { color: var(--accent); }
+.snow-part { margin-top: 6px; padding-top: 8px; border-top: 0.5px solid var(--hairline); }
+.snow-part .pick-label .seg { margin-left: auto; }
+.snow-part .credit { margin-top: 4px; }
+.snow-scale { height: 10px; border-radius: 5px; }
+.snow-scale.cover { filter: hue-rotate(180deg); opacity: 0.8; } /* as the map turns GIBS's colours */
+.snow-ticks { display: flex; justify-content: space-between; margin: 3px 0 4px; font-size: 11px; color: var(--ink-3); }
+.meteo-card > summary { white-space: nowrap; }
+.meteo-card > summary small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }
+.meteo-card[open] > summary small { display: none; } /* the tabs say it */
+.meteo-tabs { display: flex; margin: 0 0 8px; }
+.meteo-tabs button { flex: 1; }
+.meteo-now { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.meteo-now b { font-family: var(--display); font-size: 34px; font-weight: 600; color: var(--ink); }
+.meteo-hours { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin-bottom: 8px; text-align: center; font-size: 12px; }
+.meteo-hours div { display: grid; gap: 1px; padding: 4px 0; border-radius: 8px; background: var(--fill); }
+.meteo-hours small { color: var(--ink-3); }
+.meteo-hours span { color: var(--ink-2); }
+.meteo-hours .meteo-fall { min-height: 1.3em; color: var(--accent); font-weight: 600; }
+.meteo-days { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--ink-2); }
+.meteo-days th { display: grid; text-align: left; font-weight: 600; color: var(--ink); }
+.meteo-days th small { font-weight: 400; color: var(--ink-3); }
+.meteo-days :is(th, td) { padding: 4px 6px 4px 0; border-top: 0.5px solid var(--hairline); vertical-align: top; white-space: nowrap; }
+.meteo-card .credit { margin-top: 8px; }
+.meteo-pin { width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
 
 /* The form to send the line of a route that has none (propose.ts) */
 .plan-propose { margin: 4px 0 14px; padding: 12px 14px 14px; border-radius: 14px; background: var(--accent-soft); }

@@ -3,7 +3,7 @@
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
   Faces are shaded by their angle to the sun, and ridges cast their shadows across the valleys.
-- **Tools on the map**: Relief, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
+- **Tools on the map**: Relief, Neige & météo, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
   under the Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
   winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, and
   trails (pistes in winter); with every activity off, the bare mountain. The altitude, slope (° and
@@ -33,6 +33,12 @@
   however far (`/api/stays/near`, `pickHut`); the arrows then hop to the nearest one not seen yet and back the
   way they came. **Surprise me** picks one of the dozen nearest open ones at random, never one of the last six.
   When none around has its warden in, the card says so: what it gives is a winter room or a hut nobody keeps.
+- **Ski resorts**: in winter, from the whole Alps down to a valley, the map names the resorts (4,900 worldwide, from
+  OpenSkiMap's export, read weekly by `sync openskimap`), the largest first where they crowd; the search finds
+  them by name. A resort's page gives its kilometres of runs by colour (green to black, freeride, ungraded; North
+  America and Japan colour theirs their own way, `runLevels` in `runs.ts`), its lifts, its lowest and highest
+  points and its website, the catalogue's ski tours and freeride lines whose line comes within 2 km of its runs,
+  and today's avalanche level of its warning region with whose bulletin it is.
 - **Climbing**: with only climbing or alpine activities ticked in Lines, their routes show as dots with their
   names from further out (most have no line drawn), with the GPS tracks recorded on them, and
   every crag Camptocamp knows (5,300, 271 in Haute-Savoie) as one badge with its number of routes and their
@@ -61,15 +67,42 @@
   understood (activity, ascent, easy or moderate, aspect, a line to follow, where); Enter sets the season,
   the activity and the filters, flies there, and lists the itineraries that match before the outings. The
   reading is `web/src/wish.ts`, tested; anything it cannot read leaves the text to the name search.
+- **Neige & météo** (in the dock): one card with five parts. *Neige fraîche*: the snow a weather model gives for
+  the last 72 hours, or the next 72, on a grid of up to 10 × 10 points over the view, each at its own height,
+  smoothed between them and coloured from 1 to 80 cm and more. *Couverture*: where VIIRS saw snow yesterday (NASA
+  GIBS), clear under clouds. *Stations*: the snow depth measured in Switzerland (SLF), Tyrol, South Tyrol and
+  Trentino, with what it gained or lost in 24 hours; a tap gives the station, its height and when it measured.
+  *0 °C*: the freezing level at the map's centre drawn on the relief, with its range over the next day.
+  *Météo ici*: a card for the highest and the lowest ground within 3 km of the centre (Sommet, Vallée): now,
+  the next 24 hours in 3-hour steps and 5 days, with the temperature at that height, wind and gusts, snow and
+  rain, the freezing level and the sunshine. The rules are `web/src/snow.ts` and `web/src/meteo.ts`, tested.
 - **Avalanche** (Slope in the Relief tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
   and the bulletin of the region in the middle of the map on a card: levels by altitude and time of day,
   the avalanche problems, until when it holds, who wrote it and a link to the full text.
+  **Past avalanches**, a switch on that card (`web/src/past-avalanches.ts`): the avalanches the warning services
+  recorded, a dot where each started, black when someone died, red when people were caught, grey when nobody was
+  or it is not known. A tap gives the date, the place, the altitude and aspect of the start, the people caught and
+  killed, and who recorded it, linked. The card sums up the area in view: how many, the years, a rose of the aspects
+  they started from, and the faces and the 400 m of altitude where most started. Switzerland since 1970/71 (the
+  SLF's accidents, `sync avalanches`, read monthly) and Tyrol and Carinthia since October 2026 (avalanche.report,
+  daily). A snow route's page says when avalanches started within 150 m of its line, with their years. History is
+  not a forecast, and every place that shows it says so.
+  The avalanche card's other switch, **the danger on each slope**, paints every slope of 20° and more in the level the bulletin of
+  its region gives its aspect and height (the bulletin's level where its problems, or the aspects and heights of its
+  ratings, place the danger; one less elsewhere, never below 1; morning or afternoon by the clock), hatches those
+  steeper than Munter's simplified reduction method allows for that level (45/40/35/30/25° at levels 1 to 5), and
+  a tap on a slope reads it: the rose of the eight aspects at that height, the problems there, the steepness check
+  and the region's bulletin a button away. The rule is `web/src/slope-danger.ts`, tested; the terrain worker draws
+  `danger://` tiles, each pixel in the region its EAWS outline puts it in.
 - **Open an itinerary**: photos, grade, ascent, top altitude, aspect, the full route description, the
   latest outings on that route with their conditions, the line on the 3D map and its elevation profile
   coloured by the slope of the terrain under it. **Drive** takes your position, finds the road to the
   car park nearest the start of the line (else the start itself), draws it on the map with the line, says how
   long it takes without traffic, and opens the turn-by-turn in Google Maps or Apple Maps: open an itinerary,
-  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D, **Plan** (edit it), export
+  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D (its bar has **Vidéo
+  story**, the flight filmed again from the start as a 15-second vertical video, and **Photo story**, the whole line
+  in 3D: both 1080 × 1920 with the name, climb, length, grade and the map's credits drawn in, offered to the phone's
+  share sheet, saved on a computer, `web/src/story.ts`), **Plan** (edit it), export
   **GPX**, **Share** a link (`?doc=c2c/route/123`, with the camera in the `#hash`) or open the source.
   A route with no drawn line (four Camptocamp routes in five, most Skitour topos) gets the GPS track of
   the best outing reported on it (on that route alone, ascent close to the route's, best written, latest),
@@ -106,16 +139,24 @@
   100 m or more apart and the end, with each leg's climb, drop and time, the time gone and the clock hour, from
   a departure time and a pace you set (fast, standard, slow group). Under it, the lines a leader fills by hand:
   turn-around time, who is told, the party, plan B.
-- **Wildlife on the line** (`web/src/wildlife.ts`): when a line in France crosses a reserve or an area where a
-  species is sensitive (black grouse in winter, bearded vulture nests), its page names the area, the months it
-  counts and what the body in charge asks, from Biodiv'sports. Nothing shows when the line crosses none.
+- **Wildlife on the line** (`web/src/wildlife.ts`): when a line crosses a reserve, a wildlife rest zone or an area
+  where a species is sensitive (black grouse in winter, bearded vulture nests), its page names the zone, when it
+  counts, whether it is the law or a request, and what is asked: from Biodiv'sports in France, the FOEN in
+  Switzerland, Land Tirol, Land Vorarlberg and Miljødirektoratet in Norway. Nothing shows when the line crosses none.
+- **Wildlife zones on the map** (`web/src/wildlife-zones.ts`, Layers › Espaces protégés et zones de faune): the
+  zones where the law or the people who look after the animals ask you to keep away, in Switzerland, France, Tyrol,
+  Vorarlberg, Sweden and Norway. Switzerland and Sweden draw their own; the others are drawn from zoom 9 in the same
+  colours, salmon for the law, yellow for a request. A tap on a zone says who asks, when it counts and what is
+  asked. Its card says what the colours mean, with France's parks and reserves (INPN) beside them.
 - **Winter**: the sharp aerial photos with snow laid where a real satellite pass saw it (Copernicus
   Sentinel-2). Its short-wave infrared tells snow from cloud and bare ground, so valleys without snow stay
   green and a cloud is never drawn as snow; the laser terrain keeps cliffs bare, and where cloud hid the
-  ground, snow lies above the snowline read from the same pass (shown on the date chip). For the area in
-  view the app ranks every pass of the last winter and opens on the clearest; step through the others, or
-  switch to **Latest** to see the snow as it is now. Rules in `web/src/geo.ts` (`snowCover`, `winterRGBA`)
-  and `web/src/winter.ts` (`snowline`), tested.
+  ground, snow lies above the snowline read from the same pass (shown on the date chip). It opens on **Late
+  winter**: mid-February to March of the last winter, each place from its least cloudy pass of those six weeks,
+  so a cloud never leaves a hole, and under a sun higher than January's fewer north faces are lost in deep shade.
+  **Latest** shows the snow as it is now: the app ranks the passes of the last 50 days over the area in view,
+  opens on the newest clear one, and steps through the others. Rules in `web/src/geo.ts` (`snowCover`,
+  `winterRGBA`, `lateWinter`) and `web/src/winter.ts` (`snowline`), tested.
 - **Plan**: choose the activity (hike, trail run, MTB, ski tour, snowshoe), then say where the day starts,
   where it goes, or both, by typing a place or clicking the map. The server answers with the lines Camptocamp
   and Skitour hold for it (`/api/plan`, the rules in `server/src/plan.rs`):

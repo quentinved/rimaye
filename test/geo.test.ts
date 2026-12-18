@@ -8,6 +8,8 @@ import {
   clearWhitePixels,
   snowCover,
   seenSnow,
+  lateWinter,
+  lateWinterYear,
   photoContrast,
   winterRGBA,
   tileBbox,
@@ -615,6 +617,13 @@ test('snow is bright in green and dark in the infrared, cloud is bright in both,
   assert.ok(Number.isNaN(snowCover(0.9, 0.45))); // cloud
   assert.equal(snowCover(0.1, 0.25), 0); // grass or rock
   assert.equal(snowCover(0.04, 0.005), 0); // a lake
+});
+
+test('the late winter shown is the last one over: from April the same year, before April the year before', () => {
+  assert.equal(lateWinterYear(new Date(2026, 11, 18)), 2026);
+  assert.equal(lateWinterYear(new Date(2027, 2, 31)), 2026);
+  assert.equal(lateWinterYear(new Date(2027, 3, 1)), 2027);
+  assert.deepEqual(lateWinter(2027), ['2027-02-15', '2027-03-31']);
 });
 
 test('a pass is painted solid where it saw snow, clear where it saw ground, and not at all beyond its reach', () => {
