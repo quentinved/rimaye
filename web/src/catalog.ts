@@ -1099,10 +1099,28 @@ export function createCatalog(
   // Licence Ouverte asks for the licensor's name and the day its data was last updated.
   const parkCredit = (doc: ShownDoc): string =>
     `Source\u00a0: ${escapeHtml(doc.author ?? 'le parc')}${doc.ratings?.updated ? `, mise à jour le ${escapeHtml(fmtDate(doc.ratings.updated, { year: 'always' }))}` : ''}`;
+  // opendata.swiss asks for the author, the title and a link to the dataset: SuisseMobile's are three, one for
+  // each activity.
+  const SWISS_SETS: Record<string, [title: string, layer: string] | undefined> = {
+    hiking: ['Mobilité douce - la Suisse à pied', 'wanderland'],
+    mountain_biking: ['Mobilité douce - la Suisse à VTT', 'mountainbikeland'],
+    snowshoeing: ['Chemins de randonnée en raquettes', 'schneeschuhwanderwege'],
+  };
+  function swissCredit(doc: ShownDoc): string {
+    const [title, layer] = SWISS_SETS[doc.activities?.[0] ?? ''] ?? [];
+    const set = layer
+      ? `, <a href="https://data.geo.admin.ch/browser/index.html#/collections/ch.astra.${layer}" target="_blank" rel="noopener">«\u00a0${title}\u00a0»</a>`
+      : '';
+    return `Source\u00a0: Office fédéral des routes OFROU, cantons et SuisseMobile${set}`;
+  }
   function credit(doc: ShownDoc): string {
     const who = siteName(doc.source);
     const by =
-      (doc.source === 'geotrek' ? parkCredit(doc) : CREDITED[doc.source]) ??
+      (doc.source === 'geotrek'
+        ? parkCredit(doc)
+        : doc.source === 'schweizmobil'
+          ? swissCredit(doc)
+          : CREDITED[doc.source]) ??
       (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`);
     return `<p class="credit">${by} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }

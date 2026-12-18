@@ -749,6 +749,7 @@ pub async fn stats(pool: &PgPool) -> sqlx::Result<Value> {
                                          'swisstopo', count(*) FILTER (WHERE source = 'swisstopo'),
                                          'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru'),
                                          'geotrek', count(*) FILTER (WHERE source = 'geotrek'),
+                                         'schweizmobil', count(*) FILTER (WHERE source = 'schweizmobil'),
                                          'osm', count(*) FILTER (WHERE source = 'osm')))
          FROM docs",
     )
@@ -768,7 +769,8 @@ pub async fn map_features(pool: &PgPool, b: Bbox, z: f64, w: Wanted) -> sqlx::Re
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
             'id', id + CASE source WHEN 'c2c' THEN 0 WHEN 'swisstopo' THEN 7000000000 WHEN 'skitourenguru' THEN 8000000000
-                                   WHEN 'geotrek' THEN 9000000000 WHEN 'osm' THEN 11000000000
+                                   WHEN 'geotrek' THEN 9000000000 WHEN 'schweizmobil' THEN 10000000000
+                                   WHEN 'osm' THEN 11000000000
                                    ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
             'geometry', CASE WHEN $8 AND geom IS NOT NULL THEN geom
                              ELSE json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat))::jsonb END,
@@ -1264,7 +1266,8 @@ pub async fn crags_near(pool: &PgPool, source: &str, id: i64, lon: f64, lat: f64
 pub async fn crags(pool: &PgPool, b: Bbox, f: CragFilter) -> sqlx::Result<Value> {
     let rock = format!("ARRAY['{}']", ROCK.join("','"));
     // Feature ids apart from those of /api/map (documents: Skitour's offset by 2e9 and 3e9, swisstopo's by 7e9,
-    // Skitourenguru's by 8e9, the parks' by 9e9; crags.ts's by 4e9), and apart for each source: their ids overlap.
+    // Skitourenguru's by 8e9, the parks' by 9e9, SwitzerlandMobility's by 10e9, OpenStreetMap's by 11e9; crags.ts's
+    // by 4e9), and apart for each source: their ids overlap.
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',

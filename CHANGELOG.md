@@ -9,6 +9,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Switzerland's signed routes**: 1,600 days out on SwitzerlandMobility's official routes, 976 on foot, 403 by
+  mountain bike and 221 on snowshoes, from the Federal Roads Office's open data. Each has its line, its name, its
+  figures, SwitzerlandMobility's own grade for technique and a link to its page on schweizmobil.ch. A long route
+  such as the Via Alpina comes stage by stage, a day out each.
 - **OpenStreetMap's signed routes**: the via ferrata, the long and regional walks with their stages (Tour du
   Mont Blanc, GR, Alta Via…), the signed mountain-bike routes and the marked ski tours that mappers have drawn in
   the Alps, the Jura, the Vosges, the Pyrenees, Corsica and the Massif central. Each has its line, its length, a

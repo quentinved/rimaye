@@ -27,6 +27,9 @@ test('difficulty: one scale of four steps for every activity', () => {
     ['ice_climbing', '2', 1],
     ['ice_climbing', '3+', 2],
     ['ice_climbing', '5', 4],
+    ['hiking', 'technique facile', 1], // SuisseMobile's words
+    ['mountain_biking', 'technique moyenne', 2],
+    ['snowshoeing', 'technique difficile', 3],
     ['hiking', null, 0],
     ['hiking', '', 0],
     [undefined, '?', 0],
@@ -79,6 +82,7 @@ test('a grade is explained by its scale and what it asks', () => {
   const cases: [activity: string | undefined, grade: string, scale: RegExp, asks: RegExp][] = [
     ['skitouring', '3.2 · AD', /^Cotation ski/, /3\.2 : de longues pentes à 35°/],
     ['hiking', 'T2', /^Échelle suisse de randonnée/, /T2 : un sentier de montagne/],
+    ['hiking', 'technique moyenne', /^Cotation de SuisseMobile/, /la condition physique est cotée à part/],
     ['snowshoeing', 'R3', /^Cotation raquettes, de R1 à R5/, /R3 : assez difficile/],
     ['via_ferrata', 'K5', /^Cotation via ferrata/, /K5 : très difficile/],
     ['mountain_biking', 'V2', /^Cotation VTT en descente/, /V2 : peu difficile/],

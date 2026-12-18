@@ -145,7 +145,7 @@ const SCALES = {
     ],
   },
 } satisfies Record<string, Scale>;
-const SOURCES = ['c2c', 'skitour', 'swisstopo', 'skitourenguru', 'geotrek', 'osm'];
+const SOURCES = ['c2c', 'skitour', 'swisstopo', 'skitourenguru', 'geotrek', 'schweizmobil', 'osm'];
 export const NO_FILTERS: DocFilters = {
   dmin: null,
   dmax: null,

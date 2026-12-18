@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{AssertSqlSafe, Connection, PgPool, SqliteConnection};
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 use tracing::info;
@@ -51,7 +51,7 @@ fn unzip(zip: &[u8], suffix: &str) -> Result<Vec<u8>> {
 }
 
 /// A database file written out for SQLite to open, removed once read.
-struct Unzipped(PathBuf);
+pub struct Unzipped(PathBuf);
 
 impl Drop for Unzipped {
     fn drop(&mut self) {
@@ -59,12 +59,36 @@ impl Drop for Unzipped {
     }
 }
 
+impl Unzipped {
+    fn named(name: &str) -> Self {
+        Self(std::env::temp_dir().join(format!("versant-{}-{name}", std::process::id())))
+    }
+
+    async fn read(self) -> Result<(SqliteConnection, Self)> {
+        let db =
+            SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&self.0).read_only(true))
+                .await?;
+        Ok((db, self))
+    }
+}
+
 async fn open(bytes: &[u8], name: &str) -> Result<(SqliteConnection, Unzipped)> {
-    let file = Unzipped(std::env::temp_dir().join(format!("versant-{}-{name}", std::process::id())));
+    let file = Unzipped::named(name);
     std::fs::write(&file.0, bytes)?;
-    let db = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&file.0).read_only(true))
-        .await?;
-    Ok((db, file))
+    file.read().await
+}
+
+/// A database file downloaded straight to disk: SwitzerlandMobility's are over 100 MB, too much to hold in
+/// memory beside the server.
+pub async fn fetch(http: &reqwest::Client, url: &str, name: &str) -> Result<(SqliteConnection, Unzipped)> {
+    let file = Unzipped::named(name);
+    let mut response = http.get(url).send().await?.error_for_status()?;
+    let mut out = std::fs::File::create(&file.0)?;
+    while let Some(chunk) = response.chunk().await? {
+        out.write_all(&chunk)?;
+    }
+    drop(out);
+    file.read().await
 }
 
 /// The line as WGS84 GeoJSON at `tolerance` metres, its extent, and a coarse copy for zoomed-out maps.
