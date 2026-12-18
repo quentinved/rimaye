@@ -15,6 +15,8 @@ export type TileJob =
   /** `date`: the satellite pass, as YYYYMMDD; 0 for none, the snowline alone. */
   | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
   | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter }
+  /** The contour of one height (m) alone, as a vector tile: the freezing level on the relief. */
+  | { kind: 'iso'; z: number; x: number; y: number; level: number }
   /** The sun's azimuth (degrees from north) and altitude (degrees). */
   | { kind: 'shadow'; z: number; x: number; y: number; azimuth: number; altitude: number }
   /** The bulletins' day, as YYYYMMDD, and 1 for their afternoon ratings. */
@@ -65,6 +67,7 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
 
 // Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
 // `mesh://{z}/{x}/{y}` (the terrain of the 3D mesh, smoothed), `contour://{z}/{x}/{y}` (vector contour lines),
+// `iso://{z}/{x}/{y}/{level}` (the contour of one height),
 // `shadow://{z}/{x}/{y}/{azimuth}/{altitude}` (the shadows ridges cast),
 // `danger://{z}/{x}/{y}/{date}/{pm}` (the day's avalanche danger on each slope, slope-danger.ts),
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
@@ -140,6 +143,10 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   maplibregl.addProtocol('contour', ({ url }, abort) => {
     const next = numbers(url, 'contour');
     return ask({ kind: 'contour', z: next(), x: next(), y: next() }, abort);
+  });
+  maplibregl.addProtocol('iso', ({ url }, abort) => {
+    const next = numbers(url, 'iso');
+    return ask({ kind: 'iso', z: next(), x: next(), y: next(), level: next() }, abort);
   });
   maplibregl.addProtocol('shadow', ({ url }, abort) => {
     const next = numbers(url, 'shadow');

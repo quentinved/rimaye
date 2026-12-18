@@ -5,8 +5,8 @@ use crate::geo::{Bbox, Point};
 use crate::page;
 use crate::store::{Kind, Line};
 use crate::{
-    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, webcams,
-    wish,
+    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, snow_stations, store, trips,
+    trust, webcams, wish,
 };
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
@@ -141,6 +141,7 @@ pub async fn serve(
         .route("/api/covers", get(covers))
         .route("/api/latest", get(latest))
         .route("/api/webcams", get(webcams_in_view))
+        .route("/api/snow/stations", get(snow_stations_in_view))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
         // A GPS track of a long day: some 20,000 points.
         .route("/api/lines", post(propose_line).layer(DefaultBodyLimit::max(1024 * 1024)))
@@ -1432,6 +1433,12 @@ async fn photos(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json
 async fn webcams_in_view(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(webcams::in_box(b, app.windy.as_deref()).await))
+}
+
+/// The snow depth measured at the stations in the box (snow_stations.rs).
+async fn snow_stations_in_view(Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(snow_stations::in_box(b).await))
 }
 
 #[derive(Deserialize)]

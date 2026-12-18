@@ -350,6 +350,7 @@
   <div class="map-tools">
     <div class="tool-dock glass" role="toolbar" aria-label="Outils de la carte">
       <button type="button" data-tool="relief" aria-pressed="false" aria-controls="relief-card" title="Lire la montagne&nbsp;: le soleil à toute heure, l’angle des pentes (et le risque d’avalanche en Hiver), le terrain qui correspond à tes réglages"><span data-icon="slope"></span><b>Relief</b></button>
+      <button type="button" data-tool="snow" aria-pressed="false" aria-controls="snow-card" title="Neige et météo&nbsp;: la neige tombée ou annoncée, la couverture vue d’un satellite, la hauteur mesurée aux stations, l’isotherme 0&nbsp;°C et la météo au sommet et dans la vallée"><span data-icon="snow"></span><b>Neige &amp; météo</b></button>
       <button type="button" data-tool="photos" aria-pressed="false" title="De vraies photos prises ici, de Camptocamp, et les webcams en direct"><span data-icon="photo"></span><b>Photos</b></button>
       <button type="button" data-tool="lines" aria-pressed="true" aria-expanded="false" aria-controls="lines-menu" title="Les lignes que la carte dessine&nbsp;: les itinéraires par activité, les sentiers et les pistes"><span data-icon="route"></span><b>Lignes</b></button>
       <button type="button" data-tool="huts" aria-pressed="false" title="Où passer la nuit&nbsp;: refuges gardés ou non, gîtes, abris et emplacements de bivouac"><span data-icon="hut"></span><b>Refuges</b></button>
@@ -381,7 +382,7 @@
       <label class="row-toggle" title="Le cadastre des avalanches de Bavière et les zones d’avalanche de Catalogne&nbsp;: là où des avalanches sont déjà descendues, pas là où il y en aura"><span>Couloirs d’avalanche connus</span><input type="checkbox" class="switch" data-overlay="avalanche-paths"></label>
       <label class="row-toggle" title="France&nbsp;: parcs nationaux, réserves naturelles, arrêtés de biotope, réserves de faune. Suisse&nbsp;: zones de tranquillité de la faune, districts francs, le parc national"><span>Espaces protégés et zones de faune</span><input type="checkbox" class="switch" data-overlay="protected"></label>
       <label class="row-toggle" title="France et Suisse, à titre indicatif&nbsp;: vérifie la carte officielle avant de voler"><span>Restrictions pour les drones</span><input type="checkbox" class="switch" data-overlay="drones"></label>
-      <p class="footnote">Le relief (soleil, pente, terrain), les photos, les lignes et les sentiers, les refuges et le parapente sont les boutons au bord de la carte.</p>
+      <p class="footnote">Le relief (soleil, pente, terrain), la neige et la météo, les photos, les lignes et les sentiers, les refuges et le parapente sont les boutons au bord de la carte.</p>
       <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
     </div>
     <div id="lines-menu" class="popover glass" hidden>
@@ -446,6 +447,23 @@
       <details id="wind-card" class="legend-card wind-card glass" open hidden>
         <summary><span data-icon="wind"></span>Parapente<small id="wind-sum"></small></summary>
         <div id="wind-bar" class="wind-bar"></div>
+      </details>
+      <!-- Neige & météo: five parts, each drawing its own layer, their legends under them (snow.ts); the weather at the
+           summit and in the valley has its own card (meteo.ts). -->
+      <details id="snow-card" class="legend-card snow-card glass" open hidden>
+        <summary><span data-icon="snow"></span>Neige &amp; météo</summary>
+        <div class="snow-parts" role="group" aria-label="Neige et météo">
+          <button type="button" data-snow="fresh" aria-pressed="false" title="La neige tombée ces 72 dernières heures, ou annoncée pour les 72 prochaines, d’après un modèle météo"><span data-icon="snow"></span><b>Neige fraîche</b><small>72 h, d’après le modèle</small></button>
+          <button type="button" data-snow="cover" aria-pressed="false" title="Là où un satellite a vu de la neige hier, quand les nuages le laissaient voir"><span data-icon="photo"></span><b>Couverture</b><small>Vue d’un satellite hier</small></button>
+          <button type="button" data-snow="depth" aria-pressed="false" title="La hauteur de neige mesurée aux stations automatiques et aux relevés du matin, et ce qu’elle a gagné ou perdu en 24&nbsp;h"><span data-icon="ruler"></span><b>Stations</b><small>Hauteur mesurée</small></button>
+          <button type="button" data-snow="zero" aria-pressed="false" title="L’altitude où il gèle au centre de la carte, tracée sur le relief"><span data-icon="thermo"></span><b>0&nbsp;°C</b><small>L’isotherme sur le relief</small></button>
+          <button type="button" data-snow="meteo" aria-pressed="false" title="La météo au point le plus haut et au plus bas autour du centre de la carte, pour maintenant, 24&nbsp;h et 5 jours"><span data-icon="sun"></span><b>Météo ici</b><small>Sommet et vallée</small></button>
+        </div>
+        <div id="snow-legend"></div>
+      </details>
+      <details id="meteo-card" class="legend-card meteo-card glass" open hidden>
+        <summary><span data-icon="sun"></span>Météo ici<small id="meteo-sum"></small></summary>
+        <div id="meteo-body"></div>
       </details>
       <details id="lines-card" class="legend-card glass" open>
         <summary><span data-icon="route"></span>Lignes</summary>
