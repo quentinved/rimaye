@@ -33,6 +33,12 @@
   however far (`/api/stays/near`, `pickHut`); the arrows then hop to the nearest one not seen yet and back the
   way they came. **Surprise me** picks one of the dozen nearest open ones at random, never one of the last six.
   When none around has its warden in, the card says so: what it gives is a winter room or a hut nobody keeps.
+- **Ski resorts**: in winter, from the whole Alps down to a valley, the map names the resorts (4,900 worldwide, from
+  OpenSkiMap's export, read weekly by `sync openskimap`), the largest first where they crowd; the search finds
+  them by name. A resort's page gives its kilometres of runs by colour (green to black, freeride, ungraded; North
+  America and Japan colour theirs their own way, `runLevels` in `runs.ts`), its lifts, its lowest and highest
+  points and its website, the catalogue's ski tours and freeride lines whose line comes within 2 km of its runs,
+  and today's avalanche level of its warning region with whose bulletin it is.
 - **Climbing**: with only climbing or alpine activities ticked in Lines, their routes show as dots with their
   names from further out (most have no line drawn), with the GPS tracks recorded on them, and
   every crag Camptocamp knows (5,300, 271 in Haute-Savoie) as one badge with its number of routes and their

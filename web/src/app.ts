@@ -38,6 +38,7 @@ import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
 import { createHuts } from './huts.ts';
+import { createResorts } from './resorts.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
@@ -257,6 +258,10 @@ const huts = createHuts(map, {
   close: () => view === 'place' && $('#place-back').click(),
   busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
   onToggle: () => dock.sync(),
+});
+const resorts = createResorts(map, {
+  open: (p) => void places.open(p),
+  busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
 });
 const places = createPlaces(map, {
   navigate: (v) => navigate(v),
@@ -572,6 +577,7 @@ $$('button[data-season]').forEach((b) => b.addEventListener('click', () => setSe
 function refresh(): void {
   catalog.refreshMap();
   hikefly.refresh();
+  resorts.refresh();
   if (view === 'explore') catalog.refreshExplore();
   if (view === 'search') catalog.search(searchBox.value.trim());
   places.refresh();

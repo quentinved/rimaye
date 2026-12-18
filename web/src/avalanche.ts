@@ -168,13 +168,13 @@ export function bulletinFor(date: string, id: string): Promise<Bulletin | null> 
   return asked;
 }
 
-const badge = (level: number): string => {
+export const badge = (level: number): string => {
   const l = LEVELS[level - 1];
   return l
     ? `<b class="av-level" style="background:${l.color};color:${level === 5 ? '#fff' : '#101218'}">${level}</b>`
     : '<b class="av-level">–</b>';
 };
-const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'Pas de neige' : 'Non évalué');
+export const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'Pas de neige' : 'Non évalué');
 
 export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () => void }): Avalanche {
   const card = $('#avalanche-card');

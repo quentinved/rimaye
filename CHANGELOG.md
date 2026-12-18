@@ -7,6 +7,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Ski resorts worldwide**: 4,900 resorts from OpenSkiMap, their names on the winter map from afar, where the
+  pistes are not drawn yet, and found by name in search. A resort's page says how many kilometres of green, blue,
+  red and black runs it has (in the colours of its own country), its lifts, its lowest and highest points and its
+  website, then the ski tours and freeride lines of the catalogue that start from its runs, and today's avalanche
+  level of its region.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
