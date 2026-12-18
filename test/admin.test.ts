@@ -61,6 +61,7 @@ const admin = (
       { key: 'skitourenguru.done', value: '', at: before(DAY) },
       { key: 'swisstopo.done', value: '', at: before(20 * DAY) },
       { key: 'geotrek.done', value: '', at: before(2 * DAY) },
+      { key: 'osm.done', value: '', at: before(HOUR) },
     ],
     running: null,
     feedback: { total: 0, inbox: 0, week: 0, last: null },
@@ -79,7 +80,7 @@ test('a recent hourly run without errors says everything is working', () => {
   const list = checks(admin([cron()]), NOW);
   assert.deepEqual(
     list.map((c) => c.status),
-    ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok'],
+    ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok'],
   );
   assert.match(verdict(list, 'Hourly sync').detail, /ended 10 min ago, after 50 min/);
 });

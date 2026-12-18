@@ -211,6 +211,7 @@ export function checks(a: Admin, now: number): Check[] {
     weekly('ClimbingAway list', 'climbingaway', cron, at('climbingaway.index'), now),
     weekly('Skitourenguru routes', 'skitourenguru', cron, at('skitourenguru.done'), now),
     weekly('Parks’ routes (Geotrek)', 'geotrek', cron, at('geotrek.done'), now),
+    weekly('OpenStreetMap routes', 'osm', cron, at('osm.done'), now),
     weekly('swisstopo × SAC routes', 'swisstopo', cron, at('swisstopo.done'), now, 32 * DAY),
     {
       name: 'Database',
@@ -252,6 +253,7 @@ const SOURCES: Record<string, string | undefined> = {
   swisstopo: 'swisstopo × SAC',
   skitourenguru: 'Skitourenguru',
   geotrek: 'Parks (Geotrek)',
+  osm: 'OpenStreetMap',
 };
 const sourceName = (s: string): string => SOURCES[s] ?? s;
 // The two sources of documents, in the order of the categorical palette (admin.css): colour follows the source.

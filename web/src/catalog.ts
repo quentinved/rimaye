@@ -1094,6 +1094,7 @@ export function createCatalog(
   const CREDITED: Record<string, string> = {
     swisstopo: '© swisstopo, itinéraires du CAS',
     skitourenguru: 'Itinéraire créé et tenu à jour par la Fondation Petzl, en coopération avec Skitourenguru GmbH',
+    osm: '© les contributeurs d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   };
   // Licence Ouverte asks for the licensor's name and the day its data was last updated.
   const parkCredit = (doc: ShownDoc): string =>

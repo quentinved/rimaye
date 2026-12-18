@@ -508,6 +508,19 @@ pub async fn drop_unlisted_in(
     Ok(gone)
 }
 
+/// Takes off a source's routes that no read has written for `days`: gone from the source, or no longer kept.
+/// For a source read a piece at a time, once every piece has been read again.
+pub async fn drop_stale(pool: &PgPool, source: &str, days: i32) -> Result<u64> {
+    let gone = sqlx::query(
+        "DELETE FROM docs WHERE source = $1 AND kind = 'route' AND updated_at < now() - make_interval(days => $2)",
+    )
+    .bind(source)
+    .bind(days)
+    .execute(pool)
+    .await?;
+    Ok(gone.rows_affected())
+}
+
 pub async fn delete(pool: &PgPool, source: &str, kind: Kind, id: i64) -> Result<()> {
     sqlx::query("DELETE FROM docs WHERE source = $1 AND kind = $2 AND id = $3")
         .bind(source)
@@ -735,7 +748,8 @@ pub async fn stats(pool: &PgPool) -> sqlx::Result<Value> {
                                          'skitour', count(*) FILTER (WHERE source = 'skitour'),
                                          'swisstopo', count(*) FILTER (WHERE source = 'swisstopo'),
                                          'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru'),
-                                         'geotrek', count(*) FILTER (WHERE source = 'geotrek')))
+                                         'geotrek', count(*) FILTER (WHERE source = 'geotrek'),
+                                         'osm', count(*) FILTER (WHERE source = 'osm')))
          FROM docs",
     )
     .fetch_one(pool)
@@ -754,7 +768,8 @@ pub async fn map_features(pool: &PgPool, b: Bbox, z: f64, w: Wanted) -> sqlx::Re
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
             'id', id + CASE source WHEN 'c2c' THEN 0 WHEN 'swisstopo' THEN 7000000000 WHEN 'skitourenguru' THEN 8000000000
-                                   WHEN 'geotrek' THEN 9000000000 ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
+                                   WHEN 'geotrek' THEN 9000000000 WHEN 'osm' THEN 11000000000
+                                   ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
             'geometry', CASE WHEN $8 AND geom IS NOT NULL THEN geom
                              ELSE json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat))::jsonb END,
             'properties', json_build_object('source', source, 'kind', kind, 'id', id, 'title', title,
