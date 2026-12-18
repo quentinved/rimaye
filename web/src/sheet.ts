@@ -1,7 +1,7 @@
 // A map on paper at a true scale: the zoom that prints a scale, and the UTM grid across the sheet. Pure, for the
 // print page (print.ts).
-import { EARTH_CIRCUMFERENCE, mercLat, mercLng, mercX, mercY, rad } from './geo.ts';
-import type { LngLat } from './geo.ts';
+import { EARTH_CIRCUMFERENCE, mercLat, mercLng, mercX, mercY, passageHours, rad } from './geo.ts';
+import type { Discipline, LngLat } from './geo.ts';
 import { fromUtm, toUtm, utmZone } from './coords.ts';
 
 /** CSS pixels per millimetre: a browser prints 96 of them to the inch. */
@@ -71,4 +71,64 @@ export function utmGrid(sheet: Sheet, every = 1000): { zone: number; lines: Grid
   for (let n = Math.ceil(n0 / every) * every; n <= n1; n += every)
     lines.push({ axis: 'n', value: n, points: along(e0, e1).map((e) => at(e, n)) });
   return { zone, lines };
+}
+
+/** A row of a time plan: the start of a line, a point where it turns from climbing to dropping or back, its end. */
+export interface PlanRow {
+  kind: 'start' | 'high' | 'low' | 'end';
+  /** Metres from the start. */
+  d: number;
+  e: number;
+  /** Climbed and dropped since the row before. */
+  gain: number;
+  loss: number;
+  /** Hours from the start at the activity's pace, pauses not counted. */
+  hours: number;
+}
+
+/** The time plan of a line, as a party leader writes one before the day: its start, each high and low point that
+ *  stands `rise` metres or more from the turn before it, and its end. `d` is the distance along the line and `e`
+ *  the height of each sample; the hours are passageHours', the climbs counted with the same 4 m dead band. */
+export function timePlan(d: readonly number[], e: readonly number[], activity: Discipline, rise = 100): PlanRow[] {
+  const n = Math.min(d.length, e.length);
+  if (n < 2) return [];
+  const hours = passageHours(d, e, activity);
+  const turns: [at: number, kind: PlanRow['kind']][] = [[0, 'start']];
+  // A dip of 30 m after the car park is where the climb starts, not a row of its own.
+  const turn = (at: number, kind: PlanRow['kind']): void => {
+    if (Math.abs(e[at]! - e[turns[turns.length - 1]![0]]!) >= rise) turns.push([at, kind]);
+  };
+  let [hi, lo, dir] = [0, 0, 0];
+  for (let i = 1; i < n; i++) {
+    const h = e[i]!;
+    if (h > e[hi]!) hi = i;
+    if (h < e[lo]!) lo = i;
+    if (dir >= 0 && e[hi]! - h >= rise) {
+      turn(hi, 'high');
+      [dir, lo] = [-1, i];
+    } else if (dir <= 0 && h - e[lo]! >= rise) {
+      turn(lo, 'low');
+      [dir, hi] = [1, i];
+    }
+  }
+  if (turns[turns.length - 1]![0] < n - 1) turns.push([n - 1, 'end']);
+  let [gain, loss, ref, from] = [0, 0, e[0]!, 0];
+  return turns.map(([at, kind]) => {
+    const before = [gain, loss];
+    for (let i = from + 1; i <= at; i++) {
+      const h = e[i]!;
+      if (h - ref >= 4) [gain, ref] = [gain + h - ref, h];
+      else if (ref - h >= 4) [loss, ref] = [loss + ref - h, h];
+    }
+    from = at;
+    return { kind, d: d[at]!, e: e[at]!, gain: gain - before[0]!, loss: loss - before[1]!, hours: hours[at]! };
+  });
+}
+
+/** "07:00" and hours later, as a clock time; '' when the start is not a time. */
+export function clock(start: string, hours: number): string {
+  const [h, m] = start.split(':').map(Number);
+  if (h === undefined || m === undefined || !Number.isFinite(h) || !Number.isFinite(m)) return '';
+  const minutes = Math.round(h * 60 + m + hours * 60) % 1440;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }

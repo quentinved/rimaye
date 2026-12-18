@@ -34,6 +34,7 @@ import {
 } from './ui.ts';
 import type { HeroImage } from './ui.ts';
 import { saveButton } from './saved.ts';
+import { doneButton, fitRow } from './me.ts';
 import { press } from './controls.ts';
 import type { ProjectLine } from './project.ts';
 import { DIFFICULTY, difficulty, facts, gradeNames, legend, paintPitches } from './difficulty.ts';
@@ -60,8 +61,9 @@ import { driveBetween } from './sites/osrm.ts';
 import { api } from './sites/versant.ts';
 import { flyAlong } from './flyover.ts';
 import { skiTheLine } from './ski.ts';
-import { showBrief, terrainOf } from './safety.ts';
+import { family, showBrief, terrainOf } from './safety.ts';
 import { showTrust } from './trust.ts';
+import { showWildlife } from './wildlife.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
 import { CRAG_ICON, MONTH_NAMES, foldCrags, withoutCragRoutes } from './crags.ts';
 import type {
@@ -993,6 +995,7 @@ export function createCatalog(
           : [];
         redraw($('#detail-stats'), statTiles(doc, stats, steep));
         showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
+        showWildlife($('#detail-wildlife'), profile.samples, family(doc));
       });
     } else {
       profile.hide();
@@ -1162,7 +1165,8 @@ export function createCatalog(
     const level = doc.activities
       ? `<div class="level"><dt>Difficulté</dt><dd><span><i class="dot ring" style="background:${DIFFICULTY[d].color}"></i>${DIFFICULTY[d].label}${headline ? ` · ${escapeHtml(headline)}` : ''}</span>${all}</dd></div>`
       : '';
-    return sheet(level, [
+    // An outing is someone else's day: the question is asked of the route.
+    return sheet(level + (doc.kind === 'route' ? fitRow(doc) : ''), [
       [ICON.clock, 'Horaire', stats && `≈ ${formatDuration(stats.hours)}`],
       [ICON.calendar, 'Durée', !stats && out && escapeHtml(out)],
       [ICON.ascent, 'Dénivelé', up && fmtM(up)],
@@ -1322,6 +1326,7 @@ export function createCatalog(
     const save = doc.title
       ? saveButton({ source: doc.source, kind: doc.kind, id: doc.id, title: doc.title, ...(act && { activity: act }) })
       : '';
+    const did = doc.kind === 'route' && doc.title ? doneButton(doc) : '';
     const way = paintPitches(renderText(live?.description), act);
     gallery = live?.images ?? [];
     $('#detail').innerHTML = `
@@ -1331,7 +1336,7 @@ export function createCatalog(
           <p class="eyebrow" style="color:${activityColor(act)}">${escapeHtml(activityLabel(act ?? ''))}${outing ? ` · ${escapeHtml(fmtDate(doc.date, { year: 'always' }))}` : ''}</p>
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
-          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${save}</span></div>
+          <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${did}${save}</span></div>
         </header>
         <div id="detail-stats" class="key-facts">${statTiles(doc)}</div>
         <div class="actions six">
@@ -1362,6 +1367,7 @@ export function createCatalog(
         ${parkingBlock(doc)}
         <section id="detail-trust" class="safety trust" hidden></section>
         <section id="detail-safety" class="safety"></section>
+        <section id="detail-wildlife" class="safety wildlife" hidden></section>
         <footer class="small-print">
           ${doc.line ? '<p><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
           ${lineNote(doc, loading)}

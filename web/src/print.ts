@@ -1,12 +1,12 @@
 // A line on paper at a true scale: an A4 sheet at 1:25 000 or 1:50 000, flat and north up, with the UTM grid, the
-// line, its profile and its numbers, printed through the browser's own dialog. The map is drawn once, off screen,
+// line, its profile and its numbers, then its time plan on a second sheet, printed through the browser's own dialog. The map is drawn once, off screen,
 // by a second MapLibre map at the zoom that gives the scale (sheet.ts), and kept as a picture.
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import { analyse } from './profile.ts';
 import { formatDuration } from './geo.ts';
 import type { Coord, Discipline, LngLat } from './geo.ts';
-import { onSheet, PX_PER_MM, utmGrid, zoomForScale } from './sheet.ts';
-import type { Sheet } from './sheet.ts';
+import { clock, onSheet, PX_PER_MM, timePlan, utmGrid, zoomForScale } from './sheet.ts';
+import type { PlanRow, Sheet } from './sheet.ts';
 import { toUtm } from './coords.ts';
 import { TOPO_LAYERS } from './map.ts';
 import { DISCIPLINES } from './routing.ts';
@@ -26,9 +26,48 @@ const PROFILE_H = Math.round(38 * PX_PER_MM);
 // The maps of the Official base (dock.ts): IGN's and swisstopo's, over our own topo everywhere else.
 const TOPO = [...TOPO_LAYERS, 'swiss-map', 'ign-plan'];
 
+const ROW: Record<PlanRow['kind'], string> = { start: 'Départ', high: 'Point haut', low: 'Point bas', end: 'Arrivée' };
+// How fast the party goes against the standard pace: what a leader sets for the people of the day.
+const PACES: [string, string][] = [
+  ['0.8', 'Rapide'],
+  ['1', 'Standard'],
+  ['1.3', 'Groupe lent'],
+];
+
 export function createPrint(map: MapLibreMap): Printer {
   let wrap: HTMLElement | null = null;
   let job = 0;
+  // The time plan's own settings and the rows it was last read from: changing them redraws the table alone.
+  let start = '07:00';
+  let pace = 1;
+  let rows: PlanRow[] = [];
+  let paceOf = '';
+  let named = '';
+
+  // The time plan, as a party leader fills one in before the day: a row per turning point of the line, and the
+  // lines to write by hand.
+  function plan(): string {
+    if (rows.length < 2) return '';
+    const body = rows
+      .map((r, i) => {
+        const before = rows[i - 1];
+        const leg = before ? (r.hours - before.hours) * pace : 0;
+        return `<tr><th>${ROW[r.kind]}</th><td>${fmtM(r.e)}</td><td>${fmtKm(r.d)}</td><td>${before && r.gain >= 1 ? `↑ ${fmtM(r.gain)}` : ''}</td><td>${before && r.loss >= 1 ? `↓ ${fmtM(r.loss)}` : ''}</td><td>${before ? formatDuration(leg) : ''}</td><td>${before ? formatDuration(r.hours * pace) : ''}</td><td><b>${clock(start, r.hours * pace)}</b></td><td class="write"></td></tr>`;
+      })
+      .join('');
+    const speed = PACES.find(([v]) => Number(v) === pace)?.[1].toLowerCase() ?? '';
+    return `<h2>Horaire de marche${named ? ` <small>${escapeHtml(named)}</small>` : ''}</h2>
+      <p>Départ à ${escapeHtml(start)}, rythme ${escapeHtml(speed)} (${escapeHtml(paceOf)}), pauses non comptées. Un point haut ou bas est noté dès 100 m de dénivelé.</p>
+      <table><thead><tr><th>Point</th><th>Altitude</th><th>Distance</th><th colspan="2">Tronçon</th><th>Temps</th><th>Cumul</th><th>Heure</th><th>Notes, décisions</th></tr></thead><tbody>${body}</tbody></table>
+      <dl class="print-blanks"><div><dt>Demi-tour au plus tard à</dt><dd></dd></div><div><dt>Retour prévu à</dt><dd></dd></div><div><dt>Qui est prévenu</dt><dd></dd></div><div><dt>Groupe</dt><dd></dd></div><div><dt>Plan B</dt><dd></dd></div><div><dt>Secours</dt><dd>112</dd></div></dl>
+      <p>Un horaire calculé sur la ligne et le relief : il ne connaît ni la neige, ni la forme du groupe. À toi de l’ajuster et de fixer l’heure de demi-tour.</p>`;
+  }
+  const drawPlan = (): void => {
+    const el = wrap?.querySelector<HTMLElement>('.print-plan');
+    if (!el) return;
+    el.innerHTML = plan();
+    el.hidden = rows.length < 2;
+  };
 
   // The map's own style, flat: the national topographic maps, or the layers on screen without the 3D terrain, the
   // sky and the lines the app draws itself (the sheet draws its own).
@@ -207,6 +246,15 @@ export function createPrint(map: MapLibreMap): Printer {
           `horaire ≈ ${formatDuration(s.hours)} (${DISCIPLINES[activity].label})`,
         ].join(' · ')
       : '';
+    rows = analysis
+      ? timePlan(
+          analysis.samples.map((p) => p.d),
+          analysis.samples.map((p) => p.e),
+          activity,
+        )
+      : [];
+    named = title;
+    paceOf = activity === 'skitour' ? 'Munter, à ski' : `DIN 33466, ${DISCIPLINES[activity].label.toLowerCase()}`;
     sheetEl.classList.remove('loading');
     sheetEl.innerHTML = `
       <header><h1>${escapeHtml(title || 'Itinéraire')}</h1>
@@ -215,13 +263,13 @@ export function createPrint(map: MapLibreMap): Printer {
       ${analysis ? profile(analysis.samples) : ''}
       <p class="print-facts">${escapeHtml(facts)}</p>
       <footer>${escapeHtml([...pic.credits, 'Terrain © Mapterhorn'].join(' · '))}. Imprimée à 100 %, la barre d’échelle mesure 4 cm\u00a0: vérifie-le. Une aide à la lecture tirée de cartes et de données de terrain, jamais un feu vert\u00a0: lis toi-même le terrain, la météo et le bulletin d’avalanche. Fait avec Rimaye.</footer>`;
+    drawPlan();
   }
 
   function fit(): void {
-    const sheetEl = wrap?.querySelector<HTMLElement>('.print-sheet');
-    if (!sheetEl) return;
     const width = 194 * PX_PER_MM + 2 * 8 * PX_PER_MM;
-    sheetEl.style.zoom = String(Math.min(1, (window.innerWidth - 24) / width));
+    for (const sheetEl of wrap?.querySelectorAll<HTMLElement>('.print-sheet') ?? [])
+      sheetEl.style.zoom = String(Math.min(1, (window.innerWidth - 24) / width));
   }
 
   function close(): void {
@@ -264,11 +312,14 @@ export function createPrint(map: MapLibreMap): Printer {
             ],
             'topo',
           )}
+          <label class="print-start">Départ <input type="time" value="${start}" data-print-start></label>
+          ${seg('Pace', 'Rythme du groupe', PACES, String(pace))}
           <button type="button" class="pill primary" data-print-go>Imprimer</button>
           <button type="button" class="pill" data-print-close>Fermer</button>
         </div>
         <p class="print-note">Imprime en A4 à 100 % («\u00a0Taille réelle\u00a0», pas «\u00a0Ajuster à la page\u00a0»)\u00a0: 4 cm sur la feuille font alors 1 km au 1:25 000, 2 km au 1:50 000. <span class="print-off" hidden>La ligne sort de cette feuille\u00a0: essaie le 1:50 000.</span></p>
-        <article class="print-sheet loading"><p class="print-wait">Dessin de la carte…</p></article>`;
+        <article class="print-sheet loading"><p class="print-wait">Dessin de la carte…</p></article>
+        <article class="print-sheet print-plan" hidden></article>`;
       document.body.append(wrap);
       // While the sheet is open, the browser's own Print menu prints it alone too.
       document.body.classList.add('printing');
@@ -281,6 +332,13 @@ export function createPrint(map: MapLibreMap): Printer {
           if (wrap?.querySelector('.print-sheet.loading')) return toast('La carte est encore en cours de dessin.');
           return window.print();
         }
+        const p = closest(e, '[data-print-pace]');
+        if (p) {
+          pace = Number(p.dataset.printPace);
+          for (const btn of wrap?.querySelectorAll<HTMLElement>('[data-print-pace]') ?? [])
+            btn.setAttribute('aria-pressed', String(btn === p));
+          return drawPlan();
+        }
         const s = closest(e, '[data-print-scale]')?.dataset.printScale;
         const b = closest(e, '[data-print-map]')?.dataset.printMap as Base | undefined;
         if (!s && !b) return;
@@ -292,6 +350,11 @@ export function createPrint(map: MapLibreMap): Printer {
             String(btn.dataset.printScale === String(scale) || btn.dataset.printMap === base),
           );
         void render(parts, title, activity, scale, base);
+      });
+      wrap.addEventListener('input', (e) => {
+        if (!(e.target instanceof HTMLInputElement) || !('printStart' in e.target.dataset) || !e.target.value) return;
+        start = e.target.value;
+        drawPlan();
       });
       wrap.addEventListener('keydown', (e) => e.key === 'Escape' && close());
       void render(parts, title, activity, scale, base);

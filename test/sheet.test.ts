@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offSheet, onSheet, PX_PER_MM, utmGrid, zoomForScale } from '../web/src/sheet.ts';
+import { clock, offSheet, onSheet, PX_PER_MM, timePlan, utmGrid, zoomForScale } from '../web/src/sheet.ts';
 import type { Sheet } from '../web/src/sheet.ts';
-import { haversine } from '../web/src/geo.ts';
+import { haversine, passageHours } from '../web/src/geo.ts';
 
 const near = (a: number, b: number, tol: number, what = ''): void =>
   assert.ok(Math.abs(a - b) <= tol, `${what} ${a} is not within ${tol} of ${b}`);
@@ -50,4 +50,64 @@ test('the UTM grid crosses the sheet every kilometre, four centimetres apart at 
   // Grid north is a degree or so off true north at the edge of a zone.
   const tilt = Math.atan2(a.points[8]![0] - a.points[0]![0], a.points[0]![1] - a.points[8]![1]);
   assert.ok(Math.abs(tilt) > 0.005 && Math.abs(tilt) < 0.05, String(tilt));
+});
+
+// A line sampled every 100 m: up 1 000 m in 5 km, down 400 m in 2 km, up 300 m in 2 km.
+const climb = (): { d: number[]; e: number[] } => {
+  const d = Array.from({ length: 91 }, (_, i) => i * 100);
+  const e = d.map((m) => (m <= 5000 ? 1000 + m / 5 : m <= 7000 ? 2000 - (m - 5000) / 5 : 1600 + (m - 7000) * 0.15));
+  return { d, e };
+};
+
+test('a time plan has the start, each high and low point, and the end, with the hours of the whole line', () => {
+  const { d, e } = climb();
+  const plan = timePlan(d, e, 'hike');
+  assert.deepEqual(
+    plan.map((r) => [r.kind, r.d, Math.round(r.e)]),
+    [
+      ['start', 0, 1000],
+      ['high', 5000, 2000],
+      ['low', 7000, 1600],
+      ['end', 9000, 1900],
+    ],
+  );
+  assert.deepEqual(
+    plan.map((r) => [Math.round(r.gain), Math.round(r.loss)]),
+    [
+      [0, 0],
+      [1000, 0],
+      [0, 400],
+      [300, 0],
+    ],
+  );
+  assert.equal(plan.at(-1)?.hours, passageHours(d, e, 'hike').at(-1));
+  assert.ok(plan.every((r, i) => i === 0 || r.hours > plan[i - 1]!.hours));
+});
+
+test('a bump smaller than the rise asked is not a row, and a line of one point has no plan', () => {
+  const { d, e } = climb();
+  // 60 m down and up again on the way to the top.
+  const bumpy = e.map((h, i) => (i >= 20 && i <= 26 ? h - 60 : h));
+  assert.deepEqual(
+    timePlan(d, bumpy, 'hike').map((r) => r.kind),
+    ['start', 'high', 'low', 'end'],
+  );
+  assert.deepEqual(
+    timePlan(d, e, 'hike', 500).map((r) => r.kind),
+    ['start', 'end'],
+  );
+  // 30 m down from the car park before the climb: the climb starts there, the plan does not say so.
+  const dip = e.map((h, i) => (i <= 3 ? 1000 - i * 10 : h));
+  assert.deepEqual(
+    timePlan(d, dip, 'hike').map((r) => r.kind),
+    ['start', 'high', 'low', 'end'],
+  );
+  assert.deepEqual(timePlan([0], [1000], 'hike'), []);
+});
+
+test('a clock time is the start and the hours gone, past midnight too', () => {
+  assert.equal(clock('07:00', 2.5), '09:30');
+  assert.equal(clock('22:30', 3), '01:30');
+  assert.equal(clock('06:45', 0), '06:45');
+  assert.equal(clock('', 2), '');
 });

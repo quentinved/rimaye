@@ -2,7 +2,7 @@
 
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
-  Faces are shaded by their angle to the sun; ridges do not cast shadows across valleys yet.
+  Faces are shaded by their angle to the sun, and ridges cast their shadows across the valleys.
 - **Tools on the map**: Relief, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
   under the Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
   winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, and
@@ -92,6 +92,23 @@
   **Safety basics** for beginners: checks before leaving, the avalanche danger scale, reading a slope, kit per
   activity, emergency numbers and what to say. Thresholds and wording live in `brief()`; it is a reading aid
   computed from community grades, a terrain model and a forecast, never a go.
+- **For you** (`web/src/me.ts`): a route's page asks your level on its kind of ground once (beginner to very
+  hard, five steps), then says whether the route is within reach, one step above, or well above, and why. A long
+  day against the biggest one in your logbook counts too. "Je l'ai fait" writes the route in **your logbook**
+  (Saved tab): the days, the metres climbed, a list to export as CSV, and after three routes at a step, the word
+  that the next step is open. All of it stays on the device.
+- **Coach** (on a route's page, with an access code; `web/src/assistant.ts`, `server/src/assistant.rs`): "Prépare-moi"
+  writes a briefing from the page's own figures, the forecast and the bulletin: what the route asks, what today
+  says, three things to check on the spot, when to turn back. "Interroge-moi" asks you a guide's questions before
+  you leave, one at a time, without giving the answer first. "Débrief" shows once the route is in your logbook.
+  It is told your level and never says you are ready.
+- **Time plan** (second page of a line's printed sheet, `web/src/print.ts`): the start, each high and low point
+  100 m or more apart and the end, with each leg's climb, drop and time, the time gone and the clock hour, from
+  a departure time and a pace you set (fast, standard, slow group). Under it, the lines a leader fills by hand:
+  turn-around time, who is told, the party, plan B.
+- **Wildlife on the line** (`web/src/wildlife.ts`): when a line in France crosses a reserve or an area where a
+  species is sensitive (black grouse in winter, bearded vulture nests), its page names the area, the months it
+  counts and what the body in charge asks, from Biodiv'sports. Nothing shows when the line crosses none.
 - **Winter**: the sharp aerial photos with snow laid where a real satellite pass saw it (Copernicus
   Sentinel-2). Its short-wave infrared tells snow from cloud and bare ground, so valleys without snow stay
   green and a cloud is never drawn as snow; the laser terrain keeps cliffs bare, and where cloud hid the

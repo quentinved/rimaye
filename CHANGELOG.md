@@ -7,6 +7,21 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **For you**: a route's page asks your level on its kind of ground once, then says whether the route is within
+  your reach, one step above, or well above. Nothing leaves the device.
+- **Your logbook**: "Je l'ai fait" on a route keeps it in the Saved tab with its day, the metres climbed in total,
+  a CSV export, and after three routes at a step, the word that the next one is open.
+- **Coach**: on a route's page, the assistant writes a briefing for the day (what the route asks, what today says,
+  three things to check on the spot, when to turn back), asks you a guide's questions before you leave, and
+  debriefs the day once the route is in your logbook. With an access code, like the rest of the assistant.
+- **Time plan**: a line's printed sheet has a second page with each high and low point, the time of each leg and
+  the hour you would be there, from a departure time and a pace you set, and the lines to fill by hand
+  (turn-around time, who is told, plan B).
+- **Wildlife on the line**: when a line in France crosses a reserve or an area where a species is sensitive, its
+  page names it, the months it counts and what is asked there (Biodiv'sports).
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
