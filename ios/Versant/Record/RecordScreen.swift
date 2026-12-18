@@ -28,8 +28,13 @@ struct RecordScreen: View {
         ZStack(alignment: .bottom) {
             map.ignoresSafeArea(edges: .top)
             VStack(spacing: 8) {
-                topBar
-                guidance
+                if recorder.phase == .idle {
+                    topBar
+                    guidance
+                } else {
+                    banner
+                    topBar
+                }
                 Spacer(minLength: 0)
                 panel
             }
@@ -46,6 +51,14 @@ struct RecordScreen: View {
             if app.options.saveSheet { saving = true }
             if app.options.pickGuide != nil { pickingGuide = true }
             if app.options.offlineSheet { managingOffline = true }
+            #if DEBUG
+            if app.options.pressStart {
+                Task {
+                    try? await Task.sleep(for: .seconds(4)) // the line framed whole first, as after choosing it
+                    start()
+                }
+            }
+            #endif
             if let asked = app.options.style.flatMap(MapStyle.init(rawValue:)) { style = asked }
             if !offline.online { style = .relief }
         }
@@ -59,12 +72,25 @@ struct RecordScreen: View {
     // MARK: Map
 
     private static let guideColour = Color(RecordMap.guideColour)
+    /// The line's blue, dark enough for white text on it.
+    private static let bannerColour = Color(red: 0.04, green: 0.36, blue: 0.76)
 
     private var map: some View {
         RecordMap(style: style, guide: recorder.guide, segments: recorder.segments, fix: recorder.latest, headingUp: headingUp,
-                  framesGuide: recorder.phase == .idle,
-                  covered: UIEdgeInsets(top: recorder.guide == nil ? 100 : 150, left: 0, bottom: panelHeight, right: 0),
+                  way: recorder.progress.map { recorder.isOffRoute ? $0.toward : $0.ahead ?? $0.toward },
+                  framesGuide: recorder.phase == .idle, navigating: recorder.phase != .idle,
+                  covered: UIEdgeInsets(top: recorder.guide == nil ? 100 : recorder.phase == .idle ? 150 : 210, left: 0,
+                                        bottom: panelHeight, right: 0),
                   following: $following, visible: $visible)
+    }
+
+    /// Following a line, Start turns the screen into a navigation app's: the camera comes down to the walker, the way
+    /// ahead up the screen, and the numbers fold to leave the map the room. Without one, it is a recorder's.
+    private func start() {
+        app.startRecording()
+        following = true // back on the position, after looking at an itinerary
+        expanded = recorder.guide == nil
+        if recorder.guide != nil { headingUp = true }
     }
 
     // MARK: Top
@@ -132,16 +158,14 @@ struct RecordScreen: View {
             .foregroundStyle(Color.primary)
     }
 
-    /// Where the walker stands on the line followed: off it and by how much, or what is left of it.
+    /// Before the start, where the walker stands from the line followed: how far it is, or what is left of it.
     @ViewBuilder private var guidance: some View {
         if recorder.guide != nil, let progress = recorder.progress {
             let off = recorder.isOffRoute
             HStack(spacing: 8) {
                 Image(systemName: off ? "exclamationmark.triangle.fill" : "point.topleft.down.to.point.bottomright.curvepath.fill")
-                if off, recorder.phase == .idle {
+                if off {
                     Text("The line is \(Format.distance(progress.offRoute)) away")
-                } else if off {
-                    Text("Off the line · \(Format.distance(progress.offRoute))")
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
                         if let climb = progress.remainingAscent, climb >= 10 {
@@ -159,13 +183,46 @@ struct RecordScreen: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
             .frame(minHeight: 38)
-            .background(off && recorder.phase != .idle ? AnyShapeStyle(Color.red) : AnyShapeStyle(Theme.background.opacity(0.85)),
-                        in: Capsule())
+            .background(Theme.background.opacity(0.85), in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.hairline))
-            .foregroundStyle(off && recorder.phase == .idle ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
-            .animation(.snappy, value: off)
+            .foregroundStyle(off ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
             .accessibilityElement(children: .combine)
             .padding(.horizontal, 14)
+        }
+    }
+
+    /// Once recording, the card a navigation app shows on top: which way to go on, and what is left. On the way to
+    /// the line it says where the line is; only once it was reached is being away from it being lost.
+    @ViewBuilder private var banner: some View {
+        if recorder.guide != nil, let progress = recorder.progress {
+            let off = recorder.isOffRoute, lost = off && recorder.joined
+            HStack(spacing: 14) {
+                TowardLine(bearing: off ? progress.toward : progress.ahead ?? progress.toward, named: false)
+                    .font(.system(size: 32, weight: .bold))
+                    .frame(width: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    if off {
+                        (lost ? Text("Off the line") : Text("Join the line")).font(.title3.weight(.bold))
+                        Text(verbatim: "\(Format.distance(progress.offRoute)) · \(Sight.compassPoint(progress.toward))")
+                    } else {
+                        Text("\(Format.km(progress.remaining)) km left").font(.title3.weight(.bold))
+                        if let climb = progress.remainingAscent, climb >= 10 { Text("\(Format.metres(climb)) m to climb") }
+                        arrival(progress)?.opacity(0.85)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(lost ? Color.red : Self.bannerColour, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+            .animation(.snappy, value: off)
+            .accessibilityElement(children: .combine)
+            .padding(.horizontal, 10)
         }
     }
 
@@ -279,10 +336,7 @@ struct RecordScreen: View {
                 }
                 .foregroundStyle(.primary)
             }
-            Button {
-                app.startRecording()
-                following = true // back on the position, after looking at an itinerary
-            } label: {
+            Button(action: start) {
                 Text("Start")
                     .font(.system(size: 19, weight: .heavy))
                     .textCase(.uppercase)
@@ -508,15 +562,17 @@ struct RecordScreen: View {
 private struct TowardLine: View {
     @Environment(LocationFeed.self) private var feed
     let bearing: Double
+    /// The compass point beside the arrow; left out where the text around says it.
+    var named = true
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "location.north.fill")
                 // Not animated: from 359° to 1° an animation would spin it a whole turn. A reading every 3° is smooth.
                 .rotationEffect(.degrees(bearing - (feed.heading ?? 0)))
-            Text(verbatim: Sight.compassPoint(bearing))
+            if named { Text(verbatim: Sight.compassPoint(bearing)) }
         }
-        .padding(.leading, 4)
+        .padding(.leading, named ? 4 : 0)
         .onAppear { feed.watchHeading(true) }
         .onDisappear { feed.watchHeading(false) }
         .accessibilityElement(children: .ignore)
