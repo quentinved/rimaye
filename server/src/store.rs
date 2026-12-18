@@ -997,7 +997,7 @@ pub async fn place(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<
                 'routes', {CRAG_ROUTES}, 'grade_min', {CRAG_MIN}, 'grade_max', {CRAG_MAX},
                 'from', CASE WHEN (crag_routes IS NULL AND fill_routes IS NOT NULL)
                                OR (grade_min IS NULL AND fill_min IS NOT NULL) THEN fill_url END) END,
-            'facts', crag_facts,
+            'facts', crag_facts, 'resort', resort,
             'twin', CASE WHEN twin_url IS NOT NULL THEN
                 jsonb_build_object('name', twin_name, 'url', twin_url, 'facts', twin_facts) END, {SEASON})
          FROM places {fill} {TWIN} {REFUGE_TWIN} WHERE source = $1 AND id = $2",
@@ -1142,6 +1142,38 @@ pub async fn ran_within(pool: &PgPool, key: &str, days: i32) -> Result<bool> {
     .bind(days)
     .fetch_one(pool)
     .await?)
+}
+
+/// A ski resort (openskimap.rs): its place in the index, then what its page shows of its runs and lifts.
+pub async fn save_resort(pool: &PgPool, p: &Place, resort: &Value) -> Result<()> {
+    upsert_place(pool, p).await?;
+    sqlx::query("UPDATE places SET resort = $3 WHERE source = $1 AND id = $2")
+        .bind(p.source)
+        .bind(p.id)
+        .bind(resort)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// The ski resorts in the box `b` ([w, s, e, n]) as GeoJSON points, the most runs first, with their `km`.
+pub async fn resorts(pool: &PgPool, b: Bbox) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
+            'type', 'Feature',
+            'id', id,
+            'geometry', json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat)),
+            'properties', {PLACE}::jsonb || jsonb_build_object('km', km)) ORDER BY km DESC), '[]'::json))
+         FROM (SELECT *, coalesce((resort->>'km')::float8, 0) AS km FROM places
+               WHERE kind = 'resort' AND lon BETWEEN $1 AND $3 AND lat BETWEEN $2 AND $4
+               ORDER BY km DESC LIMIT 2000) places"
+    )))
+    .bind(b[0])
+    .bind(b[1])
+    .bind(b[2])
+    .bind(b[3])
+    .fetch_one(pool)
+    .await
 }
 
 /// The places to sleep in the box `b` ([w, s, e, n]) as GeoJSON, the best documented first, a Skitour refuge

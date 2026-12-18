@@ -1,0 +1,1149 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       6.9197927,
+       45.5072751
+      ],
+      [
+       6.8787905,
+       45.4266614
+      ],
+      [
+       7.0131924,
+       45.4096884
+      ],
+      [
+       6.9870692,
+       45.4505292
+      ],
+      [
+       6.9154596,
+       45.4835164
+      ],
+      [
+       6.9197927,
+       45.5072751
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "activities": [
+     "downhill",
+     "nordic"
+    ],
+    "id": "a6e33a705cdc20bfc2dfa1e690f066bd8e1caa5b",
+    "name": "Tignes - Val d'Isère",
+    "places": [
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-73",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Bonneval-sur-Arc",
+        "region": "Savoie"
+       }
+      }
+     },
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-73",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Champagny-en-Vanoise",
+        "region": "Savoie"
+       }
+      }
+     },
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-73",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Lanslevillard",
+        "region": "Savoie"
+       }
+      }
+     },
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-73",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Tignes",
+        "region": "Savoie"
+       }
+      }
+     }
+    ],
+    "runConvention": "europe",
+    "sources": [
+     {
+      "id": "way/45421423",
+      "type": "openstreetmap"
+     },
+     {
+      "id": "790",
+      "type": "skimap.org"
+     }
+    ],
+    "statistics": {
+     "lifts": {
+      "byType": {
+       "cable_car": {
+        "combinedElevationChange": 797.5999999999997,
+        "count": 2,
+        "lengthInKm": 2.6213826502095205,
+        "maxElevation": 3447.2,
+        "minElevation": 1943.2
+       },
+       "chair_lift": {
+        "combinedElevationChange": 12598.999999999996,
+        "count": 38,
+        "lengthInKm": 45.885036813513345,
+        "maxElevation": 3119.3,
+        "minElevation": 1829.4
+       },
+       "drag_lift": {
+        "combinedElevationChange": 447.89999999999986,
+        "count": 4,
+        "lengthInKm": 1.3922075708155148,
+        "maxElevation": 2926.7,
+        "minElevation": 1560
+       },
+       "funicular": {
+        "combinedElevationChange": 1961.2999999999997,
+        "count": 6,
+        "lengthInKm": 5.831798142398263,
+        "maxElevation": 3030.4,
+        "minElevation": 1560
+       },
+       "gondola": {
+        "combinedElevationChange": 3756.4000000000005,
+        "count": 7,
+        "lengthInKm": 12.065478883351823,
+        "maxElevation": 2791.9,
+        "minElevation": 1558.8
+       },
+       "magic_carpet": {
+        "combinedElevationChange": 167.4000000000001,
+        "count": 12,
+        "lengthInKm": 1.3218059968775053,
+        "maxElevation": 2550.9,
+        "minElevation": 1769.5
+       },
+       "platter": {
+        "combinedElevationChange": 1173.5000000000002,
+        "count": 7,
+        "lengthInKm": 4.5326397022803215,
+        "maxElevation": 2962.7,
+        "minElevation": 1883.4
+       },
+       "rope_tow": {
+        "combinedElevationChange": 6.5,
+        "count": 1,
+        "lengthInKm": 0.2651016291122144,
+        "maxElevation": 2383.8,
+        "minElevation": 2377.3
+       },
+       "t-bar": {
+        "combinedElevationChange": 869.400000000001,
+        "count": 7,
+        "lengthInKm": 3.4471086153842916,
+        "maxElevation": 3337.9,
+        "minElevation": 1839.5
+       }
+      },
+      "maxElevation": 3447.2,
+      "minElevation": 1558.8
+     },
+     "maxElevation": 3447.2,
+     "minElevation": 1558.8,
+     "runs": {
+      "byActivity": {
+       "downhill": {
+        "byDifficulty": {
+         "advanced": {
+          "combinedElevationChange": 5621.699999999999,
+          "count": 22,
+          "lengthInKm": 20.665441682867357,
+          "maxElevation": 2926.8,
+          "minElevation": 1828.8,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "easy": {
+          "combinedElevationChange": 15804.89999999999,
+          "count": 178,
+          "lengthInKm": 94.76137309153133,
+          "maxElevation": 3195.5,
+          "minElevation": 1558.7,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "expert": {
+          "combinedElevationChange": 3947.6999999999994,
+          "count": 15,
+          "lengthInKm": 11.44211844686956,
+          "maxElevation": 2962.7,
+          "minElevation": 1936.3,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "freeride": {
+          "combinedElevationChange": 1924.6999999999998,
+          "count": 13,
+          "lengthInKm": 6.5546588162153725,
+          "maxElevation": 3449.9,
+          "minElevation": 1795.6,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "intermediate": {
+          "combinedElevationChange": 14807.7,
+          "count": 87,
+          "lengthInKm": 65.34821587919798,
+          "maxElevation": 3455.5,
+          "minElevation": 1559.1,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "novice": {
+          "combinedElevationChange": 3092.7000000000003,
+          "count": 54,
+          "lengthInKm": 21.619147051670073,
+          "maxElevation": 2789.3,
+          "minElevation": 1769.5,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "other": {
+          "combinedElevationChange": 46.100000000000364,
+          "count": 8,
+          "lengthInKm": 0.6201639672523273,
+          "maxElevation": 3193.6,
+          "minElevation": 2057.8,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       },
+       "nordic": {
+        "byDifficulty": {
+         "other": {
+          "combinedElevationChange": 52.80000000000018,
+          "count": 6,
+          "lengthInKm": 1.9694706668012023,
+          "maxElevation": 1939.7,
+          "minElevation": 1887.7,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       }
+      },
+      "maxElevation": 3455.5,
+      "minElevation": 1558.7
+     }
+    },
+    "status": "operating",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": 232.1773136044955,
+     "center": [
+      6.96494255,
+      45.45942325
+     ],
+     "minCameraY": -3372.9724963721624,
+     "rotatedHeightMeters": 13217.395343827631,
+     "rotatedWidthMeters": 14451.363783873141
+    },
+    "websites": [
+     "https://www.espacekilly.com/"
+    ],
+    "wikidataID": "Q991331"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       [
+        6.7912052,
+        46.1636823
+       ],
+       [
+        6.8724875,
+        46.2559577
+       ],
+       [
+        6.770018,
+        46.292629
+       ],
+       [
+        6.7851971,
+        46.2908062
+       ],
+       [
+        6.7887397,
+        46.2356682
+       ],
+       [
+        6.7912052,
+        46.1636823
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        6.613743,
+        46.196486
+       ],
+       [
+        6.618932,
+        46.198037
+       ],
+       [
+        6.642474,
+        46.217778
+       ],
+       [
+        6.619545,
+        46.218652
+       ],
+       [
+        6.5657441,
+        46.1881254
+       ],
+       [
+        6.613743,
+        46.196486
+       ]
+      ]
+     ]
+    ],
+    "type": "MultiPolygon"
+   },
+   "properties": {
+    "activities": [
+     "downhill",
+     "nordic"
+    ],
+    "id": "70b5c16a6a584808d97c9084dd340e4c8605acdb",
+    "name": "Les Portes du Soleil",
+    "places": [
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-74",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Abondance",
+        "region": "Haute-Savoie"
+       }
+      }
+     },
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-74",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Bellevaux",
+        "region": "Haute-Savoie"
+       }
+      }
+     },
+     {
+      "iso3166_1Alpha2": "CH",
+      "iso3166_2": "CH-VS",
+      "localized": {
+       "en": {
+        "country": "Switzerland",
+        "locality": "Champéry",
+        "region": "Valais"
+       }
+      }
+     },
+     {
+      "iso3166_1Alpha2": "CH",
+      "iso3166_2": "CH-VS",
+      "localized": {
+       "en": {
+        "country": "Switzerland",
+        "locality": "Champoussin",
+        "region": "Valais"
+       }
+      }
+     }
+    ],
+    "runConvention": "europe",
+    "sources": [
+     {
+      "id": "relation/19457834",
+      "type": "openstreetmap"
+     },
+     {
+      "id": "988",
+      "type": "skimap.org"
+     },
+     {
+      "id": "4389",
+      "type": "skimap.org"
+     },
+     {
+      "id": "4756",
+      "type": "skimap.org"
+     }
+    ],
+    "statistics": {
+     "lifts": {
+      "byType": {
+       "cable_car": {
+        "combinedElevationChange": 1292.3,
+        "count": 2,
+        "lengthInKm": 2.9781822956980557,
+        "maxElevation": 1934.6,
+        "minElevation": 1024.6
+       },
+       "chair_lift": {
+        "combinedElevationChange": 25991.699999999997,
+        "count": 77,
+        "lengthInKm": 88.91912217580209,
+        "maxElevation": 2249.5,
+        "minElevation": 984
+       },
+       "drag_lift": {
+        "combinedElevationChange": 3019,
+        "count": 31,
+        "lengthInKm": 13.849596711416615,
+        "maxElevation": 2157.2,
+        "minElevation": 993.1
+       },
+       "gondola": {
+        "combinedElevationChange": 4927.599999999999,
+        "count": 12,
+        "lengthInKm": 15.257582562370636,
+        "maxElevation": 1815.8,
+        "minElevation": 944.8
+       },
+       "magic_carpet": {
+        "combinedElevationChange": 74.59999999999991,
+        "count": 9,
+        "lengthInKm": 0.8069704530449034,
+        "maxElevation": 1631.9,
+        "minElevation": 920
+       },
+       "platter": {
+        "combinedElevationChange": 5617.6,
+        "count": 54,
+        "lengthInKm": 25.102937835825426,
+        "maxElevation": 2159.7,
+        "minElevation": 988
+       },
+       "rope_tow": {
+        "combinedElevationChange": 69.90000000000009,
+        "count": 5,
+        "lengthInKm": 0.6454534029551111,
+        "maxElevation": 1866.5,
+        "minElevation": 1350.4
+       },
+       "t-bar": {
+        "combinedElevationChange": 1434.5,
+        "count": 6,
+        "lengthInKm": 5.797301698430935,
+        "maxElevation": 1935.6,
+        "minElevation": 1334.9
+       }
+      },
+      "maxElevation": 2249.5,
+      "minElevation": 920
+     },
+     "maxElevation": 2249.5,
+     "minElevation": 920,
+     "runs": {
+      "byActivity": {
+       "downhill": {
+        "byDifficulty": {
+         "advanced": {
+          "combinedElevationChange": 10003.199999999999,
+          "count": 46,
+          "lengthInKm": 29.959226987448808,
+          "maxElevation": 2238.9,
+          "minElevation": 1040.7,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 1.5402229641140863
+         },
+         "easy": {
+          "combinedElevationChange": 33748.79999999996,
+          "count": 470,
+          "lengthInKm": 206.22759845987562,
+          "maxElevation": 2249.5,
+          "minElevation": 983.6,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 3.488909291898894
+         },
+         "expert": {
+          "combinedElevationChange": 327.70000000000005,
+          "count": 2,
+          "lengthInKm": 0.8501700271722374,
+          "maxElevation": 2144.9,
+          "minElevation": 1817.2,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "freeride": {
+          "combinedElevationChange": 399.70000000000005,
+          "count": 1,
+          "lengthInKm": 0.8750571518080399,
+          "maxElevation": 1882.7,
+          "minElevation": 1483,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "intermediate": {
+          "combinedElevationChange": 32909.49999999999,
+          "count": 234,
+          "lengthInKm": 143.0558444457748,
+          "maxElevation": 2246.5,
+          "minElevation": 946.5,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 6.241657500679384
+         },
+         "novice": {
+          "combinedElevationChange": 3674.6000000000004,
+          "count": 110,
+          "lengthInKm": 37.88367162129079,
+          "maxElevation": 1927.1,
+          "minElevation": 919.9,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 4.471653827365115
+         },
+         "other": {
+          "combinedElevationChange": 992.899999999999,
+          "count": 30,
+          "lengthInKm": 5.631360449168282,
+          "maxElevation": 1918.3,
+          "minElevation": 1286.7,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       },
+       "nordic": {
+        "byDifficulty": {
+         "advanced": {
+          "combinedElevationChange": 106.10000000000059,
+          "count": 9,
+          "lengthInKm": 4.68812110680386,
+          "maxElevation": 1634.5,
+          "minElevation": 1079.2,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "easy": {
+          "combinedElevationChange": 265.70000000000005,
+          "count": 15,
+          "lengthInKm": 7.680569671837263,
+          "maxElevation": 1708.4,
+          "minElevation": 1090.8,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "intermediate": {
+          "combinedElevationChange": 242.5,
+          "count": 10,
+          "lengthInKm": 8.187061383131509,
+          "maxElevation": 1725.4,
+          "minElevation": 1162.8,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "novice": {
+          "combinedElevationChange": 61.49999999999977,
+          "count": 14,
+          "lengthInKm": 2.7747617956745234,
+          "maxElevation": 1687.9,
+          "minElevation": 1493.4,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "other": {
+          "combinedElevationChange": 728.3000000000004,
+          "count": 40,
+          "lengthInKm": 17.858433679780095,
+          "maxElevation": 1738.5,
+          "minElevation": 1007.7,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       }
+      },
+      "maxElevation": 2249.5,
+      "minElevation": 919.9
+     }
+    },
+    "status": "operating",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": 190.57570555695224,
+     "center": [
+      6.716196,
+      46.214819399999996
+     ],
+     "minCameraY": -12154.413616420772,
+     "rotatedHeightMeters": 22690.78993203804,
+     "rotatedWidthMeters": 24479.323883171062
+    },
+    "websites": [
+     "https://www.portesdusoleil.com/",
+     "https://www.rocdenfer.com/"
+    ],
+    "wikidataID": "Q264706"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     [
+      [
+       -122.9893226,
+       50.0940966
+      ],
+      [
+       -122.9322154,
+       50.0393873
+      ],
+      [
+       -122.9480108,
+       50.1026683
+      ],
+      [
+       -122.8587272,
+       50.101959
+      ],
+      [
+       -122.9493858,
+       50.1108701
+      ],
+      [
+       -122.9857941,
+       50.093566
+      ],
+      [
+       -122.9893226,
+       50.0940966
+      ]
+     ]
+    ],
+    "type": "Polygon"
+   },
+   "properties": {
+    "activities": [
+     "downhill"
+    ],
+    "id": "19291bcc85a3b6bda5a0817e6a20bf8b8b71a5c0",
+    "name": "Whistler Blackcomb",
+    "places": [
+     {
+      "iso3166_1Alpha2": "CA",
+      "iso3166_2": "CA-BC",
+      "localized": {
+       "en": {
+        "country": "Canada",
+        "locality": "Whistler",
+        "region": "British Columbia"
+       }
+      }
+     }
+    ],
+    "runConvention": "north_america",
+    "sources": [
+     {
+      "id": "way/474288286",
+      "type": "openstreetmap"
+     },
+     {
+      "id": "28",
+      "type": "skimap.org"
+     }
+    ],
+    "statistics": {
+     "lifts": {
+      "byType": {
+       "chair_lift": {
+        "combinedElevationChange": 6988.5,
+        "count": 17,
+        "lengthInKm": 24.902116714810962,
+        "maxElevation": 2259.4,
+        "minElevation": 678.1
+       },
+       "gondola": {
+        "combinedElevationChange": 3708.4,
+        "count": 9,
+        "lengthInKm": 18.135598718202594,
+        "maxElevation": 1874,
+        "minElevation": 653.2
+       },
+       "magic_carpet": {
+        "combinedElevationChange": 69.5,
+        "count": 9,
+        "lengthInKm": 0.6277576690151567,
+        "maxElevation": 1050.6,
+        "minElevation": 656.4
+       },
+       "t-bar": {
+        "combinedElevationChange": 179.5999999999999,
+        "count": 1,
+        "lengthInKm": 0.6949892786521665,
+        "maxElevation": 1963.8,
+        "minElevation": 1784.2
+       }
+      },
+      "maxElevation": 2259.4,
+      "minElevation": 653.2
+     },
+     "maxElevation": 2259.4,
+     "minElevation": 653.2,
+     "runs": {
+      "byActivity": {
+       "downhill": {
+        "byDifficulty": {
+         "advanced": {
+          "combinedElevationChange": 31208.29999999999,
+          "count": 225,
+          "lengthInKm": 99.6022741291568,
+          "maxElevation": 2281.8,
+          "minElevation": 654,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "easy": {
+          "combinedElevationChange": 9984.3,
+          "count": 164,
+          "lengthInKm": 74.05307849402655,
+          "maxElevation": 2247.6,
+          "minElevation": 652.9,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "expert": {
+          "combinedElevationChange": 12598.799999999996,
+          "count": 92,
+          "lengthInKm": 29.808993674222467,
+          "maxElevation": 2274.2,
+          "minElevation": 816.1,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "freeride": {
+          "combinedElevationChange": 3380.2000000000007,
+          "count": 22,
+          "lengthInKm": 6.887767014298315,
+          "maxElevation": 2279.5,
+          "minElevation": 744.3,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "intermediate": {
+          "combinedElevationChange": 28356.499999999993,
+          "count": 216,
+          "lengthInKm": 125.21121355289426,
+          "maxElevation": 2246.4,
+          "minElevation": 649.1,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "novice": {
+          "combinedElevationChange": 264.9999999999999,
+          "count": 11,
+          "lengthInKm": 2.2356233174037095,
+          "maxElevation": 1912.8,
+          "minElevation": 653.4,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "other": {
+          "combinedElevationChange": 67.5,
+          "count": 11,
+          "lengthInKm": 1.0224391438769622,
+          "maxElevation": 1874.5,
+          "minElevation": 768.2,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       }
+      },
+      "maxElevation": 2281.8,
+      "minElevation": 649.1
+     }
+    },
+    "status": "operating",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": 187.79162282743596,
+     "center": [
+      -122.92828184999999,
+      50.08074285
+     ],
+     "minCameraY": -5364.170030681669,
+     "rotatedHeightMeters": 10259.510305869697,
+     "rotatedWidthMeters": 9229.057613764016
+    },
+    "websites": [
+     "https://www.whistlerblackcomb.com"
+    ],
+    "wikidataID": "Q1206060"
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     5.780612492561431,
+     44.11390761465574
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "activities": [
+     "downhill"
+    ],
+    "id": "04db37009b53d69a2689bffa23bf2f8d7bfd925a",
+    "name": "Montagne de Lure",
+    "places": [
+     {
+      "iso3166_1Alpha2": "FR",
+      "iso3166_2": "FR-04",
+      "localized": {
+       "en": {
+        "country": "France",
+        "locality": "Saint-Étienne-les-Orgues",
+        "region": "Alpes-de-Haute-Provence"
+       }
+      }
+     }
+    ],
+    "runConvention": "europe",
+    "sources": [
+     {
+      "id": "5678",
+      "type": "skimap.org"
+     }
+    ],
+    "statistics": {
+     "lifts": {
+      "byType": {
+       "drag_lift": {
+        "combinedElevationChange": 54.40000000000009,
+        "count": 1,
+        "lengthInKm": 0.30910668495800986,
+        "maxElevation": 1645,
+        "minElevation": 1590.6
+       }
+      },
+      "maxElevation": 1645,
+      "minElevation": 1590.6
+     },
+     "maxElevation": 1645,
+     "minElevation": 1590.6,
+     "runs": {
+      "byActivity": {
+       "downhill": {
+        "byDifficulty": {
+         "novice": {
+          "combinedElevationChange": 63.30000000000018,
+          "count": 2,
+          "lengthInKm": 0.4328901021346625,
+          "maxElevation": 1645,
+          "minElevation": 1584,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       }
+      },
+      "maxElevation": 1645,
+      "minElevation": 1584
+     }
+    },
+    "status": "operating",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": 37.805207099153336,
+     "center": [
+      5.78101925,
+      44.115204
+     ],
+     "minCameraY": -190.8414561214001,
+     "rotatedHeightMeters": 399.2488934003704,
+     "rotatedWidthMeters": 219.56297805932138
+    },
+    "websites": [
+     "https://www.tourisme-alpes-haute-provence.com/station-de-ski-montagne-de-lure/"
+    ],
+    "wikidataID": null
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     -73.85757548734547,
+     44.39205500445753
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "activities": [
+     "downhill"
+    ],
+    "id": "001bc2669a266d7d10e36f0b8d35bdaa2f519b77",
+    "name": "Marble Mountain",
+    "places": [
+     {
+      "iso3166_1Alpha2": "US",
+      "iso3166_2": "US-NY",
+      "localized": {
+       "en": {
+        "country": "United States",
+        "locality": "Wilmington",
+        "region": "New York"
+       }
+      }
+     }
+    ],
+    "runConvention": "north_america",
+    "sources": [
+     {
+      "id": "13696",
+      "type": "skimap.org"
+     }
+    ],
+    "statistics": {
+     "lifts": {
+      "byType": {}
+     },
+     "runs": {
+      "byActivity": {}
+     }
+    },
+    "status": "abandoned",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": null,
+     "center": [
+      -73.85757548734547,
+      44.39205500445753
+     ],
+     "minCameraY": 0,
+     "rotatedHeightMeters": 0,
+     "rotatedWidthMeters": 0
+    },
+    "websites": [],
+    "wikidataID": null
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     -91.93807810195042,
+     48.004188539361735
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "activities": [
+     "nordic"
+    ],
+    "id": "00228de8502fb066a54f29b9a73a08b5537ae7dc",
+    "name": "North Junction Skiing Trails",
+    "places": [
+     {
+      "iso3166_1Alpha2": "US",
+      "iso3166_2": "US-MN",
+      "localized": {
+       "en": {
+        "country": "United States",
+        "locality": "Northeast St. Louis",
+        "region": "Minnesota"
+       }
+      }
+     }
+    ],
+    "runConvention": "north_america",
+    "sources": [
+     {
+      "id": "relation/20344806",
+      "type": "openstreetmap"
+     }
+    ],
+    "statistics": {
+     "lifts": {
+      "byType": {}
+     },
+     "maxElevation": 469.7,
+     "minElevation": 418.2,
+     "runs": {
+      "byActivity": {
+       "nordic": {
+        "byDifficulty": {
+         "advanced": {
+          "combinedElevationChange": 24.400000000000034,
+          "count": 4,
+          "lengthInKm": 3.1748016210942485,
+          "maxElevation": 469.7,
+          "minElevation": 423.1,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "easy": {
+          "combinedElevationChange": 46.09999999999991,
+          "count": 6,
+          "lengthInKm": 5.532320924802818,
+          "maxElevation": 451.3,
+          "minElevation": 423.3,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         },
+         "intermediate": {
+          "combinedElevationChange": 43.30000000000001,
+          "count": 5,
+          "lengthInKm": 4.435296022822994,
+          "maxElevation": 464.2,
+          "minElevation": 418.2,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       }
+      },
+      "maxElevation": 469.7,
+      "minElevation": 418.2
+     }
+    },
+    "status": "operating",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": 47.54478648547877,
+     "center": [
+      -91.94239395,
+      48.00308335
+     ],
+     "minCameraY": -1624.2605436782324,
+     "rotatedHeightMeters": 3264.8708095660677,
+     "rotatedWidthMeters": 1620.8708606652085
+    },
+    "websites": [],
+    "wikidataID": null
+   },
+   "type": "Feature"
+  },
+  {
+   "geometry": {
+    "coordinates": [
+     99.91518641999998,
+     38.834501634999995
+    ],
+    "type": "Point"
+   },
+   "properties": {
+    "activities": [
+     "downhill"
+    ],
+    "id": "0014be97-aa1d-5939-963c-c46857f9097b",
+    "name": null,
+    "places": [
+     {
+      "iso3166_1Alpha2": "CN",
+      "iso3166_2": "CN-GS",
+      "localized": {
+       "en": {
+        "country": "China",
+        "locality": null,
+        "region": "Gansu"
+       }
+      }
+     }
+    ],
+    "runConvention": "north_america",
+    "sources": [],
+    "statistics": {
+     "lifts": {
+      "byType": {
+       "chair_lift": {
+        "combinedElevationChange": 92.5,
+        "count": 1,
+        "lengthInKm": 0.5696283897655999,
+        "maxElevation": 2923.2,
+        "minElevation": 2830.7
+       },
+       "magic_carpet": {
+        "combinedElevationChange": 23,
+        "count": 1,
+        "lengthInKm": 0.1432433831060516,
+        "maxElevation": 2854,
+        "minElevation": 2831
+       }
+      },
+      "maxElevation": 2923.2,
+      "minElevation": 2830.7
+     },
+     "maxElevation": 2923.2,
+     "minElevation": 2830.7,
+     "runs": {
+      "byActivity": {
+       "downhill": {
+        "byDifficulty": {
+         "other": {
+          "combinedElevationChange": 95.29999999999973,
+          "count": 3,
+          "lengthInKm": 0.7100209449911455,
+          "maxElevation": 2923.9,
+          "minElevation": 2830.7,
+          "snowfarmingLengthInKm": 0,
+          "snowmakingLengthInKm": 0
+         }
+        }
+       }
+      },
+      "maxElevation": 2923.9,
+      "minElevation": 2830.7
+     }
+    },
+    "status": "operating",
+    "type": "skiArea",
+    "viewportHint": {
+     "bearing": 89.51384150255655,
+     "center": [
+      99.91585409999999,
+      38.83463935
+     ],
+     "minCameraY": -291.7165564670808,
+     "rotatedHeightMeters": 608.3052703011064,
+     "rotatedWidthMeters": 288.29291360503106
+    },
+    "websites": [],
+    "wikidataID": null
+   },
+   "type": "Feature"
+  }
+ ]
+}

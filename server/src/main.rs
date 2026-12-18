@@ -1,5 +1,6 @@
 //! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway / swisstopo /
-//! Skitourenguru / the French parks / SwitzerlandMobility / OpenStreetMap's routes into Postgres.
+//! Skitourenguru / the French parks / SwitzerlandMobility / OpenStreetMap's routes / OpenSkiMap's resorts into
+//! Postgres.
 //!
 //!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
 //!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
@@ -14,6 +15,7 @@
 //!   versant sync geotrek          the French parks' own hikes, from their open Geotrek catalogues
 //!   versant sync schweizmobil     SwitzerlandMobility's signed hiking, mountain bike and snowshoe routes
 //!   versant sync osm              OpenStreetMap's signed routes: via ferrata, walks, mountain bike, ski, snowshoes
+//!   versant sync openskimap       the world's ski resorts: runs, lifts, heights, from OpenSkiMap's export
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
@@ -29,6 +31,7 @@ mod geotrek;
 mod hikefly;
 mod open_meteo;
 mod opendata;
+mod openskimap;
 mod osm;
 mod osm_routes;
 mod page;
@@ -164,6 +167,9 @@ enum Job {
         #[arg(long)]
         due: bool,
     },
+    /// The world's ski resorts from OpenSkiMap's export: runs by difficulty, lifts, heights (the hourly job:
+    /// weekly).
+    Openskimap,
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
     Cron {
         #[arg(long, default_value_t = 40)]
@@ -189,6 +195,7 @@ impl Job {
             Self::Geotrek { .. } => "geotrek",
             Self::Schweizmobil => "schweizmobil",
             Self::Osm { .. } => "osm",
+            Self::Openskimap => "openskimap",
             Self::Cron { .. } => "cron",
         }
     }
@@ -311,6 +318,9 @@ async fn run_job(
         Job::Osm { only, due } => {
             osm_routes::sync(pool, !due, only.as_deref(), None).await?;
         }
+        Job::Openskimap => {
+            openskimap::sync(pool, true).await?;
+        }
         Job::Cron { lines_minutes } => {
             // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
             let mut since = Instant::now();
@@ -341,6 +351,7 @@ async fn run_job(
             step("geotrek", geotrek::sync(pool, false, None).await.map(drop));
             step("schweizmobil", schweizmobil::sync(pool, false).await.map(drop));
             step("osm", osm_routes::sync(pool, false, None, Some(CRON_OSM_MINUTES)).await.map(drop));
+            step("openskimap", openskimap::sync(pool, false).await.map(drop));
             step("feedback", run_feedback(pool).await);
         }
     }
