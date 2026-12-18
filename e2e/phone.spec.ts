@@ -119,6 +119,20 @@ test('a tool switched on folds the sheet, and its button counts it', async ({ pa
   await expect(page.locator('.dock-fold')).toHaveAttribute('data-on', '1');
 });
 
+test('the sun lights the map at the hour it is, its card folded to one line that says the hour', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 10, 30));
+  await page.goto('/');
+  await expect(page.locator('#sun-card')).toBeVisible();
+  await expect(page.locator('#sun-card')).toHaveJSProperty('open', false);
+  await expect(page.locator('#sun-sum')).toHaveText('10:30 · maintenant');
+  await page.locator('#sun-card > summary').tap();
+  await page.locator('#sun-slider').fill('480');
+  await expect(page.locator('#sun-time')).toHaveText('08:00');
+  await expect(page.locator('#sun-now')).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#sun-now').tap();
+  await expect(page.locator('#sun-time')).toHaveText('10:30');
+});
+
 test('Parapente, a tool of its own, opens its card and the take-offs, and its button turns it off', async ({
   page,
 }) => {

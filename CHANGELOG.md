@@ -9,6 +9,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The map is lit by the sun of the hour it is**: from the first look, each face is in sun or shade and the ridges
+  cast their shadows as they do now, and the light moves on with the clock. The Soleil card stays at the top of the
+  map, folded to one line that says the hour on a phone: its slider picks another hour, Maintenant comes back to the
+  clock. Relief › Soleil turns it off. A fly-over still lights the line from its own hour of passage.
 - **The confidence reading picks the best day**: a route's reading now scores today and the four days after, one
   bar per day, stars the best one and says why in one sentence ("Meilleur jour : dimanche. La neige de jeudi aura
   une journée calme pour se tasser…"), or says that no day is favorable. It reads more of the forecast at the top:
