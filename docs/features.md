@@ -64,6 +64,14 @@
 - **Avalanche** (Slope in the Relief tool, in winter): today's danger level of every warning region in Europe, tinted on the map,
   and the bulletin of the region in the middle of the map on a card: levels by altitude and time of day,
   the avalanche problems, until when it holds, who wrote it and a link to the full text.
+  **Past avalanches**, a switch on that card (`web/src/past-avalanches.ts`): the avalanches the warning services
+  recorded, a dot where each started, black when someone died, red when people were caught, grey when nobody was
+  or it is not known. A tap gives the date, the place, the altitude and aspect of the start, the people caught and
+  killed, and who recorded it, linked. The card sums up the area in view: how many, the years, a rose of the aspects
+  they started from, and the faces and the 400 m of altitude where most started. Switzerland since 1970/71 (the
+  SLF's accidents, `sync avalanches`, read monthly) and Tyrol and Carinthia since October 2026 (avalanche.report,
+  daily). A snow route's page says when avalanches started within 150 m of its line, with their years. History is
+  not a forecast, and every place that shows it says so.
 - **Open an itinerary**: photos, grade, ascent, top altitude, aspect, the full route description, the
   latest outings on that route with their conditions, the line on the 3D map and its elevation profile
   coloured by the slope of the terrain under it. **Drive** takes your position, finds the road to the

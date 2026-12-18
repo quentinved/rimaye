@@ -132,6 +132,7 @@ pub async fn serve(
         .route("/api/hiking-profile", get(brouter::hiking_profile))
         .route("/api/avalanche/ratings", get(avalanche::ratings))
         .route("/api/avalanche/bulletin", get(avalanche::bulletin))
+        .route("/api/avalanches", get(avalanches))
         .route("/api/doc/{source}/{kind}/{id}", get(doc))
         .route("/api/doc/{source}/{kind}/{id}/line.gpx", get(line_gpx))
         .route("/api/watch/lines", get(watch_lines))
@@ -651,6 +652,12 @@ async fn review(State(app): State<App>) -> Result<Json<Value>, ApiError> {
 async fn stays(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(store::stays(&app.pool, b).await?))
+}
+
+/// The avalanches the warning services recorded in view, at the point each started from.
+async fn avalanches(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::avalanches(&app.pool, b).await?))
 }
 
 /// The hike & fly walks in view: each one's line up to its take-off, or the take-off alone.
