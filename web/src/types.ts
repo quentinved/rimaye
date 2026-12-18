@@ -1,6 +1,7 @@
 // What the server sends (server/src/api.rs builds these in SQL): the shapes every view reads.
 import type { Aspect, LngLat } from './geo.ts';
 import type { Periods } from './nights.ts';
+import type { Resort } from './runs.ts';
 
 /** The panel on screen: a tab (explore, plan, saved, fly) or a page opened from one. */
 export type View = 'explore' | 'search' | 'detail' | 'place' | 'ideas' | 'plan' | 'saved' | 'fly' | 'hikefly';
@@ -333,6 +334,8 @@ export interface PlaceDetail extends Place {
   twin?: { name: string; url: string; facts: CragFacts } | null;
   /** A crag's: the crags within 15 km, the nearest first (`crags_near` in store.rs). */
   crags_near?: NearCrag[] | null;
+  /** A ski resort's runs, lifts and heights (`resort` in openskimap.rs). */
+  resort?: Resort | null;
 }
 
 /** A crag near another: how far, how many routes and how hard, and its styles. */

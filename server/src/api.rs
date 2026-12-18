@@ -5,8 +5,8 @@ use crate::geo::{Bbox, Point};
 use crate::page;
 use crate::store::{Kind, Line};
 use crate::{
-    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, store, trips, trust, webcams,
-    wish,
+    assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, snow_stations, store, trips,
+    trust, vogis, webcams, wish,
 };
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
@@ -124,6 +124,7 @@ pub async fn serve(
         .route("/api/trips", get(trip_parts))
         .route("/api/review/climbingaway", get(review))
         .route("/api/stays", get(stays))
+        .route("/api/resorts", get(resorts))
         .route("/api/hikefly", get(hikefly_map))
         .route("/api/hikefly/{source}/{id}", get(hikefly))
         .route("/api/area", get(area))
@@ -132,6 +133,8 @@ pub async fn serve(
         .route("/api/hiking-profile", get(brouter::hiking_profile))
         .route("/api/avalanche/ratings", get(avalanche::ratings))
         .route("/api/avalanche/bulletin", get(avalanche::bulletin))
+        .route("/api/avalanches", get(avalanches))
+        .route("/api/wildlife/vorarlberg", get(vogis::zones))
         .route("/api/doc/{source}/{kind}/{id}", get(doc))
         .route("/api/doc/{source}/{kind}/{id}/line.gpx", get(line_gpx))
         .route("/api/watch/lines", get(watch_lines))
@@ -140,6 +143,7 @@ pub async fn serve(
         .route("/api/covers", get(covers))
         .route("/api/latest", get(latest))
         .route("/api/webcams", get(webcams_in_view))
+        .route("/api/snow/stations", get(snow_stations_in_view))
         .route("/api/feedback", post(feedback).layer(DefaultBodyLimit::max(64 * 1024)))
         // A GPS track of a long day: some 20,000 points.
         .route("/api/lines", post(propose_line).layer(DefaultBodyLimit::max(1024 * 1024)))
@@ -651,6 +655,18 @@ async fn review(State(app): State<App>) -> Result<Json<Value>, ApiError> {
 async fn stays(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(store::stays(&app.pool, b).await?))
+}
+
+/// The avalanches the warning services recorded in view, at the point each started from.
+async fn avalanches(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::avalanches(&app.pool, b).await?))
+}
+
+/// The ski resorts in view (OpenSkiMap's), the most runs first.
+async fn resorts(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::resorts(&app.pool, b).await?))
 }
 
 /// The hike & fly walks in view: each one's line up to its take-off, or the take-off alone.
@@ -1425,6 +1441,12 @@ async fn photos(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json
 async fn webcams_in_view(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(webcams::in_box(b, app.windy.as_deref()).await))
+}
+
+/// The snow depth measured at the stations in the box (snow_stations.rs).
+async fn snow_stations_in_view(Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(snow_stations::in_box(b).await))
 }
 
 #[derive(Deserialize)]
