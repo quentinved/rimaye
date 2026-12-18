@@ -7,6 +7,11 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Fixed
+
+- France's national parks, reserves and biotope orders show again under Layers › Espaces protégés et zones de
+  faune: the Géoplateforme had renamed its national parks layer, and the whole French overlay stayed empty.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added

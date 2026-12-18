@@ -797,7 +797,7 @@ function style(): StyleSpecification {
       // (FOEN, free with credit).
       'protected-france': wms(
         'https://data.geopf.fr/wms-v/ows?',
-        'Patrinat_PN_France,Patrinat_RNN_France,Patrinat_RNR_France,Patrinat_APB_France,Patrinat_RNCFS_France',
+        'Patrinat_PN2_France,Patrinat_RNN_France,Patrinat_RNR_France,Patrinat_APB_France,Patrinat_RNCFS_France',
         'Espaces protégés <a href="https://inpn.mnhn.fr">INPN</a>',
         { bounds: FRANCE, minzoom: 7 },
       ),
