@@ -68,7 +68,7 @@ import {
   writeStored,
 } from './ui.ts';
 import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature, Marker } from 'maplibre-gl';
-import { shareable } from './sites/phone.ts';
+import { followInApp, shareable } from './sites/phone.ts';
 import { createPrint } from './print.ts';
 import type { ProjectLine } from './project.ts';
 
@@ -148,6 +148,9 @@ export interface Planner {
   /** The `plan` parameter of a shared link. */
   openShared(param: string, title?: string | null): void;
   exportGpx(parts: readonly (readonly Coord[])[], title: string): Promise<void>;
+  /** Hands the line to the iPhone app's Record tab, ready to start; nothing outside the app. `ref` as in
+   *  `followInApp`. */
+  goThere(parts: readonly (readonly Coord[])[], title: string, ref: string): Promise<void>;
   /** A map of the line at 1:25 000 or 1:50 000 on A4, to print. */
   print(parts: readonly (readonly Coord[])[], title: string, activity?: string): void;
   renderSaved(): void;
@@ -1099,15 +1102,25 @@ export function createPlanner(
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function exportGpx(p: readonly (readonly Coord[])[], title: string): Promise<void> {
-    if (!p.length) return toast('Trace d’abord un itinéraire.');
+  // The line with the terrain's altitudes, which the app's remaining climb and profile are read from.
+  async function gpxOf(p: readonly (readonly Coord[])[], title: string): Promise<string> {
     const withEle = await Promise.all(
       p.map(async (part) => {
         const t = await terrainAt(part);
         return part.map((c, i): Coord => [c[0], c[1], t[i]!.e]);
       }),
     );
-    download(`${title.replace(/[^\p{L}\p{N}-]+/gu, '_')}.gpx`, toGPX(title, withEle));
+    return toGPX(title, withEle);
+  }
+
+  async function exportGpx(p: readonly (readonly Coord[])[], title: string): Promise<void> {
+    if (!p.length) return toast('Trace d’abord un itinéraire.');
+    download(`${title.replace(/[^\p{L}\p{N}-]+/gu, '_')}.gpx`, await gpxOf(p, title));
+  }
+
+  async function goThere(p: readonly (readonly Coord[])[], title: string, ref: string): Promise<void> {
+    if (!p.length) return toast('Trace d’abord un itinéraire.');
+    followInApp?.(await gpxOf(p, title), title, ref);
   }
 
   // ---- A link that carries the line: opens in anyone's browser, no account ----
@@ -1139,6 +1152,14 @@ export function createPlanner(
     '<button type="button" id="print-plan" class="pill">Imprimer une carte</button>',
   );
   $('#print-plan').addEventListener('click', () => print(parts(), routeName(), prefs.discipline));
+  // In the iPhone app, the line drawn goes to the Record tab, ready to start.
+  if (followInApp) {
+    $('#save').insertAdjacentHTML(
+      'beforebegin',
+      `<button type="button" id="go-plan" class="pill primary go-line">${ICON.go}Y aller</button>`,
+    );
+    $('#go-plan').addEventListener('click', () => goThere(parts(), routeName(), 'line'));
+  }
   $('#import-button').addEventListener('click', () => $('#import').click());
   $('#import').addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement;
@@ -1264,6 +1285,7 @@ export function createPlanner(
     load,
     openShared,
     exportGpx,
+    goThere,
     print,
     renderSaved,
   };

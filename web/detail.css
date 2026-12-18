@@ -57,6 +57,11 @@
 .month-bars span { font-size: 11px; color: var(--ink-3); }
 .months p { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
 
+/* Y aller: in the iPhone app, the line to its Record tab, ready to start (sites/phone.ts). */
+.go-line { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; font-size: 16px; }
+.go-line svg { width: 18px; height: 18px; }
+.detail .go-line { width: 100%; margin: 12px 0 0; }
+
 /* Ski the line (ski.ts): under the actions, on ski lines only. */
 .detail .ski-the-line { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0 0 8px; min-height: 42px; }
 .detail .ski-the-line svg { width: 18px; height: 18px; }

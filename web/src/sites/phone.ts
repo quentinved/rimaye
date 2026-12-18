@@ -20,13 +20,21 @@ export function viaApp(url: string): string {
   return KEPT.has(new URL(url).host) ? `${APP}/net/${url.slice('https://'.length)}` : url;
 }
 
-// The app's Offline sheet (ios/Versant/MapScreen.swift); an app build from before it has no such handler.
-type Handler = { postMessage(message: string): void };
-const offlineSheet = (globalThis as { webkit?: { messageHandlers?: { offline?: Handler } } }).webkit?.messageHandlers
-  ?.offline;
+// The app's handlers (ios/Versant/MapScreen.swift); an app build from before one has no such handler.
+type Handler = { postMessage(message: unknown): void };
+const handlers = (globalThis as { webkit?: { messageHandlers?: { offline?: Handler; follow?: Handler } } }).webkit
+  ?.messageHandlers;
+const offlineSheet = handlers?.offline;
+const follow = handlers?.follow;
 
 /** Opens the app's Offline sheet, to keep the area the map shows for the days without network; null outside it. */
 export const keepOffline: (() => void) | null = offlineSheet ? () => offlineSheet.postMessage('open') : null;
+
+/** Hands a line, as GPX, to the app's Record tab, ready to start; null outside the app. `ref` is the itinerary's
+ * "source/kind/id", or "line" for one drawn with Plan. */
+export const followInApp: ((gpx: string, title: string, ref: string) => void) | null = follow
+  ? (gpx, title, ref) => follow.postMessage({ gpx, title, ref })
+  : null;
 
 /** An address of this page as anyone can open it; inside the app the page's own is versant://map/... */
 export const shareable = (href: string = location.href): string =>

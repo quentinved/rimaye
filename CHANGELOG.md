@@ -7,6 +7,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Y aller**: in the iPhone app, a line's page and Plan have a button that puts the line on the Record tab, ready
+  to start. Start then brings the map down to you, tilted and turned the way the line goes, as a navigation app
+  does, under a banner that says which way to go, what is left and when you would be there, or on the way to the
+  line where it is.
+
 ### Changed
 
 - **The map is lit by the sun of the hour it is**: from the first look, each face is in sun or shade and the ridges

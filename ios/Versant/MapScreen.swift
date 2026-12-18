@@ -114,6 +114,14 @@ final class WebMapModel {
     }
     #endif
 
+    /// The page's "Y aller": the line it sends, as GPX, is followed at once.
+    fileprivate func received(line message: Any) {
+        guard let message = message as? [String: Any], let gpx = message["gpx"] as? String,
+              let doc = try? GPX.parse(Data(gpx.utf8)), doc.segments.contains(where: { $0.count > 1 }) else { return noLine = true }
+        let title = (message["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? doc.name ?? String(localized: "Shared itinerary")
+        onLine?(Guide(ref: message["ref"] as? String ?? openDoc ?? "line", title: title, line: doc.segments))
+    }
+
     fileprivate func downloaded(_ url: URL) {
         let asked = wanted != nil
         wanted = nil
@@ -261,6 +269,8 @@ private struct WebMap: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "haptic")
         // The page's Offline tool (web/src/sites/phone.ts) opens the sheet that keeps the area for the days without network.
         config.userContentController.add(context.coordinator, name: "offline")
+        // The page's "Y aller" (web/src/sites/phone.ts) hands its line to the Record tab, ready to start.
+        config.userContentController.add(context.coordinator, name: "follow")
         #if DEBUG
         // The page's errors in the app's log: `log show --predicate 'subsystem == "com.quentinvedrenne.versant"'`.
         config.userContentController.addUserScript(WKUserScript(source: """
@@ -321,6 +331,7 @@ private struct WebMap: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "offline" { return model.keepingOffline = true }
+            if message.name == "follow" { return model.received(line: message.body) }
             guard message.name == "haptic" else {
                 return Logger(subsystem: "com.quentinvedrenne.versant", category: "page")
                     .notice("\(String(describing: message.body), privacy: .public)")
