@@ -87,6 +87,8 @@ struct RecordMap: UIViewRepresentable {
         /// The distance and tilt of a recording's camera, kept until a finger changes them: the next fixes come while
         /// the camera is still on its way down, and would stop it there.
         private var held: (distance: Double, pitch: Double)?
+        /// The way down, waiting for the screen around the map to settle.
+        private var descent: Task<Void, Never>?
         private let flag = MKPointAnnotation()
         /// Where the line begins: with the flag at its end, it says which way the line goes.
         private let start = MKPointAnnotation()
@@ -99,6 +101,7 @@ struct RecordMap: UIViewRepresentable {
             if map.layoutMargins != parent.covered {
                 map.layoutMargins = parent.covered
                 fix = nil // placed again, in the new middle
+                if descent != nil { descend(on: map) }
             }
             if !parent.following { showingGuide = false }
             if style != parent.style { apply(parent.style, to: map) }
@@ -128,18 +131,33 @@ struct RecordMap: UIViewRepresentable {
             if navigating != parent.navigating, parent.fix != nil {
                 navigating = parent.navigating
                 held = nil
+                descent?.cancel()
+                descent = nil
                 if navigating {
                     showingGuide = false
-                    // No steeper: MapKit lifts a camera that would sit in the slope behind the walker, and the view
-                    // slides away from them. At 45° only a slope steeper than 45° behind does that.
+                    // Further and flatter than a car's: in steep ground MapKit's 3D terrain draws the position below
+                    // where the camera aims (at the foot of the Emosson dam, 170 points at 45°; from 900 m at 60°
+                    // it fell out of sight under the panel).
                     held = style == .relief ? (Self.reliefDistance, 0) : (1400, 45)
-                    follow(on: map, animated: true)
+                    descend(on: map)
                     return remember()
                 }
             }
             let moved = fix != parent.fix, turned = wasHeadingUp != parent.headingUp
-            if parent.following, !showingGuide, moved || turned || !wasFollowing { follow(on: map, animated: framed) }
+            if parent.following, !showingGuide, descent == nil, moved || turned || !wasFollowing { follow(on: map, animated: framed) }
             remember()
+        }
+
+        /// Comes down once the panel has folded and the banner is up: a flight that is aimed again while the margins
+        /// change, the camera still far up, lands away from the position.
+        private func descend(on map: MKMapView) {
+            descent?.cancel()
+            descent = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                descent = nil
+                if parent.following { follow(on: map, animated: true) }
+            }
         }
 
         private func remember() {
