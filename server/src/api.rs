@@ -1023,7 +1023,7 @@ struct TrustQuery {
     ask: bool,
 }
 
-/// The confidence reading of an itinerary for today and the two days after (`trust.rs`), with what it was
+/// The confidence reading of an itinerary for today and the days after (`trust.rs`), with what it was
 /// read from; `null` when none is kept and none is asked for. One reading answers every visitor for six hours.
 // shortcut: two visitors asking at the same second for the same itinerary both pay; share the call when the
 // logs show it happening.
@@ -1058,7 +1058,7 @@ async fn trust(
     };
     let answer = ask_model(&app, code, "trust", &ask, &trust::schema()).await?;
     let Some(mut reading) = trust::checked(&answer, today) else {
-        error!(%answer, "a reading without its three days");
+        error!(%answer, "a reading without all its days");
         return Err(no_model());
     };
     reading["read_from"] = trust::sources(&dossier);
@@ -1087,7 +1087,7 @@ async fn dossier(
         }
     };
     let (weather, bulletins) =
-        tokio::join!(open_meteo::forecast(lat, lon, doc["elevation_max"].as_i64()), bulletins);
+        tokio::join!(open_meteo::forecast(lat, lon, doc["elevation_max"].as_i64(), trust::DAYS), bulletins);
     let weather = logged(weather, "forecast for a reading").unwrap_or_default();
     // An outing is its own latest report.
     let outings = match kind {
