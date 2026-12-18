@@ -54,6 +54,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   on the map. Each click adds the next point, the line follows the paths between them, and the itinerary comes
   with its distance, its gain, its time, its profile and the figures of each leg, to save, share or export as
   GPX. It was only at the foot of Préparer before, out of sight once a list of lines was there.
+- **The map alone**: on a computer, the tab on the side panel's edge slides the panel away and gives the whole
+  window to the map; the same tab, at the window's edge, brings it back. A page opened from the map brings it back
+  too, and so does the / key, to search.
 
 ### Changed
 
