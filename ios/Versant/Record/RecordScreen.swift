@@ -142,23 +142,65 @@ struct RecordScreen: View {
                     Text("The line is \(Format.distance(progress.offRoute)) away")
                 } else if off {
                     Text("Off the line · \(Format.distance(progress.offRoute))")
-                } else if let climb = progress.remainingAscent, climb >= 10 {
-                    Text("\(Format.km(progress.remaining)) km left · \(Format.metres(climb)) m to climb")
                 } else {
-                    Text("\(Format.km(progress.remaining)) km left")
+                    VStack(alignment: .leading, spacing: 1) {
+                        if let climb = progress.remainingAscent, climb >= 10 {
+                            Text("\(Format.km(progress.remaining)) km left · \(Format.metres(climb)) m to climb")
+                        } else {
+                            Text("\(Format.km(progress.remaining)) km left")
+                        }
+                        arrival(progress)?.font(.caption.weight(.semibold)).opacity(0.8)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 if off { TowardLine(bearing: progress.toward) }
             }
             .font(.subheadline.weight(.bold))
             .padding(.horizontal, 14)
-            .frame(height: 38)
+            .padding(.vertical, 6)
+            .frame(minHeight: 38)
             .background(off && recorder.phase != .idle ? AnyShapeStyle(Color.red) : AnyShapeStyle(Theme.background.opacity(0.85)),
                         in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.hairline))
             .foregroundStyle(off && recorder.phase == .idle ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white))
             .animation(.snappy, value: off)
             .accessibilityElement(children: .combine)
+            .padding(.horizontal, 14)
         }
+    }
+
+    /// How long the rest of the line takes and when that ends, and which pace says so: a reading aid, not a promise.
+    private func arrival(_ progress: RouteProgress) -> Text? {
+        let pace = Pace(recorder.stats)
+        let left = timeLeft(distance: progress.remaining, ascent: progress.remainingAscent, pace: pace)
+        guard left >= 60 else { return nil }
+        let time = Format.hours(left), there = (Date.now + left).formatted(date: .omitted, time: .shortened)
+        return pace == nil ? Text("\(time) at a standard pace · there around \(there)")
+            : Text("\(time) at your pace · there around \(there)")
+    }
+
+    /// The share sheet with a message for someone at home: the line, when to expect the walker back, when to call
+    /// for help. Written again every minute, so the hours in it are those of the minute it is sent.
+    private func tellSomeone(_ guide: Guide, @ViewBuilder label: () -> some View) -> some View {
+        let label = label()
+        return TimelineView(.everyMinute) { context in
+            ShareLink(item: notice(guide, at: context.date)) { label }
+        }
+    }
+
+    private func notice(_ guide: Guide, at now: Date) -> String {
+        let departure = recorder.stats.start ?? now
+        var back = departure + timeLeft(distance: recorder.guideLength ?? 0, ascent: recorder.guideAscent, pace: nil)
+        if recorder.phase != .idle, let progress = recorder.progress {
+            back = now + timeLeft(distance: progress.remaining, ascent: progress.remainingAscent, pace: Pace(recorder.stats))
+        }
+        // An itinerary of the catalogue has its page; a file or a drawn line has none.
+        var page = guide.ref == "line" ? nil : URLComponents(url: app.options.web, resolvingAgainstBaseURL: false)
+        page?.queryItems = [URLQueryItem(name: "doc", value: guide.ref)]
+        return outingMessage(title: guide.title, distance: "\(Format.km(recorder.guideLength ?? 0)) km",
+                             ascent: recorder.guideAscent.flatMap { $0 >= 10 ? "\(Format.metres($0)) m" : nil },
+                             departure: departure, back: back, link: page?.url,
+                             french: Bundle.main.preferredLocalizations.first == "fr") { $0.formatted(date: .omitted, time: .shortened) }
     }
 
     // MARK: Panel
@@ -219,6 +261,7 @@ struct RecordScreen: View {
                         .foregroundStyle(.secondary)
                 }
                 .card(padding: 12)
+                tellSomeone(guide) { chip("person.wave.2.fill", Text("Tell someone")) }.foregroundStyle(.primary)
             } else {
                 HStack(spacing: 8) {
                     // The itinerary open on the Map tab, or the line drawn there with Plan.
@@ -338,6 +381,17 @@ struct RecordScreen: View {
                     bigButton("Finish", "flag.checkered", filled: true) { saving = true }
                 } else {
                     bigButton("Pause", "pause.fill", filled: false) { recorder.pause() }
+                    if let guide = recorder.guide {
+                        tellSomeone(guide) {
+                            Image(systemName: "person.wave.2.fill")
+                                .font(.headline)
+                                .frame(width: 54, height: 54)
+                                .background(Theme.card, in: Circle())
+                                .overlay(Circle().strokeBorder(Theme.hairline))
+                        }
+                        .foregroundStyle(.white)
+                        .accessibilityLabel("Tell someone")
+                    }
                 }
             }
         } else {

@@ -11,6 +11,26 @@
         }
       }
     },
+    "%@ at a standard pace · there around %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ à un rythme standard · arrivée vers %@"
+          }
+        }
+      }
+    },
+    "%@ at your pace · there around %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ à ton rythme · arrivée vers %@"
+          }
+        }
+      }
+    },
     "%@ km" : {
       "localizations" : {
         "fr" : {
@@ -1377,6 +1397,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sommets, cols et refuges : Camptocamp, CC BY-SA"
+          }
+        }
+      }
+    },
+    "Tell someone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prévenir quelqu’un"
           }
         }
       }

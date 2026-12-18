@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-18
+
 ### Added
 
 - **For you**: a route's page asks your level on its kind of ground once, then says whether the route is within
@@ -25,6 +27,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   parks, the regional parks of Provence-Alpes-Côte d'Azur and the Alpes-de-Haute-Provence. Each has its line, its
   figures and the park's own difficulty word; the description and photos stay on the park's page, one button away.
   Only the routes each park lists in its open file (Licence Ouverte 2.0) are taken.
+- **When you would arrive**, in the iPhone app: while you follow a line, Record says how long is left and the hour
+  you would be there, from your own pace once it has seen fifteen minutes of it. "Prévenir quelqu'un" shares a
+  ready message: where you go, when you leave, when you should be back and when to call 112.
 
 ## [0.6.0] - 2026-12-17
 
