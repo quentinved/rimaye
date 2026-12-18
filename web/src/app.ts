@@ -38,6 +38,7 @@ import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
 import { createHuts } from './huts.ts';
+import { createWildlifeZones } from './wildlife-zones.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
@@ -269,6 +270,7 @@ const places = createPlaces(map, {
 const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
+createWildlifeZones(map);
 createFeedback();
 createAssistant(map, { card });
 // Before the Beta and review sheets, which take ?roadmap and ?review off the address: a link to them is not a

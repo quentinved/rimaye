@@ -106,9 +106,15 @@
   100 m or more apart and the end, with each leg's climb, drop and time, the time gone and the clock hour, from
   a departure time and a pace you set (fast, standard, slow group). Under it, the lines a leader fills by hand:
   turn-around time, who is told, the party, plan B.
-- **Wildlife on the line** (`web/src/wildlife.ts`): when a line in France crosses a reserve or an area where a
-  species is sensitive (black grouse in winter, bearded vulture nests), its page names the area, the months it
-  counts and what the body in charge asks, from Biodiv'sports. Nothing shows when the line crosses none.
+- **Wildlife on the line** (`web/src/wildlife.ts`): when a line crosses a reserve, a wildlife rest zone or an area
+  where a species is sensitive (black grouse in winter, bearded vulture nests), its page names the zone, when it
+  counts, whether it is the law or a request, and what is asked: from Biodiv'sports in France, the FOEN in
+  Switzerland, Land Tirol, Land Vorarlberg and Miljødirektoratet in Norway. Nothing shows when the line crosses none.
+- **Wildlife zones on the map** (`web/src/wildlife-zones.ts`, Layers › Espaces protégés et zones de faune): the
+  zones where the law or the people who look after the animals ask you to keep away, in Switzerland, France, Tyrol,
+  Vorarlberg, Sweden and Norway. Switzerland and Sweden draw their own; the others are drawn from zoom 9 in the same
+  colours, salmon for the law, yellow for a request. A tap on a zone says who asks, when it counts and what is
+  asked. Its card says what the colours mean, with France's parks and reserves (INPN) beside them.
 - **Winter**: the sharp aerial photos with snow laid where a real satellite pass saw it (Copernicus
   Sentinel-2). Its short-wave infrared tells snow from cloud and bare ground, so valleys without snow stay
   green and a cloud is never drawn as snow; the laser terrain keeps cliffs bare, and where cloud hid the

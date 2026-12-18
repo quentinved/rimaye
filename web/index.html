@@ -379,7 +379,7 @@
 
       <h4>Sur la carte</h4>
       <label class="row-toggle" title="Le cadastre des avalanches de Bavière et les zones d’avalanche de Catalogne&nbsp;: là où des avalanches sont déjà descendues, pas là où il y en aura"><span>Couloirs d’avalanche connus</span><input type="checkbox" class="switch" data-overlay="avalanche-paths"></label>
-      <label class="row-toggle" title="France&nbsp;: parcs nationaux, réserves naturelles, arrêtés de biotope, réserves de faune. Suisse&nbsp;: zones de tranquillité de la faune, districts francs, le parc national"><span>Espaces protégés et zones de faune</span><input type="checkbox" class="switch" data-overlay="protected"></label>
+      <label class="row-toggle" title="Les zones où la loi ou les gestionnaires demandent de laisser la faune tranquille, en Suisse, en France, au Tyrol, au Vorarlberg, en Suède et en Norvège, et en France les parcs nationaux, les réserves naturelles et les arrêtés de biotope"><span>Espaces protégés et zones de faune</span><input type="checkbox" class="switch" data-overlay="protected"></label>
       <label class="row-toggle" title="France et Suisse, à titre indicatif&nbsp;: vérifie la carte officielle avant de voler"><span>Restrictions pour les drones</span><input type="checkbox" class="switch" data-overlay="drones"></label>
       <p class="footnote">Le relief (soleil, pente, terrain), les photos, les lignes et les sentiers, les refuges et le parapente sont les boutons au bord de la carte.</p>
       <button type="button" class="icon-btn popover-close" data-close aria-label="Fermer"><span data-icon="close"></span></button>
@@ -457,6 +457,12 @@
           <button type="button" class="hut-clear" data-hut="clear" aria-label="Désélectionner ce refuge" title="Désélectionner ce refuge"><span data-icon="close"></span></button>
         </div>
         <p class="hut-note" hidden></p>
+      </details>
+      <!-- With Layers › Espaces protégés et zones de faune: what the colours say (wildlife-zones.ts). -->
+      <details id="zones-card" class="legend-card glass" open hidden>
+        <summary><span data-icon="shield"></span>Zones de faune</summary>
+        <p class="legend-lead">En Suisse, en France, au Tyrol, au Vorarlberg, en Suède et en Norvège.</p>
+        <div class="legend" id="zones-legend"></div>
       </details>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
