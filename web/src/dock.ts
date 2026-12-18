@@ -4,6 +4,7 @@ import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
 import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { filming } from './story.ts';
 import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
@@ -297,7 +298,7 @@ export function createDock(
   }
   function syncSlope(): void {
     const shading = avalanche.on && !avalanche.bySlope;
-    setVisible(map, ['slope'], slopeOn || shading);
+    setVisible(map, ['slope'], (slopeOn || shading) && !filming());
     $('#slope-card').hidden = !slopeOn && !(shading && map.getZoom() >= 10);
   }
   map.on('zoomend', syncSlope);

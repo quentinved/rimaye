@@ -44,6 +44,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   each place painted from its clearest satellite pass of those six weeks. A cloud no longer leaves a hole filled by
   guesswork, and under a sun higher than January's fewer north faces are lost in deep shade. Le plus récent still
   shows the snow as it is now, pass by pass.
+- **A fly-over as a story**: the fly-over's video is now vertical, 1080 × 1920 as an Instagram story, 15 seconds
+  whatever the line, with its name, its climb, its length and its grade written in and the credits of what it
+  shows under them. The map takes the story's shape on screen while it films, and shows only that line, so you see
+  what you will get. **Photo story** frames the whole line in 3D in the same shape, a much lighter file, lit at the
+  hour the sun stands highest on the way and seen with the sun behind. On a phone, Partager opens the share sheet,
+  Instagram among its apps; a computer saves the file; in the iPhone app, the app's own share sheet takes it.
 
 ### Fixed
 

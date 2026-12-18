@@ -19,6 +19,7 @@ import { forecast } from './safety.ts';
 import type { Hour } from './safety.ts';
 import { createMeteo } from './meteo.ts';
 import { ago } from './webcams.ts';
+import { filming } from './story.ts';
 
 // ---- Fresh snow: the rules ----
 
@@ -343,7 +344,7 @@ export function createSnow(map: MapLibreMap, { onToggle }: { onToggle: () => voi
     }
     map.getSource<VectorTileSource>('freezing')?.setTiles([`iso://{z}/{x}/{y}/${band.now}`]);
     map.setLayoutProperty('freezing-label', 'text-field', `0 °C · ${fmtM(band.now)}`);
-    show(LAYERS.zero, true);
+    show(LAYERS.zero, !filming());
     note(
       'zero',
       `Vers ${fmtM(band.now)} au centre de la carte en ce moment, entre ${fmtM(band.low)} et ${fmtM(band.high)} dans les 24\u00a0h. Au-dessus, il gèle d’après le modèle.`,

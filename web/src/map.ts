@@ -18,6 +18,7 @@ import type {
   LayerSpecification,
   Map as MapLibreMap,
   PointLike,
+  Popup,
   RasterDEMSourceSpecification,
   RasterTileSource,
   RasterSourceSpecification,
@@ -935,17 +936,7 @@ function style(): StyleSpecification {
         layout: hidden,
         paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0 },
       },
-      // ---- Overlays: known avalanche paths, protected areas, drone zones ----
-      ...Object.values(OVERLAYS)
-        .flat()
-        .map((id) => ({
-          id,
-          type: 'raster' as const,
-          source: id,
-          layout: hidden,
-          paint: { 'raster-opacity': id.startsWith('protected') ? 0.45 : 0.8 },
-        })),
-      // Neige & météo: the fresh snow and the snow cover over the ground, under the lines and the names.
+      // Neige & météo: the fresh snow and the snow cover over the ground, under the overlays, the lines and the names.
       {
         id: 'fresh-snow',
         type: 'raster',
@@ -961,6 +952,26 @@ function style(): StyleSpecification {
         layout: hidden,
         paint: { 'raster-opacity': 0.6, 'raster-hue-rotate': 180 },
       },
+      // ---- Overlays: known avalanche paths, protected areas, drone zones ----
+      ...Object.values(OVERLAYS)
+        .flat()
+        .map((id) => ({
+          id,
+          type: 'raster' as const,
+          source: id,
+          layout: hidden,
+          paint: { 'raster-opacity': id.startsWith('protected') ? 0.45 : 0.8 },
+        })),
+      // The wildlife zones the app draws, in Switzerland's colours, so they read as the Swiss ones beside them.
+      {
+        id: 'zones-fill',
+        type: 'fill',
+        source: 'zones',
+        layout: hidden,
+        paint: { 'fill-color': zoneColor, 'fill-opacity': 0.45 },
+      },
+      { id: 'zones-line', type: 'line', source: 'zones', layout: hidden, paint: { 'line-color': zoneColor } },
+      // Neige & météo's 0 °C line, over the areas and zones, under the paths and the names.
       {
         id: 'freezing-line',
         type: 'line',
@@ -990,15 +1001,6 @@ function style(): StyleSpecification {
         },
         paint: { 'text-color': '#e0f2fe', 'text-halo-color': 'rgba(8, 47, 73, 0.9)', 'text-halo-width': 1.6 },
       },
-      // The wildlife zones the app draws, in Switzerland's colours, so they read as the Swiss ones beside them.
-      {
-        id: 'zones-fill',
-        type: 'fill',
-        source: 'zones',
-        layout: hidden,
-        paint: { 'fill-color': zoneColor, 'fill-opacity': 0.45 },
-      },
-      { id: 'zones-line', type: 'line', source: 'zones', layout: hidden, paint: { 'line-color': zoneColor } },
       // Every OpenStreetMap path and track, from the label tiles already loaded: the ways Plan's Trails mode
       // follows, and many more than Plan IGN draws in France or the waymarked networks above.
       {
@@ -1970,4 +1972,13 @@ export function createMap(
 
 export function setVisible(map: MapLibreMap, ids: readonly string[], on: boolean): void {
   for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+}
+
+let lastTip: Popup | null = null;
+/** A tap's card as the only one on the map: two tools that answer the same tap (the danger on a slope, the wildlife
+ *  zone it lies in) would otherwise stack their cards. Call it before `addTo`. */
+export function soleTip(tip: Popup): Popup {
+  if (lastTip !== tip) lastTip?.remove();
+  lastTip = tip;
+  return tip;
 }

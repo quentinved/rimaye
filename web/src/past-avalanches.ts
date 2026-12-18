@@ -8,6 +8,7 @@ import { ASPECTS, aspectLabel, flatViewBox } from './geo.ts';
 import type { Coord } from './geo.ts';
 import type { Family } from './safety.ts';
 import { api } from './sites/versant.ts';
+import { filming } from './story.ts';
 
 /** An avalanche as /api/avalanches gives it (`avalanches` in store.rs): where it started, how high, facing where,
  *  and the people it caught and killed (null when not known). */
@@ -295,7 +296,7 @@ export function createPastAvalanches(map: MapLibreMap): PastAvalanches {
       map.on('mouseenter', LAYER, () => (map.getCanvas().style.cursor = 'pointer'));
       map.on('mouseleave', LAYER, () => (map.getCanvas().style.cursor = ''));
     } else map.getSource<GeoJSONSource>(SOURCE)?.setData(data);
-    map.setLayoutProperty(LAYER, 'visibility', on() ? 'visible' : 'none');
+    map.setLayoutProperty(LAYER, 'visibility', on() && !filming() ? 'visible' : 'none');
   }
 
   function render(loading = false): void {

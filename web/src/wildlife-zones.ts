@@ -3,7 +3,8 @@
 // A tap on a zone says who asks, its name, when it counts and what is asked. Its card says what the colours mean.
 import type { Map as MapLibreMap, Popup } from 'maplibre-gl';
 import { $, tapBox } from './ui.ts';
-import { EMPTY, geojsonSource, setVisible, ZONE_COLOR } from './map.ts';
+import { EMPTY, geojsonSource, setVisible, soleTip, ZONE_COLOR } from './map.ts';
+import { filming } from './story.ts';
 import { flatViewBox } from './geo.ts';
 import { DRAWN, zoneHtml, zonesAt, zonesIn } from './wildlife.ts';
 import type { Bounds } from './sites/aerial.ts';
@@ -51,7 +52,7 @@ export function createWildlifeZones(map: MapLibreMap): void {
 
   async function refresh(): Promise<void> {
     const on = toggle.checked;
-    setVisible(map, LAYERS, on);
+    setVisible(map, LAYERS, on && !filming());
     card.hidden = !on;
     const near = map.getZoom() >= MIN_ZOOM;
     $('#zones-far').hidden = near;
@@ -97,11 +98,15 @@ export function createWildlifeZones(map: MapLibreMap): void {
     const drawn = map
       .queryRenderedFeatures(e.point, { layers: ['zones-fill'] })
       .flatMap((f) => shown[Number(f.id)] ?? []);
+    // A zone the app draws takes the tap, as a hut's dot does; one found only by asking may come after another card.
+    if (drawn.length) e.preventDefault();
     const here = [...new Set(drawn), ...(await zonesAt(e.lngLat.lng, e.lngLat.lat, AbortSignal.timeout(8000)))];
     if (seq !== tapSeq) return;
     tip?.remove();
     if (!here.length) return;
-    tip = new maplibregl.Popup({ closeButton: false, className: 'map-tip zone-tip', offset: 10, maxWidth: '320px' })
+    tip = soleTip(
+      new maplibregl.Popup({ closeButton: false, className: 'map-tip zone-tip', offset: 10, maxWidth: '320px' }),
+    )
       .setLngLat(e.lngLat)
       .setHTML(
         here

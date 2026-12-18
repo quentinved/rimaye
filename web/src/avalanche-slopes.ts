@@ -10,6 +10,8 @@ import { terrainAt } from './terrain.ts';
 import { badge, bulletinFor, problemName, word } from './avalanche.ts';
 import type { Avalanche, Bulletin } from './avalanche.ts';
 import { dangerOn, LEVEL_RGB, munterLimit, PAINT_FROM } from './slope-danger.ts';
+import { filming } from './story.ts';
+import { soleTip } from './map.ts';
 
 export interface SlopeDanger {
   /** Draws or hides the slopes as the avalanche tool and its switch say. */
@@ -107,7 +109,7 @@ export function createSlopeDanger(map: MapLibreMap, avalanche: Avalanche): Slope
       );
     } else if (url !== tiles) map.getSource<RasterTileSource>(LAYER)?.setTiles([url]);
     tiles = url;
-    map.setLayoutProperty(LAYER, 'visibility', 'visible');
+    if (!filming()) map.setLayoutProperty(LAYER, 'visibility', 'visible');
   }
   map.on('moveend', () => on() && sync()); // noon may have come since
 
@@ -140,7 +142,7 @@ export function createSlopeDanger(map: MapLibreMap, avalanche: Avalanche): Slope
       anchor: side,
       maxWidth: '290px',
     });
-    tip.setLngLat(at).setHTML(html).addTo(map);
+    soleTip(tip).setLngLat(at).setHTML(html).addTo(map);
   }
 
   // Registered once the app's own taps are: a hut, a station, a summit or a line under the finger goes first.

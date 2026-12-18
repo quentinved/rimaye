@@ -87,7 +87,7 @@
   SLF's accidents, `sync avalanches`, read monthly) and Tyrol and Carinthia since October 2026 (avalanche.report,
   daily). A snow route's page says when avalanches started within 150 m of its line, with their years. History is
   not a forecast, and every place that shows it says so.
-  Its card's switch, **the danger on each slope**, paints every slope of 20° and more in the level the bulletin of
+  The avalanche card's other switch, **the danger on each slope**, paints every slope of 20° and more in the level the bulletin of
   its region gives its aspect and height (the bulletin's level where its problems, or the aspects and heights of its
   ratings, place the danger; one less elsewhere, never below 1; morning or afternoon by the clock), hatches those
   steeper than Munter's simplified reduction method allows for that level (45/40/35/30/25° at levels 1 to 5), and
@@ -99,7 +99,10 @@
   coloured by the slope of the terrain under it. **Drive** takes your position, finds the road to the
   car park nearest the start of the line (else the start itself), draws it on the map with the line, says how
   long it takes without traffic, and opens the turn-by-turn in Google Maps or Apple Maps: open an itinerary,
-  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D, **Plan** (edit it), export
+  Drive, Google Maps, three clicks from home to the trailhead. Then **Fly over** it in 3D (its bar has **Vidéo
+  story**, the flight filmed again from the start as a 15-second vertical video, and **Photo story**, the whole line
+  in 3D: both 1080 × 1920 with the name, climb, length, grade and the map's credits drawn in, offered to the phone's
+  share sheet, saved on a computer, `web/src/story.ts`), **Plan** (edit it), export
   **GPX**, **Share** a link (`?doc=c2c/route/123`, with the camera in the `#hash`) or open the source.
   A route with no drawn line (four Camptocamp routes in five, most Skitour topos) gets the GPS track of
   the best outing reported on it (on that route alone, ascent close to the route's, best written, latest),
