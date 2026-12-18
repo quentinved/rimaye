@@ -15,6 +15,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   the faces and the altitudes where most started, on a small rose. A ski route's page says how many started near
   its line, and when. Switzerland since 1970 (the SLF's accidents), Tyrol and Carinthia since October 2026
   (avalanche.report). History is not a forecast: the card says so, the bulletin and the ground decide.
+- **The avalanche danger on each slope**: in winter, Relief › Pente's avalanche card has a switch that paints every
+  slope of 20° and more in the level its massif's bulletin gives its aspect and its height: the bulletin's level
+  where it places the danger, one less elsewhere, the morning's then the afternoon's when it splits the day. Each
+  slope takes the bulletin of the region it lies in, right up to the border. Slopes steeper than Werner Munter's
+  rule of thumb allows for that level (45° at level 1 down to 25° at level 5) are hatched. A tap on a slope shows
+  its face, the danger by aspect at that height on a rose, the problems that sit there, whether the bulletin names
+  that aspect and height, the steepness check, and a button that puts the region's bulletin on the card. A reading
+  aid, said so on its card: the bulletin and the ground decide.
 
 ## [0.9.0] - 2026-12-18
 

@@ -38,6 +38,7 @@ import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
 import { createPastAvalanches } from './past-avalanches.ts';
+import { createSlopeDanger } from './avalanche-slopes.ts';
 import { createHuts } from './huts.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
@@ -271,10 +272,12 @@ const places = createPlaces(map, {
 });
 const avalanche = createAvalanche(map, {
   onToggle: () => {
+    slopeDanger.sync();
     dock.sync();
     past.follow(avalanche.on);
   },
 });
+const slopeDanger = createSlopeDanger(map, avalanche);
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
 createFeedback();
