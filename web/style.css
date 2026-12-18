@@ -72,7 +72,7 @@ svg { width: 100%; height: 100%; display: block; }
   overflow: hidden; overflow: clip;
   background: var(--panel); border: 0; border-right: 0.5px solid var(--hairline);
   box-shadow: 8px 0 32px rgba(0, 0, 0, 0.28);
-  transition: opacity 0.4s, transform 0.4s;
+  transition: opacity 0.4s, transform 0.4s, visibility 0.4s;
 }
 .grabber { display: none; }
 .sheet { display: contents; } /* a box of its own on a phone only (below) */
@@ -91,6 +91,19 @@ body.side-full .sidebar { z-index: 6; right: 0; width: auto; }
 body.side-full .bar-hint { display: none; }
 /* A page over the whole window, up to 1400 px wide: detail.css lays it out in two columns. */
 body.side-full .views { padding-inline: max(16px, calc((100% - 1400px) / 2)); }
+/* Slid off for the map alone (panel.ts): what sits beside the panel moves to the window's edge. The panel keeps its
+   width, and once out of sight it is hidden: no shadow left at the edge, nothing to tab to. */
+body.side-closed > :not(#sidebar) { --side: 0px; }
+body.side-closed .sidebar { transform: translateX(-100%); visibility: hidden; }
+.side-toggle {
+  position: fixed; z-index: 3; top: 50%; left: var(--side); width: 22px; height: 48px; margin-top: -24px; padding: 0;
+  display: grid; place-items: center; border-left: 0; border-radius: 0 10px 10px 0; box-shadow: var(--shadow-s);
+  color: var(--ink-2); cursor: pointer;
+}
+.side-toggle:hover { color: var(--ink); }
+.side-toggle span { width: 18px; height: 18px; transition: transform 0.4s; }
+body.side-closed .side-toggle span { transform: rotate(180deg); }
+body:is(.side-full, .flying) .side-toggle { display: none; }
 
 .search {
   position: relative; display: flex; align-items: center;
@@ -587,7 +600,7 @@ body.flying .sidebar { transform: translateX(-24px); }
   .sidebar > * { pointer-events: auto; }
   body.flying .sidebar { transform: none; }
   body.flying .sidebar > * { pointer-events: none; }
-  .side-edge { display: none; }
+  .side-edge, .side-toggle { display: none; }
 
   /* The search, on the map: the logo where a magnifier would be, the safety brief at its end. Help is a link at the
      foot of Explore. */
@@ -693,7 +706,7 @@ body.flying .sidebar { transform: translateX(-24px); }
   .page-main > :not(.detail-head, .key-facts) { margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .sheet, .profile, .maplibregl-ctrl-bottom-right, .overlays { transition: none; }
+  .sidebar, .sheet, .profile, .maplibregl-ctrl-bottom-right, .overlays, .side-toggle span { transition: none; }
 }
 /* A phone turned sideways is too short for a sheet: the panel stays at the side, narrower, clear of the notch. */
 @media (max-height: 500px) and (orientation: landscape) {

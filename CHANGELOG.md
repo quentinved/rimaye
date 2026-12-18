@@ -50,6 +50,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   what you will get. **Photo story** frames the whole line in 3D in the same shape, a much lighter file, lit at the
   hour the sun stands highest on the way and seen with the sun behind. On a phone, Partager opens the share sheet,
   Instagram among its apps; a computer saves the file; in the iPhone app, the app's own share sheet takes it.
+- **The map alone**: on a computer, the tab on the side panel's edge slides the panel away and gives the whole
+  window to the map; the same tab, at the window's edge, brings it back. A page opened from the map brings it back
+  too, and so does the / key, to search.
 
 ### Fixed
 

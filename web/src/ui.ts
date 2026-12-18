@@ -106,11 +106,13 @@ export function fitPadding(): FitPadding {
     const cover = sheetHeights().now + (document.body.classList.contains('has-profile') ? 148 : 0) + 16;
     return { top, bottom: Math.round(Math.min(cover, window.innerHeight - top - 120)), left: 30, right: 64 };
   }
+  // Its width, not where it is on screen: a panel brought back is still sliding in when a page frames its line.
+  const side = document.body.classList.contains('side-closed') ? 0 : $('#sidebar').offsetWidth;
   return {
     top: 80,
     bottom: document.body.classList.contains('has-profile') ? 230 : 80,
     // The panel can be dragged wider, or fill the window to read: past half of it, the line is framed for when it shrinks.
-    left: Math.round(Math.min($('#sidebar').getBoundingClientRect().right, window.innerWidth / 2)) + 44,
+    left: Math.round(Math.min(side, window.innerWidth / 2)) + 44,
     right: 90,
   };
 }

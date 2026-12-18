@@ -156,6 +156,9 @@ export function createHuts(map: MapLibreMap, { open, close, busy, onToggle }: Hu
     if (!s) return;
     step = i;
     const { hut, metres, note } = s;
+    // The panel follows the walk, whatever tab it was on: the hut's page, as a click on it would open. First, so the
+    // camera frames the hut beside the panel this brings back if it was closed.
+    open(hut, { fly: false });
     // Landing beside the cards on the right, not under them: this card is one of them.
     const pad = fitPadding();
     const tray = $('.tray').getBoundingClientRect();
@@ -172,8 +175,6 @@ export function createHuts(map: MapLibreMap, { open, close, busy, onToggle }: Hu
       essential: true,
     });
     showTip(hut);
-    // The panel follows the walk, whatever tab it was on: the hut's page, as a click on it would open.
-    open(hut, { fly: false });
     const night = nightOf(hut.kind, hut.warden);
     $('#huts-card .hut-pick').hidden = false;
     const now = $<HTMLButtonElement>('#huts-card [data-hut="open"]');

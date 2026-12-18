@@ -372,7 +372,13 @@ const climbing = (): boolean => climbingOnly(chip().acts);
 
 // ---- Views and tabs ----
 
-function navigate(next: View, { keepSelection = false }: { keepSelection?: boolean } = {}): void {
+function navigate(
+  next: View,
+  { keepSelection = false, keepClosed = false }: { keepSelection?: boolean; keepClosed?: boolean } = {},
+): void {
+  // A panel slid off for the map alone comes back to show what was asked, a second page of the same view too. A map
+  // tool's own view (keepClosed) leaves it off, as it leaves a phone's sheet folded.
+  if (!keepClosed) panel.setClosed(false);
   if (next === view) return;
   // On a phone the open filters are the whole sheet, and their button is Explore's alone.
   if (next !== 'explore' && onPhone()) filters.close();
@@ -479,6 +485,7 @@ document.addEventListener('keydown', (e) => {
   const typing = active instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
   if ((e.key === '/' && !typing) || (e.key === 'k' && (e.metaKey || e.ctrlKey))) {
     e.preventDefault();
+    panel.setClosed(false);
     searchBox.focus();
     searchBox.select();
   } else if ((e.key === 'f' || e.key === 'F') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && reading()) {
@@ -515,13 +522,13 @@ function renderLines(): void {
 /** Parapente on from the map, as the other tools: on a phone the sheet folds for its card, and the card's "Où voler
  *  autour de toi" brings the take-offs up. */
 function startFlying(): void {
-  navigate('fly');
+  navigate('fly', { keepClosed: true });
   panel.sheet('peek');
 }
 /** Parapente off: the itineraries come back, at once on a page opened while it was on. */
 function stopFlying(): void {
   flying = false;
-  if (view === 'fly') navigate('explore');
+  if (view === 'fly') navigate('explore', { keepClosed: true });
   else if (fly.on) {
     fly.setActive(false);
     dock.sync();
