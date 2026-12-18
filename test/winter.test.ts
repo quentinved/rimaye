@@ -38,11 +38,10 @@ test('a pass reads how much of the area it reached and saw through cloud, and it
   assert.equal(cloudy.snowline, 1950);
 });
 
-test('Best of winter opens on the clearest pass, Latest on the newest that is mostly clear', () => {
+test('Latest opens on the newest pass that is mostly clear, else on the clearest', () => {
   const pass = (date: string, clear: number): Pass => ({ date, coverage: 1, clear, snowline: 1500 });
   const ranked = [pass('2026-02-03', 0.98), pass('2026-03-10', 0.85), pass('2026-03-20', 0.6)];
-  assert.equal(firstPass(ranked, 'peak')?.date, '2026-02-03');
-  assert.equal(firstPass(ranked, 'latest')?.date, '2026-03-10');
-  assert.equal(firstPass([pass('2026-03-20', 0.6)], 'latest')?.date, '2026-03-20');
-  assert.equal(firstPass([], 'peak'), null);
+  assert.equal(firstPass(ranked)?.date, '2026-03-10');
+  assert.equal(firstPass([pass('2026-03-20', 0.6)])?.date, '2026-03-20');
+  assert.equal(firstPass([]), null);
 });

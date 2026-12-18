@@ -95,10 +95,32 @@ export interface Day {
   snow: number;
   rain: number;
   zero: number | null;
+  /** The day's strongest mean wind (km/h) and its hours of sunshine, when asked. */
+  wind?: number;
+  sun?: number;
+}
+/** One hour of the forecast at the point's altitude. */
+export interface Hour {
+  /** When the hour starts (ms). */
+  at: number;
+  sky: string;
+  temp: number;
+  /** Mean wind and gusts (km/h), and the direction the wind comes from (degrees). */
+  wind: number;
+  gust: number;
+  dir: number;
+  /** Snow (cm) and rain (mm) in the hour. */
+  snow: number;
+  rain: number;
+  zero: number | null;
+  /** Minutes of sunshine in the hour. */
+  sun: number;
 }
 export interface Weather {
   days: Day[];
   recentSnow: number;
+  /** Hour by hour from the hour under way, when the hourly detail was asked. */
+  hours?: Hour[];
 }
 export interface Brief {
   family: Family;
@@ -110,6 +132,8 @@ export interface Brief {
 }
 /** The part of Open-Meteo's answer read here. */
 export interface Meteo {
+  /** The point's offset from UTC (s): the hours are named in its local time. */
+  utc_offset_seconds?: number;
   daily: {
     time: string[];
     weather_code: number[];
@@ -118,9 +142,25 @@ export interface Meteo {
     wind_gusts_10m_max: number[];
     snowfall_sum: (number | null)[];
     rain_sum: (number | null)[];
+    wind_speed_10m_max?: number[];
+    sunshine_duration?: (number | null)[];
   };
-  hourly?: { freezing_level_height?: (number | null)[] };
+  hourly?: { freezing_level_height?: (number | null)[] } & Partial<Record<HourlyDetail, (number | null)[]>> & {
+      time?: string[];
+    };
 }
+// What the hour by hour forecast reads, besides the freezing level.
+const HOURLY = [
+  'temperature_2m',
+  'weather_code',
+  'wind_speed_10m',
+  'wind_gusts_10m',
+  'wind_direction_10m',
+  'snowfall',
+  'rain',
+  'sunshine_duration',
+] as const;
+type HourlyDetail = (typeof HOURLY)[number];
 
 // Camptocamp activities and the planner's disciplines, as the kind of ground they share.
 const FAMILY: Record<string, Family> = {
@@ -338,9 +378,9 @@ const sky = (c: number): string =>
                   ? 'quelques nuages'
                   : 'dégagé';
 
-// Open-Meteo's answer as { days: today and the two after, recentSnow: the model's cm from the day before
-// yesterday to the end of today, today's forecast included }.
-export function weatherOf(m: Meteo): Weather {
+// Open-Meteo's answer as { days: today and the days after, recentSnow: the model's cm from the day before
+// yesterday to the end of today, today's forecast included, hours: from the hour under way at `now` (ms) }.
+export function weatherOf(m: Meteo, now = Date.now()): Weather {
   const d = m.daily;
   const zero = m.hourly?.freezing_level_height ?? [];
   const days = d.time.slice(PAST).map((iso, k): Day => {
@@ -363,17 +403,42 @@ export function weatherOf(m: Meteo): Weather {
       snow: d.snowfall_sum[i] ?? 0,
       rain: d.rain_sum[i] ?? 0,
       zero: z.length ? Math.max(...z) : null,
+      wind: d.wind_speed_10m_max?.[i],
+      sun: d.sunshine_duration?.[i] == null ? undefined : d.sunshine_duration[i]! / 3600,
     };
   });
-  return { days, recentSnow: d.snowfall_sum.slice(0, PAST + 1).reduce<number>((a, b) => a + (b ?? 0), 0) };
+  const h = m.hourly ?? {};
+  const offset = (m.utc_offset_seconds ?? 0) * 1000;
+  const hours = (h.time ?? []).flatMap((iso, i): Hour[] => {
+    const at = Date.parse(`${iso}Z`) - offset;
+    const of = (k: HourlyDetail): number | null | undefined => h[k]?.[i];
+    const temp = of('temperature_2m');
+    if (at + 3600e3 <= now || temp == null) return [];
+    return [
+      {
+        at,
+        sky: sky(of('weather_code') ?? 0),
+        temp,
+        wind: of('wind_speed_10m') ?? 0,
+        gust: of('wind_gusts_10m') ?? 0,
+        dir: of('wind_direction_10m') ?? 0,
+        snow: of('snowfall') ?? 0,
+        rain: of('rain') ?? 0,
+        zero: h.freezing_level_height?.[i] ?? null,
+        sun: (of('sunshine_duration') ?? 0) / 60,
+      },
+    ];
+  });
+  return { days, recentSnow: d.snowfall_sum.slice(0, PAST + 1).reduce<number>((a, b) => a + (b ?? 0), 0), hours };
 }
 
 const forecasts = new Map<string, { at: number; asked: Promise<Weather> }>();
-/** The forecast at a point and altitude (metres, null for the ground's own): today and the two days after. */
+/** The forecast at a point and altitude (metres, null for the ground's own): today and the `days` - 1 after, and
+ *  hour by hour. */
 // One request per place (to the kilometre) and altitude band, kept an hour: dragging a planner point does not
 // ask again, and a tab left open overnight does not show yesterday's forecast as today's.
-export function forecast(lat: number, lon: number, alt: number | null): Promise<Weather> {
-  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round((alt ?? 0) / 100)}`;
+export function forecast(lat: number, lon: number, alt: number | null, days = 3): Promise<Weather> {
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${Math.round((alt ?? 0) / 100)}/${days}`;
   const kept = forecasts.get(key);
   if (kept && Date.now() - kept.at < 3600e3) return kept.asked;
   const asked = openMeteoForecast<Meteo>(
@@ -381,14 +446,15 @@ export function forecast(lat: number, lon: number, alt: number | null): Promise<
       latitude: lat.toFixed(2),
       longitude: lon.toFixed(2),
       elevation: alt ? Math.round(alt / 100) * 100 : undefined,
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,snowfall_sum,rain_sum',
-      hourly: 'freezing_level_height',
+      daily:
+        'weather_code,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,snowfall_sum,rain_sum,wind_speed_10m_max,sunshine_duration',
+      hourly: ['freezing_level_height', ...HOURLY].join(','),
       past_days: PAST,
-      forecast_days: 3,
+      forecast_days: days,
     },
     10000,
   )
-    .then(weatherOf)
+    .then((m) => weatherOf(m))
     .catch((err: unknown) => {
       if (forecasts.get(key)?.asked === asked) forecasts.delete(key); // the next itinerary opened here tries again
       throw err;

@@ -36,10 +36,11 @@ pub struct Webcam {
 }
 
 type Kept = (Instant, Arc<Vec<Webcam>>);
-type List = watch::Sender<Option<Arc<Vec<Webcam>>>>;
+/// A list read again in the background, None until its first reading.
+pub type List<T> = watch::Sender<Option<Arc<Vec<T>>>>;
 
-static FOTO: LazyLock<List> = LazyLock::new(|| watch::channel(None).0);
-static OSM: LazyLock<List> = LazyLock::new(|| watch::channel(None).0);
+static FOTO: LazyLock<List<Webcam>> = LazyLock::new(|| watch::channel(None).0);
+static OSM: LazyLock<List<Webcam>> = LazyLock::new(|| watch::channel(None).0);
 static STARTED: Once = Once::new();
 /// Windy's answers by view, kept less than its image addresses live (10 minutes on the free plan).
 static WINDY: LazyLock<Mutex<HashMap<String, Kept>>> = LazyLock::new(Mutex::default);
@@ -60,8 +61,8 @@ pub static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
 /// Reads a list again every `every`. After a failure it tries again a minute later, then twice as long each time,
 /// never past `every`: Overpass bans a heavy query sent every minute. A list never read is empty meanwhile, so no
 /// request waits for it.
-fn keep<F: Future<Output = anyhow::Result<Vec<Webcam>>> + Send>(
-    list: &'static List,
+pub fn keep<T: Send + Sync + 'static, F: Future<Output = anyhow::Result<Vec<T>>> + Send>(
+    list: &'static List<T>,
     every: Duration,
     name: &'static str,
     read: impl Fn() -> F + Send + 'static,
@@ -70,13 +71,13 @@ fn keep<F: Future<Output = anyhow::Result<Vec<Webcam>>> + Send>(
         let mut retry = Duration::from_mins(1);
         loop {
             let wait = match read().await {
-                Ok(cams) => {
-                    list.send_replace(Some(Arc::new(cams)));
+                Ok(items) => {
+                    list.send_replace(Some(Arc::new(items)));
                     retry = Duration::from_mins(1);
                     every
                 }
                 Err(e) => {
-                    warn!(error = %e, "{name} webcams");
+                    warn!(error = %e, "{name}");
                     if list.borrow().is_none() {
                         list.send_replace(Some(Arc::default()));
                     }
@@ -91,7 +92,7 @@ fn keep<F: Future<Output = anyhow::Result<Vec<Webcam>>> + Send>(
 }
 
 /// What a list holds now. The first visitor after a start waits a few seconds for it.
-async fn current(list: &'static List) -> Arc<Vec<Webcam>> {
+pub async fn current<T>(list: &'static List<T>) -> Arc<Vec<T>> {
     let mut rx = list.subscribe();
     let _ = tokio::time::timeout(Duration::from_secs(4), rx.wait_for(Option::is_some)).await;
     rx.borrow().clone().unwrap_or_default()
@@ -144,8 +145,8 @@ async fn windy_in(key: &str, b: Bbox) -> Arc<Vec<Webcam>> {
 /// one camera kept where two sources place theirs within 150 m.
 pub async fn in_box(b: Bbox, windy_key: Option<&str>) -> Value {
     STARTED.call_once(|| {
-        keep(&FOTO, Duration::from_mins(10), "foto-webcam", || foto_webcam::webcams(&HTTP));
-        keep(&OSM, Duration::from_hours(24), "OpenStreetMap", || osm::webcams(&HTTP));
+        keep(&FOTO, Duration::from_mins(10), "foto-webcam webcams", || foto_webcam::webcams(&HTTP));
+        keep(&OSM, Duration::from_hours(24), "OpenStreetMap webcams", || osm::webcams(&HTTP));
     });
     let windy = async {
         match windy_key {

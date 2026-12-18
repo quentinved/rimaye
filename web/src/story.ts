@@ -32,6 +32,9 @@ const KEPT = new Set(['background', 'hillshade', 'color-relief']);
 const KEPT_IDS =
   /^(topo-|satellite|swissimage$|basemap-at$|ign-(ortho|plan)$|swiss-map|winter$|wall$|rock$|shadows$|selected-|route-(casing|line|off)$|(place|peak|pass|water)-labels$|peak-dots$)/;
 
+/** True while a story is filmed: a layer that would show itself on a move waits, as the story hid it. */
+export const filming = (): boolean => document.body.classList.contains('story');
+
 /** Shapes the map as a story, 9:16 in the middle of the screen, drawn 1,920 pixels high (style.css, `body.story`)
  *  and cleared of all but the line; the function it returns gives the map back as it was. */
 export function storyFrame(map: MapLibreMap): () => void {

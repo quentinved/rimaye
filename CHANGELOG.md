@@ -9,12 +9,52 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Past avalanches**: a switch on the avalanche card draws the avalanches the warning services recorded, a dot
+  where each started, black when someone died, red when people were caught. A tap says when, where, how high,
+  facing where, who was caught and who recorded it. The card sums up the area in view: how many, the years, and
+  the faces and the altitudes where most started, on a small rose. A ski route's page says how many started near
+  its line, and when. Switzerland since 1970 (the SLF's accidents), Tyrol and Carinthia since October 2026
+  (avalanche.report). History is not a forecast: the card says so, the bulletin and the ground decide.
+- **The avalanche danger on each slope**: in winter, Relief › Pente's avalanche card has a switch that paints every
+  slope of 20° and more in the level its massif's bulletin gives its aspect and its height: the bulletin's level
+  where it places the danger, one less elsewhere, the morning's then the afternoon's when it splits the day. Each
+  slope takes the bulletin of the region it lies in, right up to the border. Slopes steeper than Werner Munter's
+  rule of thumb allows for that level (45° at level 1 down to 25° at level 5) are hatched. A tap on a slope shows
+  its face, the danger by aspect at that height on a rose, the problems that sit there, whether the bulletin names
+  that aspect and height, the steepness check, and a button that puts the region's bulletin on the card. A reading
+  aid, said so on its card: the bulletin and the ground decide.
+- **Neige & météo**: a tool in the map's dock for the snow and the weather wherever the map is. The snow a weather
+  model gives for the last three days, or the next three, coloured over the view from 1 to 80 cm and more; where
+  a satellite saw snow yesterday; the depth measured at some 300 stations in Switzerland, Tyrol, South Tyrol and
+  Trentino, with what each gained or lost in a day; the 0 °C line drawn on the relief at the height the model
+  gives; and a weather card for the highest and the lowest ground around the centre: now, the next 24 hours and
+  five days, at that height.
+- **Ski resorts worldwide**: 4,900 resorts from OpenSkiMap, their names on the winter map from afar, where the
+  pistes are not drawn yet, and found by name in search. A resort's page says how many kilometres of green, blue,
+  red and black runs it has (in the colours of its own country), its lifts, its lowest and highest points and its
+  website, then the ski tours and freeride lines of the catalogue that start from its runs, and today's avalanche
+  level of its region.
+- **Wildlife zones on the map**: Layers › Espaces protégés et zones de faune now draws the places where the law, or
+  the people who look after the animals, ask you to keep away, in Switzerland, France, Tyrol, Vorarlberg, Sweden and
+  Norway, each read from its authority's own service: salmon where it is the law, yellow where it is asked. A tap on
+  a zone says who asks, when it counts and what is asked: no entry, or stay on the marked way. Its card says what
+  the colours mean. A line's page lists the zones its line passes through in Switzerland, Tyrol, Vorarlberg and
+  Norway too, not only in France.
+- **The end of winter, without a cloud**: the Winter map now opens on the end of last winter, mid-February to March,
+  each place painted from its clearest satellite pass of those six weeks. A cloud no longer leaves a hole filled by
+  guesswork, and under a sun higher than January's fewer north faces are lost in deep shade. Le plus récent still
+  shows the snow as it is now, pass by pass.
 - **A fly-over as a story**: the fly-over's video is now vertical, 1080 × 1920 as an Instagram story, 15 seconds
   whatever the line, with its name, its climb, its length and its grade written in and the credits of what it
   shows under them. The map takes the story's shape on screen while it films, and shows only that line, so you see
   what you will get. **Photo story** frames the whole line in 3D in the same shape, a much lighter file, lit at the
   hour the sun stands highest on the way and seen with the sun behind. On a phone, Partager opens the share sheet,
   Instagram among its apps; a computer saves the file; in the iPhone app, the app's own share sheet takes it.
+
+### Fixed
+
+- France's national parks, reserves and biotope orders show again under Layers › Espaces protégés et zones de
+  faune: the Géoplateforme had renamed its national parks layer, and the whole French overlay stayed empty.
 
 ## [0.9.0] - 2026-12-18
 

@@ -64,6 +64,7 @@ import { skiTheLine } from './ski.ts';
 import { family, showBrief, terrainOf } from './safety.ts';
 import { showTrust } from './trust.ts';
 import { showWildlife } from './wildlife.ts';
+import { showPastNear } from './past-avalanches.ts';
 import { EMPTY, drawImages, geojsonSource, pictogram, viewBbox } from './map.ts';
 import { CRAG_ICON, MONTH_NAMES, foldCrags, withoutCragRoutes } from './crags.ts';
 import type {
@@ -996,6 +997,7 @@ export function createCatalog(
         redraw($('#detail-stats'), statTiles(doc, stats, steep));
         showBrief($('#detail-safety'), doc, terrainOf(profile.samples, stats));
         showWildlife($('#detail-wildlife'), profile.samples, family(doc));
+        showPastNear($('#detail-past'), parts, family(doc));
       });
     } else {
       profile.hide();
@@ -1396,6 +1398,7 @@ export function createCatalog(
         <section id="detail-trust" class="safety trust" hidden></section>
         <section id="detail-safety" class="safety"></section>
         <section id="detail-wildlife" class="safety wildlife" hidden></section>
+        <section id="detail-past" class="safety" hidden></section>
         <footer class="small-print">
           ${doc.line ? '<p><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
           ${lineNote(doc, loading)}

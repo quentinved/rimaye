@@ -212,6 +212,7 @@ export function checks(a: Admin, now: number): Check[] {
     weekly('Skitourenguru routes', 'skitourenguru', cron, at('skitourenguru.done'), now),
     weekly('Parks’ routes (Geotrek)', 'geotrek', cron, at('geotrek.done'), now),
     weekly('OpenStreetMap routes', 'osm', cron, at('osm.done'), now),
+    weekly('Ski resorts (OpenSkiMap)', 'openskimap', cron, at('openskimap.done'), now),
     weekly('swisstopo × SAC routes', 'swisstopo', cron, at('swisstopo.done'), now, 32 * DAY),
     weekly('SwitzerlandMobility routes', 'schweizmobil', cron, at('schweizmobil.done'), now, 32 * DAY),
     {
