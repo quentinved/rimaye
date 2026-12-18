@@ -415,7 +415,18 @@
         </div>
       <details id="avalanche-card" class="legend-card avalanche-card glass" open hidden>
         <summary><span data-icon="slope"></span>Risque d’avalanche</summary>
+        <label class="row-toggle"><span>Le danger sur chaque pente</span><input type="checkbox" class="switch" id="av-slopes"></label>
         <div id="avalanche-body" class="av-body"></div>
+        <label class="row-toggle past-toggle" title="Les accidents et les avalanches que les services d’avalanche ont recensés&nbsp;: la Suisse depuis l’hiver 1970-1971, le Tyrol et la Carinthie depuis octobre 2026"><span>Avalanches passées</span><input type="checkbox" class="switch" id="past-av"></label>
+        <div id="past-av-body" class="av-body" hidden></div>
+      </details>
+      <!-- The danger on each slope, the avalanche card's switch: how it is drawn and what it is computed from (avalanche-slopes.ts). -->
+      <details id="danger-card" class="legend-card glass" open hidden>
+        <summary><span data-icon="slope"></span>Danger sur chaque pente</summary>
+        <p class="legend-lead">Chaque pente de 20° et plus, dans le niveau que le bulletin de son massif donne à son orientation et à son altitude.</p>
+        <div class="legend" id="danger-legend"></div>
+        <p class="av-note">Le niveau du bulletin là où il place le danger (ses problèmes, ou les orientations et altitudes de ses niveaux), un de moins ailleurs, jamais sous 1&#8239;; le matin puis l’après-midi quand il sépare la journée. Hachuré&nbsp;: plus raide que 45°, 40°, 35°, 30° ou 25° aux niveaux 1 à 5, la méthode de réduction de Werner Munter simplifiée, une règle empirique. Zoome sur un massif pour voir les pentes, touches-en une pour la lire.</p>
+        <p class="av-note">Une aide pour lire le bulletin, pas un feu vert&nbsp;: le bulletin complet et ce que tu vois sur le terrain décident.</p>
       </details>
       <details id="slope-card" class="legend-card glass" open hidden>
         <summary><span data-icon="slope"></span>Pente</summary>

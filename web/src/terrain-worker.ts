@@ -31,6 +31,8 @@ import type { WorkerCancel, WorkerReply, WorkerRequest } from './terrain.ts';
 import { passImage } from './sites/esri-sentinel.ts';
 import { AERIALS, aerialTile } from './sites/aerial.ts';
 import type { Bounds } from './sites/aerial.ts';
+import { dangerRGBA } from './slope-danger.ts';
+import { dangerUnder } from './danger-tiles.ts';
 
 // The project is type-checked with the page's globals, where `self` is a Window: this is the part of a
 // worker's own scope the file uses.
@@ -273,11 +275,12 @@ scope.onmessage = async ({ data }) => {
     // The snow and the walls are pictures, on by default: a rim half as fine is enough for them. The layers read
     // for their numbers keep their exact neighbours.
     const rim = data.kind === 'winter' || data.kind === 'wall' ? 'parents' : 'neighbours';
-    const [ground, seen, photo] = await Promise.all([
+    const [ground, seen, photo, danger] = await Promise.all([
       paddedTile(loadDem, z, x, y, pad, rim),
       data.kind === 'winter' ? seenAt(z, x, y, data.date).catch(() => null) : null,
       // The snow's edge follows the photo from the zoom whose pixels are the pass's: further out it has nothing finer.
       data.kind === 'wall' || (data.kind === 'winter' && z >= SEEN_ZOOM) ? photoUnder(z, x, y) : null,
+      data.kind === 'danger' ? dangerUnder(z, x, y, data.date, data.pm === 1) : null,
     ]);
     if (!running.has(id)) return;
     if (data.kind === 'rock') {
@@ -303,7 +306,9 @@ scope.onmessage = async ({ data }) => {
             ? photo
               ? wallRGBA(ground, slopes, photo, DEM_SIZE, cell, pad)
               : new Uint8ClampedArray(DEM_SIZE * DEM_SIZE * 4)
-            : slopeRGBA(slopes);
+            : danger
+              ? dangerRGBA(slopes, aspectGrid(smooth, side, cell, pad), dem, danger.grid, DEM_SIZE, danger.levelAt)
+              : slopeRGBA(slopes);
     const png = await toPng(rgba);
     scope.postMessage({ id, png }, [png]);
   } catch (err) {

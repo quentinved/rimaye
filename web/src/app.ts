@@ -37,6 +37,8 @@ import { api, giveAccess, hasAccess } from './sites/versant.ts';
 import { createFly } from './fly.ts';
 import { createHikeFly } from './hikefly.ts';
 import { createAvalanche } from './avalanche.ts';
+import { createPastAvalanches } from './past-avalanches.ts';
+import { createSlopeDanger } from './avalanche-slopes.ts';
 import { createHuts } from './huts.ts';
 import { createSnow } from './snow.ts';
 import { createTopo } from './topo.ts';
@@ -261,6 +263,8 @@ const huts = createHuts(map, {
   busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
   onToggle: () => dock.sync(),
 });
+// Before places and the catalog too: a past avalanche's dot on a summit or a line opens the dot.
+const past = createPastAvalanches(map);
 const places = createPlaces(map, {
   navigate: (v) => navigate(v),
   planTo: (place) => ways.goTo(place),
@@ -269,7 +273,14 @@ const places = createPlaces(map, {
   activities: () => ({ chips: everySport(), picked: prefs.sports?.length === 1 ? (prefs.sports[0] ?? null) : null }),
   spotlight: (docs) => catalog.spotlight(docs),
 });
-const avalanche = createAvalanche(map, { onToggle: () => dock.sync() });
+const avalanche = createAvalanche(map, {
+  onToggle: () => {
+    slopeDanger.sync();
+    dock.sync();
+    past.follow(avalanche.on);
+  },
+});
+const slopeDanger = createSlopeDanger(map, avalanche);
 createTopo(map);
 createSafety(map, { showSlope: () => dock.setSlope(true) });
 createFeedback();

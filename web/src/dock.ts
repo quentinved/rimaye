@@ -43,7 +43,8 @@ export interface DockOptions {
   /** A tool was switched on: what it shows needs the map in sight. */
   toolOn: () => void;
   huts: Tool;
-  avalanche: Tool;
+  /** `bySlope`: the danger drawn on each slope takes the slope shading's place. */
+  avalanche: Tool & { readonly bySlope: boolean };
   /** Paragliding: the wind, the take-offs and the stations on the map, where to fly in the panel. */
   fly: Tool;
   /** Neige & météo: fresh snow, snow cover, stations, the 0 °C line and the weather around the centre. */
@@ -295,8 +296,9 @@ export function createDock(
     syncDock();
   }
   function syncSlope(): void {
-    setVisible(map, ['slope'], slopeOn || avalanche.on);
-    $('#slope-card').hidden = !slopeOn && !(avalanche.on && map.getZoom() >= 10);
+    const shading = avalanche.on && !avalanche.bySlope;
+    setVisible(map, ['slope'], slopeOn || shading);
+    $('#slope-card').hidden = !slopeOn && !(shading && map.getZoom() >= 10);
   }
   map.on('zoomend', syncSlope);
   $('#slope-legend').innerHTML =
