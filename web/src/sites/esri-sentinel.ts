@@ -37,8 +37,9 @@ const nextDay = (date: string): string =>
 const between = (from: string, to: string): string =>
   `acquisitiondate >= DATE '${from}' AND acquisitiondate < DATE '${nextDay(to)}' AND category = 1`;
 
-// One day's scenes only, the least cloudy on top where two overlap. Where that day has none, the image is clear.
-const image = (bbox: string, size: number, date: string): string =>
+// The scenes taken from `from` to `to`, the least cloudy on top where two overlap: one day's pass, or over a few
+// weeks, a mosaic of each place's clearest day. Where none was taken, the image is clear.
+const image = (bbox: string, size: number, from: string, to: string): string =>
   `${SERVICE}/exportImage?bbox=${bbox}&${new URLSearchParams({
     bboxSR: '3857',
     imageSR: '3857',
@@ -49,17 +50,23 @@ const image = (bbox: string, size: number, date: string): string =>
       sortField: 'cloudcover',
       sortValue: '0',
       ascending: true,
-      where: between(date, date),
+      where: between(from, to),
     }),
     renderingRule: RENDERING,
     f: 'image',
   })}`;
 
-/** One day's red, green and infrared of a box ("w,s,e,n" in EPSG:3857), at least `size` pixels a side, transparent
- *  where the pass did not reach; null when refused. */
-export async function passImage(bbox: string, size: number, date: string, signal?: AbortSignal): Promise<Blob | null> {
+/** The red, green and infrared of a box ("w,s,e,n" in EPSG:3857) from the passes of `from` to `to` (YYYY-MM-DD,
+ *  the same day for one pass), at least `size` pixels a side, transparent where no pass reached; null when refused. */
+export async function passImage(
+  bbox: string,
+  size: number,
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<Blob | null> {
   const [w = 0, , e = 0] = bbox.split(',').map(Number);
-  const res = await fetch(image(bbox, Math.max(size, Math.ceil((e - w) / FINEST_OVERVIEW_M)), date), { signal });
+  const res = await fetch(image(bbox, Math.max(size, Math.ceil((e - w) / FINEST_OVERVIEW_M)), from, to), { signal });
   return res.ok ? res.blob() : null;
 }
 

@@ -861,6 +861,13 @@ export function seenSnow(px: ArrayLike<number>): Grid {
   return out;
 }
 
+/** Late winter, mid-February to the end of March (YYYY-MM-DD, both days in): the deepest snow of the year, under a
+ *  sun higher than January's, which leaves fewer north faces in a shade too deep to read. */
+export const lateWinter = (year: number): [from: string, to: string] => [`${year}-02-15`, `${year}-03-31`];
+
+/** The year of the last late winter that is over on day `d`. */
+export const lateWinterYear = (d: Date): number => (d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1);
+
 // The snow's edge. A pass sees 10 to 20 m at a time, the photo under the snow half a metre: painted as the pass
 // saw it, a snowfield ends in a white haze thirty metres wide over sharp trees. So the pass says how much of the
 // ground around a pixel is under snow, and the photo says which of it: the ground lighter than what surrounds it

@@ -40,6 +40,10 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
   a zone says who asks, when it counts and what is asked: no entry, or stay on the marked way. Its card says what
   the colours mean. A line's page lists the zones its line passes through in Switzerland, Tyrol, Vorarlberg and
   Norway too, not only in France.
+- **The end of winter, without a cloud**: the Winter map now opens on the end of last winter, mid-February to March,
+  each place painted from its clearest satellite pass of those six weeks. A cloud no longer leaves a hole filled by
+  guesswork, and under a sun higher than January's fewer north faces are lost in deep shade. Le plus récent still
+  shows the snow as it is now, pass by pass.
 
 ### Fixed
 

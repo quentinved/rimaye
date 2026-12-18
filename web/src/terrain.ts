@@ -12,7 +12,8 @@ const loadDem = createDemLoader(16);
 /** One raster tile for the worker to draw. */
 export type TileJob =
   | { kind: 'slope' | 'rock' | 'wall' | 'mesh' | 'contour'; z: number; x: number; y: number }
-  /** `date`: the satellite pass, as YYYYMMDD; 0 for none, the snowline alone. */
+  /** `date`: the satellite pass, as YYYYMMDD, or YYYY for that year's late-winter mosaic; 0 for none, the snowline
+   *  alone. */
   | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
   | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter }
   /** The contour of one height (m) alone, as a vector tile: the freezing level on the relief. */
