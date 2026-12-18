@@ -124,6 +124,7 @@ pub async fn serve(
         .route("/api/trips", get(trip_parts))
         .route("/api/review/climbingaway", get(review))
         .route("/api/stays", get(stays))
+        .route("/api/resorts", get(resorts))
         .route("/api/hikefly", get(hikefly_map))
         .route("/api/hikefly/{source}/{id}", get(hikefly))
         .route("/api/area", get(area))
@@ -659,6 +660,12 @@ async fn stays(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<
 async fn avalanches(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
     let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
     Ok(Json(store::avalanches(&app.pool, b).await?))
+}
+
+/// The ski resorts in view (OpenSkiMap's), the most runs first.
+async fn resorts(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json<Value>, ApiError> {
+    let b = f.bbox()?.ok_or_else(|| bad("bbox required"))?;
+    Ok(Json(store::resorts(&app.pool, b).await?))
 }
 
 /// The hike & fly walks in view: each one's line up to its take-off, or the take-off alone.

@@ -41,6 +41,7 @@ import { createPastAvalanches } from './past-avalanches.ts';
 import { createSlopeDanger } from './avalanche-slopes.ts';
 import { createHuts } from './huts.ts';
 import { createSnow } from './snow.ts';
+import { createResorts } from './resorts.ts';
 import { createTopo } from './topo.ts';
 import { createSafety } from './safety.ts';
 import { createFeedback } from './feedback.ts';
@@ -265,6 +266,10 @@ const huts = createHuts(map, {
 });
 // Before places and the catalog too: a past avalanche's dot on a summit or a line opens the dot.
 const past = createPastAvalanches(map);
+const resorts = createResorts(map, {
+  open: (p) => void places.open(p),
+  busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
+});
 const places = createPlaces(map, {
   navigate: (v) => navigate(v),
   planTo: (place) => ways.goTo(place),
@@ -587,6 +592,7 @@ $$('button[data-season]').forEach((b) => b.addEventListener('click', () => setSe
 function refresh(): void {
   catalog.refreshMap();
   hikefly.refresh();
+  resorts.refresh();
   if (view === 'explore') catalog.refreshExplore();
   if (view === 'search') catalog.search(searchBox.value.trim());
   places.refresh();

@@ -121,12 +121,13 @@ routes in `server/fixtures/geotrek/` are the Parc national des Écrins' (Licence
 their lines cut to six points), and the rows in `server/fixtures/schweizmobil/` are the Federal Roads Office's
 (SwitzerlandMobility's routes, opendata.swiss "Open use. Must provide the source", read 2026-12-18, their lines
 cut to a few points). The routes in `server/fixtures/osm/` are © OpenStreetMap contributors (ODbL 1.0, read
-2026-12-18). The three avalanche accidents in `server/src/slf.rs`'s tests are the WSL Institute for Snow and
-Avalanche Research SLF's (CC BY 4.0, read 2026-12-18), and the avalanche in `server/src/avalanche.rs`'s tests is
-trimmed from one the Lawinenwarndienst Tirol recorded on avalanche.report (CC BY 4.0). The
-Camptocamp, Skitour and Skitourenguru logos in `web/img/` are theirs, and the maps and photos in the pictures under
-`web/about/media/` belong to the sources credited on the map.
+2026-12-18), and the ski areas in `server/fixtures/openskimap/` are OpenSkiMap's (© OpenStreetMap contributors, ODbL
+1.0, Skimap.org, read 2026-12-18, their outlines cut to a few points). The three avalanche accidents in
+`server/src/slf.rs`'s tests are the WSL Institute for Snow and Avalanche Research SLF's (CC BY 4.0, read 2026-12-18),
+and the avalanche in `server/src/avalanche.rs`'s tests is trimmed from one the Lawinenwarndienst Tirol recorded on
+avalanche.report (CC BY 4.0). The Camptocamp, Skitour and Skitourenguru logos in `web/img/` are theirs, and the
+maps and photos in the pictures under `web/about/media/` belong to the sources credited on the map.
 
 Rimaye is an independent project, not affiliated with Camptocamp, Skitour, ClimbingAway, swisstopo, the SAC,
 Skitourenguru, the Petzl Foundation, the French parks, SwitzerlandMobility, the Federal Roads Office,
-OpenStreetMap, Strava (FATMAP) or any other source it shows.
+OpenStreetMap, OpenSkiMap, Strava (FATMAP) or any other source it shows.

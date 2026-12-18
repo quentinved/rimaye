@@ -363,6 +363,7 @@ const PLACE_KINDS: Record<string, string | undefined> = {
   waterpoint: 'Point d’eau',
   paragliding_takeoff: 'Décollage',
   paragliding_landing: 'Atterrissage',
+  resort: 'Station de ski',
 };
 export const placeKind = (kind: string): string => PLACE_KINDS[kind] ?? 'Lieu';
 

@@ -31,8 +31,10 @@ import type { HeroImage } from './ui.ts';
 import { heightOf, heightUnit, speedOf, speedUnit, temperatureOf } from './units.ts';
 import { api, findPlaces } from './sites/versant.ts';
 import { photosNear } from './sites/commons.ts';
-import { forecast } from './safety.ts';
-import type { Day } from './safety.ts';
+import { dangerAt, forecast } from './safety.ts';
+import type { Danger, Day } from './safety.ts';
+import { dangerHtml, resortHtml, toursFrom } from './resorts.ts';
+import type { Resort } from './runs.ts';
 import { card } from './catalog.ts';
 import { aspectLabel, haversine, rad } from './geo.ts';
 import { formatCoords, parseCoordinates } from './coords.ts';
@@ -97,6 +99,9 @@ interface PlaceMore {
   keeping: Keeping;
   /** The webcams nearest the place and the latest photos around it. */
   now: Now | null;
+  /** A ski resort's runs and lifts, and today's avalanche level of its region once read. */
+  resort: Resort | null;
+  danger?: Danger | null;
 }
 
 /** What the mountain index needs from the rest of the app. */
@@ -137,11 +142,12 @@ const KIND_ICON: Record<string, string | undefined> = {
   bivouac: ICON.hut,
   camp_site: ICON.hut,
   base_camp: ICON.hut,
+  resort: ICON.ski,
 };
 // Places to sleep: their itineraries are the ways from there.
 const STAY = /^(hut|gite|shelter|bivouac|camp_site|base_camp)$/;
 // How close the camera lands: a summit wants its whole face, a hut its surroundings.
-const ZOOM: Record<string, number | undefined> = { summit: 13.2, pass: 13.8, lake: 13.8, locality: 13 };
+const ZOOM: Record<string, number | undefined> = { summit: 13.2, pass: 13.8, lake: 13.8, locality: 13, resort: 12 };
 
 const ref = (p: PlaceRef): string => `${p.source}/${p.id}`;
 // Whose page a place links to.
@@ -806,9 +812,12 @@ export function createPlaces(
     const live = more?.live;
     const beds = live?.capacity_staffed ?? more?.stay?.beds;
     const rows = [
-      p.elevation && ['Altitude', fmtM(p.elevation)],
+      p.elevation && [p.kind === 'resort' ? 'Point culminant' : 'Altitude', fmtM(p.elevation)],
       live?.prominence && ['Au-dessus de son plus haut col', fmtM(live.prominence)],
-      more?.named.length && [STAY.test(p.kind) ? 'Voies depuis ici' : 'Voies d’accès', String(more.named.length)],
+      more?.named.length && [
+        STAY.test(p.kind) || p.kind === 'resort' ? 'Voies depuis ici' : 'Voies d’accès',
+        String(more.named.length),
+      ],
       STAY.test(p.kind) && beds && ['Places', String(beds)],
     ].filter((row): row is string[] => Boolean(row));
     return keyValues(rows);
@@ -848,7 +857,11 @@ export function createPlaces(
     const named = more?.named ?? [];
     const [wayHtml, lit] = more
       ? ways(
-          named.length ? `Voies ${from ? 'depuis' : 'vers'} ${escapeHtml(p.name)}` : 'Itinéraires à proximité',
+          p.kind === 'resort'
+            ? 'Ski de rando et freeride au départ du domaine'
+            : named.length
+              ? `Voies ${from ? 'depuis' : 'vers'} ${escapeHtml(p.name)}`
+              : 'Itinéraires à proximité',
           named.length ? named : more.around,
         )
       : ['', []];
@@ -873,11 +886,12 @@ export function createPlaces(
         <button type="button" class="action" data-place-action="fly">${ICON.locate}<span>Y aller</span></button>
         <button type="button" class="action" data-place-action="plan">${ICON.plan}<span>Préparer</span></button>
         <button type="button" class="action" data-place-action="share">${ICON.share}<span>Partager</span></button>
-        ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${SOURCE_NAME[p.source] ?? 'Camptocamp'}</span></a>` : ''}
+        ${p.url ? `<a class="action" href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${ICON.external}<span>${p.source === 'openskimap' ? (hostOf(p.url) === 'skimap.org' ? 'Skimap.org' : 'OSM') : (SOURCE_NAME[p.source] ?? 'Camptocamp')}</span></a>` : ''}
       </div>
       ${nowStrip(more?.now, [p.lon, p.lat])}
       ${more ? '' : '<div class="skeleton"></div><div class="skeleton short"></div>'}
-      ${stay ? night : more && p.kind !== 'climbing_outdoor' && p.source !== 'at' ? lead(p, more) : ''}
+      ${stay ? night : more && !['climbing_outdoor', 'resort'].includes(p.kind) && p.source !== 'at' ? lead(p, more) : ''}
+      ${more?.resort ? resortHtml(p.name, more.resort, more.danger) : ''}
       ${crag(p, live, more?.crag, more)}
       ${topos.length ? `<section><h3>Photos avec les lignes tracées</h3><div class="thumbs topos">${topos.map((t, i) => `<button type="button" data-topo="${i}" aria-label="${escapeHtml(t.title || `Topo ${i + 1}`)}"><img src="${escapeHtml(t.thumb)}" alt="" loading="lazy"></button>`).join('')}</div></section>` : ''}
       ${wayHtml}
@@ -913,7 +927,10 @@ export function createPlaces(
     // From a hut the day often ends on a summit further out than from a summit's foot.
     const near = (src: string): Promise<DocCard[]> =>
       quiet(api<DocCard[]>('/api/search', { bbox: box(STAY.test(p.kind) ? 4 : 2), kind: 'route', src, limit: 12 }), []);
-    const [full, c2cAround, skitourAround, outings, days, pictures, next, now] = await Promise.all([
+    const detail = p.source === 'at' ? null : api<PlaceDetail>(`/api/place/${ref(p)}`);
+    // A resort's ways are the ski tours and freeride lines from its runs, whatever their source.
+    const resort = p.kind === 'resort';
+    const [full, c2cAround, skitourAround, outings, days, pictures, next, now, tours] = await Promise.all([
       quiet<
         Pick<
           PlaceDetail,
@@ -928,10 +945,11 @@ export function createPlaces(
           | 'warden'
           | 'season'
           | 'winter_room'
+          | 'resort'
         >
-      >(p.source === 'at' ? {} : api<PlaceDetail>(`/api/place/${ref(p)}`), {}),
-      near('c2c'),
-      near('skitour'),
+      >(detail ?? {}, {}),
+      resort ? [] : near('c2c'),
+      resort ? [] : near('skitour'),
       quiet(api<DocCard[]>('/api/search', { bbox: box(3), kind: 'outing', sort: 'date', limit: 6 }), []),
       quiet<Day[] | null>(
         forecast(p.lat, p.lon, p.elevation ?? null).then((w) => w.days),
@@ -942,8 +960,14 @@ export function createPlaces(
         ? quiet(api<Place[]>('/api/stays/near', { lon: p.lon.toFixed(5), lat: p.lat.toFixed(5), limit: 4 }), [])
         : [],
       quiet(nowAround([p.lon, p.lat], p.elevation ?? null), null),
+      resort && detail
+        ? quiet(
+            detail.then((d) => (d.resort ? toursFrom(d.resort) : [])),
+            [],
+          )
+        : [],
     ]);
-    const named = full.linked ?? [];
+    const named = resort ? tours : (full.linked ?? []);
     // By source too: a Skitour itinerary may carry the number of a Camptocamp one.
     const key = (d: DocCard): string => `${d.source}/${d.id}`;
     const linked = new Set(named.map(key));
@@ -974,6 +998,7 @@ export function createPlaces(
           custody === 'always_accessible' ? true : custody === 'accessible_when_wardened' ? false : full.winter_room,
       },
       now,
+      resort: full.resort ?? null,
     };
   }
 
@@ -1061,6 +1086,14 @@ export function createPlaces(
     render(p, l);
     showParking(l.parking, l.facts.facts.parking);
     showApproach(l.facts.facts.path);
+    if (l.resort)
+      void dangerAt(p.lon, p.lat).then((d) => {
+        const el = selected === p ? document.querySelector<HTMLElement>('#place [data-resort-danger]') : null;
+        if (!d || !el) return;
+        l.danger = d;
+        el.innerHTML = dangerHtml(d);
+        el.hidden = false;
+      });
     const own = l.live?.images ?? [];
     if (!STAY.test(p.kind) || own.length >= 3) return;
     l.photos = await aroundPhotos(p, own);

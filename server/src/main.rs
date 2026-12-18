@@ -1,5 +1,6 @@
 //! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway / swisstopo /
-//! Skitourenguru / the French parks / SwitzerlandMobility / OpenStreetMap's routes into Postgres.
+//! Skitourenguru / the French parks / SwitzerlandMobility / OpenStreetMap's routes / OpenSkiMap's resorts into
+//! Postgres.
 //!
 //!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
 //!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
@@ -15,6 +16,7 @@
 //!   versant sync schweizmobil     SwitzerlandMobility's signed hiking, mountain bike and snowshoe routes
 //!   versant sync osm              OpenStreetMap's signed routes: via ferrata, walks, mountain bike, ski, snowshoes
 //!   versant sync avalanches       the avalanches the warning services recorded: the SLF's accidents, Tyrol and Carinthia
+//!   versant sync openskimap       the world's ski resorts: runs, lifts, heights, from OpenSkiMap's export
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
@@ -31,6 +33,7 @@ mod hikefly;
 mod meteotrentino;
 mod open_meteo;
 mod opendata;
+mod openskimap;
 mod osm;
 mod osm_routes;
 mod page;
@@ -173,6 +176,9 @@ enum Job {
     /// The avalanches the warning services recorded: the SLF's accidents since 1970 (the hourly job: monthly),
     /// Tyrol's and Carinthia's from avalanche.report (the hourly job: daily).
     Avalanches,
+    /// The world's ski resorts from OpenSkiMap's export: runs by difficulty, lifts, heights (the hourly job:
+    /// weekly).
+    Openskimap,
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
     Cron {
         #[arg(long, default_value_t = 40)]
@@ -199,6 +205,7 @@ impl Job {
             Self::Schweizmobil => "schweizmobil",
             Self::Osm { .. } => "osm",
             Self::Avalanches => "avalanches",
+            Self::Openskimap => "openskimap",
             Self::Cron { .. } => "cron",
         }
     }
@@ -325,6 +332,9 @@ async fn run_job(
             slf::sync(pool, true).await?;
             avalanche::sync_recorded(pool, true).await?;
         }
+        Job::Openskimap => {
+            openskimap::sync(pool, true).await?;
+        }
         Job::Cron { lines_minutes } => {
             // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
             let mut since = Instant::now();
@@ -357,6 +367,7 @@ async fn run_job(
             step("osm", osm_routes::sync(pool, false, None, Some(CRON_OSM_MINUTES)).await.map(drop));
             step("slf", slf::sync(pool, false).await.map(drop));
             step("avalanche-report", avalanche::sync_recorded(pool, false).await.map(drop));
+            step("openskimap", openskimap::sync(pool, false).await.map(drop));
             step("feedback", run_feedback(pool).await);
         }
     }
