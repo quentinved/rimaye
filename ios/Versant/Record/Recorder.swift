@@ -23,8 +23,11 @@ final class Recorder {
             route = guide.map { RouteGuide($0.line.map { thinned($0, to: 2000) }) }
             progress = latest.flatMap { route?.progress(at: $0.point) }
             alarm = OffRouteAlarm()
+            joined = false
         }
     }
+    /// The walker has been on the line since the recording started: off it now is lost, not on the way to it.
+    private(set) var joined = false
     /// Called when a reading takes the walker off the line followed, once per time they leave it.
     @ObservationIgnored var onLeftLine: ((RouteProgress) -> Void)?
     @ObservationIgnored private var alarm = OffRouteAlarm()
@@ -69,6 +72,7 @@ final class Recorder {
         filter.reset()
         climbRate = nil
         alarm = OffRouteAlarm()
+        joined = false
         startedAt = now
         activeBefore = 0
         resumedAt = now
@@ -98,6 +102,7 @@ final class Recorder {
         // While recording the place on the line only moves forward; before the start it is simply the nearest.
         progress = route?.progress(at: fix.point, after: phase == .idle ? nil : progress?.along)
         if phase == .recording, let progress, alarm.leftLine(progress, accuracy: fix.accuracy) { onLeftLine?(progress) }
+        if phase == .recording, !joined, let progress, progress.offRoute <= 30 { joined = true }
         guard phase == .recording, filter.accept(fix.point, accuracy: fix.accuracy) else { return }
         let newSegment = segments[segments.count - 1].isEmpty
         segments[segments.count - 1].append(fix.point)

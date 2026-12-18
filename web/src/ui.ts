@@ -436,6 +436,7 @@ export const ICON = {
     '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6m12 12 1.4 1.4M2.5 12h2m15 0h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   ),
   snow: path('<path d="M12 2.5v19M4 7l16 10M20 7 4 17"/><path d="m9.5 4 2.5 2 2.5-2M9.5 20l2.5-2 2.5 2"/>'),
+  go: path('<path d="M20 4 4 11l7 2 2 7 7-16Z" fill="currentColor"/>'),
   locate: path('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3"/>'),
   chevronL: path('<path d="m14.5 6-6 6 6 6"/>'),
   chevronR: path('<path d="m9.5 6 6 6-6 6"/>'),

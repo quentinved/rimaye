@@ -93,7 +93,7 @@ import type {
   MapDocProperties,
   Navigate,
 } from './types.ts';
-import { shareable } from './sites/phone.ts';
+import { followInApp, shareable } from './sites/phone.ts';
 
 const NO_PAD = { top: 0, bottom: 0, left: 0, right: 0 };
 // index.html's title, which a shared itinerary's link replaces with the itinerary's.
@@ -1360,6 +1360,7 @@ export function createCatalog(
           <h2 tabindex="-1">${escapeHtml(doc.title)}</h2>
           <p class="sub">${escapeHtml([by, ...(doc.areas ?? [])].filter(Boolean).join(' · '))}</p>
           <div class="head-tools">${sourceBadge(doc.source, true)}<span>${outing ? '' : `<button type="button" class="pill" data-action="project" title="L’ajouter à ton projet, dans l’onglet Enregistrés"${doc.line ? '' : ' disabled'}>+ Projet</button>`}${did}${save}</span></div>
+          ${doc.line && followInApp ? `<button type="button" class="pill primary go-line" data-action="go">${ICON.go}Y aller</button>` : ''}
         </header>
         <div id="detail-stats" class="key-facts">${statTiles(doc)}</div>
         <div class="actions six">
@@ -1522,6 +1523,8 @@ export function createCatalog(
       void driveThere(selected);
     } else if (action === 'gpx') {
       planner.exportGpx(parts, selected.title ?? '');
+    } else if (action === 'go') {
+      void planner.goThere(parts, selected.title ?? '', ref(selected));
     } else if (action === 'project') {
       const activity = selected.activities?.[0];
       toProject({

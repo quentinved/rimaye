@@ -34,8 +34,13 @@ struct RecordMap: UIViewRepresentable {
     let segments: Segments
     let fix: Fix?
     let headingUp: Bool
+    /// Where the line goes on from the position, or where it is when off it: what the map turns to while the GPS
+    /// has no direction of travel, standing still.
+    let way: Double?
     /// A line that has just been chosen is framed whole; once recording, the position leads.
     let framesGuide: Bool
+    /// Recording: once, as it starts, the camera comes down to the position as a navigation app does.
+    let navigating: Bool
     /// What the chips at the top and the panel at the bottom cover: the position is centred in what is left.
     let covered: UIEdgeInsets
     /// The map keeps the position centred until it is moved by hand.
@@ -78,6 +83,12 @@ struct RecordMap: UIViewRepresentable {
         /// The whole line was just framed and SwiftUI has not yet heard that the position stopped leading.
         private var showingGuide = false
         private var awaitsFraming = false
+        private var navigating = false
+        /// The distance and tilt of a recording's camera, kept until a finger changes them: the next fixes come while
+        /// the camera is still on its way down, and would stop it there.
+        private var held: (distance: Double, pitch: Double)?
+        /// The way down, waiting for the screen around the map to settle.
+        private var descent: Task<Void, Never>?
         private let flag = MKPointAnnotation()
         /// Where the line begins: with the flag at its end, it says which way the line goes.
         private let start = MKPointAnnotation()
@@ -90,6 +101,7 @@ struct RecordMap: UIViewRepresentable {
             if map.layoutMargins != parent.covered {
                 map.layoutMargins = parent.covered
                 fix = nil // placed again, in the new middle
+                if descent != nil { descend(on: map) }
             }
             if !parent.following { showingGuide = false }
             if style != parent.style { apply(parent.style, to: map) }
@@ -115,9 +127,37 @@ struct RecordMap: UIViewRepresentable {
                 awaitsFraming = false
                 if frameGuide(on: map) { return remember() }
             }
+            // Waits for a position: a recording can start before the GPS has one.
+            if navigating != parent.navigating, parent.fix != nil {
+                navigating = parent.navigating
+                held = nil
+                descent?.cancel()
+                descent = nil
+                if navigating {
+                    showingGuide = false
+                    // Further and flatter than a car's: in steep ground MapKit's 3D terrain draws the position below
+                    // where the camera aims (at the foot of the Emosson dam, 170 points at 45°; from 900 m at 60°
+                    // it fell out of sight under the panel).
+                    held = style == .relief ? (Self.reliefDistance, 0) : (1400, 45)
+                    descend(on: map)
+                    return remember()
+                }
+            }
             let moved = fix != parent.fix, turned = wasHeadingUp != parent.headingUp
-            if parent.following, !showingGuide, moved || turned || !wasFollowing { follow(on: map, animated: framed) }
+            if parent.following, !showingGuide, descent == nil, moved || turned || !wasFollowing { follow(on: map, animated: framed) }
             remember()
+        }
+
+        /// Comes down once the panel has folded and the banner is up: a flight that is aimed again while the margins
+        /// change, the camera still far up, lands away from the position.
+        private func descend(on map: MKMapView) {
+            descent?.cancel()
+            descent = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                descent = nil
+                if parent.following { follow(on: map, animated: true) }
+            }
         }
 
         private func remember() {
@@ -127,6 +167,7 @@ struct RecordMap: UIViewRepresentable {
         }
 
         private func apply(_ next: MapStyle, to map: MKMapView) {
+            held = nil
             if let relief {
                 map.removeOverlay(relief)
                 map.removeAnnotations(map.annotations.filter { $0 is PeakPin })
@@ -211,10 +252,11 @@ struct RecordMap: UIViewRepresentable {
         private func follow(on map: MKMapView, animated: Bool) {
             guard let fix = parent.fix else { return }
             let now = map.camera
-            let heading = parent.headingUp ? fix.course ?? now.heading : wasHeadingUp ? 0 : now.heading
+            let heading = parent.headingUp ? fix.course ?? parent.way ?? now.heading : wasHeadingUp ? 0 : now.heading
             let first: (distance: Double, pitch: Double) = style == .relief ? (Self.reliefDistance, 0) : (2200, 55)
-            let camera = MKMapCamera(lookingAtCenter: fix.coordinate, fromDistance: framed ? now.centerCoordinateDistance : first.distance,
-                                     pitch: framed ? now.pitch : first.pitch, heading: heading)
+            let camera = MKMapCamera(lookingAtCenter: fix.coordinate,
+                                     fromDistance: held?.distance ?? (framed ? now.centerCoordinateDistance : first.distance),
+                                     pitch: held?.pitch ?? (framed ? now.pitch : first.pitch), heading: heading)
             map.setCamera(camera, animated: animated)
             framed = true
         }
@@ -235,7 +277,10 @@ struct RecordMap: UIViewRepresentable {
         func mapView(_ map: MKMapView, regionWillChangeAnimated animated: Bool) {
             // A change of region that starts under a finger is the walker's, not ours.
             let byHand = map.subviews.first?.gestureRecognizers?.contains { $0.state == .began || $0.state == .ended } ?? false
-            if byHand { Task { @MainActor in self.parent.following = false } }
+            if byHand {
+                held = nil
+                Task { @MainActor in self.parent.following = false }
+            }
         }
 
         func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {

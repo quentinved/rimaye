@@ -7,7 +7,8 @@ import Foundation
 /// `-bottom` (show the end of that page), `-show3D` (send the first activity to the 3D map) and `-autostart`
 /// (start recording at launch, to test the real GPS path with `dev.sh walk`), `-paused` and `-saveSheet` (the
 /// simulated recording paused, with the save sheet up), `-follow c2c/route/45139` (that itinerary as the line to
-/// follow; `-follow demo` the demo's line, 2 km from the viewpoint), `-pickGuide "bel oiseau"` (the itinerary
+/// follow; `-follow demo` the demo's line, 2 km from the viewpoint), `-pressStart` (press the Record tab's Start four
+/// seconds after it shows), `-pickGuide "bel oiseau"` (the itinerary
 /// search, with that text typed; a shared link is read as if pasted) and `-tabAfter record` (switch to
 /// that tab after ten seconds, to see what the Record tab offers once the map has an itinerary open),
 /// `-takeLine` (ask the map page for its line once it is up, as the Record tab's button does), `-web <url>` (the map
@@ -32,6 +33,7 @@ struct LaunchOptions {
     var paused = false
     var saveSheet = false
     var follow: String?
+    var pressStart = false
     var pickGuide: String?
     var tabAfter: AppTab?
     var takeLine = false
@@ -60,6 +62,7 @@ struct LaunchOptions {
         saveSheet = arguments.contains("-saveSheet")
         paused = arguments.contains("-paused") || saveSheet
         follow = value("-follow")
+        pressStart = arguments.contains("-pressStart")
         pickGuide = value("-pickGuide")
         tabAfter = value("-tabAfter").flatMap(AppTab.init(rawValue:))
         takeLine = arguments.contains("-takeLine")
