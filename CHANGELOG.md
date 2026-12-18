@@ -9,6 +9,12 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Past avalanches**: a switch on the avalanche card draws the avalanches the warning services recorded, a dot
+  where each started, black when someone died, red when people were caught. A tap says when, where, how high,
+  facing where, who was caught and who recorded it. The card sums up the area in view: how many, the years, and
+  the faces and the altitudes where most started, on a small rose. A ski route's page says how many started near
+  its line, and when. Switzerland since 1970 (the SLF's accidents), Tyrol and Carinthia since October 2026
+  (avalanche.report). History is not a forecast: the card says so, the bulletin and the ground decide.
 - **The avalanche danger on each slope**: in winter, Relief › Pente's avalanche card has a switch that paints every
   slope of 20° and more in the level its massif's bulletin gives its aspect and its height: the bulletin's level
   where it places the danger, one less elsewhere, the morning's then the afternoon's when it splits the day. Each

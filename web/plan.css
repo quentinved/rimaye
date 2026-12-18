@@ -305,6 +305,18 @@ body.flying .plan-banner { opacity: 0; }
 .av-note { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.4; }
 .av-note.past { color: var(--warn); }
 .av-note a { color: var(--accent); text-decoration: none; }
+/* Past avalanches (past-avalanches.ts): a switch under the bulletin, the area's summary and its rose of aspects */
+.past-toggle { margin-top: 6px; padding-bottom: 6px; border-top: 0.5px solid var(--hairline); border-bottom: 0; font-weight: 600; }
+.past-sum { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; }
+.past-sum p { margin: 0 0 3px; line-height: 1.35; }
+.past-rose { width: 64px; height: 64px; }
+.past-rose circle { fill: none; stroke: var(--hairline); }
+.past-rose path { fill: #e11d48; fill-opacity: 0.85; stroke: rgba(255, 255, 255, 0.6); stroke-width: 0.5; }
+.past-rose text { fill: var(--ink-3); font: 700 8px/1 var(--display); text-anchor: middle; }
+.past-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--ink-2); font-size: 12px; }
+.past-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; border: 1px solid #fff; vertical-align: -1px; }
+.past-tip .maplibregl-popup-content { pointer-events: auto; }
+.past-tip a { color: var(--accent); }
 /* The danger on each slope (avalanche-slopes.ts): Munter's stripes in the legend, as the map draws them, and the
    card of a slope tapped, with its rose of the eight aspects. */
 #danger-card .legend { padding-bottom: 4px; }

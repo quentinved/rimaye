@@ -258,6 +258,96 @@ fn plain(html: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(3000).collect()
 }
 
+// ---- The avalanches the services recorded (`sync avalanches`) ----
+// avalanche.report's open data page (read 2026-12-18): the avalanche events it publishes are CC BY 4.0, "the
+// rights holder is the avalanche warning service responsible for the respective region", with Tyrol, South Tyrol,
+// Trentino and Carinthia named; credit the service, link to the original, name the licence; identify requests by
+// a User-Agent of their own. Excluded: "avalanche events imported from LAWIS that were recorded before 1 October
+// 2026", whose rights stay with their holders, and the photos and attachments, which are not read.
+
+/// The regions whose recorded avalanches the incidents API gives, each kept as a source of its own, for the
+/// service it credits: Tyrol and Carinthia. South Tyrol and Trentino, under the same terms, publish none there.
+const RECORDERS: [(&str, &str); 2] = [("AT-07", "at-07"), ("AT-02", "at-02")];
+/// The first season the terms let us copy, by the year it starts in (a season runs from October).
+const FIRST_SEASON: i32 = 2026;
+const INCIDENTS: &str = "https://avalanche.report/api/incidents";
+/// Where a reader finds them: the API names no page for one avalanche.
+const INCIDENTS_PAGE: &str = "https://avalanche.report/incidents";
+/// When the recorded avalanches were last read: once a day is fresh enough for a history.
+const RECORDED: &str = "avalanche-report.done";
+const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/// The avalanches of one answer of the incidents API (a region's season) that the terms let us copy.
+fn recorded(answer: &Value) -> Vec<crate::store::Avalanche> {
+    let first = NaiveDate::from_ymd_opt(FIRST_SEASON, 10, 1).expect("a date");
+    let one = |e: &Value| {
+        let p = e.get("publicData")?;
+        let at: chrono::DateTime<chrono::Utc> = p.get("dateTime")?.as_str()?.parse().ok()?;
+        let day = at.with_timezone(&chrono_tz::Europe::Vienna).date_naive();
+        let (lat, lon) = (p.get("latitude")?.as_f64()?, p.get("longitude")?.as_f64()?);
+        if day < first || !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+            return None;
+        }
+        let int = |v: Option<&Value>| v.and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok());
+        let text = |k: &str| p.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        let people = p.get("involvementsFatalitiesBurials");
+        let dead = int(people.and_then(|f| f.get("fatalities"))).unwrap_or(0);
+        let involved = int(people.and_then(|f| f.get("numberInvolved"))).unwrap_or(0).max(dead);
+        // Nobody involved and not known are both written 0: only the report's yes or no tells them apart.
+        let caught = match text("personInvolvement") {
+            _ if involved > 0 => Some(involved),
+            Some("No") => Some(0),
+            _ => None,
+        };
+        let within = text("locationAccuracy").and_then(|a| match a {
+            "exact" => Some(0),
+            _ => a.strip_prefix("within")?.strip_suffix('m')?.parse().ok(),
+        });
+        Some(crate::store::Avalanche {
+            id: e.get("id")?.as_str()?.into(),
+            day,
+            lon,
+            lat,
+            within_m: within,
+            elevation: int(p.get("startZoneElevation")).filter(|m| (100..5000).contains(m)),
+            aspect: text("startZoneAspect").filter(|a| ASPECTS.contains(a)).map(Into::into),
+            place: text("location").map(Into::into),
+            caught,
+            dead: caught.map(|_| dead),
+            url: INCIDENTS_PAGE.into(),
+        })
+    };
+    answer.as_array().into_iter().flatten().filter_map(one).collect()
+}
+
+/// The season a day belongs to, by the year it starts in.
+fn season(day: NaiveDate) -> i32 {
+    use chrono::Datelike;
+    if day.month() >= 10 { day.year() } else { day.year() - 1 }
+}
+
+/// The avalanches Tyrol and Carinthia recorded since `FIRST_SEASON`, unless read today (`always` reads them
+/// anyway): a request per region and season. Returns how many are kept, None when not due.
+pub async fn sync_recorded(pool: &sqlx::PgPool, always: bool) -> anyhow::Result<Option<usize>> {
+    if !always && crate::store::ran_within(pool, RECORDED, 1).await? {
+        return Ok(None);
+    }
+    let mut kept = 0;
+    for (region, source) in RECORDERS {
+        let mut list = Vec::new();
+        for year in FIRST_SEASON..=season(today()) {
+            let url = format!("{INCIDENTS}?region={region}&seasonYear={year}");
+            let answer: Value = HTTP.get(&url).send().await?.error_for_status()?.json().await?;
+            list.extend(recorded(&answer));
+        }
+        crate::store::save_avalanches(pool, source, &list).await?;
+        kept += list.len();
+    }
+    crate::store::set_state(pool, RECORDED, &chrono::Utc::now().to_rfc3339()).await?;
+    tracing::info!(kept, "avalanches recorded in Tyrol and Carinthia");
+    Ok(Some(kept))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,5 +398,58 @@ mod tests {
         assert_eq!(told["avalancheActivity"], "Plaques sensibles Au-dessus de 2000 m.");
         assert_eq!(told["tendency"], "Stable. Redoux.");
         assert!(told.get("snowpackStructure").is_none() && told.get("bulletinID").is_none());
+    }
+
+    /// A recorded avalanche as the incidents API gives it, trimmed to what is read.
+    fn incident(id: &str, at: &str, person: &str, involved: i64, dead: i64) -> Value {
+        json!({ "id": id, "publishedAt": "2026-12-03T15:31:03Z", "publicData": {
+            "dateTime": at, "location": "Gefrorene Wand ", "latitude": 47.07, "longitude": 11.66,
+            "locationAccuracy": "within100m", "startZoneAspect": "NE", "startZoneElevation": 3050,
+            "personInvolvement": person,
+            "involvementsFatalitiesBurials": { "numberInvolved": involved, "fatalities": dead },
+        }})
+    }
+
+    #[test]
+    fn a_recorded_avalanche_is_kept_with_its_start_and_its_people() {
+        let list = recorded(&json!([incident("a", "2026-11-13T13:41:00.000Z", "Yes", 3, 1)]));
+        let a = &list[0];
+        assert_eq!((a.id.as_str(), a.day), ("a", NaiveDate::from_ymd_opt(2026, 11, 13).unwrap()));
+        assert_eq!(
+            (a.place.as_deref(), a.aspect.as_deref(), a.elevation, a.within_m),
+            (Some("Gefrorene Wand"), Some("NE"), Some(3050), Some(100))
+        );
+        assert_eq!((a.caught, a.dead), (Some(3), Some(1)));
+        assert_eq!(a.url, "https://avalanche.report/incidents");
+    }
+
+    #[test]
+    fn nobody_caught_is_told_apart_from_not_known() {
+        let list = recorded(&json!([
+            incident("no", "2026-12-01T10:00:00Z", "No", 0, 0),
+            incident("yes", "2026-12-01T10:00:00Z", "Yes", 0, 0),
+            incident("unknown", "2026-12-01T10:00:00Z", "Unknown", 0, 0),
+        ]));
+        let people: Vec<_> = list.iter().map(|a| (a.caught, a.dead)).collect();
+        assert_eq!(people, [(Some(0), Some(0)), (None, None), (None, None)]);
+    }
+
+    #[test]
+    fn avalanches_lawis_recorded_before_october_2026_are_not_copied() {
+        let list = recorded(&json!([
+            incident("lawis", "2026-05-17T10:34:00.000Z", "Yes", 1, 0),
+            // Late on 30 September by the clock, already 1 October in Tyrol.
+            incident("first", "2026-09-30T22:30:00.000Z", "Yes", 1, 0),
+        ]));
+        assert_eq!(list.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["first"]);
+    }
+
+    #[test]
+    fn a_season_is_named_by_the_year_it_starts_in() {
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        assert_eq!(
+            (season(day(2026, 10, 1)), season(day(2027, 5, 17)), season(day(2026, 9, 30))),
+            (2026, 2026, 2025)
+        );
     }
 }
