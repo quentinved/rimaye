@@ -16,6 +16,8 @@ export interface StoryText {
   facts: string;
   /** The hour of passage, in a fly-over. */
   caption?: string;
+  /** Whose line it is, as its licence asks (HTML or text). */
+  credit?: string | undefined;
 }
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -24,18 +26,65 @@ const SIDE = 72;
 const FOOT = 250;
 const PITCH = 58;
 
-/** Shapes the map as a story, 9:16 in the middle of the screen and drawn 1,920 pixels high (style.css,
- *  `body.story`); the function it returns gives the map its screen back. */
+// What a story keeps of the map: its ground, photos and light, its names and the line itself. The other routes and
+// outings, the trails and pistes, the pins and the overlays are hidden while it is filmed.
+const KEPT = new Set(['background', 'hillshade', 'color-relief']);
+const KEPT_IDS =
+  /^(topo-|satellite|swissimage$|basemap-at$|ign-(ortho|plan)$|swiss-map|winter$|wall$|rock$|shadows$|selected-|route-(casing|line|off)$|(place|peak|pass|water)-labels$|peak-dots$)/;
+
+/** Shapes the map as a story, 9:16 in the middle of the screen, drawn 1,920 pixels high (style.css, `body.story`)
+ *  and cleared of all but the line; the function it returns gives the map back as it was. */
 export function storyFrame(map: MapLibreMap): () => void {
   const ratio = map.getPixelRatio();
+  const hidden = map.getLayersOrder().filter((id) => {
+    const layer = map.getLayer(id);
+    return layer && layer.visibility !== 'none' && !KEPT.has(layer.type) && !KEPT_IDS.test(id);
+  });
+  for (const id of hidden) map.setLayoutProperty(id, 'visibility', 'none');
   document.body.classList.add('story');
   map.resize();
   map.setPixelRatio(STORY.height / map.getContainer().clientHeight);
   return () => {
     document.body.classList.remove('story');
+    for (const id of hidden) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
     map.setPixelRatio(ratio);
     map.resize();
   };
+}
+
+const texts = new Map<string, string>();
+// A credit as text; parsed once, in a document that runs nothing.
+const plain = (html: string): string => {
+  let text = texts.get(html);
+  if (text === undefined) {
+    text = (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ').trim();
+    texts.set(html, text);
+  }
+  return text;
+};
+
+/** The credits of what the story shows: the sources of the layers drawn at this zoom whose box meets the frame,
+ *  the terrain's, and the line's own. */
+export function storyCredits(map: MapLibreMap, line = ''): string {
+  const zoom = map.getZoom();
+  const view = map.getBounds();
+  const terrain = map.getTerrain()?.source;
+  const ids = new Set(terrain ? [terrain] : []);
+  for (const id of map.getLayersOrder()) {
+    const layer = map.getLayer(id);
+    if (!layer?.source || layer.visibility === 'none') continue;
+    if (zoom >= (layer.minzoom ?? 0) && zoom < (layer.maxzoom ?? 24)) ids.add(layer.source);
+  }
+  const credits = [...ids].flatMap((id) => {
+    const source = map.getSource(id);
+    // A national photo or map has its country's box: beyond it, it is not in the picture.
+    const box = (source as { bounds?: [number, number, number, number] } | undefined)?.bounds;
+    const seen =
+      !box ||
+      (box[0] < view.getEast() && box[2] > view.getWest() && box[1] < view.getNorth() && box[3] > view.getSouth());
+    return seen && source?.attribution ? [plain(source.attribution)] : [];
+  });
+  return [...new Set([...credits, plain(line)].filter(Boolean))].join(' · ');
 }
 
 /** The map's picture into a story's canvas. Only while the map draws (its `render` event): it is cleared after. */
@@ -63,13 +112,14 @@ export function wrap(text: string, max: number, measure: (s: string) => number, 
   return kept;
 }
 
-/** The line's name, its figures, the hour and the map's credits at the foot of a story, on a shade that keeps
- *  them readable over snow. */
-export function drawWords(g: CanvasRenderingContext2D, { title, facts, caption = '' }: StoryText): void {
+/** The line's name, its figures, the hour and the credits at the foot of a story, on a solid band that the map
+ *  fades into, so no name of the map shows through the words. */
+export function drawWords(
+  g: CanvasRenderingContext2D,
+  map: MapLibreMap,
+  { title, facts, caption = '', credit }: StoryText,
+): void {
   const { width: w, height: h } = g.canvas;
-  const credits = (document.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
   const max = w - 2 * SIDE;
   const rows: { font: string; line: number; text: string; alpha: number; gap: number }[] = [];
   const add = (weight: number, size: number, text: string, lines = Infinity, alpha = 1, gap = 0): void => {
@@ -82,15 +132,16 @@ export function drawWords(g: CanvasRenderingContext2D, { title, facts, caption =
   add(800, 76, title || 'Rimaye', 2);
   add(600, 46, facts, 1, 1, 10);
   add(500, 34, caption, 1, 0.9, 6);
-  // Every source the map draws from asks for its credit: small, but in the picture.
-  add(400, 19, `Rimaye · ${credits}`, Infinity, 0.8, 24);
+  // Each source in the picture asks for its credit: small, but there.
+  add(400, 17, `Rimaye · ${storyCredits(map, credit)}`, Infinity, 0.8, 24);
   let y = h - FOOT - rows.reduce((s, r) => s + r.gap + r.line, 0);
-  const shade = g.createLinearGradient(0, y - 300, 0, h);
-  shade.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  shade.addColorStop(300 / (h - y + 300), 'rgba(0, 0, 0, 0.55)');
-  shade.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
+  const fade = 220;
+  const shade = g.createLinearGradient(0, y - fade, 0, h);
+  shade.addColorStop(0, 'rgba(8, 10, 14, 0)');
+  shade.addColorStop((fade - 40) / (h - y + fade), 'rgb(8, 10, 14)');
+  shade.addColorStop(1, 'rgb(8, 10, 14)');
   g.fillStyle = shade;
-  g.fillRect(0, y - 300, w, h - y + 300);
+  g.fillRect(0, y - fade, w, h - y + fade);
   g.save();
   g.fillStyle = '#fff';
   g.shadowColor = 'rgba(0, 0, 0, 0.55)';
@@ -118,11 +169,13 @@ export function storyName(title: string, ext: string): string {
 }
 
 /** The whole line in 3D, framed clear of Instagram's bars, as a JPEG story; null when the map gave no picture.
- *  The map must already be shaped as a story (storyFrame); `text` is read once the picture is there. */
+ *  The map must already be shaped as a story (storyFrame); `text` is read once the picture is there. `facing` is the
+ *  bearing to look in when the line can be seen from either side: with the sun behind, the faces shown are lit. */
 export async function storyPhoto(
   map: MapLibreMap,
   coords: readonly Coord[],
   text: () => StoryText,
+  facing = map.getBearing(),
 ): Promise<File | null> {
   map.stop();
   map.setCenterClampedToGround(true); // the fly-over lets the camera's centre leave the ground
@@ -138,7 +191,7 @@ export async function storyPhoto(
     const t = terrain[i];
     return { lng: p.lng, lat: p.lat, e: (t?.e ?? NaN) * lift, slope: t?.slope ?? NaN, aspect: t?.aspect };
   });
-  const bearing = viewBearing(ground, map.getBearing()) ?? map.getBearing();
+  const bearing = viewBearing(ground, facing) ?? facing;
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const none = { top: 0, bottom: 0, left: 0, right: 0 };
   const box = { top: 0.16 * height, bottom: 0.38 * height, left: 0.08 * width, right: 0.08 * width };
@@ -159,7 +212,7 @@ export async function storyPhoto(
   await new Promise<void>((drawn) => {
     map.once('render', () => {
       drawMap(g, map);
-      drawWords(g, text());
+      drawWords(g, map, text());
       drawn();
     });
     map.triggerRepaint();

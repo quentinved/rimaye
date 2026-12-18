@@ -17,7 +17,7 @@ import {
   sunPosition,
   sunTimes,
 } from './geo.ts';
-import type { Coord, Discipline, LngLat } from './geo.ts';
+import type { Coord, Discipline, LngLat, SunPosition } from './geo.ts';
 import { castShadows, setVisible } from './map.ts';
 import { STORY, drawMap, drawWords, handOver, storyFrame, storyName, storyPhoto } from './story.ts';
 import type { StoryText } from './story.ts';
@@ -37,6 +37,8 @@ export interface FlyoverOptions {
   /** The line's headline grade and its climb in metres, in the story's figures; without a climb the terrain gives it. */
   grade?: string | null | undefined;
   gain?: number | null | undefined;
+  /** Whose line it is, as its licence asks, in the story's credits (HTML or text). */
+  credit?: string | undefined;
   /** Moved along by the person, scrolling, dragging or pressing the arrow keys, not by the clock; it waits at the end
    *  until stopped. Whatever covers the map takes the drags, so the map does not pan under them. */
   scrub?: boolean;
@@ -143,7 +145,7 @@ function record(map: MapLibreMap, now: () => { at: LngLat; course: number; text:
     g.stroke();
     g.fill();
     g.restore();
-    drawWords(g, text);
+    drawWords(g, map, text);
   };
   const chunks: Blob[] = [];
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8_000_000 });
@@ -175,7 +177,7 @@ function firstLight(at: Coord | undefined): string {
 export function flyAlong(
   map: MapLibreMap,
   coords: readonly Coord[],
-  { onEnd, activity = 'hike', title = '', grade, gain, scrub = false, onPlace }: FlyoverOptions = {},
+  { onEnd, activity = 'hike', title = '', grade, gain, credit, scrub = false, onPlace }: FlyoverOptions = {},
 ): () => void {
   let stopped = false;
   let total = 0;
@@ -220,13 +222,16 @@ export function flyAlong(
   };
   // The flight holds still while the photo frames the whole line, then ends; an interrupted one keeps no photo.
   let snapping = false;
+  // Lights the map at the line's brightest hour, once the line is read, and gives the bearing with that sun behind.
+  let brightest: (() => number) | null = null;
   const onPhoto = (): void => {
     snapping = true;
     unshape ??= storyFrame(map);
     recordButton.disabled = photoButton.disabled = true;
     photoButton.textContent = 'Photo…';
     arrow.remove();
-    storyPhoto(map, coords, () => ({ title, facts })).then(
+    const facing = brightest?.();
+    storyPhoto(map, coords, () => ({ title, facts, credit }), facing).then(
       (file) => {
         if (stopped) return;
         stop();
@@ -352,12 +357,15 @@ export function flyAlong(
     // The hour of passage at a place on the line, and the sun's light from where it is then.
     let shadowsAt = -Infinity;
     let caption = '';
-    const light = (s: Spot): void => {
+    const sunAt = (s: Spot): { minutes: number; sun: SunPosition } => {
       const minutes = leave + mix(hours, s) * 60;
       const [x, y] = onLine(s);
       const when = new Date();
       when.setHours(0, minutes, 0, 0);
-      const sun = sunPosition(when, y, x);
+      return { minutes, sun: sunPosition(when, y, x) };
+    };
+    const light = (s: Spot): void => {
+      const { minutes, sun } = sunAt(s);
       caption =
         sun.altitude > 0
           ? `${hhmm(minutes)} · soleil à ${Math.round(sun.altitude)}° côté ${aspectLabel(compass(sun.azimuth))}`
@@ -378,6 +386,17 @@ export function flyAlong(
         castShadows(map, sun);
         shadowsAt = minutes;
       }
+    };
+    // The photo's light: the hour of passage where the sun stands highest on the way, the line at its brightest.
+    brightest = (): number => {
+      let [best, sun] = [spot(0), sunAt(spot(0)).sun];
+      for (let i = 1; i <= 40; i++) {
+        const s = spot((total * i) / 40);
+        const here = sunAt(s).sun;
+        if (here.altitude > sun.altitude) [best, sun] = [s, here];
+      }
+      light(best);
+      return (sun.azimuth + 180) % 360;
     };
 
     // The pitch that keeps the ground under the camera, or between it and the line, out of the view. At a share s of
@@ -450,7 +469,7 @@ export function flyAlong(
           recording = record(map, () => ({
             at: onLine(spot(ease(Math.min(1, clock / duration)) * total)),
             course,
-            text: { title, facts, caption },
+            text: { title, facts, caption, credit },
           }));
         } else dt = 0;
       }
