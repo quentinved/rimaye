@@ -463,22 +463,40 @@ pub async fn mark_line_gone(pool: &PgPool, source: &str, kind: Kind, id: i64) ->
 /// Takes off a source's documents of one kind that its whole list, `listed`, no longer holds. Refuses when that
 /// would be more than one in twenty: a list cut short or misread, not authors deleting. Returns how many went.
 pub async fn drop_unlisted(db: &mut PgConnection, source: &str, kind: Kind, listed: &[i64]) -> Result<u64> {
+    drop_unlisted_in(db, source, kind, i64::MIN..i64::MAX, listed).await
+}
+
+/// The same among the documents numbered in `ids` only: a source read from several sites, each with its own
+/// span of numbers and its own list.
+pub async fn drop_unlisted_in(
+    db: &mut PgConnection,
+    source: &str,
+    kind: Kind,
+    ids: std::ops::Range<i64>,
+    listed: &[i64],
+) -> Result<u64> {
     let mut tx = db.begin().await?;
     let gone = sqlx::query(
-        "DELETE FROM docs d WHERE source = $1 AND kind = $2
+        "DELETE FROM docs d WHERE source = $1 AND kind = $2 AND id >= $4 AND id < $5
            AND NOT EXISTS (SELECT 1 FROM unnest($3::bigint[]) AS l(id) WHERE l.id = d.id)",
     )
     .bind(source)
     .bind(kind.as_str())
     .bind(listed)
+    .bind(ids.start)
+    .bind(ids.end)
     .execute(&mut *tx)
     .await?
     .rows_affected();
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM docs WHERE source = $1 AND kind = $2")
-        .bind(source)
-        .bind(kind.as_str())
-        .fetch_one(&mut *tx)
-        .await?;
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM docs WHERE source = $1 AND kind = $2 AND id >= $3 AND id < $4",
+    )
+    .bind(source)
+    .bind(kind.as_str())
+    .bind(ids.start)
+    .bind(ids.end)
+    .fetch_one(&mut *tx)
+    .await?;
     let stored = gone + u64::try_from(left)?;
     if gone * 20 > stored {
         anyhow::bail!(
@@ -716,7 +734,8 @@ pub async fn stats(pool: &PgPool) -> sqlx::Result<Value> {
             'sources', json_build_object('c2c', count(*) FILTER (WHERE source = 'c2c'),
                                          'skitour', count(*) FILTER (WHERE source = 'skitour'),
                                          'swisstopo', count(*) FILTER (WHERE source = 'swisstopo'),
-                                         'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru')))
+                                         'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru'),
+                                         'geotrek', count(*) FILTER (WHERE source = 'geotrek')))
          FROM docs",
     )
     .fetch_one(pool)
@@ -735,7 +754,7 @@ pub async fn map_features(pool: &PgPool, b: Bbox, z: f64, w: Wanted) -> sqlx::Re
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',
             'id', id + CASE source WHEN 'c2c' THEN 0 WHEN 'swisstopo' THEN 7000000000 WHEN 'skitourenguru' THEN 8000000000
-                                   ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
+                                   WHEN 'geotrek' THEN 9000000000 ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
             'geometry', CASE WHEN $8 AND geom IS NOT NULL THEN geom
                              ELSE json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat))::jsonb END,
             'properties', json_build_object('source', source, 'kind', kind, 'id', id, 'title', title,
@@ -1230,7 +1249,7 @@ pub async fn crags_near(pool: &PgPool, source: &str, id: i64, lon: f64, lat: f64
 pub async fn crags(pool: &PgPool, b: Bbox, f: CragFilter) -> sqlx::Result<Value> {
     let rock = format!("ARRAY['{}']", ROCK.join("','"));
     // Feature ids apart from those of /api/map (documents: Skitour's offset by 2e9 and 3e9, swisstopo's by 7e9,
-    // Skitourenguru's by 8e9; crags.ts's by 4e9), and apart for each source: their ids overlap.
+    // Skitourenguru's by 8e9, the parks' by 9e9; crags.ts's by 4e9), and apart for each source: their ids overlap.
     sqlx::query_scalar(built(format!(
         "SELECT json_build_object('type', 'FeatureCollection', 'features', coalesce(json_agg(json_build_object(
             'type', 'Feature',

@@ -206,6 +206,7 @@ const RATINGS: Record<string, string> = {
   via_ferrata_rating: 'Via ferrata',
   mtb_down_rating: 'Descente',
   mtb_up_rating: 'Montée',
+  difficulty: 'Selon le parc',
 };
 export const gradeNames = (ratings: Record<string, string> | null | undefined): [string, string][] =>
   Object.entries(RATINGS).flatMap(([k, name]): [string, string][] => {

@@ -1,5 +1,5 @@
 //! versant: serves the web app and its itinerary API, and syncs Camptocamp / Skitour / ClimbingAway / swisstopo /
-//! Skitourenguru into Postgres.
+//! Skitourenguru / the French parks into Postgres.
 //!
 //!   versant serve                 web app + API on VERSANT_ADDR (default 127.0.0.1:8787)
 //!   versant sync c2c-list         full import of routes and outings (first run, ~1 h)
@@ -11,6 +11,7 @@
 //!   versant sync hikefly          hike & fly: walks up to a take-off, from Camptocamp's outings and FFVL's sites
 //!   versant sync swisstopo        the SAC's ski and snowshoe routes, from swisstopo's open data
 //!   versant sync skitourenguru    France's ski routes, from Skitourenguru and the Petzl Foundation
+//!   versant sync geotrek          the French parks' own hikes, from their open Geotrek catalogues
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
 mod anthropic;
 mod api;
@@ -22,6 +23,7 @@ mod climbingaway;
 mod ffvl;
 mod foto_webcam;
 mod geo;
+mod geotrek;
 mod hikefly;
 mod open_meteo;
 mod opendata;
@@ -140,6 +142,12 @@ enum Job {
     Swisstopo,
     /// France's ski routes from Skitourenguru and the Petzl Foundation (the hourly job: weekly).
     Skitourenguru,
+    /// The French parks' own hikes from their open Geotrek catalogues (the hourly job: weekly). `--only`: one
+    /// publisher, by its name there (ecrins, alpes-haute-provence, chemins-des-parcs, cevennes).
+    Geotrek {
+        #[arg(long)]
+        only: Option<String>,
+    },
     /// Hourly job: changes, then lines for `lines_minutes`, crags for a few minutes, then Skitour when a key is set.
     Cron {
         #[arg(long, default_value_t = 40)]
@@ -162,6 +170,7 @@ impl Job {
             Self::Skitour => "skitour",
             Self::Swisstopo => "swisstopo",
             Self::Skitourenguru => "skitourenguru",
+            Self::Geotrek { .. } => "geotrek",
             Self::Cron { .. } => "cron",
         }
     }
@@ -273,6 +282,9 @@ async fn run_job(
         Job::Skitourenguru => {
             opendata::sync_skitourenguru(pool, true).await?;
         }
+        Job::Geotrek { only } => {
+            geotrek::sync(pool, true, only.as_deref()).await?;
+        }
         Job::Cron { lines_minutes } => {
             // Each step runs whatever the one before did: Camptocamp down must not hold back Skitour.
             let mut since = Instant::now();
@@ -300,6 +312,7 @@ async fn run_job(
             }
             step("swisstopo", opendata::sync_swisstopo(pool, false).await.map(drop));
             step("skitourenguru", opendata::sync_skitourenguru(pool, false).await.map(drop));
+            step("geotrek", geotrek::sync(pool, false, None).await.map(drop));
             step("feedback", run_feedback(pool).await);
         }
     }

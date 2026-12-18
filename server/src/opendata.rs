@@ -23,7 +23,7 @@ const SKITOURENGURU: &str = "https://download.skitourenguru.com";
 pub const SWISSTOPO_DONE: &str = "swisstopo.done";
 pub const SKITOURENGURU_DONE: &str = "skitourenguru.done";
 
-fn client() -> Result<reqwest::Client> {
+pub fn client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .user_agent(concat!(
             "versant-sync/",
@@ -73,7 +73,7 @@ fn lines(parts: &[Vec<Point>], tolerance: f64) -> Option<(Value, geo::Bbox, Opti
     Some((line, bbox, geo::lonlat_line_to_geojson(parts, geo::OVERVIEW_M).map(|(g, _)| g)))
 }
 
-fn route(
+pub fn route(
     source: &'static str,
     id: i64,
     title: String,

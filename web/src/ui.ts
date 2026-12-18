@@ -634,16 +634,23 @@ const SOURCES: Record<string, string | undefined> = {
   skitour: 'Skitour',
   swisstopo: 'swisstopo',
   skitourenguru: 'Skitourenguru',
+  geotrek: 'Parcs',
 };
 export const siteName = (source: string): string => SOURCES[source] ?? source;
 
 // Each source counts its ids from 1: on the map they are offset as store.rs map_features does.
-const FEATURE_BASE: Record<string, number> = { c2c: 0, swisstopo: 7_000_000_000, skitourenguru: 8_000_000_000 };
+const FEATURE_BASE: Record<string, number> = {
+  c2c: 0,
+  swisstopo: 7_000_000_000,
+  skitourenguru: 8_000_000_000,
+  geotrek: 9_000_000_000,
+};
 export const featureId = (d: { source: string; kind: string; id: number }): number =>
   d.id + (FEATURE_BASE[d.source] ?? (d.kind === 'outing' ? 3_000_000_000 : 2_000_000_000));
 export function sourceBadge(source: string, label = false): string {
   const name = SOURCES[source];
-  return name
-    ? `<span class="src" title="Source\u00a0: ${name}"><img src="img/${source}.png" alt="${name}">${label ? name : ''}</span>`
-    : '';
+  if (!name) return '';
+  // The parks are several publishers under one source: no one logo is theirs, so the badge is the word.
+  const icon = source === 'geotrek' ? '' : `<img src="img/${source}.png" alt="${name}">`;
+  return `<span class="src" title="Source\u00a0: ${name}">${icon}${label || !icon ? name : ''}</span>`;
 }
