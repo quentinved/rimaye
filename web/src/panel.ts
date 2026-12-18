@@ -1,6 +1,6 @@
-// The side panel: dragged wider, or over the whole window to read a topo. On a phone its lists are a bottom sheet
-// that follows a finger between three heights, as an iOS sheet does: folded to its first line, half open, and up
-// to the search; the search and the sections stay where they are, around the map (style.css).
+// The side panel: dragged wider, over the whole window to read a topo, or slid off for the map alone. On a phone its
+// lists are a bottom sheet that follows a finger between three heights, as an iOS sheet does: folded to its first
+// line, half open, and up to the search; the search and the sections stay where they are, around the map (style.css).
 import { $, $$, ICON, SHEET, readStored, sheetHeights, writeStored } from './ui.ts';
 
 /** A height the phone's sheet rests at. */
@@ -20,6 +20,8 @@ export interface Panel {
   /** True while the panel covers the whole window. */
   readonly full: boolean;
   setFull(on: boolean): void;
+  /** Slides the side panel off the screen, for the map alone, or brings it back. */
+  setClosed(on: boolean): void;
   /** Opens the phone's bottom sheet half way, if it was folded down. */
   expand(): void;
   /** Takes the phone's bottom sheet to a stop. */
@@ -287,9 +289,26 @@ export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
   function expand(): void {
     if (is('sheet-collapsed')) sheet('half');
   }
+  const toggle = $('#side-toggle');
+  function setClosed(on: boolean): void {
+    body.classList.toggle('side-closed', on);
+    const say = on ? 'Afficher le panneau' : 'Masquer le panneau';
+    toggle.setAttribute('aria-expanded', String(!on));
+    toggle.setAttribute('aria-label', say);
+    toggle.title = say;
+  }
+  toggle.addEventListener('click', () => setClosed(!is('side-closed')));
+  // A phone has no side panel to close, only its sheet to fold.
+  phone.addEventListener('change', () => {
+    if (phone.matches) setClosed(false);
+  });
+
   function setFull(on: boolean): void {
     document.body.classList.toggle('side-full', on);
-    if (on) expand();
+    if (on) {
+      expand();
+      setClosed(false);
+    }
     for (const b of $$('[data-full]')) {
       $('span', b).innerHTML = ICON[on ? 'shrink' : 'expand'];
       $('b', b).textContent = on ? 'Quitter le plein écran' : 'Plein écran';
@@ -304,6 +323,7 @@ export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
       return document.body.classList.contains('side-full');
     },
     setFull,
+    setClosed,
     expand,
     sheet,
   };
