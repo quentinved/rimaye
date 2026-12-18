@@ -572,8 +572,9 @@ body.flying .sidebar { transform: translateX(-24px); }
     --sheet-full: calc(100dvh - var(--top));
     --sheet-h: var(--sheet-half);
   }
-  /* Explore's filters stay in reach above its list. */
-  body[data-view="explore"] { --top: calc(112px + env(safe-area-inset-top)); }
+  /* The activities stay under the search while it is read; Explore's filters under them, in reach above its list. */
+  body[data-view="search"] { --top: calc(108px + env(safe-area-inset-top)); }
+  body[data-view="explore"] { --top: calc(156px + env(safe-area-inset-top)); }
   /* In the iPhone app the app's own tab bar is under the page: the sections ride on the sheet (panel.ts). */
   body.in-app { --tabs: 0px; --sheet-peek: 76px; }
   body.sheet-full, body:has(#filters:not([hidden])) { --sheet-h: var(--sheet-full); }
@@ -606,8 +607,15 @@ body.flying .sidebar { transform: translateX(-24px); }
   .brand .icon-btn { width: 44px; padding: 11px; }
   .brand .safety-open { right: 12px; }
 
-  /* Explore's filters and the season, under the search; the map's buttons keep the right edge. */
-  .chips-row { position: absolute; z-index: 2; top: calc(64px + env(safe-area-inset-top)); left: 8px; right: 60px; padding: 0; border: 0; gap: 6px; }
+  /* The activities under the search, then Explore's filters and the season; the map's buttons keep the right edge. */
+  .acts-row { position: absolute; z-index: 2; top: calc(64px + env(safe-area-inset-top)); left: 8px; right: 60px; padding: 0; }
+  body:not([data-view="explore"], [data-view="search"]) .acts-row { display: none; }
+  .acts-row .sports { padding-right: 20px; }
+  .acts-row .sports button, .acts-all { height: 36px; font-size: 13px; box-shadow: var(--shadow-s); }
+  .acts-row .sports button { background-color: color-mix(in srgb, var(--c) 30%, #101218); }
+  .acts-row .sports button[aria-pressed="false"] { background-color: var(--surface); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+  .acts-row .acts-all { background: color-mix(in srgb, var(--accent) 34%, #101218); color: #fff; }
+  .chips-row { position: absolute; z-index: 2; top: calc(108px + env(safe-area-inset-top)); left: 8px; right: 60px; padding: 0; border: 0; gap: 6px; }
   body:not([data-view="explore"]) .chips-row { display: none; }
   .chips-row > * { flex: none; background: var(--surface); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: var(--shadow-s); }
   .chips-row .filters-button { height: 40px; min-height: 0; }
@@ -699,7 +707,7 @@ body.flying .sidebar { transform: translateX(-24px); }
 @media (max-height: 500px) and (orientation: landscape) {
   :root { --side: var(--side-set, min(340px, 46vw)); }
   .sidebar { padding-left: env(safe-area-inset-left); }
-  body:is([data-view="detail"], [data-view="place"], [data-view="hikefly"]) :is(.search, .chips-row) { display: none; }
+  body:is([data-view="detail"], [data-view="place"], [data-view="hikefly"]) :is(.search, .acts-row, .chips-row) { display: none; }
   .brand { padding-block: 6px 2px; }
   .search { margin-top: 8px; }
   .chips-row { padding-block: 6px; }
@@ -897,11 +905,25 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 /* What each row of the Lines card is for. */
 .pick-label { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .pick-label small { font-weight: 400; color: var(--ink-3); }
-.pick-reset { margin-left: auto; border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
-.pick-reset[hidden] { display: none; }
 .sports button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
 .sports button[aria-pressed="false"] svg { color: var(--ink-3); opacity: 0.6; }
-.legend-card:not([open]):has(.picks [aria-pressed="false"], .sports [data-chip][aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
+/* Under the search, the same buttons as pills on one line that scrolls sideways; filtered, "Tout afficher" stays at
+   its start. The colour against the grey outlines says what is on, without the tick. */
+.acts-row { display: flex; align-items: center; gap: 6px; padding: 10px 0 0 16px; }
+.acts-row .sports {
+  flex: 1; min-width: 0; position: relative; flex-wrap: nowrap; overflow-x: auto; padding: 2px 16px 2px 0; scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.acts-row .sports::-webkit-scrollbar { display: none; }
+.acts-row .sports button, .acts-all {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 12px 0 9px;
+  border-radius: 999px; font-size: 12.5px; white-space: nowrap;
+}
+.acts-row .sports button::after { content: none; }
+.acts-row .sports svg { width: 17px; height: 17px; }
+.acts-all { padding: 0 12px; border: 0; background: var(--accent-soft); color: var(--accent); font-weight: 600; cursor: pointer; }
+.acts-all[hidden] { display: none; }
+.legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
 .lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtré"; color: var(--accent); }
 /* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */
 .hut-walk, .hut-steps { display: flex; gap: 6px; }
@@ -1095,7 +1117,7 @@ body.flying .feedback-fab { opacity: 0; pointer-events: none; }
 /* The open filter sheet scrolls inside the panel: it never pushes the search, its own buttons or the tabs out
    of a short screen or a phone's bottom sheet */
 .filters { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.brand, .search, .chips-row, .tabbar { flex: none; }
+.brand, .search, .acts-row, .chips-row, .tabbar { flex: none; }
 @media (max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait) {
   /* Phones: the open filters take the list's place, in a sheet at its tallest */
   .filters:not([hidden]) ~ .views { display: none; }

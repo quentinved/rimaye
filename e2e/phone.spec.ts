@@ -42,7 +42,22 @@ test('Filters, a button on the map, bring the folded sheet up with them', async 
   await page.goto('/');
   await page.locator('#filters-button').tap();
   await expect(page.locator('#filters')).toBeVisible();
-  await expect.poll(() => sheetTop(page)).toBeLessThan(140);
+  const row = await page.locator('.chips-row').boundingBox();
+  const under = row ? row.y + row.height + 16 : 0;
+  await expect.poll(() => sheetTop(page)).toBeLessThan(under);
+});
+
+test('the activities stay in sight under the search, while searching too', async ({ page }) => {
+  await page.goto('/');
+  const ice = page.locator('.acts-row [data-chip="ice"]');
+  const all = page.locator('.acts-row [data-sports-all]');
+  await ice.tap();
+  await expect(ice).toHaveAttribute('aria-pressed', 'true');
+  await expect(all).toBeInViewport();
+  await page.locator('#search').fill('Aiguille');
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'search');
+  await expect(ice).toBeInViewport();
+  await expect(all).toBeInViewport();
 });
 
 test('the filters let go when a finger folds the sheet, and open again in working order', async ({ page }) => {
