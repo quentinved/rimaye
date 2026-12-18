@@ -7,6 +7,15 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Past avalanches**: a switch on the avalanche card draws the avalanches the warning services recorded, a dot
+  where each started, black when someone died, red when people were caught. A tap says when, where, how high,
+  facing where, who was caught and who recorded it. The card sums up the area in view: how many, the years, and
+  the faces and the altitudes where most started, on a small rose. A ski route's page says how many started near
+  its line, and when. Switzerland since 1970 (the SLF's accidents), Tyrol and Carinthia since October 2026
+  (avalanche.report). History is not a forecast: the card says so, the bulletin and the ground decide.
+
 ## [0.9.0] - 2026-12-18
 
 ### Added
