@@ -70,7 +70,7 @@
 
     <!-- The activities filter the map, the lists and the search: always in sight, so nobody forgets one is picked. -->
     <div class="acts-row">
-      <button type="button" class="acts-all" data-sports-all hidden>Tout afficher</button>
+      <button type="button" class="acts-all" data-sports-all aria-pressed="true" title="Toutes les activités de la saison">Toutes</button>
       <div class="sports" role="group" aria-label="Activités sur la carte"></div>
     </div>
 
@@ -396,6 +396,7 @@
     </div>
     <div id="lines-menu" class="popover glass" hidden>
       <h4>Itinéraires</h4>
+      <button type="button" class="acts-all" data-sports-all aria-pressed="true" title="Toutes les activités de la saison">Toutes</button>
       <div class="sports" role="group" aria-label="Disciplines sur la carte"></div>
       <h4>Chemins</h4>
       <label class="row-toggle"><span id="trails-label">Sentiers</span><input type="checkbox" class="switch" id="trails"></label>

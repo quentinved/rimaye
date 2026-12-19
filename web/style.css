@@ -626,8 +626,8 @@ body.flying .sidebar { transform: translateX(-24px); }
   .acts-row .sports { padding-right: 20px; }
   .acts-row .sports button, .acts-all { height: 36px; font-size: 13px; box-shadow: var(--shadow-s); }
   .acts-row .sports button { background-color: color-mix(in srgb, var(--c) 30%, #101218); }
-  .acts-row .sports button[aria-pressed="false"] { background-color: var(--surface); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
   .acts-row .acts-all { background: color-mix(in srgb, var(--accent) 34%, #101218); color: #fff; }
+  .acts-row :is(.sports button, .acts-all)[aria-pressed="false"] { background-color: var(--surface); color: var(--ink); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
   .chips-row { position: absolute; z-index: 2; top: calc(108px + env(safe-area-inset-top)); left: 8px; right: 60px; padding: 0; border: 0; gap: 6px; }
   body:not([data-view="explore"]) .chips-row { display: none; }
   .chips-row > * { flex: none; background: var(--surface); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: var(--shadow-s); }
@@ -900,15 +900,18 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 .chips.picks .dot { flex: none; width: 10px; height: 10px; margin-right: 7px; }
 .chips.picks button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
 .chips.picks button[aria-pressed="false"] .dot { opacity: 0.3; }
-/* The disciplines: their mark in their colour over a short name; unlit, a grey outline as the chips. */
+/* The disciplines: their mark in their colour over a short name; not picked, an outline, still in colour. */
 .sports { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
 .sports button {
   display: grid; justify-items: center; gap: 3px; min-width: 64px; padding: 7px 8px 6px; border: 0; border-radius: 12px;
   background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--ink); font-size: 11.5px; font-weight: 600;
 }
 .sports button { position: relative; cursor: pointer; transition: transform 0.12s, background-color 0.12s; }
-.sports button:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--c) 32%, transparent); }
-.sports button[aria-pressed="false"]:hover { background: var(--fill); color: var(--ink); }
+/* A finger leaves :hover on what it tapped, which would hide the pick it just made. */
+@media (hover: hover) {
+  .sports button:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--c) 32%, transparent); }
+  :is(.sports button, .acts-all)[aria-pressed="false"]:hover { background: var(--fill); color: var(--ink); }
+}
 /* A tick on what the map draws, so a button reads as a switch. */
 .sports button[aria-pressed="true"]::after {
   content: ""; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%;
@@ -918,10 +921,10 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 /* What each row of the Lines card is for. */
 .pick-label { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .pick-label small { font-weight: 400; color: var(--ink-3); }
-.sports button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-3); }
-.sports button[aria-pressed="false"] svg { color: var(--ink-3); opacity: 0.6; }
-/* Under the search, the same buttons as pills on one line that scrolls sideways; filtered, "Tout afficher" stays at
-   its start. The colour against the grey outlines says what is on, without the tick. */
+/* As filter chips on most maps: an outline is a choice not made yet, a fill with a tick one made, and "Toutes" lit
+   while none is. */
+:is(.sports button, .acts-all)[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); }
+/* Under the search, the same buttons as pills on one line that scrolls sideways, "Toutes" at its start. */
 .acts-row { display: flex; align-items: center; gap: 6px; padding: 10px 0 0 16px; }
 .acts-row .sports {
   flex: 1; min-width: 0; position: relative; flex-wrap: nowrap; overflow-x: auto; padding: 2px 16px 2px 0; scrollbar-width: none;
@@ -932,10 +935,9 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
   flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 12px 0 9px;
   border-radius: 999px; font-size: 12.5px; white-space: nowrap;
 }
-.acts-row .sports button::after { content: none; }
+.acts-row .sports button::after { position: static; margin-right: -3px; }
 .acts-row .sports svg { width: 17px; height: 17px; }
 .acts-all { padding: 0 12px; border: 0; background: var(--accent-soft); color: var(--accent); font-weight: 600; cursor: pointer; }
-.acts-all[hidden] { display: none; }
 .legend-card:not([open]):has(.picks [aria-pressed="false"]) > summary::after { content: "Filtré · Afficher"; color: var(--accent); }
 .lines-fold:not([open]):has([aria-pressed="false"]) > summary::after { content: " · filtré"; color: var(--accent); }
 /* In a narrow card the two arrows go to a row of their own, rather than the two names running into each other. */

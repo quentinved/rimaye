@@ -17,7 +17,6 @@ import {
 } from './ui.ts';
 import type { IconName } from './ui.ts';
 import { aspectLabel, formatSlope } from './geo.ts';
-import { press } from './controls.ts';
 import type { Discipline } from './geo.ts';
 import { terrainAt } from './terrain.ts';
 import { createMap } from './map.ts';
@@ -513,12 +512,13 @@ document.addEventListener('keydown', (e) => {
 
 // ---- Season and activities ----
 
-// Every discipline, under the search and in the Lines menu: their mark and their name, lit while the map draws them.
-// All of them, whatever the season: nobody should have to know it is a winter discipline to find it.
+// Every discipline, under the search and in the Lines menu: their mark and their name, lit once picked, with
+// "Toutes" lit while none is. All of them, whatever the season: nobody should have to know it is a winter
+// discipline to find it.
 function renderLines(): void {
   const html = SPORTS.map(
     (c) =>
-      `<button type="button" data-chip="${c.id}" style="--c:${activityColor(c.acts[0])}" title="Afficher ou masquer les lignes de ${escapeHtml(c.label.toLowerCase())}">${ICON[CHIP_ICON[c.id] ?? 'route']}<span>${escapeHtml(c.label)}</span></button>`,
+      `<button type="button" data-chip="${c.id}" style="--c:${activityColor(c.acts[0])}">${ICON[CHIP_ICON[c.id] ?? 'route']}<span>${escapeHtml(c.label)}</span></button>`,
   ).join('');
   for (const el of $$('.sports')) el.innerHTML = html;
   syncLines();
@@ -553,9 +553,11 @@ function syncLines(): void {
   const shown = new Set(CHIPS[prefs.season].map((c) => c.id));
   $$('.sports [data-chip]').forEach((b) => {
     const id = b.dataset.chip ?? '';
-    b.setAttribute('aria-pressed', String(shown.has(id) && (!prefs.sports || prefs.sports.includes(id))));
+    const on = shown.has(id) && !!prefs.sports?.includes(id);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = `${on ? 'Retirer' : prefs.sports && shown.has(id) ? 'Ajouter' : 'Ne montrer que'} ${b.textContent ?? ''}`;
   });
-  $$('[data-sports-all]').forEach((b) => (b.hidden = !prefs.sports));
+  $$('[data-sports-all]').forEach((b) => b.setAttribute('aria-pressed', String(!prefs.sports)));
   // The row under the search scrolls: with none of what the map keeps in sight, the first of it is brought there.
   const lit = [...acts.querySelectorAll<HTMLElement>('[aria-pressed="true"]')];
   const seen = (b: HTMLElement): boolean =>
@@ -573,8 +575,7 @@ function setSports(ids: string[] | null): void {
   dock.drawLines();
   refresh();
 }
-// As the difficulty chips below them: the first press keeps that discipline alone, the next add to it, and
-// all of them pressed is everything again.
+// Filter chips as on most maps: a tap adds that discipline, a second takes it away, and none left is all of them.
 document.addEventListener('click', (e) => {
   if (closest(e, '[data-sports-all]')) return setSports(null);
   const id = closest(e, '.sports [data-chip]')?.dataset.chip;
@@ -586,7 +587,8 @@ document.addEventListener('click', (e) => {
     setSeason(otherSeason());
     return setSports([id]);
   }
-  const on = press(new Set(prefs.sports ?? []), id, CHIPS[prefs.season].length - 1);
+  const on = new Set(prefs.sports ?? []);
+  if (!on.delete(id)) on.add(id);
   setSports(on.size ? [...on] : null);
 });
 // The welcome's first question; paragliding is the fly view.
