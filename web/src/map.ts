@@ -212,6 +212,9 @@ const wms = (
     extra,
   );
 const nameField: ExpressionSpecification = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
+const LIFTS: ExpressionSpecification = ['==', ['get', 'class'], 'aerialway'];
+/** The winter map's lifts, on whatever its base. */
+export const LIFT_LAYERS = ['lifts-casing', 'lifts', 'lift-names'] as const;
 const halo: NonNullable<SymbolLayerSpecification['paint']> = {
   'text-color': '#fff',
   'text-halo-color': 'rgba(12,18,28,0.8)',
@@ -1041,6 +1044,48 @@ function style(): StyleSpecification {
         paint: { 'raster-opacity': 0.95 },
       },
       { id: 'swiss-ski-routes', type: 'raster', source: 'swiss-ski-routes', layout: hidden },
+      // The lifts, from the label tiles already loaded, on the winter map whatever its base: a skier places themself
+      // by the resort's lifts, and many tours start from the top of one.
+      {
+        id: 'lifts-casing',
+        type: 'line',
+        source: 'labels',
+        'source-layer': 'transportation',
+        minzoom: 12,
+        filter: LIFTS,
+        layout: hidden,
+        paint: {
+          'line-color': 'rgba(255, 255, 255, 0.7)',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.4, 16, 4.4],
+        },
+      },
+      {
+        id: 'lifts',
+        type: 'line',
+        source: 'labels',
+        'source-layer': 'transportation',
+        minzoom: 12,
+        filter: LIFTS,
+        layout: hidden,
+        paint: { 'line-color': '#1d2330', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 2] },
+      },
+      {
+        id: 'lift-names',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'transportation_name',
+        minzoom: 13,
+        filter: LIFTS,
+        layout: {
+          ...hidden,
+          'symbol-placement': 'line',
+          'text-field': nameField,
+          'text-font': ['Noto Sans Italic'],
+          'text-size': 10.5,
+          'text-max-angle': 30,
+        },
+        paint: halo,
+      },
 
       // Overview: clusters of itineraries when zoomed out.
       {

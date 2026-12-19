@@ -7,6 +7,20 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Today's avalanche level where the map looks**: in winter, a line at the top of the map's cards gives the level
+  the bulletin of the region in the middle of the map gives today, and the region's name. A tap opens its bulletin
+  on Pente's card. Until today's bulletin is out, yesterday's level is said as yesterday's.
+- **Ski resorts and their lifts down to the slopes**: the resorts' names stay on the winter map close in, and the
+  lifts are drawn with their names on every base. Many tours start from a resort, and its lifts are how you place
+  yourself on the mountain.
+
+### Changed
+
+- **A lighter map**: the sun's shadows read the ground around each tile from the zoom above, as the snow does. A
+  first view loads half the terrain it did, for the same shadows: on an iPad, 19 MB instead of 30.
+
 ## [0.11.0] - 2026-12-19
 
 ### Changed

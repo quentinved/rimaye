@@ -1,4 +1,4 @@
-// Ski resorts: their names on the winter map from afar, where the pistes are not drawn yet, and what a resort's
+// Ski resorts: their names on the winter map, from afar down to the slopes, and what a resort's
 // page says of them: kilometres of runs by colour, lifts, top and bottom, website, the ski tours from there and
 // today's avalanche level. From OpenSkiMap's export, read weekly by the server (server/src/openskimap.rs,
 // /api/resorts, /api/place/openskimap/<id>).
@@ -75,9 +75,10 @@ export interface Resorts {
   refresh(): void;
 }
 
-// From the Alps whole down to a valley, where OpenSnowMap's pistes start to read.
+// From the Alps whole down to the slopes: close in, the resort's name says whose lifts are drawn around it, and a
+// ski tour starting there is placed by it.
 const MIN_ZOOM = 5;
-const MAX_ZOOM = 11.5;
+const MAX_ZOOM = 15.5;
 
 export function createResorts(map: MapLibreMap, { open, busy }: ResortsOptions): Resorts {
   let abort: AbortController | null = null;
