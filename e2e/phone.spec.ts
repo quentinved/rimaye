@@ -60,6 +60,20 @@ test('the activities stay in sight under the search, while searching too', async
   await expect(all).toBeInViewport();
 });
 
+test('a tap picks an activity and another lets it go, with Toutes lit while none is picked', async ({ page }) => {
+  await page.goto('/');
+  const ice = page.locator('.acts-row [data-chip="ice"]');
+  const all = page.locator('.acts-row [data-sports-all]');
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await expect(ice).toHaveAttribute('aria-pressed', 'false');
+  await ice.tap();
+  await expect(ice).toHaveAttribute('aria-pressed', 'true');
+  await expect(all).toHaveAttribute('aria-pressed', 'false');
+  await ice.tap();
+  await expect(ice).toHaveAttribute('aria-pressed', 'false');
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('the filters let go when a finger folds the sheet, and open again in working order', async ({ page }) => {
   await page.goto('/');
   await page.locator('#filters-button').tap();
