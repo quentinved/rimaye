@@ -7,6 +7,13 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **The activities under the search read as filters do elsewhere**: "Toutes" is lit while every activity shows,
+  a tap on one adds it (it fills in its colour, with a tick) and a second tap takes it away; with none left,
+  "Toutes" is lit again. The first tap no longer keeps an activity alone with the others dimmed, which read as
+  either removing or adding. The Lines menu has "Toutes" too.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added
