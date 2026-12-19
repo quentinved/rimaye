@@ -380,6 +380,20 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
 .tenets h3::before { content: ""; display: block; width: 26px; height: 3px; border-radius: 2px; background: var(--accent); margin-bottom: 22px; }
 .tenets p { margin: 0; color: var(--ink-2); font-size: 16px; }
 
+/* ---------- Side by side: Rimaye's column lit, the row names stay while a phone scrolls the others ---------- */
+.versus { width: 100%; min-width: 900px; border-collapse: separate; border-spacing: 0; font-size: 15px; line-height: 1.35; }
+.versus th, .versus td { padding: 15px 14px; text-align: center; vertical-align: middle; border-bottom: 0.5px solid var(--hair); }
+.versus thead th { padding-block: 20px 14px; font: 600 16px/1.2 var(--display); color: var(--ink); vertical-align: bottom; }
+.versus thead small { display: block; margin-top: 4px; font: 500 12px/1.2 var(--text); color: var(--ink-3); }
+.versus tbody th { position: sticky; left: 0; z-index: 1; width: 24%; min-width: 170px; padding-left: 0; text-align: left; font: 600 15px/1.35 var(--display); color: var(--ink); background: var(--bg); }
+.versus td { color: var(--ink-2); }
+.versus .paid, .versus .no { color: var(--ink-3); }
+.versus .us { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.versus thead .us { border-radius: 16px 16px 0 0; font: 700 15px/1.2 var(--wordmark); letter-spacing: 0.04em; text-transform: uppercase; }
+.versus tbody tr:last-child > * { border-bottom: 0; }
+.versus tbody tr:last-child .us { border-radius: 0 0 16px 16px; }
+#compare .note + .note { margin-top: 12px; }
+
 /* ---------- Credits ---------- */
 .table-wrap { overflow-x: auto; }
 .credits { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.45; }
@@ -481,6 +495,8 @@ h2 { font-size: clamp(36px, 5.4vw, 74px); font-weight: 700; line-height: 1.02; l
   .credits thead { display: none; }
   .credits tr { display: grid; gap: 2px; padding: 14px 0; border-bottom: 0.5px solid var(--hair); }
   .credits th, .credits td { padding: 0; border: 0; width: auto !important; }
+  .versus { min-width: 780px; font-size: 14px; }
+  .versus tbody th { min-width: 136px; font-size: 14px; }
 }
 /* ---------- Coming into view (about-page.ts adds the classes; without it nothing is hidden) ---------- */
 @media (prefers-reduced-motion: no-preference) {

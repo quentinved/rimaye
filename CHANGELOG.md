@@ -7,12 +7,19 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-19
+
 ### Changed
 
 - **The activities under the search read as filters do elsewhere**: "Toutes" is lit while every activity shows,
   a tap on one adds it (it fills in its colour, with a tick) and a second tap takes it away; with none left,
   "Toutes" is lit again. The first tap no longer keeps an activity alone with the others dimmed, which read as
   either removing or adding. The Lines menu has "Toutes" too.
+- **The About page says what came since 0.5.0**: 91,000 routes from the new sources, the danger on each slope and
+  past avalanches in two new pictures, snow and weather, wildlife zones, ski resorts, your level and logbook,
+  Tracer, the time plan, the fly-over as a story, Y aller and Parapente; the credits name every new source. A new
+  "Side by side" part compares Rimaye with Strava, PeakVisor, Whympr, Soulane and ChuteMap as each describes itself
+  on its own pages, dated, with where they are ahead.
 
 ## [0.10.0] - 2026-12-18
 
