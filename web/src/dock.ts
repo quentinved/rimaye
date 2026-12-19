@@ -3,7 +3,7 @@
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
-import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { LIFT_LAYERS, OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
 import { filming } from './story.ts';
 import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
@@ -377,6 +377,7 @@ export function createDock(
         season === 'winter' ? 'L’angle et le risque d’avalanche' : 'L’angle du terrain';
       setBase(prefs.base ?? (season === 'winter' ? 'winter' : 'satellite'), { remember: false });
       $('#trails-label').textContent = season === 'winter' ? 'Pistes et remontées' : 'Sentiers';
+      setVisible(map, LIFT_LAYERS, season === 'winter');
       applyTrails();
       applyLines();
       if (!sun?.on) map.setSky(SKY[season]);
