@@ -884,6 +884,13 @@ body:has(#layers:not([hidden]), #lines-menu:not([hidden])) .tray { display: none
 }
 #lines-menu .dot { margin-right: 8px; }
 .legend-card { border-radius: 14px; padding: 0 14px; max-width: 330px; }
+.av-now {
+  display: flex; align-items: center; gap: 9px; max-width: 330px; padding: 6px 14px 6px 7px; border-radius: 999px;
+  color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.av-now[hidden] { display: none; }
+.av-now span { display: grid; line-height: 1.25; min-width: 0; }
+.av-now small { color: var(--ink-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .legend-card[open] { padding-bottom: 10px; }
 .legend-card > summary {
   display: flex; align-items: center; gap: 8px; padding: 11px 0; cursor: pointer; list-style: none;

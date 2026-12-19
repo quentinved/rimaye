@@ -9,7 +9,7 @@ import type {
   ExpressionSpecification,
   VectorSourceSpecification,
 } from 'maplibre-gl';
-import { $, escapeHtml } from './ui.ts';
+import { $, escapeHtml, onPhone } from './ui.ts';
 import { height, units } from './units.ts';
 import { aspectLabel } from './geo.ts';
 import { api } from './sites/versant.ts';
@@ -81,6 +81,8 @@ export interface Avalanche {
   readonly date: string | null;
   /** Puts a region's bulletin on the card, until the map moves. */
   show(id: string): void;
+  /** The season changed: in Hiver, today's level where the map looks is on the map, the tool on or off. */
+  followSeason(): void;
 }
 
 /** "au-dessus de 1 800 m", "en dessous de 2 200 m", "au-dessus de la limite de la forêt"; '' for every altitude. */
@@ -143,12 +145,13 @@ export function dangerZones(b: Bulletin): Zone[] {
     }));
 }
 
-/** The middle of the map left free by the panel, in pixels: the massif whose bulletin is read. */
+/** The middle of the map left free by the panel, in pixels: the massif whose bulletin is read. On a phone, the
+ *  middle of what the sheet leaves above it, folded or open. */
 export function middle(map: MapLibreMap): [number, number] {
   const c = map.getCanvas();
-  return window.innerWidth < 760
-    ? [c.clientWidth / 2, c.clientHeight * 0.25]
-    : [(c.clientWidth + 400) / 2, c.clientHeight / 2];
+  if (!onPhone()) return [(c.clientWidth + 400) / 2, c.clientHeight / 2];
+  const sheet = document.querySelector('.sheet')?.getBoundingClientRect().top ?? c.clientHeight / 2;
+  return [c.clientWidth / 2, sheet / 2];
 }
 
 /** EAWS's warning regions as a map source: a region's id is its feature's id. */
@@ -185,6 +188,15 @@ export const badge = (level: number): string => {
 };
 export const word = (level: number): string => LEVELS[level - 1]?.word ?? (level === 0 ? 'Pas de neige' : 'Non évalué');
 
+/** The bulletins' day as one says it on `now`'s day: "aujourd’hui", "hier", or the day's name ("samedi"). */
+export function dayWord(date: string, now: Date): string {
+  const local = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (date === local(now)) return 'aujourd’hui';
+  if (date === local(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'hier';
+  return new Date(`${date}T12:00`).toLocaleDateString('fr-FR', { weekday: 'long' });
+}
+
 export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () => void }): Avalanche {
   const card = $<HTMLDetailsElement>('#avalanche-card');
   const body = $('#avalanche-body', card);
@@ -193,10 +205,15 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
   let names: Record<string, string> = {};
   let shown: string | null = null; // the region whose bulletin is on the card
   let pinned = false; // a region tapped on the map keeps the card until the map moves
+  const pill = $<HTMLButtonElement>('#av-now');
+  let askedAt = 0;
+  let asking: Promise<void> | null = null;
+  let ready = false; // the map's style is in: layers can be added
   const bySlope = $<HTMLInputElement>('#av-slopes', card);
   bySlope.addEventListener('change', onToggle);
 
-  // Regions change every autumn and the tiles keep the old ones: only those in force today.
+  // Regions change every autumn and the tiles keep the old ones: only those in force today. Added in Hiver with the
+  // tool off too: an invisible fill tells which region the middle of the map is in.
   function addLayers(today: string): void {
     if (map.getSource(SOURCE)) return;
     map.addSource(SOURCE, regionSource());
@@ -229,8 +246,20 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
         source: SOURCE,
         'source-layer': LAYER,
         filter: inForce,
+        layout: { visibility: on ? 'visible' : 'none' },
         // The tint is the zoomed-out reading: it fades where slope shading takes over (its layer starts at zoom 10).
         paint: { 'fill-color': tint, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.38, 10.5, 0] },
+      },
+      below,
+    );
+    map.addLayer(
+      {
+        id: 'avalanche-where',
+        type: 'fill',
+        source: SOURCE,
+        'source-layer': LAYER,
+        filter: inForce,
+        paint: { 'fill-opacity': 0 },
       },
       below,
     );
@@ -241,6 +270,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
         source: SOURCE,
         'source-layer': LAYER,
         filter: inForce,
+        layout: { visibility: on ? 'visible' : 'none' },
         paint: { 'line-color': '#fff', 'line-opacity': 0.55, 'line-width': 1 },
       },
       below,
@@ -306,14 +336,35 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
 
   // The region under the middle of the map left free by the panel.
   function regionAtCentre(): string | null {
-    if (!map.getLayer('avalanche-fill')) return null;
-    const id = map.queryRenderedFeatures(middle(map), { layers: ['avalanche-fill'] })[0]?.id;
-    return typeof id === 'string' ? id : null;
+    if (!map.getLayer('avalanche-where')) return null;
+    const ids = map
+      .queryRenderedFeatures(middle(map), { layers: ['avalanche-where'] })
+      .map((f) => f.id)
+      .filter((id): id is string => typeof id === 'string');
+    // Two services can cover the same ground (Italy's MeteoMont and the Aosta valley's): the one that rated it.
+    return ids.find((id) => (day?.ratings[id] ?? -1) > 0) ?? ids[0] ?? null;
   }
 
+  const winter = (): boolean => document.body.dataset.season === 'winter';
+
+  // In Hiver with the tool off, one line: the day's level of the region where the map looks, as its bulletin gives
+  // it. Hidden where no bulletin rates the ground today.
+  function tell(id: string | null): void {
+    const level = id && day ? (day.ratings[id] ?? -1) : -1;
+    pill.hidden = on || !winter() || level < 1;
+    if (pill.hidden || !id || !day) return;
+    pill.innerHTML = `${badge(level)}<span><b>Avalanches ${escapeHtml(dayWord(day.date, new Date()))}\u00a0: ${escapeHtml(word(level))}</b><small>${escapeHtml(names[id] ?? id)}, selon son bulletin</small></span>`;
+  }
+  // The card then reads the same region: the one in the middle of the map.
+  pill.addEventListener('click', () => on || toggle());
+
   function update(): void {
-    if (!on || !day || pinned) return; // no bulletins (yet): the card keeps its loading or failure note
+    if (!day) return;
+    // A page left open overnight asks again: yesterday's level is no reading for today.
+    if (!on && winter() && Date.now() - askedAt > 30 * 60e3) void load();
     const id = regionAtCentre();
+    tell(id);
+    if (!on || pinned) return; // no bulletins (yet): the card keeps its loading or failure note
     if (id === shown && id !== null) return;
     shown = id;
     render(id);
@@ -323,7 +374,10 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
   map.on('moveend', update);
   map.on('idle', update); // the tiles of a new place arrive after the move ends
 
-  async function load(): Promise<void> {
+  // One asking at a time, whoever asks.
+  const load = (): Promise<void> => (asking ??= ask().finally(() => (asking = null)));
+  async function ask(): Promise<void> {
+    askedAt = Date.now();
     try {
       const [r, n] = await Promise.all([
         api<Ratings>('/api/avalanche/ratings', {}, AbortSignal.timeout(15000)),
@@ -331,12 +385,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       ]);
       day = r;
       names = n;
-      if (!on) return;
-      addLayers(r.date);
-      paint();
-      shown = null;
-      update();
-      onToggle(); // the slopes can be drawn for the day now
+      draw();
     } catch {
       // Stay on: the slope shading this tool also turns on needs no bulletin.
       if (on)
@@ -348,6 +397,7 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
   function toggle(): void {
     on = !on;
     card.hidden = !on;
+    pill.hidden = true;
     for (const id of ['avalanche-fill', 'avalanche-line'])
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     if (on) {
@@ -356,9 +406,33 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       render(null);
       // Bulletins are rewritten through the day: ask again each time the layer is turned on (the server keeps 30 min).
       void load();
-    }
+      update(); // the region in the middle is known already in Hiver: its card need not wait for the new levels
+    } else tell(regionAtCentre());
     onToggle();
   }
+
+  // The day's levels on the map, once both they and the map's style are in.
+  function draw(): void {
+    if (!day || !ready) return;
+    addLayers(day.date);
+    paint();
+    if (!pinned) shown = null;
+    update();
+    if (on) onToggle(); // the slopes can be drawn for the day now
+  }
+
+  function followSeason(): void {
+    if (!ready) return;
+    if (map.getLayer('avalanche-where'))
+      map.setLayoutProperty('avalanche-where', 'visibility', winter() ? 'visible' : 'none');
+    if (winter() && (!day || Date.now() - askedAt > 30 * 60e3)) void load();
+    else tell(regionAtCentre());
+  }
+  map.once('load', () => {
+    ready = true;
+    draw();
+    followSeason();
+  });
 
   return {
     get on() {
@@ -379,5 +453,6 @@ export function createAvalanche(map: MapLibreMap, { onToggle }: { onToggle: () =
       void bulletinFor(day.date, id).then((b) => shown === id && on && render(id, b));
       card.open = true;
     },
+    followSeason,
   };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dangerZones } from '../web/src/avalanche.ts';
+import { dangerZones, dayWord } from '../web/src/avalanche.ts';
 
 test('a bera without problems is read from its highest rating and the aspects attached to it', () => {
   // FR-05 on 2026-12-03, as avalanche.report gives Météo-France's BERA.
@@ -55,4 +55,11 @@ test('all eight aspects, none named and the treeline put no limit', () => {
   assert.deepEqual(zone?.ele, [null, null]);
   assert.deepEqual(dangerZones({ dangerRatings: [{ mainValue: 'considerable' }] })[0]?.aspects, []);
   assert.deepEqual(dangerZones({}), []);
+});
+
+test('the bulletins’ day is said as today, yesterday or its name, on the reader’s own calendar', () => {
+  const now = new Date(2026, 11, 1, 6, 30); // 1 December, early: yesterday is in November
+  assert.equal(dayWord('2026-12-01', now), 'aujourd’hui');
+  assert.equal(dayWord('2026-11-30', now), 'hier');
+  assert.equal(dayWord('2026-11-28', now), 'samedi');
 });
