@@ -7,6 +7,14 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **The About page says what came since 0.5.0**: 91,000 routes from the new sources, the danger on each slope and
+  past avalanches in two new pictures, snow and weather, wildlife zones, ski resorts, your level and logbook,
+  Tracer, the time plan, the fly-over as a story, Y aller and Parapente; the credits name every new source. A new
+  "Side by side" part compares Rimaye with Strava, PeakVisor, Whympr, Soulane and ChuteMap as each describes itself
+  on its own pages, dated, with where they are ahead.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added
