@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
 ### Added
 
 - **Today's avalanche level where the map looks**: in winter, a line at the top of the map's cards gives the level
