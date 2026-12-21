@@ -15,12 +15,14 @@ export function embedded(param: string | null): { source: string; id: number } |
   return source && id ? { source, id: Number(id) } : null;
 }
 
+const embedSrc = (origin: string, ref: { source: string; id: number }, base: EmbedBase): string =>
+  `${origin}/embed/?doc=${ref.source}/route/${ref.id}${base === 'satellite' ? '' : `&base=${base}`}`;
+
 /** The code to paste: the frame, then a link to the page, which stays where a site takes the frame off. */
 export function embedCode(origin: string, ref: { source: string; id: number }, title: string, base: EmbedBase): string {
   const doc = `${ref.source}/route/${ref.id}`;
-  const src = `${origin}/embed/?doc=${doc}${base === 'satellite' ? '' : `&base=${base}`}`;
   const name = escapeHtml(title);
-  return `<iframe src="${escapeHtml(src)}" title="${name}" width="100%" height="450" style="border:0;border-radius:16px" loading="lazy" allowfullscreen></iframe>
+  return `<iframe src="${escapeHtml(embedSrc(origin, ref, base))}" title="${name}" width="100%" height="450" style="border:0;border-radius:16px" loading="lazy" allowfullscreen></iframe>
 <p><a href="${origin}/?doc=${doc}">${name} · Rimaye</a></p>`;
 }
 
@@ -45,7 +47,10 @@ export function openEmbed(ref: { source: string; id: number }, title: string): v
   const { origin } = new URL(shareable(`${location.origin}/`));
   const show = (base: EmbedBase): void => {
     code.value = embedCode(origin, ref, title, base);
-    $('.embed-preview', sheet).innerHTML = code.value.slice(0, code.value.indexOf('\n'));
+    const frame = document.createElement('iframe');
+    frame.src = embedSrc(origin, ref, base);
+    frame.title = title;
+    $('.embed-preview', sheet).replaceChildren(frame);
     for (const b of $$('[data-embed-base]', sheet))
       b.setAttribute('aria-pressed', String(b.dataset.embedBase === base));
   };

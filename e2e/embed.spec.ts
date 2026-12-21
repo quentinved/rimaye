@@ -29,3 +29,14 @@ test('a route without a line of its own has no embed', async ({ page }) => {
   await page.goto('/embed/?doc=skitour/route/2');
   await expect(page.locator('#facts')).toContainText('Cette carte ne s’affiche pas');
 });
+
+test('the sheet on a route’s page previews the map its code gives, on the base picked', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('versant.welcome.seen', 'true'));
+  await page.goto('/?doc=skitour/route/6');
+  await page.getByRole('button', { name: 'Intégrer sa carte 3D à un site' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Intégrer la carte' });
+  await sheet.getByRole('button', { name: 'Topo' }).click();
+  await expect(sheet.locator('iframe')).toHaveAttribute('src', /\/embed\/\?doc=skitour\/route\/6&base=topo$/);
+  await expect(sheet.getByLabel('Le code')).toHaveValue(/doc=skitour\/route\/6&amp;base=topo/);
+  await expect(sheet.frameLocator('iframe').locator('#facts')).toContainText('Le Buet');
+});
