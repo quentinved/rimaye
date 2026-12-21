@@ -67,12 +67,15 @@
   understood (activity, ascent, easy or moderate, aspect, a line to follow, where); Enter sets the season,
   the activity and the filters, flies there, and lists the itineraries that match before the outings. The
   reading is `web/src/wish.ts`, tested; anything it cannot read leaves the text to the name search.
-- **Neige & météo** (in the dock): one card with five parts. *Neige fraîche*: the snow a weather model gives for
+- **Neige & météo** (in the dock): one card with six parts. *Neige fraîche*: the snow a weather model gives for
   the last 72 hours, or the next 72, on a grid of up to 10 × 10 points over the view, each at its own height,
   smoothed between them and coloured from 1 to 80 cm and more. *Couverture*: where VIIRS saw snow yesterday (NASA
   GIBS), clear under clouds. *Stations*: the snow depth measured in Switzerland (SLF), Tyrol, South Tyrol and
   Trentino, with what it gained or lost in 24 hours; a tap gives the station, its height and when it measured.
   *0 °C*: the freezing level at the map's centre drawn on the relief, with its range over the next day.
+  *Carte météo* (`web/src/weather-map.ts`): temperature, rain and snow, gusts, clouds, visibility or snow on the
+  ground coloured over the view on the same grid of points, with an hour slider over the next 48; it and the fresh
+  snow take each other's place.
   *Météo ici*: a card for the highest and the lowest ground within 3 km of the centre (Sommet, Vallée): now,
   the next 24 hours in 3-hour steps and 5 days, with the temperature at that height, wind and gusts, snow and
   rain, the freezing level and the sunshine. The rules are `web/src/snow.ts` and `web/src/meteo.ts`, tested.
@@ -280,8 +283,13 @@
   FFVL sheet, its launch card), the landing with the glide it takes, and the trip reports around it. The flight
   is drawn as a dashed stroke down to the landing (`server/src/hikefly.rs`, `web/src/hikefly.ts`).
 - Map layers: satellite, winter (satellite snow over the photos), topo; slope angle (30–35–40–45°); a terrain filter (slope,
-  aspect and elevation ranges in one colour, like FATMAP's custom layer); trails or ski pistes;
-  relief.
+  aspect and elevation ranges in one colour, like FATMAP's custom layer) or one reading of all the ground: aspect,
+  altitude, flat ground, hollows and humps, ridges and valleys, roughness (`web/src/readings.ts`, tested); trails or
+  ski pistes; car parks, water, toilets, viewpoints and places to eat from zoom 14; relief.
+- **Embeds** (`/embed/?doc=c2c/route/123`, `web/src/embed-page.ts`): one route's line on the 3D map, its figures and
+  credits, for another site's page. The code is at the foot of a route's page, for routes with a line of their own
+  (an outing's track is its author's). `&base=topo` for the topo map. It is the only page the server lets other sites
+  frame, and it reads the database alone (`/api/embed/{source}/{id}`).
 - **Beta sheet** (the Beta badge beside the name, `?roadmap`, `?whats-new`): the public **roadmap**, four lanes
   like a Trello board (Suggested, Planned, In progress, Shipped), each card saying how many people asked for
   it; **What's new**, read from `CHANGELOG.md`, with a dot on the badge while a new version is unread; and the

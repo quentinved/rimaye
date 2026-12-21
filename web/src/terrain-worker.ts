@@ -34,6 +34,7 @@ import { AERIALS, aerialTile } from './sites/aerial.ts';
 import type { Bounds } from './sites/aerial.ts';
 import { dangerRGBA } from './slope-danger.ts';
 import { dangerUnder } from './danger-tiles.ts';
+import { READINGS, readingPad, readingRGBA } from './readings.ts';
 
 // The project is type-checked with the page's globals, where `self` is a Window: this is the part of a
 // worker's own scope the file uses.
@@ -275,6 +276,16 @@ scope.onmessage = async ({ data }) => {
           : traceContours(open, side / 2, pad / 2, step);
       const pbf = contourTile(lines, DEM_SIZE / 2, data.kind === 'iso' ? ONE_LEVEL : index).buffer as ArrayBuffer;
       return scope.postMessage({ id, pbf }, [pbf]);
+    }
+    if (data.kind === 'read') {
+      const reading = READINGS[data.reading];
+      if (!reading) throw new Error(`no terrain reading ${data.reading}`);
+      const pad = readingPad(reading.id, cell);
+      // Ridges look 300 m around, over the neighbours' ground: read from the zoom above, as the shadows' rim is.
+      const ground = await paddedTile(loadDem, z, x, y, pad, reading.id === 'position' ? 'parents' : 'neighbours');
+      if (!running.has(id)) return;
+      const png = await toPng(readingRGBA(reading.id, ground, DEM_SIZE, cell, pad));
+      return scope.postMessage({ id, png }, [png]);
     }
     const r = Math.round(SLOPE_SCALE_M / cell);
     // What the blurs (rockRGBA's reach 2 px) and the gradient read past the tile's edge.

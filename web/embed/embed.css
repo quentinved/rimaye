@@ -1,0 +1,15 @@
+/* An itinerary's map on someone else's page: the map, and one strip that says what it is and whose. */
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: #12141a; color: #f4f4f6; font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+#map { flex: 1; min-height: 0; }
+a { color: inherit; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 14px; }
+footer div { flex: 1 1 220px; min-width: 0; }
+footer b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+footer small { display: block; color: #b4b4bd; font-size: 12px; }
+footer .open { padding: 8px 14px; border-radius: 999px; background: #ff6a3d; color: #1a0d07; font-weight: 600; text-decoration: none; }
+footer .open:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: rgba(18, 20, 26, 0.92); }
+.toast:empty { display: none; }
+.maplibregl-ctrl-attrib a { color: #333; }
+@media (max-height: 260px) { footer small { display: none; } }

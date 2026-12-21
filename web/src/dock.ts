@@ -318,6 +318,7 @@ export function createDock(
     '<small>Mesurée sur les relevés laser dans les Alpes (une grille de 30 m, plus grossière, ailleurs), dans les couleurs de la carte des pentes de l’IGN.</small>';
 
   $('#rock').addEventListener('change', applyShade);
+  $('#services').addEventListener('change', (e) => setVisible(map, ['services'], checked(e)));
   for (const box of $$<HTMLInputElement>('[data-overlay]'))
     box.addEventListener('change', () => setVisible(map, OVERLAYS[box.dataset.overlay ?? ''] ?? [], box.checked));
   $('#relief').addEventListener('input', (e) => {

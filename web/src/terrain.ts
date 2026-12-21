@@ -16,6 +16,8 @@ export type TileJob =
    *  alone. */
   | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
   | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter }
+  /** `reading`: its place in READINGS (readings.ts). */
+  | { kind: 'read'; z: number; x: number; y: number; reading: number }
   /** The contour of one height (m) alone, as a vector tile: the freezing level on the relief. */
   | { kind: 'iso'; z: number; x: number; y: number; level: number }
   /** The sun's azimuth (degrees from north) and altitude (degrees). */
@@ -71,6 +73,7 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
 // `iso://{z}/{x}/{y}/{level}` (the contour of one height),
 // `shadow://{z}/{x}/{y}/{azimuth}/{altitude}` (the shadows ridges cast),
 // `danger://{z}/{x}/{y}/{date}/{pm}` (the day's avalanche danger on each slope, slope-danger.ts),
+// `read://{z}/{x}/{y}/{reading}` (aspect, altitude, flat ground… readings.ts),
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
 // it draws (terrain-worker.ts).
 export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
@@ -160,6 +163,10 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   maplibregl.addProtocol('winter', ({ url }, abort) => {
     const next = numbers(url, 'winter');
     return ask({ kind: 'winter', z: next(), x: next(), y: next(), snowline: next(), date: next() }, abort);
+  });
+  maplibregl.addProtocol('read', ({ url }, abort) => {
+    const next = numbers(url, 'read');
+    return ask({ kind: 'read', z: next(), x: next(), y: next(), reading: next() }, abort);
   });
   maplibregl.addProtocol('filter', ({ url }, abort) => {
     const next = numbers(url, 'filter');

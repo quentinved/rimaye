@@ -7,6 +7,20 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Six more ways to read the ground**: Relief › Terrain has, beside its filter, the side every slope faces, the
+  altitude every 500 m, the flat ground for a break or a tent, the hollows and humps, the ridges and valleys, and how
+  rough the ground is, each with its colours explained on the card.
+- **The weather on the map**: Neige & météo › Carte météo colours the view with the temperature, rain and snow, gusts,
+  clouds, visibility or the snow on the ground a weather model gives, hour by hour for the next two days.
+- **A route's 3D map on another site**: "Intégrer sa carte 3D à un site", at the foot of a route's page, gives a code
+  to paste into a club's, a hut's or a blog's page, on the satellite or the topo map, with the route's credits and a
+  link back. For routes with a line of their own.
+- **Car parks, drinking water, toilets, viewpoints, restaurants and cafés** from OpenStreetMap, a switch under Layers,
+  shown close in.
+- **The fly-over's speed**: Lent, Normal or Rapide while it flies, kept for the next one.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

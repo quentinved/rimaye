@@ -1,7 +1,8 @@
-// The terrain filter (FATMAP's custom layer): one colour where slope, aspect and elevation all match. The terrain
-// worker draws it as filter:// tiles (terrain.ts).
+// The Terrain card: a filter (FATMAP's custom layer), one colour where slope, aspect and elevation all match, or one
+// of the readings of readings.ts over all the ground. The terrain worker draws both, as filter:// and read:// tiles
+// (terrain.ts).
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
-import { $, closest, dualRange, escapeHtml } from './ui.ts';
+import { $, $$, closest, dualRange, escapeHtml } from './ui.ts';
 import type { Range } from './ui.ts';
 import { heightOf, heightUnit } from './units.ts';
 import { ASPECTS, FILTER_RGB, formatRange, formatSlopeRange } from './geo.ts';
@@ -9,6 +10,7 @@ import { toggleChips } from './controls.ts';
 import { dangerZones, middle } from './avalanche.ts';
 import type { Bulletin, Zone } from './avalanche.ts';
 import { dangerAt } from './safety.ts';
+import { READINGS } from './readings.ts';
 
 export interface TerrainFilterTool {
   readonly on: boolean;
@@ -47,6 +49,39 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
   applyTerrainFilter();
   $('#tf-legend').innerHTML = `<span><i style="background:rgb(${FILTER_RGB})"></i>Terrain correspondant</span>`;
 
+  // Which of them the card shows: the filter, or a reading by its place in READINGS.
+  let reading = -1;
+  const lead = $('#tf-lead');
+  const filterLead = lead.textContent;
+  const kinds = $('#tf-kinds');
+  kinds.innerHTML = ['Filtre', ...READINGS.map((r) => r.name)]
+    .map((name, i) => `<button type="button" class="pill" data-reading="${i - 1}">${name}</button>`)
+    .join('');
+  function drawLayers(): void {
+    const r = READINGS[reading];
+    for (const [id, on] of [
+      ['terrain-filter', terrainOn && !r],
+      ['terrain-reading', terrainOn && !!r],
+    ] as const)
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    $('#tf-filter').hidden = !!r;
+    lead.textContent = r?.lead ?? filterLead;
+    for (const b of $$('[data-reading]', kinds))
+      b.setAttribute('aria-pressed', String(Number(b.dataset.reading) === reading));
+    $('#tf-reading').hidden = !r;
+    $('#tf-reading').innerHTML = (r?.classes ?? [])
+      .map((c) => `<span><i style="background:rgb(${c.rgb})"></i>${escapeHtml(c.label)}</span>`)
+      .join('');
+  }
+  kinds.addEventListener('click', (e) => {
+    const picked = closest(e, '[data-reading]')?.dataset.reading;
+    if (picked === undefined) return;
+    reading = Number(picked);
+    if (reading >= 0) map.getSource<RasterTileSource>('terrain-reading')?.setTiles([`read://{z}/{x}/{y}/${reading}`]);
+    drawLayers();
+    if (reading < 0) void readBulletin();
+  });
+
   // The bulletin of the massif in the middle of the map, one button per zone it warns about: a tap sets the
   // filter to that ground. Undefined: not read yet, or the bulletins did not answer.
   const box = $('#tf-bulletin');
@@ -57,7 +92,7 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
     const seq = ++asked;
     const at = map.unproject(middle(map));
     const danger = await dangerAt(at.lng, at.lat).catch(() => undefined);
-    if (seq !== asked || !terrainOn) return;
+    if (seq !== asked || !terrainOn || reading >= 0) return;
     const b = danger === undefined ? undefined : (danger?.bulletin ?? null);
     if (b !== undefined && b === shown) return; // the same massif: leave the buttons under the finger
     shown = b;
@@ -85,13 +120,14 @@ export function createTerrainFilter(map: MapLibreMap, { onToggle }: { onToggle: 
     applyTerrainFilter();
   });
   // A new place's region tiles can arrive long after the move ends: read again once they are in.
-  for (const event of ['moveend', 'idle'] as const) map.on(event, () => terrainOn && void readBulletin());
+  for (const event of ['moveend', 'idle'] as const)
+    map.on(event, () => terrainOn && reading < 0 && void readBulletin());
 
   function setTerrainFilter(on: boolean): void {
     terrainOn = on;
-    if (map.getLayer('terrain-filter')) map.setLayoutProperty('terrain-filter', 'visibility', on ? 'visible' : 'none');
+    drawLayers();
     $('#terrain-card').hidden = !on;
-    if (on) void readBulletin();
+    if (on && reading < 0) void readBulletin();
     onToggle();
   }
 
