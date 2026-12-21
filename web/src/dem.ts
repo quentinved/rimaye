@@ -105,16 +105,19 @@ async function parentRim(
   y: number,
 ): Promise<(px: number, py: number) => number | null> {
   const n = 2 ** (z - 1);
-  const tiles = new Map<string, Grid | null>();
-  await Promise.all(
-    [(y - 1) >> 1, (y + 1) >> 1].flatMap((ty) =>
-      [(x - 1) >> 1, (x + 1) >> 1].map(async (tx) => {
-        tiles.set(`${tx}/${ty}`, ty < 0 || ty >= n ? null : await load(z - 1, (tx + n) % n, ty).catch(() => null));
-      }),
+  const tx0 = (x - 1) >> 1;
+  const ty0 = (y - 1) >> 1;
+  // West to east, then north to south. Read by index, not by a key built per pixel: a rim a tile wide (the
+  // shadows' far ray) reads two million pixels.
+  const tiles = await Promise.all(
+    [ty0, ty0 + 1].flatMap((ty) =>
+      [tx0, tx0 + 1].map((tx) => (ty < 0 || ty >= n ? null : load(z - 1, (tx + n) % n, ty).catch(() => null))),
     ),
   );
   const at = (cx: number, cy: number): number | null => {
-    const tile = tiles.get(`${Math.floor(cx / DEM_SIZE)}/${Math.floor(cy / DEM_SIZE)}`);
+    const i = Math.floor(cx / DEM_SIZE) - tx0;
+    const j = Math.floor(cy / DEM_SIZE) - ty0;
+    const tile = i === 0 || i === 1 ? (j === 0 || j === 1 ? tiles[j * 2 + i] : null) : null;
     return tile ? tile[(cy & (DEM_SIZE - 1)) * DEM_SIZE + (cx & (DEM_SIZE - 1))]! : null;
   };
   return (px, py) => {

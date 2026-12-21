@@ -56,7 +56,8 @@ const CONTOUR_SMOOTH_M = 8;
 
 // A ridge shades ground far beyond its own tile: 2 km of relief under a sun 10° up throws a shadow 11 km long. Each
 // shadow tile first follows the sun's ray over three tiles' width of coarser terrain (zoom 11 at most: 40 km in the
-// Alps), shared by every tile it holds, then over its own laser terrain for the edges.
+// Alps), shared by every tile it holds, its outer ring from the zoom above that, then over its own laser terrain for
+// the edges.
 // shortcut: under a sun lower than about 5°, shadows longer than a coarse tile are cut short; a fourth ring of
 // coarse tiles would reach them.
 const SHADOW_FAR_ZOOM = 11;
@@ -76,7 +77,7 @@ function farRay(z: number, x: number, y: number, azimuth: number, altitude: numb
   const key = `${zc}/${xc}/${yc}/${azimuth}/${altitude}`;
   let far = farRays.get(key);
   if (!far) {
-    far = paddedTile(loadDem, zc, xc, yc, DEM_SIZE).then((dem) => {
+    far = paddedTile(loadDem, zc, xc, yc, DEM_SIZE, 'parents').then((dem) => {
       const cell = metersPerPixel(tileCenterLat(yc, zc), zc, DEM_SIZE);
       return { ray: rayHeights(dem, 3 * DEM_SIZE, cell, azimuth, altitude), dem, zc, xc, yc };
     });
@@ -227,11 +228,16 @@ scope.onmessage = async ({ data }) => {
     const cell = metersPerPixel(tileCenterLat(y, z), z, DEM_SIZE);
     if (data.kind === 'shadow') {
       const { azimuth, altitude } = data;
-      // About 400 m of laser terrain all round: near a tile's edge, the ray back to the sun leaves through its side,
-      // and a ridge that close must shade the cell the same from either tile.
+      // About 400 m of terrain all round: near a tile's edge, the ray back to the sun leaves through its side, and a
+      // ridge that close must shade the cell the same from either tile. Read from the zoom above, like the snow's
+      // rim: exact neighbours cost every tile eight more, which doubled the terrain a first view loads (an iPad's
+      // went from 67 tiles to 134), for shadows no eye tells apart.
       const pad = Math.min(160, Math.max(32, Math.round(400 / cell)));
       const side = DEM_SIZE + 2 * pad;
-      const [ground, far] = await Promise.all([paddedTile(loadDem, z, x, y, pad), farRay(z, x, y, azimuth, altitude)]);
+      const [ground, far] = await Promise.all([
+        paddedTile(loadDem, z, x, y, pad, 'parents'),
+        farRay(z, x, y, azimuth, altitude),
+      ]);
       if (!running.has(id)) return;
       const s = 2 ** (z - far.zc);
       const wide = 3 * DEM_SIZE;

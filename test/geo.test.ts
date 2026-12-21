@@ -349,6 +349,10 @@ test('a rim read from the zoom above keeps a plane a plane, and loads four tiles
   for (const x of [0, 1, 5, 256, DEM_SIZE - 1])
     assert.ok(Math.abs(slopes[100 * DEM_SIZE + x]! - 36) < 0.01, `x = ${x}`);
   assert.deepEqual(asked.sort(), ['13/49/49', '13/49/50', '13/50/49', '13/50/50', '14/100/100']);
+  // A rim a whole tile wide, as the shadows' far ray reads, is the plane out to its corner.
+  const wide = await paddedTile(load, 14, 100, 100, DEM_SIZE, 'parents');
+  assert.ok(Math.abs(wide[0]! - (99 * DEM_SIZE + 0.5) * rise) < 0.01);
+  assert.ok(Math.abs(wide[3 * DEM_SIZE * 2 * DEM_SIZE + 2 * DEM_SIZE]! - (101 * DEM_SIZE + 0.5) * rise) < 0.01);
 
   asked.length = 0;
   const alone = await paddedTile(load, 14, 100, 100, pad, 'none');

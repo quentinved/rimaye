@@ -3,7 +3,7 @@
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
-import { OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import { LIFT_LAYERS, OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
 import { filming } from './story.ts';
 import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
@@ -47,7 +47,7 @@ export interface DockOptions {
   draw: () => void;
   huts: Tool;
   /** `bySlope`: the danger drawn on each slope takes the slope shading's place. */
-  avalanche: Tool & { readonly bySlope: boolean };
+  avalanche: Tool & { readonly bySlope: boolean; followSeason(): void };
   /** Paragliding: the wind, the take-offs and the stations on the map, where to fly in the panel. */
   fly: Tool;
   /** Neige & météo: fresh snow, snow cover, stations, the 0 °C line and the weather around the centre. */
@@ -373,10 +373,12 @@ export function createDock(
         avalanche.toggle();
         setSlope(true);
       }
+      avalanche.followSeason();
       $('#relief-slope-note').textContent =
         season === 'winter' ? 'L’angle et le risque d’avalanche' : 'L’angle du terrain';
       setBase(prefs.base ?? (season === 'winter' ? 'winter' : 'satellite'), { remember: false });
       $('#trails-label').textContent = season === 'winter' ? 'Pistes et remontées' : 'Sentiers';
+      setVisible(map, LIFT_LAYERS, season === 'winter');
       applyTrails();
       applyLines();
       if (!sun?.on) map.setSky(SKY[season]);
