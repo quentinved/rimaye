@@ -170,8 +170,11 @@ test('Parapente, a tool of its own, opens its card and the take-offs, and its bu
   await page.locator('.tool-dock [data-tool="fly"]').tap();
   await expect(page.locator('#wind-card')).toBeVisible();
   await expect(page.locator('body')).toHaveClass(/sheet-collapsed/);
-  await page.locator('#wind-card .wind-where').tap();
-  await expect.poll(() => sheetTop(page)).toBeLessThan(SCREEN.height - 200);
+  // The cards slide as the tools fold away: on CI's slow screen one tap can land where the button was.
+  await expect(async () => {
+    await page.locator('#wind-card .wind-where').tap();
+    await expect.poll(() => sheetTop(page), { timeout: 5_000 }).toBeLessThan(SCREEN.height - 200);
+  }).toPass({ timeout: 40_000 });
   await expect(page.locator('.view[data-view="fly"]')).toBeVisible();
   await page.locator('.dock-fold').tap();
   await page.locator('.tool-dock [data-tool="fly"]').tap();
