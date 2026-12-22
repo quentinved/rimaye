@@ -5,8 +5,10 @@ import { franceOver, francePath } from './france.ts';
 import { clearBeyond, clearWhitePixels, lngLatToTile } from './geo.ts';
 import { aerialTile, BASEMAP_AT, ESRI, IGN_ORTHO, SWISSIMAGE } from './sites/aerial.ts';
 import type { Aerial, Bounds } from './sites/aerial.ts';
+import { HttpError } from './sites/http.ts';
 
 const PIECE = 256; // pixels a side of the sites' own tiles
+const IGN_FROM = IGN_ORTHO.minzoom ?? 0;
 
 /** How a photo is brought to the others' tones: contrast and saturation as MapLibre's raster layers take them, then
  *  each channel's gamma (under 1 brightens) and the light its black is lifted to. */
@@ -17,16 +19,16 @@ interface Grade {
   lift: number;
 }
 // Measured over the same ground in 20 places of the Alps and the Pyrenees (December 2026): the three national photos
-// agree but for IGN's, greyer and bluer; all are lifted in the mid-tones, for the light darkens them again. Esri's is a
+// agree but for IGN's, greyer and bluer; all are lifted a little in the mid-tones, for the light darkens them again. Esri's is a
 // third darker over France, and up to zoom 11 another picture, dark, vivid and almost without blue, which cut the view
 // in two where the near photo ended.
 const GRADES = new Map<Aerial, Grade>([
-  [ESRI, { contrast: 0, saturation: -0.15, gamma: [0.78, 0.8, 0.8], lift: 0.02 }],
-  [SWISSIMAGE, { contrast: 0.08, saturation: 0.12, gamma: [0.8, 0.8, 0.84], lift: 0.02 }],
-  [BASEMAP_AT, { contrast: 0.08, saturation: 0.12, gamma: [0.8, 0.8, 0.84], lift: 0.02 }],
-  [IGN_ORTHO, { contrast: 0.08, saturation: 0.42, gamma: [0.8, 0.8, 0.9], lift: 0.02 }],
+  [ESRI, { contrast: 0.02, saturation: -0.08, gamma: [0.86, 0.88, 0.88], lift: 0 }],
+  [SWISSIMAGE, { contrast: 0.1, saturation: 0.18, gamma: [0.9, 0.9, 0.94], lift: 0 }],
+  [BASEMAP_AT, { contrast: 0.1, saturation: 0.18, gamma: [0.9, 0.9, 0.94], lift: 0 }],
+  [IGN_ORTHO, { contrast: 0.12, saturation: 0.48, gamma: [0.9, 0.9, 0.98], lift: 0 }],
 ]);
-const ESRI_FAR: Grade = { contrast: 0, saturation: -0.35, gamma: [0.6, 0.6, 0.52], lift: 0.05 };
+const ESRI_FAR: Grade = { contrast: 0, saturation: -0.3, gamma: [0.67, 0.67, 0.58], lift: 0.03 };
 const ESRI_FAR_ZOOM = 11;
 
 /** Brings a photo (RGBA, in place) to its grade. */
@@ -41,8 +43,11 @@ export function gradePhoto(px: Uint8ClampedArray, { contrast, saturation, gamma,
   );
   for (let i = 0; i < px.length; i += 4) {
     const grey = (px[i]! + px[i + 1]! + px[i + 2]!) / 3;
+    // Snow is white: burnt by the sun, it is pale green on swisstopo's photo and cream on Esri's.
+    const top = Math.max(px[i]!, px[i + 1]!, px[i + 2]!);
+    const snow = Math.min(1, Math.max(0, (Math.min(px[i]!, px[i + 1]!, px[i + 2]!) - 195) / 30));
     for (let c = 0; c < 3; c++) {
-      const v = px[i + c]!;
+      const v = px[i + c]! + (top - px[i + c]!) * snow;
       px[i + c] = v + (grey - v) * more; // held to 0–255 by the array, whole numbers for the levels
       px[i + c] = levels[c]![px[i + c]!]!;
     }
@@ -59,7 +64,10 @@ function coversTile([west, south, east, north]: Bounds, z: number, x: number, y:
 /** The photos to try over a tile, best first: the next is asked for only where the one before has a hole. */
 export function photosOver(z: number, x: number, y: number): Aerial[] {
   const france = franceOver(z, x, y);
-  const ign = france !== 'none' && z >= (IGN_ORTHO.minzoom ?? 0);
+  // IGN's photo goes a kilometre or two past the border, where the others are at their worst (the Italian side of the
+  // Mont Blanc is burnt white on swisstopo's): its tiles of zoom 13 that touch France hold all of that.
+  const wide = 2 ** (z - IGN_FROM);
+  const ign = z >= IGN_FROM && franceOver(IGN_FROM, Math.floor(x / wide), Math.floor(y / wide)) !== 'none';
   const over = [BASEMAP_AT, SWISSIMAGE].filter((a) => france !== 'all' && a.bounds && coversTile(a.bounds, z, x, y));
   // Far out over France, IGN's own coarse mosaic stands in where Esri does not answer: without network, or key.
   return [...(ign ? [IGN_ORTHO] : []), ...over, ESRI, ...(france === 'all' && !ign ? [IGN_ORTHO] : [])];
@@ -80,8 +88,7 @@ async function piece(
 ): Promise<{ picture: OffscreenCanvas; hole: boolean }> {
   const tile = await aerialTile(aerial, z, x, y);
   const ctx = canvas(PIECE);
-  const border = aerial === IGN_ORTHO && franceOver(z, x, y) === 'part';
-  if (border) ctx.clip(francePath(z, x, y, PIECE));
+  const border = aerial === IGN_ORTHO && franceOver(z, x, y) !== 'all';
   ctx.drawImage(tile, 0, 0, PIECE, PIECE);
   tile.close();
   const image = ctx.getImageData(0, 0, PIECE, PIECE);
@@ -93,6 +100,12 @@ async function piece(
   const grade = aerial === ESRI && z <= ESRI_FAR_ZOOM ? ESRI_FAR : GRADES.get(aerial);
   if (grade) gradePhoto(px, grade);
   ctx.putImageData(image, 0, 0);
+  if (border) {
+    // White is a missing picture only beyond France: at home it is snow.
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#fff';
+    ctx.fill(francePath(z, x, y, PIECE));
+  }
   return { picture: ctx.canvas, hole };
 }
 
@@ -114,9 +127,14 @@ export async function composePhoto(
       const [qx, qy] = [split * x + dx, split * y + dy];
       const pieces: OffscreenCanvas[] = [];
       for (const aerial of photosOver(deeper, qx, qy)) {
-        const found = await piece(aerial, deeper, qx, qy).catch(() => null);
-        if (found) pieces.push(found.picture);
-        if (found && !found.hole) break;
+        try {
+          const { picture, hole } = await piece(aerial, deeper, qx, qy);
+          pieces.push(picture);
+          if (!hole) break;
+        } catch (e) {
+          // No picture here is for the next photo to fill; a site that stumbles leaves the same photo under it.
+          if (under && !(e instanceof HttpError && e.status === 404)) break;
+        }
       }
       for (const picture of pieces.reverse()) ctx.drawImage(picture, dx * PIECE, dy * PIECE);
       return pieces.length > 0;

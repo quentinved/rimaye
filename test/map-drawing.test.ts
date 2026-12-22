@@ -34,6 +34,13 @@ test('a place has the photo of its country first, and only its own', () => {
   assert.deepEqual(photosOver(...tile(5.72, 45.19, 11)), [ESRI, IGN_ORTHO], "IGN's far mosaic only when Esri is out");
 });
 
+test("the Italian side of the Mont Blanc has IGN's photo first, as far as it goes, and no further", () => {
+  const PILIER_D_ANGLE = [6.885, 45.838] as const;
+  assert.equal(franceOver(...tile(...PILIER_D_ANGLE, 16)), 'none');
+  assert.deepEqual(photosOver(...tile(...PILIER_D_ANGLE, 16)), [IGN_ORTHO, SWISSIMAGE, ESRI]);
+  assert.deepEqual(photosOver(...tile(7.32, 45.74, 16)), [ESRI], 'Aosta');
+});
+
 test('an official map is only asked for on its own side of the border', () => {
   assert.ok(sheetOver('ign', ...tile(...CHAMONIX, 14)));
   assert.ok(!sheetOver('swiss', ...tile(...CHAMONIX, 14)));
@@ -49,6 +56,12 @@ test('a photo is brought to its tones without touching its greys, its black or i
   assert.deepEqual([...px.slice(4)], [100, 100, 100, 255, 0, 0, 0, 0]);
   gradePhoto(px, { contrast: 0, saturation: 0, gamma: [0.5, 1, 1], lift: 0 });
   assert.ok(px[4]! > 150 && px[5] === 100, 'a gamma under 1 brightens its own channel');
+});
+
+test('burnt snow is white on every photo, and rock keeps its colour', () => {
+  const px = new Uint8ClampedArray([230, 238, 228, 255, 150, 140, 110, 255]);
+  gradePhoto(px, { contrast: 0, saturation: 0, gamma: [1, 1, 1], lift: 0 });
+  assert.deepEqual([...px], [238, 238, 238, 255, 150, 140, 110, 255]);
 });
 
 test('ground layers are drawn first, in their order, so the mountains are painted in one go', () => {
