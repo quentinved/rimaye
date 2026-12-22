@@ -7,6 +7,8 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
 ### Added
 
 - **Six more ways to read the ground**: Relief › Terrain has, beside its filter, the side every slope faces, the
@@ -20,6 +22,20 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **Car parks, drinking water, toilets, viewpoints, restaurants and cafés** from OpenStreetMap, a switch under Layers,
   shown close in.
 - **The fly-over's speed**: Lent, Normal or Rapide while it flies, kept for the next one.
+
+### Changed
+
+- **Clouds, rain and storms count for paragliding too**: the take-offs around you and the ones Idées picks are judged
+  on them as well as on the wind, as a take-off's own page already was.
+- **The map draws faster**: the relief, the snow and the shadows are drawn by several workers instead of one, and the
+  winter snow is no longer drawn twice on arriving somewhere new.
+- **Lighter shadows**: the shaded side of a mountain keeps its detail, in December above all.
+
+### Fixed
+
+- **The map no longer goes dark at night**: following the clock past sunset, it stays lit as by day. An hour of the
+  night picked on the dial still shows the night.
+- **Fewer holes in the relief and the snow**: what fails to load is asked for a second time.
 
 ## [0.12.0] - 2026-12-21
 

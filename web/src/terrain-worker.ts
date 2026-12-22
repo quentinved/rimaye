@@ -45,7 +45,8 @@ interface WorkerScope {
 const scope = self as unknown as WorkerScope;
 
 // A tile is drawn with the edges of its eight neighbours: room for a screen of tiles and the ring around it.
-const loadDem = createDemLoader(48);
+// Up to four workers share a screen (terrain.ts), so each keeps a part of it.
+const loadDem = createDemLoader(32);
 
 // MapLibre's 3D mesh reads the terrain every fourth pixel (128 cells over a 512 px tile). Smoothed over as much
 // first, a cliff's edge no longer falls between two readings as a row of spikes.
@@ -179,7 +180,7 @@ function photoUnder(z: number, x: number, y: number): Promise<Uint8ClampedArray 
   p.catch(() => photos.delete(key));
   photos.set(key, p);
   const oldest = photos.keys().next().value;
-  if (photos.size > 32 && oldest !== undefined) photos.delete(oldest);
+  if (photos.size > 20 && oldest !== undefined) photos.delete(oldest);
   return p;
 }
 

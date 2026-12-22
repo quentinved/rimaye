@@ -68,7 +68,17 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
   return reply.relief;
 }
 
-// Starts the worker and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
+/** Which of `size` workers draws a job. The layers of one place go to the same one, which has its terrain and its photo
+ *  already decoded; neighbouring places go to different ones. */
+export function workerFor(job: WorkerJob, size: number): number {
+  return 'z' in job ? ((job.x >> 1) + 2 * (job.y >> 1)) % size : 0;
+}
+
+// Half the cores, the other half being MapLibre's and the page's; a phone has the memory for two.
+const poolSize = (): number =>
+  Math.max(1, Math.min(window.innerWidth < 760 ? 2 : 4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+
+// Starts the workers and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
 // `mesh://{z}/{x}/{y}` (the terrain of the 3D mesh, smoothed), `contour://{z}/{x}/{y}` (vector contour lines),
 // `iso://{z}/{x}/{y}/{level}` (the contour of one height),
 // `shadow://{z}/{x}/{y}/{azimuth}/{altitude}` (the shadows ridges cast),
@@ -77,27 +87,33 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
 // it draws (terrain-worker.ts).
 export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
-  const worker = new Worker(new URL('./terrain-worker.ts', import.meta.url), { type: 'module' });
+  const workers = Array.from(
+    { length: poolSize() },
+    () => new Worker(new URL('./terrain-worker.ts', import.meta.url), { type: 'module' }),
+  );
   const pending = new Map<number, Pending>();
   let next = 0;
-  worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+  const answered = ({ data }: MessageEvent<WorkerReply>) => {
     const p = pending.get(data.id);
     pending.delete(data.id);
     if ('error' in data && data.error) p?.reject(new Error(data.error));
     else p?.resolve(data);
   };
+  for (const worker of workers) worker.onmessage = answered;
   // A worker that does not load, or dies, answers nothing: whoever waits is told, not left waiting, and so is
   // whoever asks later.
   let failed: Error | null = null;
-  worker.onerror = (e) => {
+  const died = (e: ErrorEvent): void => {
     failed = new Error(e.message || 'le calcul du terrain s’est arrêté');
     for (const p of pending.values()) p.reject(failed);
     pending.clear();
   };
+  for (const worker of workers) worker.onerror = died;
   askWorker = (job, signal) =>
     new Promise((resolve, reject) => {
       if (failed) return reject(failed);
       const id = next++;
+      const worker = workers[workerFor(job, workers.length)]!;
       pending.set(id, { resolve, reject });
       worker.postMessage({ id, ...job } satisfies WorkerRequest);
       signal?.addEventListener(

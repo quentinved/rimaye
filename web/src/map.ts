@@ -938,7 +938,7 @@ function style(): StyleSpecification {
           'hillshade-illumination-direction': 180,
           'hillshade-illumination-altitude': 45,
           'hillshade-exaggeration': 0.6,
-          'hillshade-shadow-color': 'rgba(8, 14, 40, 0.78)',
+          'hillshade-shadow-color': 'rgba(8, 14, 40, 0.5)',
           'hillshade-highlight-color': 'rgba(255, 248, 230, 0.28)',
         },
       },
@@ -947,7 +947,8 @@ function style(): StyleSpecification {
         type: 'raster',
         source: 'shadow',
         layout: hidden,
-        paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 120 },
+        // Light enough to read the ground in it: in December a north face is in the shade all day.
+        paint: { 'raster-opacity': 0.42, 'raster-fade-duration': 120 },
       },
       {
         id: 'night',

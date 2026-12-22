@@ -36,6 +36,9 @@ import {
   STATION_REACH,
   nearestStation,
   daySummary,
+  hourVerdict,
+  skyAt,
+  SKY_VARS,
   launchCheck,
   launchable,
   slopeLaunch,
@@ -59,6 +62,7 @@ import type {
   Nearest,
   SiteKind,
   Verdict,
+  Sky,
   Wind,
 } from './wind.ts';
 import type { GeoJSONSource, LngLat, Map as MapLibreMap, MapGeoJSONFeature, MapMouseEvent, Popup } from 'maplibre-gl';
@@ -1114,7 +1118,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
 
   // A forecast's ground wind at a place over the chosen hours of the chosen day, in daylight as `launchable`
   // wants it (a winter day ends long before the hours asked may).
-  function dayAt(h: Series, p: { lon: number; lat: number }): (Wind & { h: number })[] {
+  function dayAt(h: Series, p: { lon: number; lat: number }): (Wind & Sky & { h: number })[] {
     if (!state.time || !state.times) return [];
     const day = wall(state.time).slice(0, 10);
     const [from, to] = state.span;
@@ -1122,7 +1126,9 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
       const local = wall(t);
       const hour = Number(local.slice(11, 13));
       const lit = sunPosition(keyDate(t, state.offset), p.lat, p.lon).altitude > 0;
-      return local.startsWith(day) && hour >= from && hour <= to && lit ? [{ ...groundWind(h, i), h: hour }] : [];
+      return local.startsWith(day) && hour >= from && hour <= to && lit
+        ? [{ ...groundWind(h, i), ...skyAt(h, i), h: hour }]
+        : [];
     });
   }
 
@@ -1167,7 +1173,7 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
         await openMeteoForecast<Forecast | Forecast[]>({
           latitude: near.map((p) => p.lat.toFixed(3)).join(','),
           longitude: near.map((p) => p.lon.toFixed(3)).join(','),
-          hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+          hourly: `wind_speed_10m,wind_direction_10m,wind_gusts_10m,${SKY_VARS}`,
           models: state.model.id,
           ...RANGE,
         }),
@@ -1296,14 +1302,14 @@ export function createFly(map: MapLibreMap, { navigate, isActive, readsTaps = is
     // The whole span of the chosen day, not the bar's hour alone: where to go that day, and when.
     const sites = (around?.spots ?? [])
       .map(({ site: p, h }) => {
-        const day = daySummary(dayAt(h, p), p.ok, p.nok);
+        const day = daySummary(dayAt(h, p), p.ok, p.nok, (r) => hourVerdict(r, p.alt, p.ok, p.nok));
         const d = around ? km(p, around.from) : 0;
         return { p, day, d, score: aroundScore(day, d) };
       })
       .sort((a, b) => b.score - a.score || a.d - b.d)
       .slice(0, 25);
     const where = state.me ? 'de toi' : 'du centre de la carte (ta position n’est pas disponible)';
-    const legend = `<p class="list-key">Les décollages officiels les plus proches ${where}, les plus longs créneaux d’abord, un peu moins quand c’est loin. ${escapeHtml(dayLabel())}, la barre dit comment le vent au sol prévu convient à chacun : <i class="key good">vert</i> il convient aux heures indiquées, <i class="key ok">orange</i> limite au mieux, <i class="key bad">rouge</i> mal orienté ou trop fort tout le créneau. Le vent seulement : ouvre un décollage pour les nuages, la pluie et les thermiques. La rose donne son ${term('orientation')} : le vent doit venir du côté vert, et la flèche montre d’où il souffle la plus grande partie du créneau.</p>`;
+    const legend = `<p class="list-key">Les décollages officiels les plus proches ${where}, les plus longs créneaux d’abord, un peu moins quand c’est loin. ${escapeHtml(dayLabel())}, la barre dit comment le vent au sol, les nuages et la pluie prévus conviennent à chacun : <i class="key good">vert</i> aux heures indiquées, <i class="key ok">orange</i> limite au mieux, <i class="key bad">rouge</i> mal orienté, trop fort, dans le nuage ou sous la pluie tout le créneau. Ouvre un décollage pour le vent en altitude et les thermiques. La rose donne son ${term('orientation')} : le vent doit venir du côté vert, et la flèche montre d’où il souffle la plus grande partie du créneau.</p>`;
     if (!state.sites || !around) $('#fly-sites').innerHTML = '<div class="card ghost"></div>'.repeat(3);
     else
       $('#fly-sites').innerHTML = sites.length

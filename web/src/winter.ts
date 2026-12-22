@@ -64,15 +64,17 @@ export interface WinterImagery {
 // site still answers at this size (sites/esri-sentinel.ts). Twice as wide, a winter's twenty passes weighed 2.5 MB.
 const SIDE = 128;
 const ESTIMATE = 1500; // snowline (m) when no pass is clear: a midwinter guess for the Alps
+// The snowline only paints what the pass did not see, and every new one is a screen of tiles to draw again.
+const SNOWLINE_STEP = 250;
 const NO_SNOW = 9000; // above every summit
 
 const snowTiles = (snowline: number, date: string): string =>
-  `winter://{z}/{x}/{y}/${Math.round(snowline / 50) * 50}/${date.replaceAll('-', '') || 0}`;
+  `winter://{z}/{x}/{y}/${Math.round(snowline / SNOWLINE_STEP) * SNOWLINE_STEP}/${date.replaceAll('-', '') || 0}`;
 
-// Source for the map style: the estimate until the clearest pass is known.
+// Source for the map style: the late winter from the first tile, over the estimate until its own snowline is read.
 export const winterSource = (): RasterSourceSpecification => ({
   type: 'raster',
-  tiles: [snowTiles(ESTIMATE, '')],
+  tiles: [snowTiles(ESTIMATE, String(lateWinterYear(new Date())))],
   tileSize: 512,
   // The photo places the snow's edge (geo.ts winterRGBA): drawn down to its pixels, under a metre.
   maxzoom: 16,
@@ -257,7 +259,8 @@ export function createWinterImagery(map: MapLibreMap): WinterImagery {
   function show(pass: Pass | null): void {
     state.pass = pass;
     const tiles = pass ? snowTiles(pass.snowline ?? NO_SNOW, pass.date) : snowTiles(ESTIMATE, '');
-    map.getSource<RasterTileSource>('winter')!.setTiles([tiles]); // in the style from the first render
+    const source = map.getSource<RasterTileSource>('winter')!; // in the style from the first render
+    if (source.tiles[0] !== tiles) source.setTiles([tiles]);
     render();
   }
 

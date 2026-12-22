@@ -980,6 +980,14 @@ export function sunPosition(date: Date, lat: number, lng: number): SunPosition {
   return { azimuth: (azimuth / r + 180 + 360) % 360, altitude: altitude / r };
 }
 
+/** The light a map is read by when the sun is down: from the north-west, as printed maps shade their relief. */
+export const READING_LIGHT: SunPosition = { azimuth: 315, altitude: 45 };
+
+/** What lights the map under this sun. Following the clock past sunset, a true night would leave the map black for
+ *  whoever plans tomorrow in the evening; an hour picked on the dial shows as it is. */
+export const mapLight = (sun: SunPosition, live: boolean): SunPosition =>
+  live && sun.altitude <= 0 ? READING_LIGHT : sun;
+
 // Sunrise and sunset (flat horizon) on the local day of `date`, as minutes after local midnight; null in
 // polar day or night.
 export function sunTimes(date: Date, lat: number, lng: number): SunTimes {

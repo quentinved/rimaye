@@ -3,6 +3,7 @@
 - **Sun dial** (Sun, in the Relief tool on the map): pick an hour, or press play, and the 3D terrain is lit from where
   the sun really is, with dawn and dusk colours. It shows which faces are in sun or shade at that time.
   Faces are shaded by their angle to the sun, and ridges cast their shadows across the valleys.
+  Following the clock past sunset, the map stays lit as by day; an hour of the night picked on the dial is dark.
 - **Tools on the map**: Relief, Neige & météo, Photos, Lines, Huts and Parapente sit in a dock at the top right, the base maps
   under the Layers button beside it. Relief opens one card with three parts: Sun, Slope (with the avalanche danger in
   winter) and Terrain. Lines chooses what the map draws: a chip per activity whatever the season, and
@@ -274,8 +275,8 @@
   whether the slope sits in its lee, slope angle, sun or shade on the slope, cloud base, rain or storm, cold.
   Below, four days hour by hour (tap an hour to read it), what the nearest station measured, and FFVL's own
   notes on the site. The list in the panel ranks the 40 take-offs nearest you (the map's centre when the browser
-  gives no position) for a day and hours you pick: the hours the wind suits each one, halved every 40 km of
-  distance. Verdicts are an indication (rules in `web/src/wind.ts`, tested), never a go.
+  gives no position) for a day and hours you pick: the hours the wind, the clouds and the rain suit each one, halved
+  every 40 km of distance. Verdicts are an indication (rules in `web/src/wind.ts`, tested), never a go.
 - **Hike & fly** (Paragliding ticked in Lines): the walks up to a take-off, drawn in the walking colour and ending
   at a take-off dot, and listed in Explore. They are the Camptocamp routes people walked before a flight (their
   outings say paragliding) or that lead to a take-off waypoint, and the FFVL take-offs whose sheet tells the walk
