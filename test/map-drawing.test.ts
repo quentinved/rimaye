@@ -54,7 +54,7 @@ test('a photo is brought to its tones without touching its greys, its black or i
 test('ground layers are drawn first, in their order, so the mountains are painted in one go', () => {
   const layers = ['raster', 'circle', 'line', 'symbol', 'fill'].map((type, i) => ({ id: `${i}`, type }));
   assert.deepEqual(
-    groundFirst(layers as Parameters<typeof groundFirst>[0]).map((l) => l.id),
+    groundFirst(layers).map((l) => l.id),
     ['0', '2', '4', '1', '3'],
   );
 });
