@@ -30,7 +30,7 @@ const PITCH = 58;
 // outings, the trails and pistes, the pins and the overlays are hidden while it is filmed.
 const KEPT = new Set(['background', 'hillshade', 'color-relief']);
 const KEPT_IDS =
-  /^(topo-|satellite|swissimage$|basemap-at$|ign-(ortho|plan)$|swiss-map|winter$|wall$|rock$|shadows$|selected-|route-(casing|line|off)$|(place|peak|pass|water)-labels$|peak-dots$)/;
+  /^(topo-|photo(-far)?$|ign-plan$|swiss-map|winter$|wall$|rock$|light$|selected-|route-(casing|line|off)$|(place|peak|pass|water)-labels$|peak-dots$)/;
 
 /** True while a story is filmed: a layer that would show itself on a move waits, as the story hid it. */
 export const filming = (): boolean => document.body.classList.contains('story');

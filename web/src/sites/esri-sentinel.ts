@@ -6,16 +6,19 @@ import { fetchTile, getJson } from './http.ts';
 
 const SERVICE = 'https://sentinel.arcgis.com/arcgis/rest/services/Sentinel2/ImageServer';
 
-// Red, green and short-wave infrared (bands 4, 3 and 11) as reflectance, 0–1 to 0–255, the same in every request:
-// the ratio of green to infrared tells snow from cloud (geo.ts snowCover), so no gamma, no per-request stretch and
-// no JPEG, whose colour compression blurs the infrared channel. Since ESA's processing baseline 04.00 (2022) a
-// pixel stores reflectance × 10 000 plus 1 000.
+/** The brightest level of a pass's picture: reflectance 0 to 1 in 64 steps. */
+export const BRIGHT = 63;
+// Green and short-wave infrared (bands 3 and 11), the same in every request: their ratio tells snow from cloud (geo.ts
+// snowCover), so no gamma, no per-request stretch and no JPEG, whose colour compression blurs the second one. In 64
+// levels, a picture weighs a quarter of what it did in 256 with the red band, and comes in half the time; the service
+// can work the snow out itself, in 20 KB, but then takes three times as long (all December 2026, fourteen at once).
+// Since ESA's processing baseline 04.00 (2022) a pixel stores reflectance × 10 000 plus 1 000.
 const RENDERING = JSON.stringify({
   rasterFunction: 'Stretch',
   rasterFunctionArguments: {
     StretchType: 5, // min–max
     Min: 0,
-    Max: 255,
+    Max: BRIGHT,
     Statistics: [
       [1000, 11000, 0, 1],
       [1000, 11000, 0, 1],
@@ -23,7 +26,7 @@ const RENDERING = JSON.stringify({
     ],
     UseGamma: false,
     DRA: false,
-    Raster: { rasterFunction: 'ExtractBand', rasterFunctionArguments: { BandIDs: [3, 2, 11] } },
+    Raster: { rasterFunction: 'ExtractBand', rasterFunctionArguments: { BandIDs: [2, 11, 11] } },
   },
   outputPixelType: 'U8',
 });
@@ -56,8 +59,9 @@ const image = (bbox: string, size: number, from: string, to: string): string =>
     f: 'image',
   })}`;
 
-/** The red, green and infrared of a box ("w,s,e,n" in EPSG:3857) from the passes of `from` to `to` (YYYY-MM-DD,
- *  the same day for one pass), at least `size` pixels a side, transparent where no pass reached; null when refused. */
+/** The green, then the infrared twice, of a box ("w,s,e,n" in EPSG:3857) from the passes of `from` to `to`
+ *  (YYYY-MM-DD, the same day for one pass), 0 to BRIGHT, at least `size` pixels a side, transparent where no pass
+ *  reached; null when refused. */
 export async function passImage(
   bbox: string,
   size: number,

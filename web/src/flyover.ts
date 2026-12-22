@@ -18,7 +18,7 @@ import {
   sunTimes,
 } from './geo.ts';
 import type { Coord, Discipline, LngLat, SunPosition } from './geo.ts';
-import { castShadows, setVisible } from './map.ts';
+import { lightGround, setVisible } from './map.ts';
 import { STORY, drawMap, drawWords, handOver, storyFrame, storyName, storyPhoto } from './story.ts';
 import type { StoryText } from './story.ts';
 import { terrainAt } from './terrain.ts';
@@ -71,7 +71,7 @@ const TURN_MS = 1500; // time the view takes to come round to a new direction
 const SLOW = 0.75; // share of its speed the flight keeps once the map has fallen behind, so the sharp tiles catch up
 const LAG_MS = 1500; // without all its tiles for longer than this, the map has fallen behind (a moving map is rarely complete)
 const MAX_TURN = 20; // degrees per second at most: a hairpin is a slow sweep, the line stays in the centre meanwhile
-const SHADOW_EVERY = 15; // minutes of the walk between two redraws of the shadows: each is a screen of tiles
+const LIGHT_EVERY = 15; // minutes of the walk between two redraws of the light: each is a screen of tiles
 const STORY_MS = 15000; // a story's length, whatever the line's
 const START = 'versant.flight.start';
 const PACE = 'versant.flight.speed';
@@ -269,15 +269,9 @@ export function flyAlong(
   // Wherever the map is lit, the light is the flight's own, from its hour of passage; the topographic map without the
   // sun keeps its printed relief. Scrubbed, the flight has no hour to light: the map keeps its own light. The sun dial
   // (sun.ts) hears the flight start and end, and gives back its own sky, then its own hour.
-  const before = ['hillshade', 'sun-shade', 'night'].map(
-    (id) => [id, map.getLayoutProperty(id, 'visibility')] as const,
-  );
-  const lights = !scrub && before.some(([id, v]) => id !== 'night' && v === 'visible');
-  if (lights) {
-    setVisible(map, ['hillshade'], false);
-    setVisible(map, ['sun-shade'], true);
-    document.dispatchEvent(new Event('flightstart'));
-  }
+  const night = map.getLayoutProperty('night', 'visibility') === 'visible';
+  const lights = !scrub && map.getLayoutProperty('light', 'visibility') === 'visible';
+  if (lights) document.dispatchEvent(new Event('flightstart'));
 
   const events = scrub
     ? ['wheel', 'keydown', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel']
@@ -325,8 +319,8 @@ export function flyAlong(
     recording?.finish(finished);
     unshape?.();
     if (lights) {
-      castShadows(map, null);
-      for (const [id, v] of before) setVisible(map, [id], v === 'visible');
+      lightGround(map, null);
+      setVisible(map, ['night'], night);
       document.dispatchEvent(new Event('flightend'));
     }
     map.setCenterClampedToGround(true);
@@ -376,7 +370,7 @@ export function flyAlong(
     const eye = (s: Spot): LngLat => [mix(eyeLng, s), mix(eyeLat, s)];
 
     // The hour of passage at a place on the line, and the sun's light from where it is then.
-    let shadowsAt = -Infinity;
+    let litAt = -Infinity;
     let caption = '';
     const sunAt = (s: Spot): { minutes: number; sun: SunPosition } => {
       const minutes = leave + mix(hours, s) * 60;
@@ -393,19 +387,12 @@ export function flyAlong(
           : `${hhmm(minutes)} · avant le lever ou après le coucher du soleil`;
       $('#flight-time').textContent = caption;
       if (!lights) return;
-      map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', sun.azimuth);
-      map.setPaintProperty('sun-shade', 'hillshade-illumination-altitude', Math.min(88, Math.max(10, sun.altitude)));
-      map.setPaintProperty(
-        'sun-shade',
-        'hillshade-exaggeration',
-        sun.altitude > 0 ? 0.42 + 0.2 * (1 - Math.min(1, sun.altitude / 40)) : 0.15,
-      );
       // Dusk and night: the map darkens as the sun goes under, as on the sun dial.
       setVisible(map, ['night'], sun.altitude < 4);
       map.setPaintProperty('night', 'background-opacity', Math.min(0.55, Math.max(0, (4 - sun.altitude) * 0.05)));
-      if (Math.abs(minutes - shadowsAt) >= SHADOW_EVERY) {
-        castShadows(map, sun);
-        shadowsAt = minutes;
+      if (Math.abs(minutes - litAt) >= LIGHT_EVERY) {
+        lightGround(map, sun);
+        litAt = minutes;
       }
     };
     // The photo's light: the hour of passage where the sun stands highest on the way, the line at its brightest.
