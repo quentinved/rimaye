@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { DEM_SIZE, quarterOfParent } from '../web/src/dem.ts';
 import { franceOver } from '../web/src/france.ts';
 import { lngLatToTile } from '../web/src/geo.ts';
-import { lightRGBA } from '../web/src/light.ts';
+import { groundFirst } from '../web/src/layer-order.ts';
+import { lightRGBA, lightTiles } from '../web/src/light.ts';
 import { gradePhoto, photosOver } from '../web/src/photo.ts';
 import { rayHeights } from '../web/src/shadows.ts';
 import { sheetOver } from '../web/src/sheets.ts';
@@ -50,6 +51,14 @@ test('a photo is brought to its tones without touching its greys, its black or i
   assert.ok(px[4]! > 150 && px[5] === 100, 'a gamma under 1 brightens its own channel');
 });
 
+test('ground layers are drawn first, in their order, so the mountains are painted in one go', () => {
+  const layers = ['raster', 'circle', 'line', 'symbol', 'fill'].map((type, i) => ({ id: `${i}`, type }));
+  assert.deepEqual(
+    groundFirst(layers as Parameters<typeof groundFirst>[0]).map((l) => l.id),
+    ['0', '2', '4', '1', '3'],
+  );
+});
+
 const side = 40;
 const pad = 4;
 const size = side - 2 * pad;
@@ -76,6 +85,13 @@ test('a ridge takes the sun from the ground behind it, and a low sun is warmer t
   assert.deepEqual(lit(45, true, 32, wall), lit(45, false, 32, wall), 'the sunny side keeps it');
   const warmth = ([red, , blue]: number[]): number => red! - blue!;
   assert.ok(warmth(lit(4, false, 30)) > warmth(lit(60, false, 30)), 'on the face that looks at it');
+});
+
+test('once the sun has set only the sky lights the ground, whichever way a face looks', () => {
+  assert.equal(lightTiles({ azimuth: 320, altitude: -40 }, true), lightTiles({ azimuth: 10, altitude: -2 }, true));
+  assert.ok(lightTiles({ azimuth: 131.2, altitude: 0.3 }, true).endsWith('/132/1/1'));
+  const [east, west] = [lit(0, false, 30), lit(0, false, 10)];
+  assert.ok(Math.abs(east[0]! - west[0]!) < 45 && east[2]! > east[0]!);
 });
 
 test('the mesh of a tile read from its parent keeps a plane a plane, over one download', async () => {

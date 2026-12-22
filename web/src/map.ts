@@ -1,4 +1,6 @@
 // The map: style (every layer, bottom to top), controls and the layer switches.
+import { groundFirst, ON_THE_GROUND } from './layer-order.ts';
+import { lightTiles } from './light.ts';
 import { drawFinePhotos, registerTerrainProtocols } from './terrain.ts';
 import { DEM_SIZE, DEM_MAXZOOM } from './dem.ts';
 import { DEM_URL } from './sites/mapterhorn.ts';
@@ -61,18 +63,6 @@ Object.assign(maplibregl.GeoJSONSource.prototype, {
     return typeof data === 'string' || !('features' in data) || data.features.length > 0;
   },
 });
-
-// What MapLibre paints onto the ground, before it bends the ground into mountains.
-const ON_THE_GROUND = new Set(['background', 'fill', 'line', 'raster', 'hillshade', 'color-relief']);
-
-/** The layers with all that is painted on the ground first, in the order given, then what stands on the map: names,
- *  dots, icons. MapLibre paints each unbroken run of ground layers into a texture of its own per tile, and draws the
- *  mountains once more for each: names and dots between the lines made five of them, a gigabyte on a laptop, which
- *  turned at 30 frames a second instead of 60 (December 2026). */
-export const groundFirst = <L extends { type: string }>(layers: readonly L[]): L[] => [
-  ...layers.filter((l) => ON_THE_GROUND.has(l.type)),
-  ...layers.filter((l) => !ON_THE_GROUND.has(l.type)),
-];
 
 // The same for a layer a feature adds later: a line goes on top of the ground, under the first name.
 function keepGroundFirst(map: MapLibreMap): void {
@@ -159,9 +149,6 @@ const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
     18,
   );
 const hidden = { visibility: 'none' } as const;
-// Rounded to 2° and 1°: a sun moved by a few minutes asks for no new tiles.
-const lightTiles = (sun: SunPosition, cast: boolean): string =>
-  `light://{z}/{x}/{y}/${(Math.round(sun.azimuth / 2) * 2) % 360}/${Math.max(1, Math.round(sun.altitude))}/${cast ? 1 : 0}`;
 // OpenMapTiles' paths and tracks, without station platforms, indoor corridors and town squares.
 const osmPaths: ExpressionSpecification = [
   'all',
@@ -1909,6 +1896,9 @@ function style(): StyleSpecification {
         paint: halo,
       },
     ]),
+    // A colour changes at once. Eased over MapLibre's 300 ms, it was caught half-way in the ground tiles painted
+    // meanwhile, which are painted once and kept: patches of dusk stayed on the mountains at night.
+    transition: { duration: 0, delay: 0 },
     terrain: { source: 'dem', exaggeration: 1 }, // true heights: exaggeration is what makes 3D maps look fake
     sky: SKY.summer,
   };
