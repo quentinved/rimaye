@@ -286,7 +286,9 @@ export function createDock(
     if (!sun?.on) lightGround(map, null);
     setVisible(map, ['light'], !paper || !!sun?.on);
     setVisible(map, ['topo-relief'], paper && !sun?.on);
-    map.setPaintProperty('light', 'raster-opacity', paper ? 0.7 : 1);
+    // Paper is white where the sun falls and grey in the shade: a photo's light left a blue veil on it.
+    map.setPaintProperty('light', 'raster-contrast', paper ? 0.35 : 0);
+    map.setPaintProperty('light', 'raster-saturation', paper ? -0.5 : 0);
     setVisible(map, ['wall'], !onPaper(prefs.base));
     // Off unless asked for: drawn shading on top of the photo reads as fake rock.
     setVisible(map, ['rock'], input('#rock').checked && !onPaper(prefs.base));

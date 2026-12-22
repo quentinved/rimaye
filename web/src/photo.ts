@@ -17,8 +17,9 @@ interface Grade {
   lift: number;
 }
 // Measured over the same ground in 20 places of the Alps and the Pyrenees (December 2026): the three national photos
-// agree but for IGN's, greyer and bluer; all are lifted in the mid-tones, for the light darkens them again. Esri's is a third darker over France, and up to zoom 11 another picture,
-// dark, vivid and almost without blue, which cut the view in two where the near photo ended.
+// agree but for IGN's, greyer and bluer; all are lifted in the mid-tones, for the light darkens them again. Esri's is a
+// third darker over France, and up to zoom 11 another picture, dark, vivid and almost without blue, which cut the view
+// in two where the near photo ended.
 const GRADES = new Map<Aerial, Grade>([
   [ESRI, { contrast: 0, saturation: -0.15, gamma: [0.78, 0.8, 0.8], lift: 0.02 }],
   [SWISSIMAGE, { contrast: 0.08, saturation: 0.12, gamma: [0.8, 0.8, 0.84], lift: 0.02 }],
