@@ -136,6 +136,7 @@ pub async fn serve(
         .route("/api/avalanches", get(avalanches))
         .route("/api/wildlife/vorarlberg", get(vogis::zones))
         .route("/api/doc/{source}/{kind}/{id}", get(doc))
+        .route("/api/embed/{source}/{id}", get(embed_route))
         .route("/api/doc/{source}/{kind}/{id}/line.gpx", get(line_gpx))
         .route("/api/watch/lines", get(watch_lines))
         .route("/api/plan", get(plan))
@@ -166,10 +167,7 @@ pub async fn serve(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         ))
-        .layer(SetResponseHeaderLayer::overriding(
-            header::X_FRAME_OPTIONS,
-            HeaderValue::from_static("SAMEORIGIN"),
-        ))
+        .layer(axum::middleware::from_fn(keep_out_of_frames))
         .with_state(app);
     info!(%addr, web = %web.display(), "listening");
     axum::serve(TcpListener::bind(addr).await?, router).with_graceful_shutdown(stop_asked()).await?;
@@ -199,6 +197,17 @@ async fn cache_assets(req: Request, next: Next) -> Response {
     if named_by_content && res.status().is_success() {
         res.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    }
+    res
+}
+
+/// Other sites may show one page in a frame, the map made for it (web/embed). Nothing there signs in or changes
+/// anything, so a click stolen on it is worth nothing.
+async fn keep_out_of_frames(req: Request, next: Next) -> Response {
+    let framed = matches!(req.uri().path(), "/embed" | "/embed/" | "/embed/index.html");
+    let mut res = next.run(req).await;
+    if !framed {
+        res.headers_mut().insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
     }
     res
 }
@@ -1274,6 +1283,18 @@ async fn line_gpx(
     };
     let parts = geo::parts(&line).ok_or_else(not_found)?;
     Ok(([(header::CONTENT_TYPE, "application/gpx+xml")], gpx(&card, &parts)).into_response())
+}
+
+/// A route with its own line, for the map other sites frame. From the database alone: a busy page elsewhere must not
+/// become as many calls to Camptocamp. A line borrowed from an outing is its author's, and stays on our page.
+async fn embed_route(
+    State(app): State<App>,
+    Path((source, id)): Path<(String, i64)>,
+) -> Result<Json<Value>, ApiError> {
+    match store::doc(&app.pool, &source, Kind::Route, id).await? {
+        Some((doc, _)) if !doc["line"].is_null() => Ok(Json(doc)),
+        _ => Err(not_found()),
+    }
 }
 
 /// A line as a GPX 1.1 track, a segment for each part, named and credited from the card of the document it

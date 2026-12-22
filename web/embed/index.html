@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Rimaye · carte 3D</title>
+  <link rel="icon" href="../favicon.svg?v=letter" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/maplibre-gl/maplibre-gl.css">
+  <link rel="stylesheet" href="embed.css">
+  <script type="module">
+    // The page reads MapLibre as the global `maplibregl`, as the app does.
+    import * as maplibregl from '../assets/maplibre-gl/maplibre-gl.mjs';
+    window.maplibregl = maplibregl;
+  </script>
+  <script type="module" src="../src/embed-page.ts"></script>
+</head>
+<body>
+  <div id="map"></div>
+  <footer id="facts"></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

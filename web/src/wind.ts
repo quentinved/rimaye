@@ -469,6 +469,38 @@ export function launchCheck(launch: Launch, hour: Hour | null | undefined, sun: 
   };
 }
 
+/** What the sky adds to a wind forecast, as Open-Meteo names it. */
+export const SKY_VARS = 'temperature_2m,dew_point_2m,cloud_cover,cloud_cover_low,precipitation,cape';
+export type Sky = Pick<Hour, 'temp' | 'dew' | 'cloud' | 'low' | 'rain' | 'cape'>;
+
+/** The sky of hour `i` in a forecast asked with SKY_VARS. */
+export function skyAt(hourly: Record<string, unknown[]>, i: number): Sky {
+  const num = (key: string): number => {
+    const v = hourly[key]?.[i];
+    return typeof v === 'number' ? v : NaN;
+  };
+  return {
+    temp: num('temperature_2m'),
+    dew: num('dew_point_2m'),
+    cloud: num('cloud_cover'),
+    low: num('cloud_cover_low'),
+    rain: num('precipitation'),
+    cape: num('cape'),
+  };
+}
+
+/** An hour at a take-off for the lists: the wind, or the cloud, rain or storms when they are worse. */
+export function hourVerdict(hour: Wind & Sky & { h: number }, alt: number, ok = 0, nok = 0): Verdict {
+  const rank: Record<Check['level'], number> = { unknown: 0, info: 0, good: 1, ok: 2, bad: 3 };
+  const launch: Launch = { ok, nok, facing: null, slope: null, alt, site: true };
+  let worst = windVerdict(hour, ok, nok);
+  if (worst.level === 'unknown') return worst;
+  for (const c of launchCheck(launch, { ...hour, time: '', up: null, zero: NaN }, null).checks)
+    if ((c.key === 'cloud' || c.key === 'rain') && c.level !== 'info' && rank[c.level] > rank[worst.level])
+      worst = { level: c.level, label: c.label ?? c.title };
+  return worst;
+}
+
 // The station that says most about a launch: close, and at a similar altitude (100 m of height counts as
 // 1 km: a valley-floor station tells little about a summit). `km` is the real distance.
 export function nearestStation<S extends Located>(

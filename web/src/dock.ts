@@ -5,7 +5,6 @@ import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
 import { LIFT_LAYERS, OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
 import { filming } from './story.ts';
-import { ESRI } from './sites/aerial.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
 import { createPhotos } from './photos.ts';
@@ -273,11 +272,6 @@ export function createDock(
     $$('[data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === base)));
   }
   $$('[data-base]').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base as Base)));
-  // Esri's picture needs the key, which lives in one place; the other thumbnails are plain addresses in the page.
-  $<HTMLImageElement>('[data-base="satellite"] img').src = ESRI.tiles
-    .replace('{z}', '12')
-    .replace('{y}', '1459')
-    .replace('{x}', '2126');
 
   // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
   // The sun dial brings its own light.
@@ -318,6 +312,7 @@ export function createDock(
     '<small>Mesurée sur les relevés laser dans les Alpes (une grille de 30 m, plus grossière, ailleurs), dans les couleurs de la carte des pentes de l’IGN.</small>';
 
   $('#rock').addEventListener('change', applyShade);
+  $('#services').addEventListener('change', (e) => setVisible(map, ['services'], checked(e)));
   for (const box of $$<HTMLInputElement>('[data-overlay]'))
     box.addEventListener('change', () => setVisible(map, OVERLAYS[box.dataset.overlay ?? ''] ?? [], box.checked));
   $('#relief').addEventListener('input', (e) => {

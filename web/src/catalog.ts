@@ -1,5 +1,7 @@
 // The itinerary catalogue (Camptocamp, Skitour) from the Versant API: map layers, Explore lists, search and
 // the detail view.
+import { creditBy } from './credit.ts';
+import { openEmbed } from './embed.ts';
 import {
   $,
   $$,
@@ -1092,41 +1094,6 @@ export function createCatalog(
     }
   }
 
-  // The open data sources say how they want to be named.
-  const CREDITED: Record<string, string> = {
-    swisstopo: '© swisstopo, itinéraires du CAS',
-    skitourenguru: 'Itinéraire créé et tenu à jour par la Fondation Petzl, en coopération avec Skitourenguru GmbH',
-    osm: '© les contributeurs d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-  };
-  // Licence Ouverte asks for the licensor's name and the day its data was last updated.
-  const parkCredit = (doc: OpenDoc): string =>
-    `Source\u00a0: ${escapeHtml(doc.author ?? 'le parc')}${doc.ratings?.updated ? `, mise à jour le ${escapeHtml(fmtDate(doc.ratings.updated, { year: 'always' }))}` : ''}`;
-  // opendata.swiss asks for the author, the title and a link to the dataset: SuisseMobile's are three, one for
-  // each activity.
-  const SWISS_SETS: Record<string, [title: string, layer: string] | undefined> = {
-    hiking: ['Mobilité douce - la Suisse à pied', 'wanderland'],
-    mountain_biking: ['Mobilité douce - la Suisse à VTT', 'mountainbikeland'],
-    snowshoeing: ['Chemins de randonnée en raquettes', 'schneeschuhwanderwege'],
-  };
-  function swissCredit(doc: OpenDoc): string {
-    const [title, layer] = SWISS_SETS[doc.activities?.[0] ?? ''] ?? [];
-    const set = layer
-      ? `, <a href="https://data.geo.admin.ch/browser/index.html#/collections/ch.astra.${layer}" target="_blank" rel="noopener">«\u00a0${title}\u00a0»</a>`
-      : '';
-    return `Source\u00a0: Office fédéral des routes OFROU, cantons et SuisseMobile${set}`;
-  }
-  /** Whose itinerary it is, as its source asks to be credited: on its page, and in a story of its fly-over. */
-  function creditBy(doc: OpenDoc): string {
-    const who = siteName(doc.source);
-    return (
-      (doc.source === 'geotrek'
-        ? parkCredit(doc)
-        : doc.source === 'schweizmobil'
-          ? swissCredit(doc)
-          : CREDITED[doc.source]) ??
-      (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`)
-    );
-  }
   function credit(doc: ShownDoc): string {
     return `<p class="credit">${creditBy(doc)} · <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${escapeHtml(doc.license.replace(/-/g, ' '))}</a>. Vérifie toujours les conditions et le bulletin d’avalanche avant de partir.</p>`;
   }
@@ -1401,6 +1368,7 @@ export function createCatalog(
         <section id="detail-past" class="safety" hidden></section>
         <footer class="small-print">
           ${doc.line ? '<p><button type="button" class="link" data-action="print">Imprimer sa carte au 1:25 000 ou au 1:50 000</button></p>' : ''}
+          ${doc.line && !doc.line_from && !outing ? '<p><button type="button" class="link" data-action="embed">Intégrer sa carte 3D à un site</button></p>' : ''}
           ${lineNote(doc, loading)}
           ${credit(doc)}
         </footer>
@@ -1546,6 +1514,8 @@ export function createCatalog(
       });
     } else if (action === 'print') {
       planner.print(parts, selected.title ?? '', selected.activities?.[0]);
+    } else if (action === 'embed') {
+      openEmbed(selected, selected.title ?? '');
     } else if (action === 'share') {
       share(selected.title ?? '', shareable());
     }

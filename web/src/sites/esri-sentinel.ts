@@ -2,7 +2,7 @@
 // as an image service, no key. The imagery is Copernicus data, free to reuse; credit Esri and Copernicus.
 // shortcut: Esri states no terms for keyless use of this service; if it closes or objects, tile the same scenes
 // from the AWS open-data bucket (sentinel-cogs) ourselves.
-import { getJson } from './http.ts';
+import { fetchTile, getJson } from './http.ts';
 
 const SERVICE = 'https://sentinel.arcgis.com/arcgis/rest/services/Sentinel2/ImageServer';
 
@@ -66,7 +66,7 @@ export async function passImage(
   signal?: AbortSignal,
 ): Promise<Blob | null> {
   const [w = 0, , e = 0] = bbox.split(',').map(Number);
-  const res = await fetch(image(bbox, Math.max(size, Math.ceil((e - w) / FINEST_OVERVIEW_M)), from, to), { signal });
+  const res = await fetchTile(image(bbox, Math.max(size, Math.ceil((e - w) / FINEST_OVERVIEW_M)), from, to), signal);
   return res.ok ? res.blob() : null;
 }
 

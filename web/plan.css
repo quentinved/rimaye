@@ -569,6 +569,10 @@ section[data-view="plan"]:has(#plan-editor:not([hidden])) .ideas-door { display:
 .snow-part .credit { margin-top: 4px; }
 .snow-scale { height: 10px; border-radius: 5px; }
 .snow-scale.cover { filter: hue-rotate(180deg); opacity: 0.8; } /* as the map turns GIBS's colours */
+/* One choice among several names, wrapped: the terrain's readings, the weather map's fields. */
+.reads { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
+.reads .pill { padding: 6px 11px; color: var(--ink-2); }
+.reads .pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .snow-ticks { display: flex; justify-content: space-between; margin: 3px 0 4px; font-size: 11px; color: var(--ink-3); }
 .meteo-card > summary { white-space: nowrap; }
 .meteo-card > summary small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 450; color: var(--ink-3); }

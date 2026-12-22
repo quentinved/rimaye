@@ -1,7 +1,7 @@
 // The sun dial: the 3D terrain is lit from where the sun really is, at the hour it is or at one picked, so you read
 // which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
 // Each face is shaded by its angle to the sun, and each ridge casts its shadow across the valley (shadows.ts).
-import { aspectLabel, sunPosition, sunTimes } from './geo.ts';
+import { aspectLabel, mapLight, sunPosition, sunTimes } from './geo.ts';
 import { compass } from './wind.ts';
 import { $, ICON } from './ui.ts';
 import { castShadows } from './map.ts';
@@ -90,28 +90,29 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     $('#sun-facts').textContent =
       sun.altitude > 0
         ? `Soleil côté ${aspectLabel(compass(sun.azimuth))}, ${Math.round(sun.altitude)}° de haut · coucher ${set == null ? '–' : hhmm(set)}`
-        : `Nuit · lever ${rise == null ? '–' : hhmm(rise)}`;
+        : `${state.live ? 'Vue de jour' : 'Nuit'} · lever ${rise == null ? '–' : hhmm(rise)}`;
     if (rise != null && set != null) {
       $('#sun-day').style.left = `${(rise / 1440) * 100}%`;
       $('#sun-day').style.width = `${((set - rise) / 1440) * 100}%`;
     }
-    const l = light(sun.altitude);
-    map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', sun.azimuth);
-    map.setPaintProperty('sun-shade', 'hillshade-illumination-altitude', Math.min(88, Math.max(10, sun.altitude)));
+    const lamp = mapLight(sun, state.live);
+    const l = light(lamp.altitude);
+    map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', lamp.azimuth);
+    map.setPaintProperty('sun-shade', 'hillshade-illumination-altitude', Math.min(88, Math.max(10, lamp.altitude)));
     // A low sun rakes the relief: deeper shadows, warmer highlights.
     map.setPaintProperty(
       'sun-shade',
       'hillshade-exaggeration',
-      sun.altitude > 0 ? 0.42 + 0.2 * (1 - Math.min(1, sun.altitude / 40)) : 0.15,
+      lamp.altitude > 0 ? 0.42 + 0.2 * (1 - Math.min(1, lamp.altitude / 40)) : 0.15,
     );
     map.setPaintProperty(
       'sun-shade',
       'hillshade-highlight-color',
-      sun.altitude < 12 ? 'rgba(255, 178, 120, 0.4)' : 'rgba(255, 248, 230, 0.28)',
+      lamp.altitude < 12 ? 'rgba(255, 178, 120, 0.4)' : 'rgba(255, 248, 230, 0.28)',
     );
     // While the day plays, the shadows keep up twice a second: every new hour of them is a screen of tiles to draw.
     if (!state.timer || performance.now() - shadowsAt > 500) {
-      castShadows(map, sun);
+      castShadows(map, lamp === sun ? sun : null);
       shadowsAt = performance.now();
     }
     map.setPaintProperty('night', 'background-color', l.veil);

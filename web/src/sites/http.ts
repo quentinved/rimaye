@@ -12,6 +12,16 @@ export class HttpError extends Error {
   }
 }
 
+/** Fetches a picture the map is drawn from, once more a second later when the network or the site stumbles: MapLibre
+ *  never asks again for a tile that failed, which leaves a hole in the mountain. */
+export async function fetchTile(url: string, signal?: AbortSignal): Promise<Response> {
+  const first = await fetch(url, { signal }).catch(() => null);
+  if (first && first.status < 500 && first.status !== 429) return first;
+  signal?.throwIfAborted();
+  await new Promise((done) => setTimeout(done, 1000));
+  return fetch(url, { signal });
+}
+
 /** Fetches JSON the caller knows the shape of; an HTTP error status rejects. */
 export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -44,7 +54,7 @@ export function arcgisFeatures<P>(
 
 /** Fetches an image and decodes it; an HTTP error status rejects (a map tile then counts as missing). */
 export async function getBitmap(url: string, signal?: AbortSignal): Promise<ImageBitmap> {
-  const r = await fetch(url, { signal });
+  const r = await fetchTile(url, signal);
   if (!r.ok) throw new HttpError(url, r.status);
   return createImageBitmap(await r.blob());
 }

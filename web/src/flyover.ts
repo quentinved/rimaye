@@ -22,7 +22,7 @@ import { castShadows, setVisible } from './map.ts';
 import { STORY, drawMap, drawWords, handOver, storyFrame, storyName, storyPhoto } from './story.ts';
 import type { StoryText } from './story.ts';
 import { terrainAt } from './terrain.ts';
-import { $, fmtKm, fmtM, readStored, toast, writeStored } from './ui.ts';
+import { $, $$, closest, fmtKm, fmtM, readStored, toast, writeStored } from './ui.ts';
 import { compass } from './wind.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
@@ -74,6 +74,7 @@ const MAX_TURN = 20; // degrees per second at most: a hairpin is a slow sweep, t
 const SHADOW_EVERY = 15; // minutes of the walk between two redraws of the shadows: each is a screen of tiles
 const STORY_MS = 15000; // a story's length, whatever the line's
 const START = 'versant.flight.start';
+const PACE = 'versant.flight.speed';
 
 /** Each value averaged with its neighbours, `reach` of them on each side. */
 const glide = (values: readonly number[], reach: number): number[] =>
@@ -214,7 +215,25 @@ export function flyAlong(
     leave = minutesOf(startInput.value);
     writeStored(START, startInput.value);
   };
+  // How fast the person wants to go, kept for the next flight. The story keeps its own length.
+  const speedBar = $('#flight-speed');
+  let speed = readStored<number>(PACE, 1);
+  const showSpeed = (): void => {
+    for (const b of $$('[data-speed]', speedBar))
+      b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === speed));
+  };
+  const onSpeed = (e: MouseEvent): void => {
+    const picked = Number(closest(e, '[data-speed]')?.dataset.speed);
+    if (!picked) return;
+    speed = picked;
+    writeStored(PACE, speed);
+    showSpeed();
+  };
+  showSpeed();
+  speedBar.hidden = false;
   const onRecord = (): void => {
+    speedBar.hidden = true;
+    speed = 1;
     restart = true;
     unshape ??= storyFrame(map);
     recordButton.disabled = photoButton.disabled = true;
@@ -242,6 +261,7 @@ export function flyAlong(
     );
   };
   startInput.addEventListener('input', onStart);
+  speedBar.addEventListener('click', onSpeed);
   recordButton.addEventListener('click', onRecord);
   photoButton.addEventListener('click', onPhoto);
   bar.hidden = scrub;
@@ -298,6 +318,7 @@ export function flyAlong(
     arrow.remove();
     events.forEach((ev) => window.removeEventListener(ev, interrupt, true));
     startInput.removeEventListener('input', onStart);
+    speedBar.removeEventListener('click', onSpeed);
     recordButton.removeEventListener('click', onRecord);
     photoButton.removeEventListener('click', onPhoto);
     bar.hidden = true;
@@ -475,7 +496,7 @@ export function flyAlong(
       }
       if (map.areTilesLoaded()) complete = now;
       pace += ((now - complete > LAG_MS ? SLOW : 1) - pace) * (1 - Math.exp(-dt / 500)); // eased, so the speed never jumps
-      clock += dt * pace;
+      clock += dt * pace * speed;
       const t = Math.min(1, clock / duration);
       // Scrubbed and come to rest: the view holds still until the next scroll, with nothing redrawn meanwhile.
       if (scrub && settled && Math.abs(want - along) < 0.05) {

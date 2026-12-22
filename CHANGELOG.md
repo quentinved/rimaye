@@ -7,6 +7,36 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
+### Added
+
+- **Six more ways to read the ground**: Relief › Terrain has, beside its filter, the side every slope faces, the
+  altitude every 500 m, the flat ground for a break or a tent, the hollows and humps, the ridges and valleys, and how
+  rough the ground is, each with its colours explained on the card.
+- **The weather on the map**: Neige & météo › Carte météo colours the view with the temperature, rain and snow, gusts,
+  clouds, visibility or the snow on the ground a weather model gives, hour by hour for the next two days.
+- **A route's 3D map on another site**: "Intégrer sa carte 3D à un site", at the foot of a route's page, gives a code
+  to paste into a club's, a hut's or a blog's page, on the satellite or the topo map, with the route's credits and a
+  link back. For routes with a line of their own.
+- **Car parks, drinking water, toilets, viewpoints, restaurants and cafés** from OpenStreetMap, a switch under Layers,
+  shown close in.
+- **The fly-over's speed**: Lent, Normal or Rapide while it flies, kept for the next one.
+
+### Changed
+
+- **Clouds, rain and storms count for paragliding too**: the take-offs around you and the ones Idées picks are judged
+  on them as well as on the wind, as a take-off's own page already was.
+- **The map draws faster**: the relief, the snow and the shadows are drawn by several workers instead of one, and the
+  winter snow is no longer drawn twice on arriving somewhere new.
+- **Lighter shadows**: the shaded side of a mountain keeps its detail, in December above all.
+
+### Fixed
+
+- **The map no longer goes dark at night**: following the clock past sunset, it stays lit as by day. An hour of the
+  night picked on the dial still shows the night.
+- **Fewer holes in the relief and the snow**: what fails to load is asked for a second time.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

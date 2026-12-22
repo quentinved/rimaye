@@ -8,6 +8,7 @@ import {
   windVerdict,
   nearestStation,
   daySummary,
+  hourVerdict,
   aroundScore,
   AROUND_HALF_KM,
   launchCheck,
@@ -332,4 +333,18 @@ test('aroundScore: hours to fly weighed against the drive', () => {
   assert.ok(aroundScore(day([], 'ok'), 5) > aroundScore(day([], 'bad'), 0));
   assert.ok(aroundScore(day([[13, 13]]), 20) > aroundScore(day([], 'ok'), 0));
   assert.equal(aroundScore(null, 0), 0);
+});
+
+test('hourVerdict: a take-off in the cloud or the rain is not green because its wind is right', () => {
+  const clear = { h: 11, dir: 270, avg: 10, gust: 14, temp: 12, dew: 2, cloud: 10, low: 0, rain: 0, cape: 0 };
+  assert.equal(hourVerdict(clear, 1800, W).level, 'good');
+  assert.deepEqual(hourVerdict({ ...clear, temp: 4, dew: 3.8, low: 90 }, 1800, W), {
+    level: 'bad',
+    label: 'Dans le nuage',
+  });
+  assert.equal(hourVerdict({ ...clear, rain: 1 }, 1800, W).level, 'bad');
+  assert.equal(hourVerdict({ ...clear, dir: 90 }, 1800, W).label, 'Mal orienté');
+  // A model that gives no sky leaves the wind's word, and a site of unknown side never turns green.
+  assert.equal(hourVerdict({ ...clear, temp: NaN, dew: NaN, rain: NaN, cape: NaN }, 1800, W).level, 'good');
+  assert.equal(hourVerdict(clear, 1800).level, 'ok');
 });

@@ -8,8 +8,8 @@ import { DIFFICULTY, difficulty, facts } from './difficulty.ts';
 import { MONTHS, scaleOf } from './filters.ts';
 import type { Scale } from './filters.ts';
 import { LAYER, regionSource } from './avalanche.ts';
-import { daySummary, sectorLabel, sectorMask, siteKind } from './wind.ts';
-import type { DaySummary, Wind } from './wind.ts';
+import { daySummary, hourVerdict, skyAt, SKY_VARS, sectorLabel, sectorMask, siteKind } from './wind.ts';
+import type { DaySummary, Sky, Wind } from './wind.ts';
 import { api } from './sites/versant.ts';
 import { fetchRegionNames } from './sites/eaws.ts';
 import { flyingSites } from './sites/ffvl.ts';
@@ -343,7 +343,7 @@ export function takeoffOf(s: FfvlSite): Takeoff | null {
 const FLY_HOURS = [8, 19] as const;
 
 /** The forecast hours of one day at a take-off, from `from` o'clock on, within the hours worth flying. */
-export function windHours(hourly: Series, date: string, from = 0): (Wind & { h: number })[] {
+export function windHours(hourly: Series, date: string, from = 0): (Wind & Sky & { h: number })[] {
   const num = (k: string, i: number): number => {
     const v = hourly[k]?.[i];
     return typeof v === 'number' ? v : NaN;
@@ -352,7 +352,15 @@ export function windHours(hourly: Series, date: string, from = 0): (Wind & { h: 
     const key = String(t);
     const h = Number(key.slice(11, 13));
     if (key.slice(0, 10) !== date || h < Math.max(from, FLY_HOURS[0]) || h > FLY_HOURS[1]) return [];
-    return [{ h, dir: num('wind_direction_10m', i), avg: num('wind_speed_10m', i), gust: num('wind_gusts_10m', i) }];
+    return [
+      {
+        h,
+        dir: num('wind_direction_10m', i),
+        avg: num('wind_speed_10m', i),
+        gust: num('wind_gusts_10m', i),
+        ...skyAt(hourly, i),
+      },
+    ];
   });
 }
 
@@ -942,7 +950,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
         latitude: inside.map((s) => s.at[1].toFixed(4)).join(','),
         longitude: inside.map((s) => s.at[0].toFixed(4)).join(','),
         elevation: inside.map((s) => Math.round(s.alt)).join(','),
-        hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+        hourly: `wind_speed_10m,wind_direction_10m,wind_gusts_10m,${SKY_VARS}`,
         forecast_days: 7,
       },
       15000,
@@ -961,6 +969,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
           windHours(f.hourly, date, date === now.slice(0, 10) ? Number(now.slice(11, 13)) : 0),
           site.ok,
           site.nok,
+          (r) => hourVerdict(r, site.alt, site.ok, site.nok),
         );
         const hours = day?.flyable.reduce((n, [a, b]) => n + b - a + 1, 0) ?? 0;
         return { date, day, score: LEVEL_SCORE[day?.level ?? 'unknown'] + hours / 4 };
@@ -1116,7 +1125,7 @@ export function createIdeas(map: MapLibreMap, { open, planTo, showFly, openPlace
       return `<details class="ideas-how"><summary>Comment ils sont choisis</summary><p>${escapeHtml(text)}</p></details>`;
     }
     const text = q.activity.fly
-      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans la vue Parapente\u00a0: sa direction face aux orientations du site, sa force et ses rafales. Le vent seul, jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
+      ? `Les décollages officiels de la FFVL (France seulement), avec le vent qu’Open-Meteo prévoit à chacun entre ${FLY_HOURS[0]} et ${FLY_HOURS[1]} h, jugé comme dans la vue Parapente\u00a0: sa direction face aux orientations du site, sa force et ses rafales, puis les nuages au décollage, la pluie et le risque d’orage. Jamais un feu vert\u00a0: c’est toi qui décides au décollage.`
       : `Parmi les itinéraires Camptocamp et Skitour ${q.area.name ? `de la région ${q.area.name}` : 'de ton cercle'} cotés jusqu’à ${q.cap}, dans cet ordre\u00a0: une cotation proche de celle demandée, les sorties racontées et combien ont eu lieu vers le mois choisi, la date de la dernière, une trace à suivre, une page bien écrite, et la distance au centre.${up ? ' Un itinéraire dont la page ne donne pas de dénivelé est laissé de côté.' : ''}${
           q.dates?.length
             ? ` Les ${POOL} premiers sont ensuite départagés par le jour demandé\u00a0: la météo prévue à leur sommet (ciel, pluie, neige, orages, rafales${q.activity.ground === 'rock' ? ', froid' : ''}${q.activity.ground === 'snow' ? '' : ', neige tombée juste avant'}),${q.activity.ground === 'snow' ? ' le niveau de danger d’avalanche du jour dans leur massif,' : ''} et la dernière sortie racontée dessus ou tout près depuis moins de ${FRESH} jours, avec ses conditions. Le mois compte moins. Une lecture, jamais un feu vert\u00a0: la neige et le rocher, c’est sur place qu’on les juge.`

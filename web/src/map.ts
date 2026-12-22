@@ -221,6 +221,19 @@ const halo: NonNullable<SymbolLayerSpecification['paint']> = {
   'text-halo-width': 1.3,
 };
 
+/** The places the services layer shows, by OpenMapTiles class (viewpoints by subclass): colour, then strokes in a 24
+ *  grid. */
+const CUP = ['M6 8h10v5a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4z', 'M16 9h1.5a2 2 0 0 1 0 4H16'];
+const SERVICES: Record<string, [colour: string, ...paths: string[]]> = {
+  parking: ['#2f6fdf', 'M9 18V6h4a3.5 3.5 0 0 1 0 7H9'],
+  drinking_water: ['#0891b2', 'M12 5c3 4 5 6.3 5 9a5 5 0 0 1-10 0c0-2.7 2-5 5-9z'],
+  toilets: ['#6d5bd0', 'M8 6v12M5.5 10h5M16 6v12M13.5 14h5'],
+  restaurant: ['#c2570c', 'M8 5v14M5.5 5v4a2.5 2.5 0 0 0 5 0V5M16 19V5c-2 1-3 4-3 7h3'],
+  cafe: ['#c2570c', ...CUP],
+  fast_food: ['#c2570c', ...CUP],
+};
+const VIEWPOINT: [string, ...string[]] = ['#15803d', 'M4 12c4-6.5 12-6.5 16 0-4 6.5-12 6.5-16 0z', 'M12 10v4'];
+
 // An itinerary is drawn in the colour of its difficulty: `diff`, 1 easy to 4 very hard, stamped on each feature
 // by catalog.ts (difficulty.ts); 0 or nothing is "not graded".
 const [none, easy, ...harder] = DIFFICULTY;
@@ -616,6 +629,8 @@ function style(): StyleSpecification {
         tileSize: 512,
         maxzoom: 14,
       },
+      // One way of reading all the ground (readings.ts), whose number terrain-filter.ts writes in the address.
+      'terrain-reading': { type: 'raster', tiles: ['read://{z}/{x}/{y}/0'], tileSize: 512, minzoom: 8, maxzoom: 14 },
       hiking: waymarked('hiking'),
       mtb: waymarked('mtb'),
       pistes: raster(
@@ -689,6 +704,16 @@ function style(): StyleSpecification {
       },
       // Neige & météo (snow.ts). The fresh snow is a picture the page draws over the points it read.
       'fresh-snow': {
+        type: 'image',
+        coordinates: [
+          [0, 1],
+          [1, 1],
+          [1, 0],
+          [0, 0],
+        ],
+      },
+      // Its weather map (weather-map.ts), drawn the same way.
+      'weather-field': {
         type: 'image',
         coordinates: [
           [0, 1],
@@ -913,7 +938,7 @@ function style(): StyleSpecification {
           'hillshade-illumination-direction': 180,
           'hillshade-illumination-altitude': 45,
           'hillshade-exaggeration': 0.6,
-          'hillshade-shadow-color': 'rgba(8, 14, 40, 0.78)',
+          'hillshade-shadow-color': 'rgba(8, 14, 40, 0.5)',
           'hillshade-highlight-color': 'rgba(255, 248, 230, 0.28)',
         },
       },
@@ -922,7 +947,8 @@ function style(): StyleSpecification {
         type: 'raster',
         source: 'shadow',
         layout: hidden,
-        paint: { 'raster-opacity': 0.62, 'raster-fade-duration': 120 },
+        // Light enough to read the ground in it: in December a north face is in the shade all day.
+        paint: { 'raster-opacity': 0.42, 'raster-fade-duration': 120 },
       },
       {
         id: 'night',
@@ -939,11 +965,26 @@ function style(): StyleSpecification {
         layout: hidden,
         paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0 },
       },
+      {
+        id: 'terrain-reading',
+        type: 'raster',
+        source: 'terrain-reading',
+        minzoom: 9,
+        layout: hidden,
+        paint: { 'raster-opacity': 0.55, 'raster-fade-duration': 0 },
+      },
       // Neige & météo: the fresh snow and the snow cover over the ground, under the overlays, the lines and the names.
       {
         id: 'fresh-snow',
         type: 'raster',
         source: 'fresh-snow',
+        layout: hidden,
+        paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+      },
+      {
+        id: 'weather-field',
+        type: 'raster',
+        source: 'weather-field',
         layout: hidden,
         paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
       },
@@ -1523,6 +1564,39 @@ function style(): StyleSpecification {
         },
         paint: { ...halo, 'icon-opacity': 0.85, 'text-opacity': 0.85 },
       },
+      // What a day out needs in the valley, from OpenStreetMap (Layers › Parkings, eau…). The tiles hold them from
+      // zoom 14 only.
+      {
+        id: 'services',
+        type: 'symbol',
+        source: 'labels',
+        'source-layer': 'poi',
+        minzoom: 14,
+        filter: [
+          'any',
+          ['in', ['get', 'class'], ['literal', Object.keys(SERVICES)]],
+          ['==', ['get', 'subclass'], 'viewpoint'],
+        ],
+        layout: {
+          ...hidden,
+          'icon-image': [
+            'concat',
+            'service-',
+            ['case', ['==', ['get', 'subclass'], 'viewpoint'], 'viewpoint', ['get', 'class']],
+          ],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.7, 16, 0.95],
+          // Water and toilets are the ones hard to find: they win the space.
+          'symbol-sort-key': ['match', ['get', 'class'], ['drinking_water', 'toilets'], 0, 'parking', 1, 2],
+          'text-field': ['step', ['zoom'], '', 15, nameField],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+          'text-anchor': 'left',
+          'text-offset': [1, 0],
+          'text-optional': true,
+          'text-max-width': 9,
+        },
+        paint: halo,
+      },
       // The ways Plan found for a trip (ways.ts), each in the colour of its card: the one hovered or open drawn
       // bold over a light casing, the others stepping back meanwhile.
       {
@@ -1908,6 +1982,29 @@ drawImages((id) => {
   return g.getImageData(0, 0, 36, 36);
 });
 
+// The services' marks: a pictogram on its colour, edged white.
+drawImages((id) => {
+  const kind = id.startsWith('service-') ? id.slice('service-'.length) : '';
+  const [colour, ...paths] = kind === 'viewpoint' ? VIEWPOINT : (SERVICES[kind] ?? []);
+  const g = colour ? document.createElement('canvas').getContext('2d') : null;
+  if (!g || !colour) return null;
+  g.canvas.width = g.canvas.height = 36;
+  for (const [inset, fill] of [
+    [1, '#fff'],
+    [4, colour],
+  ] as const) {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.roundRect(inset, inset, 36 - 2 * inset, 36 - 2 * inset, 10 - inset);
+    g.fill();
+  }
+  g.translate(5, 5);
+  g.scale(26 / 24, 26 / 24);
+  Object.assign(g, { strokeStyle: '#fff', lineWidth: 2.2, lineCap: 'round', lineJoin: 'round' });
+  for (const d of paths) g.stroke(new Path2D(d));
+  return g.getImageData(0, 0, 36, 36);
+});
+
 /** A map icon of white strokes, from SVG paths in a 24 grid. */
 export function pictogram(paths: readonly string[]): ImageData | null {
   const S = 28;
@@ -1921,11 +2018,12 @@ export function pictogram(paths: readonly string[]): ImageData | null {
 }
 
 /** The map with every source and layer. `showcase`: a picture that moves by itself (the /about/ page's films are filmed on it), which
- *  takes no touch, keeps no address and has no controls but its credits. */
+ *  takes no touch, keeps no address and has no controls but its credits. `embed`: in a frame on another site's page
+ *  (embed-page.ts), whose scroll and address it leaves alone. */
 export function createMap(
   container: string | HTMLElement,
   view: MapView,
-  { showcase = false }: { showcase?: boolean } = {},
+  { showcase = false, embed = false }: { showcase?: boolean; embed?: boolean } = {},
 ): MapLibreMap {
   const map = new maplibregl.Map({
     container,
@@ -1935,12 +2033,16 @@ export function createMap(
     bearing: view.bearing,
     pitch: 66,
     maxPitch: 85,
-    hash: !showcase,
+    hash: !showcase && !embed,
+    cooperativeGestures: embed,
     interactive: !showcase,
     attributionControl: { compact: true },
     // MapLibre's own buttons and tooltips.
     locale: {
       'AttributionControl.ToggleAttribution': 'Afficher ou masquer les crédits',
+      'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + molette pour zoomer sur la carte',
+      'CooperativeGesturesHandler.MacHelpText': '⌘ + molette pour zoomer sur la carte',
+      'CooperativeGesturesHandler.MobileHelpText': 'Deux doigts pour déplacer la carte',
       'GeolocateControl.FindMyLocation': 'Me localiser',
       'GeolocateControl.LocationNotAvailable': 'Position indisponible',
       'NavigationControl.ResetBearing': 'Fais glisser pour tourner la carte, clique pour remettre le nord en haut',
@@ -1969,8 +2071,8 @@ export function createMap(
   map.on('error', (e) => {
     if ((e.error as { status?: number }).status !== 404) console.error(e.error);
   });
-  if (!showcase) {
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  if (!showcase) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  if (!showcase && !embed) {
     // Fifteen seconds for a first position: a phone indoors may never get one, and the button only pulsed.
     const locate = new maplibregl.GeolocateControl({
       positionOptions: { enableHighAccuracy: true, timeout: 15000 },

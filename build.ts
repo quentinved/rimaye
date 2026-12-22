@@ -17,6 +17,7 @@ const out = 'deploy/dist/web';
 const WORKER_REF = "'./terrain-worker.ts'";
 const APP_REF = 'src="src/app.ts"';
 const ADMIN_REF = 'src="../src/admin-page.ts"';
+const EMBED_REF = 'src="../src/embed-page.ts"';
 const ABOUT_REF = 'src="/src/about-page.ts"';
 // The showcase page and its translations.
 const ABOUT_PAGES = ['about/index.html', 'about/fr/index.html'];
@@ -127,6 +128,15 @@ async function run(): Promise<string[]> {
   assert(adminHtml.includes(ADMIN_REF), `web/admin/index.html no longer contains: ${ADMIN_REF}`);
   writeFileSync(`${out}/admin/index.html`, adminHtml.replace(ADMIN_REF, `src="../assets/${admin}"`));
 
+  // The page other sites frame (/embed/): the map alone, so its script starts the hashed worker too.
+  const embed = await emit({ entryPoints: [`${src}/src/embed-page.ts`], entryNames: '[name]-[hash]', plugins });
+  const embedHtml = readFileSync(`${src}/embed/index.html`, 'utf8');
+  assert(embedHtml.includes(EMBED_REF), `web/embed/index.html no longer contains: ${EMBED_REF}`);
+  writeFileSync(
+    `${out}/embed/index.html`,
+    embedHtml.replace(EMBED_REF, `src="../assets/${embed}"`).replaceAll(MAPLIBRE_REF, maplibre),
+  );
+
   // The showcase page: a small script for its motion and its waiting list.
   const about = await emit({ entryPoints: [`${src}/src/about-page.ts`], entryNames: '[name]-[hash]' });
   const aboutPages = ABOUT_PAGES.filter((page) => existsSync(`${src}/${page}`));
@@ -162,7 +172,7 @@ async function run(): Promise<string[]> {
     assert(existsSync(`${out}${file.split('?')[0]}`), `sw.js keeps a missing file: ${file}`);
 
   // Self-check: the pages only point at files that exist, and the app starts the worker that was built.
-  for (const page of ['index.html', 'admin/index.html', ...aboutPages]) {
+  for (const page of ['index.html', 'admin/index.html', 'embed/index.html', ...aboutPages]) {
     for (const [, ref] of readFileSync(`${out}/${page}`, 'utf8').matchAll(
       /(?:src|href)="(?!https?:|mailto:|data:|\/|#)([^"]+)"/g,
     )) {
@@ -176,12 +186,12 @@ async function run(): Promise<string[]> {
   );
 
   // Earlier builds' files go once they are an hour old: by then no open page or parallel build needs them.
-  const current = [app, worker, css, admin, about].flatMap((f) => [f, `${f}.map`]);
+  const current = [app, worker, css, admin, embed, about].flatMap((f) => [f, `${f}.map`]);
   for (const f of readdirSync(`${out}/assets`)) {
     const path = `${out}/assets/${f}`;
     if (HASHED.test(f) && !current.includes(f) && Date.now() - statSync(path).mtimeMs > 3600e3) rmSync(path);
   }
-  return [app, worker, css, admin, about];
+  return [app, worker, css, admin, embed, about];
 }
 
 const report = (files: readonly string[]): string =>
