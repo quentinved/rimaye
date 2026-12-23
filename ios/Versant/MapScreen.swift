@@ -27,12 +27,14 @@ final class WebMapModel {
     private(set) var taking = false
     /// The page's Offline tool was pressed: the sheet that keeps areas opens over the map.
     var keepingOffline = false
+    /// The page kept on this phone is from before it could take a recording.
+    var outdated = false
     /// Called with the line when it was asked for with `takeLine`.
     @ObservationIgnored var onLine: ((Guide) -> Void)?
     @ObservationIgnored let location = PageLocation()
     @ObservationIgnored fileprivate weak var view: WKWebView?
     @ObservationIgnored private var loaded = false
-    @ObservationIgnored private var pending: (script: String, arguments: [String: Any])?
+    @ObservationIgnored private var pending: (script: String, arguments: [String: Any], then: ((Any?) -> Void)?)?
     @ObservationIgnored private var wanted: UUID?
 
     /// Draws a trace on the 3D map. Asked before the page is up, it waits for it.
@@ -47,6 +49,24 @@ final class WebMapModel {
         input.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
         """, ["gpx": gpx, "name": name])
+    }
+
+    /// Hands a whole recording and its cut to the page (web/src/outings.ts), to be told and published.
+    func publish(_ activity: Activity, recording: Segments) {
+        let detail: [String: Any] = [
+            "id": activity.id.uuidString, "name": activity.name, "sport": activity.sport.rawValue,
+            "followed": activity.followed ?? NSNull(),
+            "marks": activity.marks.map { ["start": $0.start, "top": $0.top, "down": $0.down, "end": $0.end] } ?? NSNull(),
+            "segments": recording.map { $0.map { p -> [Any] in
+                [p.lon, p.lat, p.ele ?? NSNull(), p.time?.timeIntervalSince1970 ?? NSNull()]
+            } },
+        ]
+        guard let json = try? JSONSerialization.data(withJSONObject: detail) else { return }
+        // The page says it took it by keeping the event to itself.
+        run("return !dispatchEvent(new CustomEvent('versant:activity', { detail: JSON.parse(json), cancelable: true }));",
+            ["json": String(decoding: json, as: UTF8.self)]) { [weak self] taken in
+            if taken as? Bool != true { self?.outdated = true }
+        }
     }
 
     /// Flies the 3D map to a place, seen from a little above. The page follows its own `#zoom/lat/lon/bearing/pitch`.
@@ -152,15 +172,17 @@ final class WebMapModel {
         if doc != openDoc { openDoc = doc }
     }
 
-    private func run(_ script: String, _ arguments: [String: Any]) {
-        pending = (script, arguments)
+    private func run(_ script: String, _ arguments: [String: Any], then: ((Any?) -> Void)? = nil) {
+        pending = (script, arguments, then)
         flush()
     }
 
     private func flush() {
         guard loaded, let view, let pending else { return }
         self.pending = nil
-        view.callAsyncJavaScript(pending.script, arguments: pending.arguments, in: nil, in: .page)
+        view.callAsyncJavaScript(pending.script, arguments: pending.arguments, in: nil, in: .page) { answer in
+            pending.then?(try? answer.get())
+        }
     }
 }
 
@@ -183,6 +205,11 @@ struct MapHandOff: ViewModifier {
                 Button("OK") {}
             } message: {
                 Text("On the Map tab, open an itinerary or draw a line with Plan. Then come back here and take it.")
+            }
+            .alert("The map needs an update", isPresented: $web.outdated) {
+                Button("OK") {}
+            } message: {
+                Text("Open the Map tab with a network connection, then try again.")
             }
             .onChange(of: web.download) { _, file in
                 if let file { Share.present(file) }

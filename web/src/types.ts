@@ -4,7 +4,8 @@ import type { Periods } from './nights.ts';
 import type { Resort } from './runs.ts';
 
 /** The panel on screen: a tab (explore, plan, saved, fly) or a page opened from one. */
-export type View = 'explore' | 'search' | 'detail' | 'place' | 'ideas' | 'plan' | 'saved' | 'fly' | 'hikefly';
+export type View =
+  'explore' | 'search' | 'detail' | 'place' | 'ideas' | 'plan' | 'saved' | 'fly' | 'hikefly' | 'outing';
 /** Moves the app to a view. `keepSelection`: leaving an itinerary's page without unselecting it. */
 export type Navigate = (view: View, options?: { keepSelection?: boolean }) => void;
 export type Season = 'summer' | 'winter';

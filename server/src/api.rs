@@ -150,6 +150,10 @@ pub async fn serve(
         .route("/api/lines", post(propose_line).layer(DefaultBodyLimit::max(1024 * 1024)))
         .route("/api/board/lines", get(proposed_lines))
         .route("/api/board/lines/{id}", patch(judge_line))
+        .route("/api/contributions", post(contribute).layer(DefaultBodyLimit::max(1024 * 1024)))
+        .route("/api/contributions/{id}", get(contribution_state))
+        .route("/api/board/contributions", get(contributions))
+        .route("/api/board/contributions/{id}", patch(judge_contribution))
         .route("/", get(home))
         .route("/sitemap.xml", get(sitemap))
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
@@ -321,7 +325,8 @@ enum PhotoCategory {
     Topo,
 }
 
-const SOURCES: [&str; 7] = ["c2c", "skitour", "swisstopo", "skitourenguru", "geotrek", "schweizmobil", "osm"];
+const SOURCES: [&str; 8] =
+    ["c2c", "skitour", "swisstopo", "skitourenguru", "geotrek", "schweizmobil", "osm", store::OWN_SOURCE];
 const ASPECTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const STYLES: [&str; 4] = ["single", "multi", "bloc", "psicobloc"];
 const MONTHS: [&str; 12] =
@@ -422,7 +427,7 @@ impl Filters {
             src: list_of(
                 self.src.as_deref(),
                 &SOURCES,
-                "src: comma-separated c2c, skitour, swisstopo, skitourenguru, geotrek, schweizmobil, osm",
+                "src: comma-separated c2c, skitour, swisstopo, skitourenguru, geotrek, schweizmobil, osm, rimaye",
             )?,
             line: self.line,
         })
@@ -1566,14 +1571,11 @@ impl FeedbackForm {
         if message.is_empty() || message.chars().count() > 4000 {
             return Err(bad("écris un message de 4\u{202f}000 caractères au plus"));
         }
-        let email = self.email.trim();
-        if !email.is_empty() && !plausible_email(email) {
-            return Err(bad("cette adresse email n’a pas l’air juste"));
-        }
+        let email = sent_email(&self.email)?;
         let given = |s: String| (!s.is_empty()).then_some(s);
         Ok(store::Feedback {
             message: message.to_owned(),
-            email: given(email.to_owned()),
+            email,
             // A shared plan carries its whole line in the address.
             page: given(typed(Some(&self.page), 4000)),
             agent: given(typed(agent, 300)),
@@ -1584,6 +1586,39 @@ impl FeedbackForm {
 fn plausible_email(email: &str) -> bool {
     email.len() <= 254
         && email.split_once('@').is_some_and(|(name, host)| !name.is_empty() && host.contains('.'))
+}
+
+/// The address left to be answered at; None when none was.
+fn sent_email(email: &str) -> Result<Option<String>, ApiError> {
+    match email.trim() {
+        "" => Ok(None),
+        email if plausible_email(email) => Ok(Some(email.to_owned())),
+        _ => Err(bad("cette adresse email n’a pas l’air juste")),
+    }
+}
+
+/// Metres between two points.
+fn gap(a: Point, b: Point) -> f64 {
+    let (x, y) = plan::metres(a, b);
+    x.hypot(y)
+}
+
+/// The parts of a line someone sends, refused when it is not one or is longer than `longest` kilometres.
+fn sent_line(line: &Value, longest: u32) -> Result<Vec<Vec<Point>>, ApiError> {
+    let parts: Vec<Vec<Point>> = geo::parts(line)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| p.len() > 1 && p.iter().all(|&(lon, lat)| lon.abs() <= 180.0 && lat.abs() <= 90.0))
+        .collect();
+    let points: usize = parts.iter().map(Vec::len).sum();
+    if parts.is_empty() || points > 20_000 {
+        return Err(bad("une ligne de 2 à 20\u{202f}000 points"));
+    }
+    let length: f64 = parts.iter().flat_map(|p| p.windows(2)).map(|w| gap(w[0], w[1])).sum();
+    if length > f64::from(longest) * 1000.0 {
+        return Err(bad(&format!("une ligne de {longest} km au plus")));
+    }
+    Ok(parts)
 }
 
 /// What the form for a route without a line sends: the route, the line as GeoJSON, whether it was drawn on the
@@ -1609,7 +1644,6 @@ struct LineForm {
 const PROPOSED_LICENSE: &str = "CC-BY-SA-4.0";
 /// A proposed line must come this close to the route's point: it is for that route.
 const PROPOSED_NEAR_M: f64 = 3000.0;
-const PROPOSED_LONGEST_M: f64 = 80_000.0;
 
 impl LineForm {
     /// Refuses a line that is not one, too long or far from `at` (the route's point), and fields that cannot be
@@ -1618,30 +1652,11 @@ impl LineForm {
         if !self.agreed {
             return Err(bad("accepte de partager ta ligne sous CC BY-SA 4.0 pour l’envoyer"));
         }
-        let parts: Vec<Vec<Point>> = geo::parts(&self.line)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|p| p.len() > 1 && p.iter().all(|&(lon, lat)| lon.abs() <= 180.0 && lat.abs() <= 90.0))
-            .collect();
-        let points: usize = parts.iter().map(Vec::len).sum();
-        if parts.is_empty() || points > 20_000 {
-            return Err(bad("une ligne de 2 à 20\u{202f}000 points"));
-        }
-        let gap = |a: Point, b: Point| {
-            let (x, y) = plan::metres(a, b);
-            x.hypot(y)
-        };
-        let length: f64 = parts.iter().flat_map(|p| p.windows(2)).map(|w| gap(w[0], w[1])).sum();
-        if length > PROPOSED_LONGEST_M {
-            return Err(bad("une ligne de 80 km au plus"));
-        }
+        let parts = sent_line(&self.line, 80)?;
         if !parts.iter().flatten().any(|&p| gap(at, p) <= PROPOSED_NEAR_M) {
             return Err(bad("cette ligne passe à plus de 3 km de l’itinéraire"));
         }
-        let email = self.email.trim();
-        if !email.is_empty() && !plausible_email(email) {
-            return Err(bad("cette adresse email n’a pas l’air juste"));
-        }
+        let email = sent_email(&self.email)?;
         let shown_at = self.link.trim();
         if !shown_at.is_empty() && (!shown_at.starts_with("https://") || shown_at.len() > 500) {
             return Err(bad("un lien commence par https://"));
@@ -1657,7 +1672,7 @@ impl LineForm {
             bbox,
             drawn: self.drawn,
             author: given(typed(Some(&self.author), 80)),
-            email: given(email.to_owned()),
+            email,
             link: given(shown_at.to_owned()),
             note: given(typed(Some(&self.note), 1000)),
             license: PROPOSED_LICENSE,
@@ -1705,6 +1720,153 @@ async fn judge_line(
         return Err(not_found());
     }
     Ok(Json(json!({ "judged": true })))
+}
+
+/// A route or an outing someone sends from their recording: what it is, its line without its times, where its top is,
+/// who to credit, and their yes to the licence.
+#[derive(Deserialize)]
+struct ContributionForm {
+    kind: String,
+    title: String,
+    activity: String,
+    /// The day of an outing.
+    day: Option<chrono::NaiveDate>,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    condition: String,
+    #[serde(default)]
+    grade: String,
+    line: Value,
+    /// Longitude and latitude of the highest point: where the map puts it from afar.
+    top: Point,
+    elevation_max: Option<i32>,
+    height_diff_up: Option<i32>,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    email: String,
+    agreed: bool,
+}
+
+const CONDITIONS: [&str; 5] = ["excellent", "good", "average", "poor", "awful"];
+/// A mountain bike day or a few days of ski touring recorded as one.
+const CONTRIBUTED_LONGEST_KM: u32 = 200;
+
+/// The rating a grade of `activity` is stored as, as `c2c::grade` reads it back; None for an activity nobody
+/// may send, and whether `grade` is one of its scale.
+fn rating_of(activity: &str, grade: &str) -> Option<(&'static str, bool)> {
+    let figure = |letter: &str, top: u8| matches!(grade.strip_prefix(letter).map(str::as_bytes), Some([d]) if (b'1'..=b'0' + top).contains(d));
+    Some(match activity {
+        "skitouring" => ("ski_rating", matches!(grade.as_bytes(), [b'1'..=b'5', b'.', b'1'..=b'6'])),
+        "snowshoeing" => ("snowshoe_rating", figure("R", 5)),
+        "hiking" => ("hiking_rating", figure("T", 6)),
+        "mountain_biking" => ("mtb_down_rating", figure("V", 5)),
+        "rock_climbing" => ("rock_free_rating", store::ROCK.contains(&grade)),
+        "ice_climbing" => ("ice_rating", figure("", 7)),
+        "via_ferrata" => ("via_ferrata_rating", figure("K", 6)),
+        "mountain_climbing" | "snow_ice_mixed" => ("global_rating", store::ALPINE.contains(&grade)),
+        _ => return None,
+    })
+}
+
+impl ContributionForm {
+    fn checked(&self, today: chrono::NaiveDate) -> Result<store::Contribution, ApiError> {
+        if !self.agreed {
+            return Err(bad("accepte de partager ta trace sous CC BY-SA 4.0 pour l’envoyer"));
+        }
+        let kind = Kind::parse(&self.kind).ok_or_else(|| bad("kind"))?;
+        let title = self.title.trim();
+        if !(3..=120).contains(&title.chars().count()) {
+            return Err(bad("un titre de 3 à 120 caractères"));
+        }
+        let text = self.text.trim();
+        if text.chars().count() > 10_000 {
+            return Err(bad("un texte de 10\u{202f}000 caractères au plus"));
+        }
+        let (rating, graded) = rating_of(&self.activity, &self.grade).ok_or_else(|| bad("activity"))?;
+        if !graded && !self.grade.is_empty() {
+            return Err(bad("cette cotation n’est pas celle de l’activité"));
+        }
+        let outing = kind == Kind::Outing;
+        // A day further on somewhere: a phone east of the server is already tomorrow.
+        let day = match self.day.filter(|_| outing) {
+            Some(day) if day > today + chrono::Days::new(1) => return Err(bad("une sortie déjà faite")),
+            None if outing => return Err(bad("le jour de la sortie")),
+            day => day,
+        };
+        let condition = outing.then_some(self.condition.as_str()).filter(|c| !c.is_empty());
+        if condition.is_some_and(|c| !CONDITIONS.contains(&c)) {
+            return Err(bad("condition"));
+        }
+        let parts = sent_line(&self.line, CONTRIBUTED_LONGEST_KM)?;
+        if !parts.iter().flatten().any(|&p| gap(self.top, p) <= 100.0) {
+            return Err(bad("un sommet sur la ligne"));
+        }
+        if [self.elevation_max, self.height_diff_up].iter().flatten().any(|m| !(-500..=20_000).contains(m)) {
+            return Err(bad("une altitude et un dénivelé en mètres"));
+        }
+        let (line, bbox) = geo::lonlat_line_to_geojson(&parts, geo::DETAIL_M)
+            .ok_or_else(|| bad("une ligne de 2 points au moins"))?;
+        let given = |s: String| (!s.is_empty()).then_some(s);
+        Ok(store::Contribution {
+            kind,
+            title: title.to_owned(),
+            activity: self.activity.clone(),
+            day,
+            summary: given(text.to_owned()),
+            condition: condition.map(str::to_owned),
+            grade: given(self.grade.clone()),
+            ratings: if graded { json!({ rating: self.grade }) } else { json!({}) },
+            top: self.top,
+            line,
+            line_lo: geo::lonlat_line_to_geojson(&parts, geo::OVERVIEW_M).map(|(g, _)| g),
+            bbox,
+            elevation_max: self.elevation_max,
+            height_diff_up: self.height_diff_up,
+            author: given(typed(Some(&self.author), 80)),
+            email: sent_email(&self.email)?,
+            license: PROPOSED_LICENSE,
+        })
+    }
+}
+
+async fn contribute(
+    State(app): State<App>,
+    JsonBody(form): JsonBody<ContributionForm>,
+) -> Result<Json<Value>, ApiError> {
+    let sent = form.checked(chrono::Utc::now().date_naive())?;
+    let id = store::add_contribution(&app.pool, &sent).await?.ok_or_else(|| {
+        ApiError(StatusCode::TOO_MANY_REQUESTS, "trop d’envois cette heure-ci, réessaie plus tard".into())
+    })?;
+    Ok(Json(json!({ "id": id })))
+}
+
+/// Whether the owner has read it: all that the page of whoever sent it needs, and all it says.
+async fn contribution_state(State(app): State<App>, Path(id): Path<i64>) -> Result<Json<Value>, ApiError> {
+    let state = store::contribution_state(&app.pool, id).await?.ok_or_else(not_found)?;
+    Ok(Json(json!({ "state": state })))
+}
+
+async fn contributions(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    Ok(Json(store::contributions(&app.pool).await?))
+}
+
+/// The owner's answer: publishes one that waits, or refuses it; refusing one already published takes it down.
+async fn judge_contribution(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    JsonBody(j): JsonBody<Judged>,
+) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
+    let done = if j.accept {
+        store::publish_contribution(&app.pool, id).await?
+    } else {
+        store::refuse_contribution(&app.pool, id).await?
+    };
+    if done { Ok(Json(json!({ "judged": true }))) } else { Err(not_found()) }
 }
 
 async fn feedback(
@@ -2229,6 +2391,69 @@ mod tests {
     ) {
         let form = LineForm { agreed, link: link.into(), ..proposed(line) };
         assert!(form.checked(ROUTE).is_err());
+    }
+
+    fn contributed(kind: &str) -> ContributionForm {
+        ContributionForm {
+            kind: kind.into(),
+            title: " Tête Pelouse ".into(),
+            activity: "skitouring".into(),
+            day: chrono::NaiveDate::from_ymd_opt(2026, 12, 20),
+            text: "Belle neige.".into(),
+            condition: "good".into(),
+            grade: "2.3".into(),
+            line: json!({ "type": "LineString", "coordinates": [[6.86, 45.83, 1200], [6.8652, 45.8326, 1500]] }),
+            top: ROUTE,
+            elevation_max: Some(2537),
+            height_diff_up: Some(1200),
+            author: " Lise ".into(),
+            email: String::new(),
+            agreed: true,
+        }
+    }
+
+    const TODAY: chrono::NaiveDate = chrono::NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
+
+    #[test]
+    fn a_contribution_is_kept_with_its_grade_under_its_scale() {
+        let c = contributed("outing").checked(TODAY).ok().unwrap();
+        assert_eq!((c.title.as_str(), c.author.as_deref()), ("Tête Pelouse", Some("Lise")));
+        assert_eq!(c.ratings, json!({ "ski_rating": "2.3" }));
+        assert_eq!((c.day.is_some(), c.condition.as_deref()), (true, Some("good")));
+        // A route is of no day and says no conditions.
+        let r = contributed("route").checked(TODAY).ok().unwrap();
+        assert_eq!((r.day, r.condition), (None, None));
+    }
+
+    #[rstest]
+    #[case::not_agreed(ContributionForm { agreed: false, ..contributed("outing") })]
+    #[case::no_such_kind(contributed("article"))]
+    #[case::a_short_title(ContributionForm { title: " x ".into(), ..contributed("route") })]
+    #[case::an_activity_unknown(ContributionForm { activity: "curling".into(), ..contributed("route") })]
+    #[case::the_grade_of_another_scale(ContributionForm { grade: "T4".into(), ..contributed("route") })]
+    #[case::an_outing_of_no_day(ContributionForm { day: None, ..contributed("outing") })]
+    #[case::an_outing_to_come(ContributionForm { day: chrono::NaiveDate::from_ymd_opt(2027, 1, 2), ..contributed("outing") })]
+    #[case::conditions_made_up(ContributionForm { condition: "superb".into(), ..contributed("outing") })]
+    #[case::a_top_off_the_line(ContributionForm { top: (6.9, 45.9), ..contributed("route") })]
+    #[case::no_line(ContributionForm { line: json!({}), ..contributed("route") })]
+    #[case::a_height_out_of_this_world(ContributionForm { elevation_max: Some(90_000), ..contributed("route") })]
+    #[case::an_email_that_is_none(ContributionForm { email: "nobody".into(), ..contributed("route") })]
+    fn a_contribution_is_refused_when_it_cannot_be_what_it_says(#[case] form: ContributionForm) {
+        assert!(form.checked(TODAY).is_err());
+    }
+
+    #[rstest]
+    #[case("skitouring", "5.6")]
+    #[case("snowshoeing", "R5")]
+    #[case("hiking", "T6")]
+    #[case("mountain_biking", "V5")]
+    #[case("rock_climbing", "6a+")]
+    #[case("ice_climbing", "4")]
+    #[case("via_ferrata", "K3")]
+    #[case("mountain_climbing", "PD+")]
+    fn each_activity_takes_the_grades_of_its_scale(#[case] activity: &str, #[case] grade: &str) {
+        assert!(rating_of(activity, grade).is_some_and(|(_, graded)| graded));
+        assert!(rating_of(activity, "Z9").is_some_and(|(_, graded)| !graded));
     }
 
     fn card(lane: &str, title: &str, position: f64) -> CardForm {

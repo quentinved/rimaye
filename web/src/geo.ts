@@ -5,6 +5,8 @@ import type { DocGeometry } from './types.ts';
 export type Coord = readonly [lng: number, lat: number, ele?: number];
 /** A position this module returns: always exactly [longitude, latitude]. */
 export type LngLat = [lng: number, lat: number];
+/** A recorded point: longitude, latitude, altitude in metres, seconds since 1970; null where the file has none. */
+export type TracePoint = [lon: number, lat: number, ele: number | null, time: number | null];
 /** The way a slope faces: one of the eight compass sectors. */
 export type Aspect = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
 /** How the planner moves: what a leg is routed and timed for. */
@@ -918,13 +920,13 @@ export function winterRGBA(
 const XML_ENTITIES: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' };
 const escapeXml = (s: string): string => String(s).replace(/[<>&"']/g, (c) => XML_ENTITIES[c]!);
 
-// parts: one array of [lng, lat, ele?] per continuous piece, written as one <trkseg> each.
-export function toGPX(name: string, parts: readonly (readonly Coord[])[]): string {
-  const seg = (coords: readonly Coord[]): string =>
+// parts: one array of [lng, lat, ele?, time?] per continuous piece, written as one <trkseg> each.
+export function toGPX(name: string, parts: readonly (readonly (Coord | TracePoint)[])[]): string {
+  const seg = (coords: readonly (Coord | TracePoint)[]): string =>
     `    <trkseg>\n${coords
       .map(
-        ([lng, lat, ele]) =>
-          `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}">${ele != null && Number.isFinite(ele) ? `<ele>${ele.toFixed(1)}</ele>` : ''}</trkpt>`,
+        ([lng, lat, ele, time]) =>
+          `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}">${ele != null && Number.isFinite(ele) ? `<ele>${ele.toFixed(1)}</ele>` : ''}${time == null ? '' : `<time>${new Date(time * 1000).toISOString()}</time>`}</trkpt>`,
       )
       .join('\n')}\n    </trkseg>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -937,28 +939,39 @@ ${parts.map(seg).join('\n')}
 `;
 }
 
-// Track points, or route points when the file has no track. Regex keeps it usable outside the browser.
-export function parseGPX(text: string): GpxTrack {
-  const read = (tag: string): LngLat[] => {
+/** A GPS file as it was recorded: its segments with their altitudes and times. Its track points, or its route points
+ *  when it has no track. Regex keeps it usable outside the browser. */
+export function parseTrace(text: string): { name: string; segments: TracePoint[][] } {
+  const read = (tag: string, within = text): TracePoint[] => {
     const re = new RegExp(`<${tag}\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${tag}>)`, 'g');
-    const pts: LngLat[] = [];
-    for (const m of text.matchAll(re)) {
+    const pts: TracePoint[] = [];
+    for (const m of within.matchAll(re)) {
       const attributes = m[1]!;
       const lat = parseFloat(/\blat\s*=\s*["']([^"']+)/.exec(attributes)?.[1] ?? '');
       const lon = parseFloat(/\blon\s*=\s*["']([^"']+)/.exec(attributes)?.[1] ?? '');
-      if (Number.isFinite(lat) && Number.isFinite(lon)) pts.push([lon, lat]);
+      const ele = parseFloat(/<ele>([^<]+)/.exec(m[2] ?? '')?.[1] ?? '');
+      const time = Date.parse(/<time>([^<]+)/.exec(m[2] ?? '')?.[1]?.trim() ?? '') / 1000;
+      if (Number.isFinite(lat) && Number.isFinite(lon))
+        pts.push([lon, lat, Number.isFinite(ele) ? ele : null, Number.isFinite(time) ? time : null]);
     }
     return pts;
   };
-  const track = read('trkpt');
-  const coords = track.length ? track : read('rtept');
+  const pieces = [...text.matchAll(/<trkseg\b[^>]*>([\s\S]*?)<\/trkseg>/g)].map((m) => read('trkpt', m[1]));
+  const track = pieces.length ? pieces : [read('trkpt')];
+  const segments = (track.some((s) => s.length) ? track : [read('rtept')]).filter((s) => s.length);
   const raw = /<name>([\s\S]*?)<\/name>/.exec(text)?.[1]?.trim();
   const ENTITIES: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
   const name =
     raw
       ?.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/, '$1')
       .replace(/&(lt|gt|amp|quot|apos);/g, (_, e: string) => ENTITIES[e]!) || 'Itinéraire importé';
-  return { name, coords };
+  return { name, segments };
+}
+
+/** The same file as one line on the map. */
+export function parseGPX(text: string): GpxTrack {
+  const { name, segments } = parseTrace(text);
+  return { name, coords: segments.flat().map(([lon, lat]) => [lon, lat]) };
 }
 
 // ---- Sun ----

@@ -85,7 +85,10 @@ app without a new build. Every change to `ios/` merged on main goes to TestFligh
 - **Activities**: the recordings kept on the phone (Application Support/Activities, no account), this year's
   totals and the climbing of the last twelve weeks, and for each activity its map, numbers, elevation profile,
   **Export GPX** (share sheet), **See on the 3D map** (hands the trace to the web planner through its `#import`
-  file input), rename, change sport, delete. GPX files from a watch or another app can be imported.
+  file input), rename, change sport, delete. GPX files from a watch or another app can be imported. **Cut the
+  recording** (`CutScreen`) marks the start, the top, the start of the descent and the end, found by
+  `Marks.suggested`; every point stays in the `.track` file. **Make an outing or a route** hands the recording to
+  the page's editor (`web/src/outings.ts`) through a `versant:activity` event.
 - **Apple Watch**, a prototype (`ios/Watch`, target `VersantWatch`): the line chosen on the iPhone arrives on the
   wrist, and Start records there with the watch's own GPS, through the same recorder, fix filter and crash-safe
   journal as the phone. Three pages while recording: the numbers (time, distance, ascent, altitude, climb rate);

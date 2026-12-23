@@ -10,7 +10,10 @@ const SKI: Chip = { id: 'ski', label: 'Ski de rando', acts: ['skitouring'] };
 test('every source chosen is no source filter', () => {
   assert.equal(
     docQuery(
-      { ...NO_FILTERS, src: ['c2c', 'skitour', 'swisstopo', 'skitourenguru', 'geotrek', 'schweizmobil', 'osm'] },
+      {
+        ...NO_FILTERS,
+        src: ['c2c', 'skitour', 'swisstopo', 'skitourenguru', 'geotrek', 'schweizmobil', 'osm', 'rimaye'],
+      },
       undefined,
     ).src,
     '',

@@ -47,7 +47,7 @@ final class AppModel {
         if options.demo {
             store = ActivityStore(folder: Demo.folder())
             recorder = Recorder(journal: nil)
-            Demo.seed(store)
+            Demo.seed(store, leftRunning: options.cut || options.publish)
             if options.demoRecord { Demo.record(into: recorder) } else { recorder.ingest(Demo.viewpoint) }
             if options.paused { recorder.pause() }
             wire()
@@ -125,6 +125,12 @@ final class AppModel {
         // The web planner redraws every point: a few hundred carry the shape of a day out.
         let light = try store.segments(of: activity).map { thinned($0, to: 600) }
         web.show(gpx: GPX.write(name: activity.name, sport: activity.sport, segments: light), name: activity.name)
+        tab = .map
+    }
+
+    /// Opens the map page's editor on a recording: told there, it is sent to Rimaye or copied to another site.
+    func publish(_ activity: Activity) throws {
+        web.publish(activity, recording: try store.recording(of: activity))
         tab = .map
     }
 

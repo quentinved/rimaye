@@ -257,6 +257,7 @@ const SOURCES: Record<string, string | undefined> = {
   geotrek: 'Parks (Geotrek)',
   schweizmobil: 'SwitzerlandMobility',
   osm: 'OpenStreetMap',
+  rimaye: 'Sent to Rimaye',
 };
 const sourceName = (s: string): string => SOURCES[s] ?? s;
 // The two sources of documents, in the order of the categorical palette (admin.css): colour follows the source.

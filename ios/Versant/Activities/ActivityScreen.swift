@@ -19,6 +19,11 @@ struct ActivityScreen: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmingDelete = false
+    @State private var cutting = false
+    /// The cut the trace on screen was read with.
+    @State private var readWith: Marks?
+    /// How long the recording ran before and after the day itself, in seconds.
+    @State private var extra: TimeInterval = 0
 
     private var picked: ProfileSample? {
         guard let scrub else { return nil }
@@ -31,7 +36,11 @@ struct ActivityScreen: View {
                 map
                 VStack(alignment: .leading, spacing: 16) {
                     header
+                    if activity.marks == nil, extra > 600 { forgotten }
                     numbers
+                    if let marks = activity.marks, readWith == marks {
+                        PhasesRow(points: segments.flatMap { $0 }, marks: marks.kept).card()
+                    }
                     if samples.count > 1 { profileCard }
                     actions
                     if let failure { Text(failure).font(.footnote).foregroundStyle(.red) }
@@ -72,19 +81,33 @@ struct ActivityScreen: View {
         } message: {
             Text("The trace will be deleted for good. Export it as GPX first if you want a copy.")
         }
-        .task(id: activity) { load() }
+        .fullScreenCover(isPresented: $cutting) { CutScreen(activity: activity) }
+        .task(id: activity) {
+            load()
+            if app.options.cut, activity.marks == nil { cutting = true }
+        }
     }
 
     private func load() {
         do {
-            if segments.isEmpty {
+            if segments.isEmpty || readWith != activity.marks {
                 segments = try store.segments(of: activity)
                 samples = profile(segments)
+                readWith = activity.marks
+                extra = activity.marks == nil ? ranOn(segments) : 0
             }
             gpx = try store.gpxFile(for: activity) // it carries the name and the sport, so made again when they change
         } catch {
             failure = String(localized: "The trace of this activity could not be read.")
         }
+    }
+
+    /// The time a recording left running adds to the day: the car, the evening at home.
+    private func ranOn(_ segments: Segments) -> TimeInterval {
+        let points = segments.flatMap { $0 }
+        guard let marks = Marks.suggested(for: segments, sport: activity.sport), let first = points.first?.time,
+              let last = points.last?.time, let start = points[marks.start].time, let end = points[marks.end].time else { return 0 }
+        return start.timeIntervalSince(first) + last.timeIntervalSince(end)
     }
 
     private func change(_ edit: (inout Activity) -> Void) {
@@ -114,7 +137,7 @@ struct ActivityScreen: View {
         }
         .mapStyle(.hybrid(elevation: .realistic))
         .frame(height: 380)
-        .id(segments.count) // the automatic framing is worked out once: after the trace is in
+        .id(segments.map(\.count)) // the automatic framing is worked out once: after the trace is in
         .overlay(alignment: .bottom) {
             LinearGradient(colors: [.clear, Theme.background], startPoint: .top, endPoint: .bottom)
                 .frame(height: 60)
@@ -141,6 +164,23 @@ struct ActivityScreen: View {
             .minimumScaleFactor(0.8)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private var forgotten: some View {
+        Button { cutting = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "scissors").font(.title3).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Forgot to stop it?").font(.headline)
+                    Text("\(Format.hours(extra)) of driving or waiting can be cut.").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .multilineTextAlignment(.leading)
+            .card(padding: 14)
+        }
+        .buttonStyle(.plain)
     }
 
     private var numbers: some View {
@@ -227,8 +267,16 @@ struct ActivityScreen: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
+            Button {
+                do { try app.publish(activity) } catch { failure = error.localizedDescription }
+            } label: {
+                ActionLabel(title: "Make an outing or a route", symbol: "square.and.pencil", filled: true)
+            }
+            if segments.joined().count > 1 {
+                Button { cutting = true } label: { ActionLabel(title: "Cut the recording", symbol: "scissors", filled: false) }
+            }
             if let gpx {
-                ShareLink(item: gpx) { ActionLabel(title: "Export GPX", symbol: "square.and.arrow.up", filled: true) }
+                ShareLink(item: gpx) { ActionLabel(title: "Export GPX", symbol: "square.and.arrow.up", filled: false) }
             }
             Button {
                 do { try app.showIn3D(activity) } catch { failure = error.localizedDescription }

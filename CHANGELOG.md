@@ -7,6 +7,19 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Your outings, cut and told**: Enregistrés › Tes sorties takes the GPX of a watch or a phone, finds where the day
+  starts, reaches the top, starts down and ends, and leaves out the drive home and the evening the recording ran
+  through. Drag a mark on the profile to change it; each part says its time, its distance and its climb.
+- **Send an outing or a route to Rimaye's map**: written from the recording, read by Rimaye's owner first, then on the
+  map, in the lists and in the search for everyone, under your name and CC BY-SA 4.0. The line goes without its hours,
+  and starts and stops where you marked it.
+- **The same on Camptocamp or Skitour without typing it twice**: Camptocamp's form opens filled, with the trace of an
+  outing; Skitour's takes no filling, so each box has its text to copy. The cut GPX downloads for both.
+- **iPhone, "Cut the recording"**: the same four marks on an activity, with a word when it ran on after the day.
+  Nothing is lost, a cut can be widened again. "Make an outing or a route" opens it on the map page, ready to tell.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

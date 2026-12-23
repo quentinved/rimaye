@@ -72,6 +72,34 @@ export async function proposeLine(p: ProposedLine): Promise<void> {
   await answer(await fetch('/api/lines', { method: 'POST', headers: { 'content-type': 'application/json' }, body }));
 }
 
+/** An outing or a route someone sends from their recording (`ContributionForm` in api.rs). */
+export interface Contribution {
+  kind: 'outing' | 'route';
+  title: string;
+  activity: string;
+  day: string | null;
+  text: string;
+  condition: string;
+  grade: string;
+  line: { type: 'MultiLineString'; coordinates: number[][][] };
+  top: LngLat;
+  elevation_max: number | null;
+  height_diff_up: number | null;
+  author: string;
+  email: string;
+  agreed: boolean;
+}
+
+/** Sends it for the owner to read before it shows on the map, and gives its number; rejects with the server's reason. */
+export async function contribute(c: Contribution): Promise<number> {
+  const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c) };
+  return (await answer<{ id: number }>(await fetch('/api/contributions', init))).id;
+}
+
+/** What the owner made of it. */
+export const contributionState = (id: number): Promise<'new' | 'accepted' | 'refused'> =>
+  api<{ state: 'new' | 'accepted' | 'refused' }>(`/api/contributions/${id}`).then((c) => c.state);
+
 /** One message of a conversation with the planning assistant. */
 export interface Said {
   role: 'user' | 'assistant';
