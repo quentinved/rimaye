@@ -16,6 +16,7 @@ import {
   siteName,
 } from './ui.ts';
 import type { IconName } from './ui.ts';
+import { routeOfPath } from './address.ts';
 import { aspectLabel, formatSlope } from './geo.ts';
 import type { Discipline } from './geo.ts';
 import { terrainAt } from './terrain.ts';
@@ -198,7 +199,18 @@ addEventListener('hashchange', () => {
 const initialHash = location.hash.length > 1;
 // Read before the sheets a link opens (?roadmap, ?plan) take their parameter off the address.
 const linked = new URLSearchParams(location.search);
-const map = createMap('map', HOME);
+const ownRoute = routeOfPath(location.pathname);
+if (ownRoute) linked.set('doc', ownRoute);
+const map = ((): ReturnType<typeof createMap> => {
+  try {
+    return createMap('map', HOME);
+  } catch (e) {
+    $('#map').innerHTML = `<div class="no-3d" role="alert"><b>Ton navigateur n’arrive pas à dessiner la carte 3D.</b>
+      <p>Elle a besoin de WebGL 2\u00a0: mets ton navigateur à jour, ou active l’accélération graphique dans ses réglages.</p>
+      <p><a href="/itineraires">Les itinéraires par massif</a> se lisent sans elle.</p></div>`;
+    throw e;
+  }
+})();
 // MapLibre opens its credits over a third of a small map until the first drag: marked folded before they arrive,
 // they wait in their (i) button.
 if (matchMedia('(max-width: 760px), (max-height: 500px), (pointer: coarse)').matches)

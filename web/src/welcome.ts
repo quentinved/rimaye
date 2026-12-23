@@ -66,5 +66,11 @@ export function createWelcome(sports: readonly Sport[]): void {
   });
   // Not over a link someone shared, which opens on what they wanted to show, nor in the iPhone app, whose screens
   // are not the ones the guide describes.
-  if (!readStored(SEEN, false) && !location.search && !navigator.userAgent.includes('VersantApp/')) open(false);
+  if (
+    !readStored(SEEN, false) &&
+    !location.search &&
+    location.pathname === '/' &&
+    !navigator.userAgent.includes('VersantApp/')
+  )
+    open(false);
 }

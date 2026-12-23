@@ -287,6 +287,10 @@
   aspect and elevation ranges in one colour, like FATMAP's custom layer) or one reading of all the ground: aspect,
   altitude, flat ground, hollows and humps, ridges and valleys, roughness (`web/src/readings.ts`, tested); trails or
   ski pistes; car parks, water, toilets, viewpoints and places to eat from zoom 14; relief.
+- **Route pages** (`/itineraire/<source>-<id>/<name>`, `server/src/page.rs`): the app opened on a route, with what the
+  server knows of it written in the HTML, since search engines are kept out of `/api/`. `/?doc=<source>/route/<id>` is
+  redirected there for good. A route is in the sitemap when it has two of grade, climb and summit altitude, and a
+  line, a text or an outing (`store::worth`); the others carry `noindex`. `/itineraires/<activity>/<massif>` lists them.
 - **Embeds** (`/embed/?doc=c2c/route/123`, `web/src/embed-page.ts`): one route's line on the 3D map, its figures and
   credits, for another site's page. The code is at the foot of a route's page, for routes with a line of their own
   (an outing's track is its author's). `&base=topo` for the topo map. It is the only page the server lets other sites

@@ -15,6 +15,11 @@ times a second for up to an hour.
 - **No money**: winds.mobi, Open-Meteo and Camptocamp's outings forbid commercial use: no ads, in-app purchase or
   paid tier while they are used. BRouter, Nominatim and OpenTopoMap are community servers: fine for a beta, to
   host or pay for once traffic grows.
+- **Between Cloudflare and the VM**: a Cloudflare origin certificate on nginx, SSL set to Full (strict), and a firewall
+  that lets in Cloudflare's addresses only (cloudflare.com/ips). The limit per visitor (`server/src/visitors.rs`)
+  counts on it.
+- **Backups**: `versant-backup.timer` keeps 14 nightly copies of what people wrote in `/var/lib/versant-backup`, on the
+  VM's own disk. Copy them off it, or turn on Oracle's boot volume backups.
 - SCAN 25 (IGN's 1:25,000 map) is not open data: it needs an IGN key and is free only up to a usage threshold.
 
 ## Install
@@ -58,9 +63,9 @@ sudo install -m 755 /tmp/versant /opt/versant/versant
 sudo cp -r /tmp/versant-web/. /opt/versant/web/         # adds to it: a page opened before the deploy still finds its old script
 sudo semanage fcontext -a -t bin_t '/opt/versant/versant'   # SELinux: the binary is bin_t, and stays so after a relabel
 sudo restorecon -Rv /opt/versant
-sudo cp /tmp/versant.service /tmp/versant-sync.service /tmp/versant-sync.timer /etc/systemd/system/
+sudo cp /tmp/versant.service /tmp/versant-{sync,backup}.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now versant versant-sync.timer
+sudo systemctl enable --now versant versant-sync.timer versant-backup.timer
 curl -fsS http://127.0.0.1:8787/api/health
 ```
 
@@ -78,6 +83,7 @@ Settings, Secrets and variables, Actions (or `gh secret set NAME`):
 | `ci.yml` | every push and pull request outside `ios/` | web: types, tests, bundle. Server: tests, then every migration on an empty Postgres 17 and a request | none |
 | `ios.yml` | pushes and pull requests that touch `ios/` | VersantKit tests, simulator build, French strings | none |
 | `deploy.yml` | by hand | tests, builds for the VM, installs the binary, web app and systemd units, restarts, checks `/api/health` | `WHISPER_PASSPHRASE` (the rest is in Whisper, below) |
+| `uptime.yml` | every 15 minutes | asks the site's `/api/health` from outside; GitHub emails when it fails | none |
 | `testflight.yml` | pushes to main that touch `ios/`, a tag `ios-v1.0.1`, or by hand | archives, signs with the API key, uploads to App Store Connect | `WHISPER_PASSPHRASE` (the key is in Whisper, below) |
 
 `deploy.yml` replaces the "From your Mac" and "Back on the VM" steps above, the first time too; steps 1
@@ -141,6 +147,20 @@ again:
 
 3. Check: `curl -fsS https://versant.quentinvedrenne.com/api/health`.
 
+## Found on Google
+
+Each route has a page at `/itineraire/<source>-<id>/<name>`, listed in `/sitemap.xml`. Google finds them by itself, sooner
+if told, once:
+
+1. [Search Console](https://search.google.com/search-console), Add property, Domain, `quentinvedrenne.com`: it gives a TXT
+   record to add in Cloudflare DNS.
+2. Sitemaps, add `https://rimaye.quentinvedrenne.com/sitemap.xml`.
+3. URL inspection of one route's page, Request indexing, for five or ten of the best known.
+
+Then Pages says how many are kept, and why the others are not; Performance, what people typed. The address is in
+`server/src/page.rs` (`SITE`), `web/robots.txt`, `web/index.html` and the about pages: a move to a domain of its own is cheaper
+before Google knows this one.
+
 ## First import
 
 Either import from scratch on the VM (about an hour for the lists, then the hourly timer fetches lines,
@@ -168,6 +188,7 @@ sudo -u versant pg_restore --clean --if-exists --no-owner --no-acl -d versant /t
 systemctl list-timers versant-sync.timer                 # next run
 sudo journalctl -u versant-sync -n 100 --no-pager        # last sync
 sudo journalctl -u versant -n 100 --no-pager             # server
+sudo ls -l /var/lib/versant-backup                       # the nightly copies; pg_restore -t feedback reads one back
 sudo -u versant psql versant -xc 'SELECT * FROM feedback ORDER BY at DESC LIMIT 20'   # what people sent from the Beta badge
 ```
 

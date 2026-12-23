@@ -1,6 +1,7 @@
 //! Camptocamp (api.camptocamp.org): routes are CC BY-SA 3.0, outings CC BY-NC-ND 3.0.
 //! Polite client: the sync jobs one request at a time, at most ~2.5 per second, backing off on errors; calls
 //! for visitors four at once, at most ~6 per second.
+use crate::answers::Answers;
 use crate::geo::{self, Bbox};
 use crate::season;
 use crate::store::{self, Crag, Doc, Facts, FlyingSite, Kind, Line, Place, SiteUse};
@@ -8,6 +9,7 @@ use anyhow::{Context, Result, bail};
 use chrono::NaiveDate;
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::Instant;
@@ -26,6 +28,9 @@ const LIVE_INTERVAL: Duration = Duration::from_millis(150);
 /// How long a visitor's call waits for its turn. Past that the page shows what is stored: a queue anyone can
 /// fill must not hold every page for as long as it lasts.
 const LIVE_WAIT: Duration = Duration::from_secs(3);
+/// How long a visitor's answer is good for the next ones, and how many are kept (some 50 KB each).
+const ANSWER_KEPT: Duration = Duration::from_mins(30);
+const ANSWERS_KEPT: usize = 200;
 /// How many of a route's latest outings are looked at for a track it can borrow: two pages, while a person waits.
 const TRACKS_LOOKED_AT: usize = 200;
 /// Activities whose lines we fetch first.
@@ -42,6 +47,8 @@ pub struct Client {
     live: Semaphore,
     /// When the next call for a visitor may leave.
     live_next: Mutex<Instant>,
+    /// What it answered them lately, by path: a page many open the same day is asked for once.
+    answered: Answers<Arc<Value>>,
 }
 
 enum Fetched {
@@ -68,6 +75,7 @@ impl Client {
             next: Mutex::new(Instant::now()),
             live: Semaphore::new(4),
             live_next: Mutex::new(Instant::now()),
+            answered: Answers::new(ANSWER_KEPT, ANSWERS_KEPT),
         })
     }
 
@@ -105,8 +113,13 @@ impl Client {
         }
     }
 
-    /// One quick try, for a person waiting on the page (no retries, short timeout).
+    /// One quick try, for a person waiting on the page (no retries, short timeout), kept half an hour.
     async fn get_now(&self, path: &str) -> Option<Value> {
+        let answer = self.answered.get(path, || async { self.ask_now(path).await.map(Arc::new).ok_or(()) });
+        answer.await.ok().map(Arc::unwrap_or_clone)
+    }
+
+    async fn ask_now(&self, path: &str) -> Option<Value> {
         let turn = async {
             let turn = self.live.acquire().await.ok()?;
             let mut next = self.live_next.lock().await;

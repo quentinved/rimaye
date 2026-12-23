@@ -1,0 +1,19 @@
+name: Uptime
+
+# Asks the site, from outside, whether it and its database answer. A failed run is an email from GitHub: that is
+# the alert. GitHub may start it late, and stops it after 60 days without a commit in the repository.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  up:
+    name: The site answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Three tries in a minute: a deploy restarts the server for a few seconds.
+      - run: curl -fsS --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors https://rimaye.quentinvedrenne.com/api/health

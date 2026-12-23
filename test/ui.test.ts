@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeHtml, renderMarkdown, fmtKm, inTurn, placeKind } from '../web/src/ui.ts';
+import { routeOfPath } from '../web/src/address.ts';
 
 test('escapeHtml leaves nothing a browser would read as markup', () => {
   assert.equal(
@@ -59,4 +60,11 @@ test('lists taken in turn keep a shorter one near the top', () => {
   assert.deepEqual(inTurn(['c1', 'c2', 'c3'], ['s1']), ['c1', 's1', 'c2', 'c3']);
   assert.deepEqual(inTurn([], ['s1', 's2']), ['s1', 's2']);
   assert.deepEqual(inTurn<string>(), []);
+});
+
+test('a route’s own address names the route, whatever its words', () => {
+  assert.equal(routeOfPath('/itineraire/c2c-45679/pointe-de-l-etendard-couloir-ne'), 'c2c/route/45679');
+  assert.equal(routeOfPath('/itineraire/osm-7'), 'osm/route/7');
+  for (const path of ['/', '/itineraires/ski-de-rando', '/itineraire/c2c', '/about/'])
+    assert.equal(routeOfPath(path), null, path);
 });

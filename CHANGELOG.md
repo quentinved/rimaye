@@ -7,6 +7,33 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Every route has a page of its own**: `/itineraire/c2c-45679/pointe-de-l-etendard-couloir-ne` opens the app on the
+  route, with its grade, climb, months, latest outings and the routes beside it already written in the page, so a
+  search engine can read it and someone who types its name can find it. The old links lead there.
+- **Lists of the routes**, by activity and massif, at `/itineraires`: every route is a link away.
+- **A page for an address that leads nowhere**, with the way back to the map.
+- **A browser that cannot draw the 3D map says so**, and what to do about it, in place of an empty page.
+- **Mentions légales**, one click away at the foot of Explorer.
+- **A nightly copy** of what people write (messages, proposed lines, the roadmap, access codes), kept 14 days, and a check
+  from outside every quarter of an hour that the site answers.
+
+### Changed
+
+- **The sitemap lists only the routes worth a visit**, at their new addresses, with the day of their latest outing.
+  A route we know nothing of but its name still opens, and search engines are told to leave it out.
+- **The site holds under a crowd**: people on the same view share one answer, a slow search no longer holds the map
+  back, a visitor who asks for everything at once waits for their turn, and what Camptocamp answered is kept half an hour.
+- **Searching a common word** ("france", "mont") takes under a second, where it took up to seven.
+- **The about pages and the shared image** are at rimaye.quentinvedrenne.com, the address search engines are to keep.
+
+### Fixed
+
+- **On a phone, a route's page**: the winter card no longer cuts its text, no piece of the avalanche pill sticks out over
+  the profile, and the profile's altitudes are whole.
+- **No blue frame round a route's title** when its page opens.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

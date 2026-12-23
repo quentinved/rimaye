@@ -1,4 +1,5 @@
 // Small DOM, formatting and text helpers shared by the views.
+import { routeOfPath } from './address.ts';
 import { mapLinks } from './geo.ts';
 import type { LiveImage } from './types.ts';
 import { distance, height, unitsFor, useUnits } from './units.ts';
@@ -117,7 +118,8 @@ export function fitPadding(): FitPadding {
   };
 }
 
-/** Changes parameters of the page's address in place (null removes one): a link to what is on screen. */
+/** Changes parameters of the page's address in place (null removes one): a link to what is on screen. A route's own
+ *  page becomes the app's, at the site's root. */
 export function setUrlParams(change: Record<string, string | null>): void {
   const params = new URLSearchParams(location.search);
   for (const [name, value] of Object.entries(change)) {
@@ -125,7 +127,8 @@ export function setUrlParams(change: Record<string, string | null>): void {
     else params.set(name, value);
   }
   const query = params.toString();
-  history.replaceState(null, '', `${query ? `?${query}` : location.pathname}${location.hash}`);
+  const at = routeOfPath(location.pathname) ? '/' : location.pathname;
+  history.replaceState(null, '', `${at}${query ? `?${query}` : ''}${location.hash}`);
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;

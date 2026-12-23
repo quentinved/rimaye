@@ -58,6 +58,8 @@ struct Versant {
     /// The same answer as it came, for the ones that are no JSON, and what it said it was.
     text: String,
     content_type: String,
+    /// Where it sent the browser, if it did.
+    location: String,
     /// The cookie the server last set, as it came, and the access code this browser keeps.
     set_cookie: String,
     access: Option<String>,
@@ -115,6 +117,8 @@ impl Versant {
         self.set_cookie = cookie.unwrap_or_default().to_string();
         let said = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default();
         self.content_type = said.to_string();
+        let to = r.headers().get("location").and_then(|v| v.to_str().ok()).unwrap_or_default();
+        self.location = to.to_string();
         self.text = r.text().await.unwrap_or_default();
         self.answer = serde_json::from_str(&self.text).unwrap_or(Value::Null);
     }
@@ -255,7 +259,9 @@ async fn open_summit(w: &mut Versant, id: i64) {
 async fn search_around(w: &mut Versant, src: String, summit: i64) {
     let (lon, lat) = summit_at(summit).await;
     let bbox = format!("{},{},{},{}", lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05);
-    w.get(&format!("/api/search?bbox={bbox}&kind=route&src={src}&limit=12")).await;
+    // The server keeps a view's answer by its address: each scenario has its own.
+    let own = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    w.get(&format!("/api/search?bbox={bbox}&kind=route&src={src}&limit=12&scenario={own}")).await;
 }
 
 #[when("a stranger opens the admin page")]
@@ -408,6 +414,83 @@ fn credited(w: &mut Versant, license: String) {
 #[then("there is none")]
 fn no_file(w: &mut Versant) {
     assert_eq!(w.status, 404, "{}", w.text);
+}
+
+/// A route's reference in its page's address, "skitour-12".
+async fn reference(title: &str) -> String {
+    sqlx::query_scalar("SELECT source || '-' || id FROM docs WHERE kind = 'route' AND title = $1")
+        .bind(title)
+        .fetch_one(&harness().pool)
+        .await
+        .expect("the route was given first")
+}
+
+#[given(expr = "{string} is graded {string}, with {int} m to climb")]
+async fn graded(_: &mut Versant, title: String, grade: String, climb: i32) {
+    sqlx::query("UPDATE docs SET grade = $2, height_diff_up = $3 WHERE title = $1")
+        .bind(title)
+        .bind(grade)
+        .bind(climb)
+        .execute(&harness().pool)
+        .await
+        .expect("grade the route");
+}
+
+#[when(expr = "I follow an old link to {string}")]
+async fn old_link(w: &mut Versant, title: String) {
+    let doc = reference(&title).await.replace('-', "/route/");
+    w.get(&format!("/?doc={doc}")).await;
+}
+
+#[then(expr = "I am sent for good to the page of {string}, named {string}")]
+async fn sent_to_page(w: &mut Versant, title: String, name: String) {
+    assert_eq!(w.status, 308);
+    assert_eq!(w.location, format!("/itineraire/{}/{name}", reference(&title).await));
+}
+
+#[when(expr = "I open the page of {string}")]
+async fn route_page(w: &mut Versant, title: String) {
+    w.get(&format!("/itineraire/{}", reference(&title).await)).await;
+    let page = w.location.clone();
+    w.get(&page).await;
+    assert_eq!(w.status, 200);
+}
+
+#[when(expr = "I open {string}")]
+async fn open_address(w: &mut Versant, path: String) {
+    w.get(&path).await;
+}
+
+#[then(expr = "the page reads {string}")]
+#[expect(clippy::needless_pass_by_value, reason = "cucumber hands a step its captures as owned values")]
+fn page_reads(w: &mut Versant, words: String) {
+    assert!(w.text.contains(&words), "the page has no {words:?}");
+}
+
+#[then(expr = "it links to the page of {string}")]
+async fn page_links(w: &mut Versant, title: String) {
+    let link = format!("href=\"/itineraire/{}/", reference(&title).await);
+    assert!(w.text.contains(&link), "the page has no {link}");
+}
+
+#[then(expr = "search engines are given {string}")]
+async fn listed(w: &mut Versant, title: String) {
+    assert!(!w.text.contains("noindex"));
+    w.get("/sitemap.xml?page=1").await;
+    assert!(w.text.contains(&format!("/itineraire/{}/", reference(&title).await)));
+}
+
+#[then(expr = "search engines are told to leave {string} out")]
+async fn left_out(w: &mut Versant, title: String) {
+    assert!(w.text.contains("<meta name=\"robots\" content=\"noindex\">"));
+    w.get("/sitemap.xml?page=1").await;
+    assert!(!w.text.contains(&format!("/itineraire/{}/", reference(&title).await)));
+}
+
+#[then("there is no such page")]
+fn no_page(w: &mut Versant) {
+    assert_eq!(w.status, 404);
+    assert!(w.content_type.starts_with("text/html"), "{}", w.content_type);
 }
 
 #[given("the model answers:")]
@@ -661,7 +744,7 @@ async fn main() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let mut server = Command::new(env!("CARGO_BIN_EXE_versant"))
         .args(["serve", "--addr", &format!("127.0.0.1:{port}"), "--web"])
-        .arg(std::env::temp_dir())
+        .arg("../web")
         .env("DATABASE_URL", db.to_url_lossy().as_str())
         .env("VERSANT_C2C_API", &fake_api)
         .env("VERSANT_OWNER_TOKEN", OWNER)
@@ -672,7 +755,7 @@ async fn main() {
         .spawn()
         .expect("start the server");
     let base = format!("http://127.0.0.1:{port}");
-    let http = reqwest::Client::new();
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
     // The server applies every migration before it listens.
     let mut up = false;
     for _ in 0..120 {
