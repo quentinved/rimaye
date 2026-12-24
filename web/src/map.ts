@@ -1,20 +1,21 @@
 // The map: style (every layer, bottom to top), controls and the layer switches.
-import { registerTerrainProtocols } from './terrain.ts';
+import { groundFirst, ON_THE_GROUND } from './layer-order.ts';
+import { lightTiles } from './light.ts';
+import { drawFinePhotos, registerTerrainProtocols } from './terrain.ts';
 import { DEM_SIZE, DEM_MAXZOOM } from './dem.ts';
 import { DEM_URL } from './sites/mapterhorn.ts';
 import { DIFFICULTY } from './difficulty.ts';
 import { winterSource } from './winter.ts';
-import { clearBeyond, clearBlankTile, clearWhitePixels, flatViewBox } from './geo.ts';
+import { clearBlankTile, flatViewBox, READING_LIGHT } from './geo.ts';
 import { getBitmap } from './sites/http.ts';
 import { chooseUnits, toast } from './ui.ts';
 import { heightUnit, units } from './units.ts';
 import { viaApp } from './sites/phone.ts';
-import { AUSTRIA, BASEMAP_AT, ESRI, ESRI_SOURCES, FRANCE, IGN_ORTHO, SWISSIMAGE, SWITZERLAND } from './sites/aerial.ts';
+import { AUSTRIA, ESRI, ESRI_SOURCES, FRANCE, SWITZERLAND } from './sites/aerial.ts';
 import { SWEDEN, WMS as SWEDISH_WMS } from './sites/naturvardsverket.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
-  HillshadeLayerSpecification,
   LayerSpecification,
   Map as MapLibreMap,
   PointLike,
@@ -27,7 +28,7 @@ import type {
   SymbolLayerSpecification,
 } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
-import type { LngLat } from './geo.ts';
+import type { LngLat, SunPosition } from './geo.ts';
 import type { Season } from './types.ts';
 
 /** Where the map opens: the hash in the URL overrides it. */
@@ -39,27 +40,40 @@ export interface MapView {
 
 registerTerrainProtocols(maplibregl);
 
-// basemap.at's and IGN's photos are white beyond their country, and swisstopo's maps send a blank white tile beyond
-// the area they draw: `photo+https://`, `ortho+https://` and `map+https://` tiles come with that white cleared, so
-// the layer below shows through.
-async function cleared(
-  url: string,
-  signal: AbortSignal,
-  clear: (px: Uint8ClampedArray) => void,
-): Promise<{ data: ImageBitmap }> {
-  const image = await getBitmap(viaApp(url.slice(url.indexOf('+') + 1)), signal);
+// South Tyrol's map sends a blank white tile beyond the province: `map+https://` tiles come with that white cleared,
+// so the layer below shows through.
+maplibregl.addProtocol('map+https', async ({ url }, abort) => {
+  const image = await getBitmap(url.slice('map+'.length), abort.signal);
   const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true });
   if (!ctx) return { data: image };
   ctx.drawImage(image, 0, 0);
   const px = ctx.getImageData(0, 0, image.width, image.height);
   image.close(); // its pixels are in the canvas now; the decoded copy would wait for the garbage collector
-  clear(px.data);
+  clearBlankTile(px.data);
   ctx.putImageData(px, 0, 0);
   return { data: ctx.canvas.transferToImageBitmap() };
+});
+
+// MapLibre covers the view with tiles for every GeoJSON source of the style, empty or not, and draws each of its layers
+// over each piece of ground: thirty layers with nothing in them were four fifths of a frame's drawing (720 calls down
+// to 150, December 2026). An empty one has no tile.
+Object.assign(maplibregl.GeoJSONSource.prototype, {
+  hasTile(this: GeoJSONSource): boolean {
+    const { data } = this.serialize();
+    return typeof data === 'string' || !('features' in data) || data.features.length > 0;
+  },
+});
+
+// The same for a layer a feature adds later: a line goes on top of the ground, under the first name.
+function keepGroundFirst(map: MapLibreMap): void {
+  const add = map.addLayer.bind(map);
+  map.addLayer = (layer, before) => {
+    const typeOf = (id: string): string => map.getLayer(id)?.type ?? '';
+    const first = map.getLayersOrder().find((id) => !ON_THE_GROUND.has(typeOf(id)));
+    const ground = ON_THE_GROUND.has(layer.type);
+    return add(layer, before && ON_THE_GROUND.has(typeOf(before)) === ground ? before : ground ? first : undefined);
+  };
 }
-maplibregl.addProtocol('photo+https', ({ url }, abort) => cleared(url, abort.signal, clearWhitePixels));
-maplibregl.addProtocol('ortho+https', ({ url }, abort) => cleared(url, abort.signal, clearBeyond));
-maplibregl.addProtocol('map+https', ({ url }, abort) => cleared(url, abort.signal, clearBlankTile));
 
 /** A GeoJSON source of the style below, to give it data: every one of them exists from the first render. */
 export const geojsonSource = (map: MapLibreMap, id: string): GeoJSONSource => map.getSource<GeoJSONSource>(id)!;
@@ -81,23 +95,26 @@ export const onCrag = (map: MapLibreMap, pt: PointLike): boolean =>
   map.queryRenderedFeatures(pt, { layers: ['catalog-crags'] }).length > 0;
 
 // Aerial perspective: haze builds up with distance, as it does over a real valley.
+/** Where the haze over the mountains starts, 0 at the eye to 1 at the horizon. It is laid over the ground once for each
+ *  run of ground layers (groundFirst), so it only shows its real strength now that there is one. */
+export const HAZE = 0.25;
 export const SKY: Record<Season, SkySpecification> = {
   summer: {
     'sky-color': '#6aa6e4',
     'horizon-color': '#e6eff8',
-    'fog-color': '#dde7f1',
+    'fog-color': '#c9dcf0',
     'sky-horizon-blend': 0.6,
     'horizon-fog-blend': 0.5,
-    'fog-ground-blend': 0.72,
+    'fog-ground-blend': HAZE,
     'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0],
   },
   winter: {
     'sky-color': '#86acd6',
     'horizon-color': '#eef3f8',
-    'fog-color': '#e9eef4',
+    'fog-color': '#d3e1f0',
     'sky-horizon-blend': 0.65,
     'horizon-fog-blend': 0.55,
-    'fog-ground-blend': 0.72,
+    'fog-ground-blend': HAZE,
     'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0],
   },
 };
@@ -115,8 +132,8 @@ const ign = (layer: string, format: string, maxzoom: number): RasterSourceSpecif
     maxzoom,
     { bounds: FRANCE },
   );
-// The 3D mesh and the relief shading: Mapterhorn (open LiDAR per country, Copernicus elsewhere), loaded and
-// decoded by MapLibre in its workers. Where a region's detail stops, MapLibre falls back to the parent tile.
+// The relief of the topographic map: Mapterhorn (open LiDAR per country, Copernicus elsewhere), loaded and decoded by
+// MapLibre in its workers. Where a region's detail stops, MapLibre falls back to the parent tile.
 const terrain = (): RasterDEMSourceSpecification => ({
   type: 'raster-dem',
   tiles: [DEM_URL],
@@ -125,8 +142,6 @@ const terrain = (): RasterDEMSourceSpecification => ({
   maxzoom: DEM_MAXZOOM,
   attribution: 'Relief <a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 });
-const esri = (maxzoom: number): RasterSourceSpecification =>
-  raster(ESRI.tiles, `Powered by <a href="https://www.esri.com">Esri</a> · Imagerie : ${ESRI_SOURCES}`, maxzoom);
 const waymarked = (trails: 'hiking' | 'mtb'): RasterSourceSpecification =>
   raster(
     `https://tile.waymarkedtrails.org/${trails}/{z}/{x}/{y}.png`,
@@ -140,33 +155,6 @@ const osmPaths: ExpressionSpecification = [
   ['match', ['get', 'class'], ['path', 'track'], true, false],
   ['!', ['match', ['get', 'subclass'], ['platform', 'corridor', 'pedestrian'], true, false]],
 ];
-// A little contrast and colour: aerial mosaics are flat and hazy next to what the eye sees up there.
-const photoPaint = { 'raster-contrast': 0.1, 'raster-saturation': 0.06, 'raster-fade-duration': 0 };
-// The national photos next to Esri's on the same tiles (measured November 2026): IGN's are grey and hazy, a third
-// of Esri's colour with the dark ground lifted; swisstopo's and basemap.at's a little darker. Each is pulled
-// towards Esri's, so a border is not a seam.
-const ignPaint = { ...photoPaint, 'raster-saturation': 0.4, 'raster-contrast': 0.18 };
-const darkPhotoPaint = { ...photoPaint, 'raster-brightness-min': 0.05 };
-/** The relief shading over each photo base. Summer: Igor's method shades only the faces turned away from the light,
- *  softly, stronger close in where the photo of steep rock is smeared (it is taken from above) and the laser terrain
- *  is not; snowfields and glaciers, blank white on the photo, get their shape without a darker picture. No highlight:
- *  Igor mixes it into every steep face by aspect, and white over a dark wooded slope turns it grey. The shadow is a
- *  warm dark, not navy, so the forest stays green. Winter: the painted snow is flat white, so every slope is shaded,
- *  in the cold blue of shadow on snow. */
-export const SHADE: Record<'photo' | 'winter', NonNullable<HillshadeLayerSpecification['paint']>> = {
-  photo: {
-    'hillshade-method': 'igor',
-    'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.65],
-    'hillshade-shadow-color': 'rgba(22,18,12,0.75)',
-    'hillshade-highlight-color': 'rgba(255,255,255,0)',
-  },
-  winter: {
-    'hillshade-method': 'standard',
-    'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 10, 0.4, 14, 0.55],
-    'hillshade-shadow-color': 'rgba(36,58,104,0.85)',
-    'hillshade-highlight-color': 'rgba(255,255,255,0.25)',
-  },
-};
 const swisstopo = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>';
 const swissTiles = (layer: string, format: string): string =>
   `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${format}`;
@@ -544,16 +532,16 @@ function topoLayers(ink: TopoInk): LayerSpecification[] {
     },
   ] as LayerSpecification[];
 }
-/** Draws the shadows the ridges cast under a sun at `azimuth` and `altitude` (degrees); null takes them away.
- *  Rounded to 2° and 1°: a sun moved by a few minutes asks for no new tiles. */
-export function castShadows(map: MapLibreMap, sun: { azimuth: number; altitude: number } | null): void {
-  const up = sun && sun.altitude >= 1;
-  setVisible(map, ['shadows'], !!up);
-  if (!up) return;
-  const tiles = [`shadow://{z}/{x}/{y}/${(Math.round(sun.azimuth / 2) * 2) % 360}/${Math.round(sun.altitude)}`];
-  const source = map.getSource<RasterTileSource>('shadow');
-  if (source && source.tiles?.[0] !== tiles[0]) source.setTiles(tiles);
+/** Lights the ground from a sun, with the shadows its ridges cast; from the north-west light maps are read by, without
+ *  shadows, when there is none. */
+export function lightGround(map: MapLibreMap, sun: SunPosition | null): void {
+  const tiles = lightTiles(sun ?? READING_LIGHT, !!sun);
+  const source = map.getSource<RasterTileSource>('light');
+  if (source && source.tiles?.[0] !== tiles) source.setTiles([tiles]);
 }
+
+/** The layers of the aerial photo. */
+export const PHOTO_LAYERS: readonly string[] = ['photo-far', 'photo'];
 
 /** Every layer of our topographic map. */
 export const TOPO_LAYERS: readonly string[] = topoLayers(TOPO_INK.summer).map((l) => l.id);
@@ -578,51 +566,53 @@ function style(): StyleSpecification {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
-      satellite: esri(19),
-      // The same imagery, never deeper than zoom 15 and drawn under the sharp layers: its few large tiles are always
-      // there, so a fast move (the fly-over) shows a soft picture instead of black holes while the sharp tiles load.
-      'satellite-base': esri(15),
-      // The free national photos, sharper than Esri's, each over its own country (sites/aerial.ts). Where one has no
-      // picture, the one below shows: a 404, or white cleared by the `photo+` and `ortho+` schemes.
-      swissimage: raster(SWISSIMAGE.tiles, swisstopo, SWISSIMAGE.maxzoom, { bounds: SWITZERLAND }),
-      'basemap-at': raster(`photo+${BASEMAP_AT.tiles}`, '© <a href="https://basemap.at">basemap.at</a>', 19, {
-        bounds: AUSTRIA,
-      }),
-      'ign-ortho': raster(`ortho+${IGN_ORTHO.tiles}`, '© <a href="https://geoservices.ign.fr">IGN</a>', 19, {
+      // The photo: each country's own where it has one, Esri's elsewhere, in one picture per tile (photo.ts).
+      photo: {
+        type: 'raster',
+        tiles: ['photo://{z}/{x}/{y}'],
+        tileSize: 512,
+        maxzoom: 18,
+        attribution: `© <a href="https://geoservices.ign.fr">IGN</a> · ${swisstopo} · © <a href="https://basemap.at">basemap.at</a>`,
+      },
+      // Esri's alone, never deeper than zoom 12 and drawn under it: its few large tiles are there first, and a fast move
+      // (the fly-over) shows a soft picture instead of black holes while the sharp tiles load.
+      'photo-far': raster(
+        ESRI.tiles,
+        `Powered by <a href="https://www.esri.com">Esri</a> · Imagerie : ${ESRI_SOURCES}`,
+        12,
+      ),
+      // The official maps of France and Switzerland, each on its side of the border (sheets.ts). Under these zooms our
+      // topo stands in for them: theirs are sketches there.
+      'ign-plan': {
+        ...raster('sheet://ign/{z}/{x}/{y}', '© <a href="https://geoservices.ign.fr">IGN</a>', 19),
         bounds: FRANCE,
-        minzoom: IGN_ORTHO.minzoom,
-      }),
-      // Beyond France IGN's plan is a coarse sketch without contours up to zoom 12 or 13 (13 west of Zermatt,
-      // December 2026), stretched over the 404s deeper: from 14 it draws France only, and swisstopo's map shows in
-      // Switzerland. Below 14 our topo stands in for it.
-      'ign-plan': { ...ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png', 19), minzoom: 14 },
+        minzoom: 11,
+      },
       // swisstopo's national maps (free since 2021), summer and winter, and its ski touring routes. They also draw a
-      // wide band of the neighbouring countries.
-      // shortcut: a tile straddling the edge of what they draw keeps its white part; a mask of that edge would fix it.
-      'swiss-map': raster(`map+${swissTiles('ch.swisstopo.pixelkarte-farbe', 'jpeg')}`, swisstopo, 18, {
+      // wide band of Italy, Austria and Germany.
+      'swiss-map': raster('sheet://swiss/{z}/{x}/{y}', swisstopo, 18, { bounds: SWITZERLAND, minzoom: 11 }),
+      'swiss-map-winter': raster('sheet://swiss-winter/{z}/{x}/{y}', swisstopo, 18, {
         bounds: SWITZERLAND,
-      }),
-      'swiss-map-winter': raster(`map+${swissTiles('ch.swisstopo.pixelkarte-farbe-winter', 'jpeg')}`, swisstopo, 18, {
-        bounds: SWITZERLAND,
+        minzoom: 11,
       }),
       'swiss-ski-routes': raster(swissTiles('ch.swisstopo-karto.skitouren', 'png'), swisstopo, 17, {
         bounds: SWITZERLAND,
       }),
       'ign-winter-trails': ign('TRACES.RANDO.HIVERNALE', 'image/png', 16),
       winter: winterSource(),
-      // Declared at half its real tile size on purpose: MapLibre then builds the 3D mesh from tiles one zoom
-      // deeper, which doubles the detail of ridges and couloirs (four times the tiles, served fast). Smoothed first
-      // in the worker (`mesh://`, terrain-worker.ts): read raw, a cliff's edge comes out as a torn, jagged ridge.
+      // Declared at half its real tile size on purpose: MapLibre then cuts the ground in pieces half as wide, which
+      // doubles the detail of ridges and couloirs. Smoothed first in the worker (`mesh://`, terrain-worker.ts): read
+      // raw, a cliff's edge comes out as a torn, jagged ridge.
       dem: { ...terrain(), tiles: ['mesh://{z}/{x}/{y}'], tileSize: DEM_SIZE / 2 },
       'hillshade-dem': terrain(),
       // Drawn in a worker from the same terrain, 512 px like it. `rock`: steep faces from the laser terrain
       // (geo.ts rockRGBA), at its full 0.5–1 m detail.
       rock: { type: 'raster', tiles: ['rock://{z}/{x}/{y}'], tileSize: 512, minzoom: 13, maxzoom: 16 },
       // `wall`: the photo combed across the steepest ground, where the 3D map stretches it into streaks (geo.ts wallRGBA).
-      wall: { type: 'raster', tiles: ['wall://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 16 },
+      wall: { type: 'raster', tiles: ['wall://{z}/{x}/{y}'], tileSize: 512, minzoom: 13, maxzoom: 16 },
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, maxzoom: 14 },
-      // The shadows ridges cast at the sun's azimuth and altitude, written in the address (castShadows below).
-      shadow: { type: 'raster', tiles: ['shadow://{z}/{x}/{y}/180/45'], tileSize: 512, minzoom: 8, maxzoom: 15 },
+      // The light on the ground from the sun's azimuth and altitude, written in the address (lightGround above).
+      light: { type: 'raster', tiles: [lightTiles(READING_LIGHT, false)], tileSize: 512, minzoom: 4, maxzoom: 16 },
       'terrain-filter': {
         type: 'raster',
         tiles: ['filter://{z}/{x}/{y}/30/45/255/-500/9000'],
@@ -895,29 +885,23 @@ function style(): StyleSpecification {
       ),
       // ---- end of official maps and overlays ----
     },
-    layers: [
-      { id: 'satellite-base', type: 'raster', source: 'satellite-base', paint: photoPaint },
-      { id: 'satellite', type: 'raster', source: 'satellite', paint: photoPaint },
-      { id: 'swissimage', type: 'raster', source: 'swissimage', paint: darkPhotoPaint },
-      { id: 'basemap-at', type: 'raster', source: 'basemap-at', paint: darkPhotoPaint },
-      { id: 'ign-ortho', type: 'raster', source: 'ign-ortho', paint: ignPaint },
+    layers: groundFirst<LayerSpecification>([
+      // Shown until the drawn photo is there: as near its tones as a raster layer gets.
+      {
+        id: 'photo-far',
+        type: 'raster',
+        source: 'photo-far',
+        paint: { 'raster-fade-duration': 0, 'raster-saturation': -0.4, 'raster-brightness-min': 0.12 },
+      },
+      { id: 'photo', type: 'raster', source: 'photo', paint: { 'raster-fade-duration': 0 } },
       ...topoLayers(TOPO_INK.summer),
       { id: 'swiss-map', type: 'raster', source: 'swiss-map', layout: hidden },
       { id: 'swiss-map-winter', type: 'raster', source: 'swiss-map-winter', layout: hidden },
       { id: 'ign-plan', type: 'raster', source: 'ign-plan', layout: hidden },
       // ---- Official maps ----
       ...OFFICIAL_MAPS.map((id) => ({ id, type: 'raster' as const, source: id, layout: hidden })),
-      // Winter snow over the photos, under the relief shading: painted snow takes the shape of the ground like
-      // real snow on a photo.
-      { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 200 } },
-      {
-        id: 'hillshade',
-        type: 'hillshade',
-        source: 'hillshade-dem',
-        layout: hidden,
-        paint: { ...SHADE.photo, 'hillshade-accent-color': 'rgba(0,0,0,0)', 'hillshade-illumination-anchor': 'map' },
-      },
-      // Over the shading: the wall brings its own light, combed like its photo, as shading on a sheer face streaks too.
+      // Winter snow over the photos, under the light: painted snow takes the shape of the ground like real snow.
+      { id: 'winter', type: 'raster', source: 'winter', layout: hidden, paint: { 'raster-fade-duration': 0 } },
       { id: 'wall', type: 'raster', source: 'wall', layout: hidden, paint: { 'raster-fade-duration': 0 } },
       {
         id: 'rock',
@@ -927,29 +911,14 @@ function style(): StyleSpecification {
         layout: hidden,
         paint: { 'raster-fade-duration': 0, 'raster-opacity': 0.5 },
       },
-      // Sun dial (sun.ts): relief lit from the sun's real direction and height, then a veil for dusk and night.
+      // The light on the ground, multiplied into all of it (light.ts): the sun where it is (sun.ts), or without the sun
+      // dial, the north-west light maps are read by. Then a veil for dusk and night.
       {
-        id: 'sun-shade',
-        type: 'hillshade',
-        source: 'hillshade-dem',
-        layout: hidden,
-        paint: {
-          'hillshade-method': 'basic',
-          'hillshade-illumination-anchor': 'map',
-          'hillshade-illumination-direction': 180,
-          'hillshade-illumination-altitude': 45,
-          'hillshade-exaggeration': 0.6,
-          'hillshade-shadow-color': 'rgba(8, 14, 40, 0.5)',
-          'hillshade-highlight-color': 'rgba(255, 248, 230, 0.28)',
-        },
-      },
-      {
-        id: 'shadows',
+        id: 'light',
         type: 'raster',
-        source: 'shadow',
+        source: 'light',
         layout: hidden,
-        // Light enough to read the ground in it: in December a north face is in the shade all day.
-        paint: { 'raster-opacity': 0.42, 'raster-fade-duration': 120 },
+        paint: { 'raster-layer-blend': 'multiply', 'raster-fade-duration': 0 },
       },
       {
         id: 'night',
@@ -1269,25 +1238,38 @@ function style(): StyleSpecification {
         minzoom: 12,
         filter: ['has', 'n'],
         paint: {
+          // From afar a dot, badge by badge on the way in: at their full size, a massif's crags hid it under a heap.
           'circle-radius': [
-            '+',
-            ['case', hovered, 2, 0],
-            ['interpolate', ['linear'], ['get', 'n'], 1, 8.5, 10, 11, 60, 14],
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12.5,
+            ['+', ['case', hovered, 2, 0], ['interpolate', ['linear'], ['get', 'n'], 1, 3, 60, 6]],
+            13.7,
+            ['+', ['case', hovered, 2, 0], ['interpolate', ['linear'], ['get', 'n'], 1, 8.5, 10, 11, 60, 14]],
           ],
           'circle-color': difficultyColor,
           'circle-stroke-color': '#fff',
-          'circle-stroke-width': 1.8,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.2, 13.7, 1.8],
         },
       },
       {
         id: 'catalog-crag-icons',
         type: 'symbol',
         source: 'catalog',
-        minzoom: 12,
+        minzoom: 13, // under it the marker is a dot
         filter: ['has', 'n'],
         layout: {
           'icon-image': ['match', ['get', 'activity'], 'rock_climbing', 'crag-rock', 'crag-alpine'],
-          'icon-size': ['interpolate', ['linear'], ['get', 'n'], 1, 0.85, 60, 1.25],
+          'icon-size': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            13,
+            0.4,
+            13.7,
+            ['interpolate', ['linear'], ['get', 'n'], 1, 0.85, 60, 1.25],
+          ],
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
@@ -1939,7 +1921,10 @@ function style(): StyleSpecification {
         },
         paint: halo,
       },
-    ],
+    ]),
+    // A colour changes at once. Eased over MapLibre's 300 ms, it was caught half-way in the ground tiles painted
+    // meanwhile, which are painted once and kept: patches of dusk stayed on the mountains at night.
+    transition: { duration: 0, delay: 0 },
     terrain: { source: 'dem', exaggeration: 1 }, // true heights: exaggeration is what makes 3D maps look fake
     sky: SKY.summer,
   };
@@ -2093,6 +2078,15 @@ export function createMap(
     // Inside the iPhone app, the tiles it keeps for offline areas are asked through it.
     transformRequest: (url) => ({ url: viaApp(url) }),
   });
+  keepGroundFirst(map);
+  // The photo nearest the eye comes twice as fine once the view is drawn: 512 pixels a tile are half of what a Retina
+  // screen shows of it. Not for whoever saves data, nor for the showcase, which never stays still.
+  const { saveData } = (navigator as { connection?: { saveData?: boolean } }).connection ?? {};
+  if (window.devicePixelRatio >= 1.5 && !saveData && !showcase) {
+    const near = (): void => drawFinePhotos(Math.floor(map.getZoom()));
+    near();
+    map.on('zoom', near);
+  }
   // A tile with no data answers 404 (IGN over Italy, say) and the layer below shows: expected, not an error.
   map.on('error', (e) => {
     if ((e.error as { status?: number }).status !== 404) console.error(e.error);

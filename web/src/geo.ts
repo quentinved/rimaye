@@ -850,13 +850,13 @@ export function snowCover(green: number, swir: number): number {
   return clamp01(1.45 * ndsi - 0.01) * clamp01((green - 0.05) / 0.04);
 }
 
-/** How white to paint each pixel of a pass's picture (RGBA: red, green, infrared), 0 to 1, NaN where the pass did
- *  not reach or saw cloud. Sharper than the cover itself: a forest with snow under its trees is a dark forest from
- *  above, not a white veil, and a snowfield is white to its edge. */
-export function seenSnow(px: ArrayLike<number>): Grid {
+/** How white to paint each pixel of a pass's picture (RGBA: green, infrared, infrared, from 0 to `bright`), 0 to 1,
+ *  NaN where the pass did not reach or saw cloud. Sharper than the cover itself: a forest with snow under its trees is
+ *  a dark forest from above, not a white veil, and a snowfield is white to its edge. */
+export function seenSnow(px: ArrayLike<number>, bright: number): Grid {
   const out = new Float32Array(px.length / 4);
   for (let i = 0; i < out.length; i++) {
-    const cover = px[i * 4 + 3]! < 200 ? NaN : snowCover(px[i * 4 + 1]! / 255, px[i * 4 + 2]! / 255);
+    const cover = px[i * 4 + 3]! < 200 ? NaN : snowCover(px[i * 4]! / bright, px[i * 4 + 1]! / bright);
     const t = clamp01((cover - 0.4) / 0.35);
     out[i] = t * t * (3 - 2 * t);
   }
@@ -911,7 +911,7 @@ export function winterRGBA(
   // stretched down): spread over its neighbours.
   const soft = boxBlur(cover, size, 1, dem.length / size);
   const out = new Uint8ClampedArray(dem.length * 4);
-  for (let i = 0; i < dem.length; i++) if (soft[i]! > 0) out.set([246, 249, 253, Math.round(250 * soft[i]!)], i * 4);
+  for (let i = 0; i < dem.length; i++) if (soft[i]! > 0) out.set([250, 252, 255, Math.round(250 * soft[i]!)], i * 4);
   return out;
 }
 

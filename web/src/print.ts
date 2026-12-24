@@ -78,7 +78,7 @@ export function createPrint(map: MapLibreMap): Printer {
         const src = 'source' in l && typeof l.source === 'string' ? live.sources[l.source] : undefined;
         if (!src || src.type === 'geojson') return false;
         if (base === 'topo') return TOPO.includes(l.id);
-        return l.layout?.visibility !== 'none' && !['night', 'sun-shade'].includes(l.id);
+        return l.layout?.visibility !== 'none' && l.id !== 'night';
       })
       .map((l) => (base === 'topo' ? { ...l, layout: { ...l.layout, visibility: 'visible' as const } } : l));
     const used = new Set(layers.map((l) => ('source' in l ? l.source : '')));

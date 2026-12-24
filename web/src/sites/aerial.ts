@@ -1,7 +1,6 @@
-// The aerial photos of the satellite base, bottom to top: Esri worldwide, then the free national photos, sharper,
-// each over its own country. MapLibre draws them (the style in map.ts); the terrain worker reads the same tiles back,
-// from the browser's cache, to comb the photo across the walls (geo.ts wallRGBA) and to end the winter snow on what
-// the photo shows (winterRGBA).
+// The aerial photos of the satellite and winter bases: the free national photos, sharper, each over its own country,
+// and Esri's everywhere else. The terrain worker draws them into one picture per tile (photo.ts), and reads the same
+// one to comb the photo across the walls (geo.ts wallRGBA) and to end the winter snow on what it shows (winterRGBA).
 // - Esri World Imagery, through an ArcGIS Location Platform key: 2 million tiles a month free; with pay-as-you-go
 //   left off, past that the photo stops rather than costs. Esri's terms ask for "Powered by Esri" and the
 //   service's own list of sources on the map.
@@ -9,8 +8,7 @@
 // - basemap.at orthophoto, 30 cm: CC BY 4.0, credit "basemap.at". It paints the land beyond Austria white.
 // - IGN orthophotos, 20–50 cm: Licence Ouverte Etalab 2.0, credit "© IGN". Beyond France it answers up to zoom 12
 //   with a coarse, pink world mosaic, then white (Swiss and Italian border, December 2026): a tile across the
-//   border is France's photo and white for the rest. MapLibre stretches the last tile that loaded over a 404, so from zoom 12 the mosaic blurred the
-//   Valais, the Oberland and Aosta: its zooms under 13 are never asked for.
+//   border is France's photo and white for the rest. Its zooms under 13 are never asked for.
 import { getBitmap } from './http.ts';
 import { viaApp } from './phone.ts';
 
@@ -28,7 +26,6 @@ export interface Aerial {
   bounds?: Bounds;
   minzoom?: number;
   maxzoom: number;
-  blank?: 'white pixels' | 'pure white';
 }
 
 // Put in by the build (build.ts) from ARCGIS_KEY: the page that shows the map carries it, git never does.
@@ -51,7 +48,6 @@ export const BASEMAP_AT: Aerial = {
   tiles: 'https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg',
   bounds: AUSTRIA,
   maxzoom: 19,
-  blank: 'white pixels',
 };
 export const IGN_ORTHO: Aerial = {
   tiles:
@@ -59,10 +55,7 @@ export const IGN_ORTHO: Aerial = {
   bounds: FRANCE,
   minzoom: 13,
   maxzoom: 19,
-  blank: 'pure white',
 };
-/** Bottom to top, as the satellite base draws them. */
-export const AERIALS: readonly Aerial[] = [ESRI, SWISSIMAGE, BASEMAP_AT, IGN_ORTHO];
 
 /** One tile of a photo; an HTTP error rejects (404 where it has no picture). Works in a worker. */
 export const aerialTile = (aerial: Aerial, z: number, x: number, y: number): Promise<ImageBitmap> =>

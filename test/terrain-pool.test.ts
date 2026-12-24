@@ -5,10 +5,11 @@ import { fetchTile } from '../web/src/sites/http.ts';
 import { workerFor } from '../web/src/terrain.ts';
 
 test('the layers of one place are drawn by one worker, and a screen of places by all of them', () => {
-  const at = (kind: 'mesh' | 'wall', x: number, y: number): number => workerFor({ kind, z: 14, x, y }, 4);
-  assert.equal(at('mesh', 8505, 5838), at('wall', 8505, 5838));
+  const at = (kind: 'mesh' | 'wall', z: number, x: number, y: number): number => workerFor({ kind, z, x, y }, 4);
+  assert.equal(at('wall', 14, 8505, 5838), at('wall', 14, 8504, 5839), 'four tiles that share a parent');
+  assert.equal(at('mesh', 14, 8505, 5838), at('wall', 13, 4252, 2919), 'the mesh, with the tile it is read from');
   const used = new Set<number>();
-  for (let x = 8500; x < 8506; x++) for (let y = 5836; y < 5840; y++) used.add(at('mesh', x, y));
+  for (let x = 8500; x < 8506; x++) for (let y = 5836; y < 5840; y++) used.add(at('wall', 14, x, y));
   assert.equal(used.size, 4);
 });
 

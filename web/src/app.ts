@@ -201,9 +201,11 @@ const initialHash = location.hash.length > 1;
 const linked = new URLSearchParams(location.search);
 const map = createMap('map', HOME);
 // MapLibre opens its credits over a third of a small map until the first drag: marked folded before they arrive,
-// they wait in their (i) button.
+// they wait in their (i) button. On a wide screen they fold after the five seconds OpenStreetMap asks for.
+const credits = document.querySelector('.maplibregl-ctrl-attrib');
 if (matchMedia('(max-width: 760px), (max-height: 500px), (pointer: coarse)').matches)
-  document.querySelector('.maplibregl-ctrl-attrib')?.classList.add('maplibregl-compact');
+  credits?.classList.add('maplibregl-compact');
+else setTimeout(() => credits?.classList.remove('maplibregl-compact-show'), 6000);
 const panel = createPanel({
   reading,
   // A finger moved the sheet: the page open stays in the middle of the map left in sight.
