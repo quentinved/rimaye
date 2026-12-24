@@ -8,6 +8,7 @@ extension AppModel {
     func applyDebugFlags() {
         if let index = options.activity, store.activities.indices.contains(index) { activityPath = [store.activities[index].id] }
         if options.show3D, let first = store.activities.first { try? showIn3D(first) }
+        if options.publish, let first = store.activities.first { try? publish(first) }
         if let ref = options.follow { // "demo": the demo's line, seen from the viewpoint 2 km away
             Task { if let guide = ref == "demo" ? Demo.guide : try? await VersantAPI.guide(ref, server: options.server) { follow(guide) } }
         }

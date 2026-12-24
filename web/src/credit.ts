@@ -35,7 +35,9 @@ export function creditBy(doc: Credited): string {
       ? parkCredit(doc)
       : doc.source === 'schweizmobil'
         ? swissCredit(doc)
-        : CREDITED[doc.source]) ??
+        : doc.source === 'rimaye'
+          ? `© ${escapeHtml(doc.author ?? 'son auteur')}, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 4.0</a>`
+          : CREDITED[doc.source]) ??
     (doc.kind === 'outing' && doc.author ? `© ${escapeHtml(doc.author)} sur ${who}` : `© contributeurs ${who}`)
   );
 }

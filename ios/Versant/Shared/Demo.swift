@@ -64,7 +64,17 @@ enum Demo {
         }
     }
 
-    static func seed(_ store: ActivityStore) {
+    /// The drive down the valley and the evening at home, for the recording nobody stopped (`-cut`).
+    private static func home(after day: [TrackPoint]) -> [TrackPoint] {
+        guard let last = day.last, let time = last.time else { return [] }
+        return (1...900).map { i in
+            let driven = Double(min(i, 180)) // half an hour on the road, a point every ten seconds
+            return TrackPoint(lat: last.lat + driven * 0.0009, lon: last.lon + driven * 0.0008,
+                              ele: (last.ele ?? 1300) - driven * 4.5, time: time + 600 + Double(i) * 10)
+        }
+    }
+
+    static func seed(_ store: ActivityStore, leftRunning: Bool = false) {
         // Each outing ends in the early afternoon of its day.
         let day = 86_400.0, now = Calendar.current.startOfDay(for: .now) + 13.4 * 3600
         let samples: [(String, Sport, [TrackPoint])] = [
@@ -80,7 +90,8 @@ enum Demo {
             ("Tête de Balme", .skitouring,
              track(climb: 870, from: 1450, hours: 3.4, end: now - 47 * day, back: true, turn: 5.3, shift: (-0.05, 0.02))),
         ]
-        for (name, sport, points) in samples {
+        for (index, (name, sport, day)) in samples.enumerated() {
+            let points = index == 0 && leftRunning ? day + home(after: day) : day
             try? store.save(Activity(name: name, sport: sport, start: points[0].time ?? now, segments: [points]), segments: [points])
         }
     }

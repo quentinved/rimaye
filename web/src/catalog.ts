@@ -1035,7 +1035,7 @@ export function createCatalog(
     const cond = CONDITIONS[doc.condition ?? ''];
     const who = doc.author ? escapeHtml(doc.author) : 'l’auteur';
     const parts: [string, string | null | undefined][] =
-      doc.source === 'skitour'
+      doc.source === 'skitour' || doc.source === 'rimaye'
         ? [['', doc.summary]]
         : [
             ['', live?.summary],
@@ -1342,7 +1342,7 @@ export function createCatalog(
           <button type="button" class="action" data-action="plan" ${doc.line ? '' : 'disabled'}>${ICON.plan}<span>Préparer</span></button>
           <button type="button" class="action" data-action="gpx" ${doc.line ? '' : 'disabled'}>${ICON.download}<span>GPX</span></button>
           <button type="button" class="action" data-action="share">${ICON.share}<span>Partager</span></button>
-          <a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>
+          ${doc.source === 'rimaye' ? '' : `<a class="action" href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">${ICON.external}<span>${site}</span></a>`}
         </div>
         ${doc.line && act === 'skitouring' ? `<button type="button" class="pill ski-the-line" data-action="ski">${ICON.ski}Descendre la ligne</button>` : ''}
         ${outing ? '' : monthsBlock(doc)}
