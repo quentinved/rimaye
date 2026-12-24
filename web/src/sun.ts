@@ -1,10 +1,10 @@
 // The sun dial: the 3D terrain is lit from where the sun really is, at the hour it is or at one picked, so you read
 // which faces are in the sun (soft snow, hot climb) and which are in shade (cold snow, cool trail).
-// Each face is shaded by its angle to the sun, and each ridge casts its shadow across the valley (shadows.ts).
+// Each face is lit by its angle to the sun, and each ridge casts its shadow across the valley (light.ts).
 import { aspectLabel, mapLight, sunPosition, sunTimes } from './geo.ts';
 import { compass } from './wind.ts';
 import { $, ICON } from './ui.ts';
-import { castShadows } from './map.ts';
+import { HAZE, lightGround } from './map.ts';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 /** The sky's colours and the veil over the map for one height of the sun. */
@@ -57,7 +57,7 @@ function light(alt: number): SkyLight {
   return {
     sky: rgb(mix(mix([8, 12, 30], [106, 166, 228], day), [255, 140, 90], glow * 0.25)),
     horizon: rgb(mix(mix([20, 26, 52], [230, 239, 248], day), [255, 150, 100], glow * 0.75)),
-    fog: rgb(mix(mix([14, 18, 38], [221, 231, 241], day), [255, 176, 140], glow * 0.5)),
+    fog: rgb(mix(mix([14, 18, 38], [201, 220, 240], day), [255, 176, 140], glow * 0.5)),
     veil: glow > 0.05 && alt > -2 ? 'rgb(255, 120, 70)' : 'rgb(8, 12, 34)',
     veilOpacity: alt < -2 ? Math.min(0.62, 0.25 + (-alt - 2) * 0.05) : Math.max(glow * 0.14, (1 - day) * 0.3),
   };
@@ -75,7 +75,7 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     </div>
     <button type="button" class="pill" id="sun-now">Maintenant</button>`;
   const slider = $<HTMLInputElement>('#sun-slider');
-  let shadowsAt = 0;
+  let litAt = 0;
 
   function apply(): void {
     const { lng, lat } = map.getCenter();
@@ -97,23 +97,10 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     }
     const lamp = mapLight(sun, state.live);
     const l = light(lamp.altitude);
-    map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', lamp.azimuth);
-    map.setPaintProperty('sun-shade', 'hillshade-illumination-altitude', Math.min(88, Math.max(10, lamp.altitude)));
-    // A low sun rakes the relief: deeper shadows, warmer highlights.
-    map.setPaintProperty(
-      'sun-shade',
-      'hillshade-exaggeration',
-      lamp.altitude > 0 ? 0.42 + 0.2 * (1 - Math.min(1, lamp.altitude / 40)) : 0.15,
-    );
-    map.setPaintProperty(
-      'sun-shade',
-      'hillshade-highlight-color',
-      lamp.altitude < 12 ? 'rgba(255, 178, 120, 0.4)' : 'rgba(255, 248, 230, 0.28)',
-    );
-    // While the day plays, the shadows keep up twice a second: every new hour of them is a screen of tiles to draw.
-    if (!state.timer || performance.now() - shadowsAt > 500) {
-      castShadows(map, lamp === sun ? sun : null);
-      shadowsAt = performance.now();
+    // While the day plays, the light keeps up twice a second: every new hour of it is a screen of tiles to draw.
+    if (!state.timer || performance.now() - litAt > 500) {
+      lightGround(map, lamp === sun ? sun : null);
+      litAt = performance.now();
     }
     map.setPaintProperty('night', 'background-color', l.veil);
     map.setPaintProperty('night', 'background-opacity', l.veilOpacity);
@@ -123,7 +110,7 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
       'fog-color': l.fog,
       'sky-horizon-blend': 0.6,
       'horizon-fog-blend': 0.6,
-      'fog-ground-blend': 0.72,
+      'fog-ground-blend': HAZE,
     });
   }
 
@@ -137,12 +124,9 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     state.on = on;
     $('#sun-card').hidden = !on;
     stop();
-    for (const id of ['sun-shade', 'night']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    map.setLayoutProperty('night', 'visibility', on ? 'visible' : 'none');
     if (on) apply();
-    else {
-      castShadows(map, null);
-      restoreSky();
-    }
+    else restoreSky();
     onToggle(on);
   }
 
@@ -158,7 +142,7 @@ export function createSun(map: MapLibreMap, { onToggle, restoreSky }: SunOptions
     state.minutes = clock();
     apply();
   });
-  // Live, the light moves on with the clock; the shadows ask for new tiles only every 2° of the sun (castShadows).
+  // Live, the light moves on with the clock, and asks for new tiles only every 2° of the sun (lightGround).
   setInterval(() => {
     if (!state.on || !state.live || flying()) return;
     state.minutes = clock();
