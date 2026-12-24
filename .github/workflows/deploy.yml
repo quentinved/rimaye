@@ -69,7 +69,7 @@ jobs:
           tar -C deploy/dist -czf versant-web.tgz web
           ssh vm 'rm -rf ~/versant-deploy && mkdir ~/versant-deploy'
           scp deploy/dist/versant versant-web.tgz deploy/versant.service deploy/versant-sync.service \
-            deploy/versant-sync.timer vm:versant-deploy/
+            deploy/versant-sync.timer deploy/versant-backup.service deploy/versant-backup.timer vm:versant-deploy/
       - name: Install and restart
         run: |
           ssh vm 'bash -s' << 'EOF'
@@ -78,15 +78,20 @@ jobs:
             sudo install -m 755 -o root -g root versant /opt/versant/versant
             # On top of what is there: a page opened before the deploy still finds its old script.
             sudo tar -xzf versant-web.tgz -C /opt/versant --no-same-owner
-            sudo install -m 644 -o root -g root versant.service versant-sync.service versant-sync.timer /etc/systemd/system/
+            sudo install -m 644 -o root -g root versant.service versant-sync.service versant-sync.timer \
+              versant-backup.service versant-backup.timer /etc/systemd/system/
             # SELinux is enforcing: the binary must be bin_t or systemd cannot start it. chcon as
             # well, because nothing says the VM's policy gives /opt/versant/versant that label.
             sudo restorecon -R /opt/versant /etc/systemd/system/versant.service \
-              /etc/systemd/system/versant-sync.service /etc/systemd/system/versant-sync.timer
+              /etc/systemd/system/versant-sync.service /etc/systemd/system/versant-sync.timer \
+              /etc/systemd/system/versant-backup.service /etc/systemd/system/versant-backup.timer
             sudo chcon -t bin_t /opt/versant/versant
             sudo systemctl daemon-reload
             sudo systemctl enable versant
             sudo systemctl enable --now versant-sync.timer
+            # Before the new server changes the database. Without a copy the deploy goes on, and says so.
+            sudo systemctl start versant-backup || echo '::warning::no backup was made: journalctl -u versant-backup'
+            sudo systemctl enable --now versant-backup.timer
             sudo systemctl restart versant
             sudo systemctl is-active versant
             curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:8787/api/health

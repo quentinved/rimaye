@@ -106,7 +106,8 @@ fn nearest(parts: &[Vec<Point>], p: Point) -> Option<(usize, usize, f64)> {
     best
 }
 
-fn length(points: &[Point]) -> f64 {
+/// A line's length in metres.
+pub fn length(points: &[Point]) -> f64 {
     points.windows(2).map(|w| metres(w[0], w[1])).sum()
 }
 

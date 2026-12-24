@@ -178,7 +178,7 @@ export function createReview(places: Places): void {
   search.addEventListener('input', draw);
 
   dialog.showModal();
-  api<Review>('/api/review/climbingaway')
+  api<Review>('/api/board/climbingaway')
     .then((r) => {
       review = r;
       draw();

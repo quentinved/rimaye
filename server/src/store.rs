@@ -836,6 +836,9 @@ fn like_escaped(word: &str) -> String {
     word.replace('\\', r"\\").replace('%', r"\%").replace('_', r"\_")
 }
 
+/// How many of a search's matches have their text compared with what was typed.
+const COMPARED: i64 = 10_000;
+
 /// Text search over titles and areas (accents and case ignored, every word must match), best matches first,
 /// nearer the centre of the box `b` when there is one. With no text: the best documents in the box.
 pub async fn search(
@@ -853,19 +856,39 @@ pub async fn search(
         Sort::Random => "draw DESC",
     };
     let words: Vec<String> = q.split_whitespace().map(like_escaped).collect();
+    // What costs nothing to weigh: how near, how well told, how fresh.
+    let plain = "rank * 0.15 + CASE WHEN kind = 'route' THEN 1 ELSE 0 END
+                 + CASE WHEN $2::float8 IS NULL THEN 0
+                        ELSE 1.5 / (1 + sqrt(power((lon - $2) * cos(radians($3)), 2) + power(lat - $3, 2)) * 111 / 25) END
+                 + CASE WHEN kind = 'outing' AND date_start > now() - interval '30 days' THEN 0.5 ELSE 0 END";
+    let kept = format!(
+        "($8::text[] IS NULL OR activities && $8)
+         AND kind = ANY($9)
+         AND ($10::date IS NULL OR kind = 'route' OR date_start >= $10)
+         {}",
+        extra_sql(11)
+    );
     // One condition per word, bound from $22 on: the trigram index answers `LIKE` one pattern at a time.
     let (score, matching) = if words.is_empty() {
-        (
-            "rank + CASE WHEN kind = 'outing' THEN 0 ELSE 1 END",
-            "bbox && box(point($4, $5), point($6, $7))".into(),
-        )
+        // A box alone is ranked by quality more than by place.
+        ("rank * 0.85", "bbox && box(point($4, $5), point($6, $7))".to_owned())
     } else {
+        let each = (22..22 + words.len()).map(|n| format!("search LIKE '%' || lower(unaccent(${n})) || '%'"));
+        let each = each.collect::<Vec<_>>().join(" AND ");
+        let first = match sort {
+            Sort::Best => format!("{plain} DESC"),
+            Sort::Date => "date_start DESC NULLS LAST".into(),
+            Sort::Random => "power(random(), 1.0 / (rank + 1)) DESC".into(),
+        };
+        // Comparing texts takes seconds over the 200,000 documents that say "france": past the first ones, the
+        // plain weights choose which are compared.
+        let matching = format!(
+            "docs.ctid = ANY(ARRAY(SELECT ctid FROM docs WHERE {each} AND {kept} ORDER BY {first} LIMIT {COMPARED}))"
+        );
         // Whole words and the exact phrase beat fragments ('tour' in 'Tournier').
         let score = "strict_word_similarity(q.text, search) * 4 + similarity(search, q.text) * 2
-                     + CASE WHEN strpos(search, q.text) > 0 THEN 1.5 ELSE 0 END + rank * 0.15
-                     + CASE WHEN kind = 'route' THEN 1 ELSE 0 END";
-        let each = (22..22 + words.len()).map(|n| format!("search LIKE '%' || lower(unaccent(${n})) || '%'"));
-        (score, each.collect::<Vec<_>>().join(" AND "))
+                     + CASE WHEN strpos(search, q.text) > 0 THEN 1.5 ELSE 0 END";
+        (score, matching)
     };
     let kinds = w.kind_names();
     let x = w.extra;
@@ -873,20 +896,11 @@ pub async fn search(
         "WITH q AS (SELECT lower(unaccent($1)) AS text)
          SELECT coalesce(json_agg({CARD} ORDER BY {order}), '[]'::json) FROM (
            -- A weighted draw: a document comes first with a chance proportional to rank + 1.
-           SELECT docs.*, power(random(), 1.0 / (rank + 1)) AS draw,
-                  {score}
-                  + CASE WHEN $2::float8 IS NULL THEN 0
-                         ELSE 1.5 / (1 + sqrt(power((lon - $2) * cos(radians($3)), 2) + power(lat - $3, 2)) * 111 / 25) END
-                  + CASE WHEN kind = 'outing' AND date_start > now() - interval '30 days' THEN 0.5 ELSE 0 END AS score
+           SELECT docs.*, power(random(), 1.0 / (rank + 1)) AS draw, {score} + {plain} AS score
            FROM docs, q
-           WHERE {matching}
-             AND ($8::text[] IS NULL OR activities && $8)
-             AND kind = ANY($9)
-             AND ($10::date IS NULL OR kind = 'route' OR date_start >= $10)
-             {extra}
+           WHERE {matching} AND {kept}
            ORDER BY {order}
-           LIMIT {limit}) docs",
-        extra = extra_sql(11)
+           LIMIT {limit}) docs"
     )))
     .bind(q)
     .bind(cx)
@@ -1393,18 +1407,117 @@ pub async fn doc(pool: &PgPool, source: &str, kind: Kind, id: i64) -> sqlx::Resu
     .await
 }
 
-/// How many routes the sitemaps list.
-pub async fn route_count(pool: &PgPool) -> sqlx::Result<i64> {
-    sqlx::query_scalar("SELECT count(*) FROM docs WHERE kind = 'route'").fetch_one(pool).await
+/// Whether a route says enough for a page of its own in a search engine: two of its grade, ascent and top, and a
+/// line, a text or an outing (`told`: how the query knows of one). The others stay on the map and in the app's
+/// search: thousands of near-empty pages would weigh on the good ones.
+fn worth(told: &str) -> String {
+    format!(
+        "(num_nonnulls(grade, height_diff_up, elevation_max) >= 2
+          AND (line IS NOT NULL OR line_from IS NOT NULL OR summary IS NOT NULL OR {told}))"
+    )
 }
 
-/// A page of the routes, as (source, id), always in the same order: a sitemap's share of them.
-pub async fn routes_page(pool: &PgPool, offset: i64, limit: i64) -> sqlx::Result<Vec<(String, i64)>> {
-    sqlx::query_as("SELECT source, id FROM docs WHERE kind = 'route' ORDER BY source, id OFFSET $1 LIMIT $2")
-        .bind(offset)
-        .bind(limit)
-        .fetch_all(pool)
-        .await
+/// A route for its own page: what `doc` gives, every area it lies in, and whether search engines are offered it.
+pub async fn route(pool: &PgPool, source: &str, id: i64) -> sqlx::Result<Option<(Value, bool)>> {
+    let told = "EXISTS (SELECT 1 FROM docs o WHERE o.source = docs.source AND o.kind = 'outing'
+                                                   AND o.routes @> ARRAY[docs.id])";
+    sqlx::query_as(built(format!(
+        "SELECT {CARD}::jsonb || jsonb_build_object('line', line, 'ratings', ratings, 'summary', summary, 'areas', areas),
+                {}
+         FROM docs WHERE source = $1 AND kind = 'route' AND id = $2",
+        worth(told)
+    )))
+    .bind(source)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// The routes the sitemaps list, with the day of the last outing on each.
+fn listed(select: &str) -> String {
+    format!(
+        "WITH told AS (SELECT o.source, r AS id, max(o.date_start) AS last FROM docs o, unnest(o.routes) r
+                       WHERE o.kind = 'outing' GROUP BY 1, 2)
+         SELECT {select} FROM docs LEFT JOIN told USING (source, id) WHERE kind = 'route' AND {}",
+        worth("told.id IS NOT NULL")
+    )
+}
+
+/// How many routes the sitemaps list.
+pub async fn route_count(pool: &PgPool) -> sqlx::Result<i64> {
+    sqlx::query_scalar(built(listed("count(*)"))).fetch_one(pool).await
+}
+
+/// A page of the sitemaps' routes, as (source, id, title, last outing), always in the same order.
+pub async fn routes_page(
+    pool: &PgPool,
+    offset: i64,
+    limit: i64,
+) -> sqlx::Result<Vec<(String, i64, String, Option<NaiveDate>)>> {
+    let sql = listed("source, id, title, told.last") + " ORDER BY source, id OFFSET $1 LIMIT $2";
+    sqlx::query_as(built(sql)).bind(offset).bind(limit).fetch_all(pool).await
+}
+
+/// How many routes each activity has in each area ('' for those that name none): what the pages listing them
+/// are made from.
+pub async fn hubs(pool: &PgPool) -> sqlx::Result<Vec<(String, String, i64)>> {
+    sqlx::query_as(
+        "SELECT act, coalesce(area, ''), count(*)
+         FROM docs CROSS JOIN unnest(activities) act LEFT JOIN unnest(areas) area ON true
+         WHERE kind = 'route' GROUP BY 1, 2",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// The routes of these activities in these areas (none: those that name no area), by title: how many there are,
+/// and the cards of one page.
+pub async fn hub_routes(
+    pool: &PgPool,
+    activities: &[&str],
+    areas: &[String],
+    offset: i64,
+    limit: i64,
+) -> sqlx::Result<(i64, Value)> {
+    // `&&` alone would find nothing for the empty list.
+    let within = if areas.is_empty() { "areas = $2" } else { "areas && $2" };
+    let of = format!("kind = 'route' AND activities && $1 AND {within}");
+    sqlx::query_as(built(format!(
+        "SELECT (SELECT count(*) FROM docs WHERE {of}),
+                (SELECT coalesce(json_agg({CARD} ORDER BY title, source, id), '[]'::json)
+                 FROM (SELECT * FROM docs WHERE {of} ORDER BY title, source, id OFFSET $3 LIMIT $4) docs)"
+    )))
+    .bind(activities)
+    .bind(areas)
+    .bind(offset)
+    .bind(limit)
+    .fetch_one(pool)
+    .await
+}
+
+/// The routes nearest a point with one of these activities or more, but the one asked for: the nearest first.
+pub async fn routes_near(
+    pool: &PgPool,
+    (source, id): (&str, i64),
+    (lon, lat): (f64, f64),
+    activities: &[&str],
+    limit: i64,
+) -> sqlx::Result<Value> {
+    sqlx::query_scalar(built(format!(
+        // The index gives the lines that pass nearest; of these, a week's traverse starting far away comes last.
+        "WITH passing AS (SELECT * FROM docs WHERE kind = 'route' AND activities && $3 AND (source, id) <> ($4, $5)
+                          ORDER BY bbox <-> point($1, $2) LIMIT $6 * 3)
+         SELECT coalesce(json_agg({CARD} ORDER BY point(lon, lat) <-> point($1, $2)), '[]'::json)
+         FROM (SELECT * FROM passing ORDER BY point(lon, lat) <-> point($1, $2) LIMIT $6) docs"
+    )))
+    .bind(lon)
+    .bind(lat)
+    .bind(activities)
+    .bind(source)
+    .bind(id)
+    .bind(limit)
+    .fetch_one(pool)
+    .await
 }
 
 /// The card photo of these Camptocamp documents, as (id, photo, looked up). Ids not stored are left out.
@@ -2319,8 +2432,8 @@ pub async fn proposals(pool: &PgPool) -> sqlx::Result<Value> {
                     'activity', d.activities[1], 'line', p.line, 'drawn', p.drawn, 'author', p.author, 'email', p.email,
                     'link', p.link, 'note', p.note, 'license', p.license, 'has_line', d.line IS NOT NULL)
                 ORDER BY p.at), '[]'::json)
-         FROM proposed_lines p LEFT JOIN docs d ON d.source = p.source AND d.kind = 'route' AND d.id = p.route
-         WHERE p.state = 'new'",
+         FROM (SELECT * FROM proposed_lines WHERE state = 'new' ORDER BY at LIMIT 50) p
+         LEFT JOIN docs d ON d.source = p.source AND d.kind = 'route' AND d.id = p.route",
     )
     .fetch_one(pool)
     .await

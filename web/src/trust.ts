@@ -3,7 +3,7 @@
 // forecast at the top and the latest outings. A reading aid: the card names what it was read from and says a
 // model can be wrong.
 import { closest, escapeHtml } from './ui.ts';
-import { api } from './sites/versant.ts';
+import { api, hasAccess } from './sites/versant.ts';
 import { brief, dangerAt, family } from './safety.ts';
 import { coachButtons } from './assistant.ts';
 import type { SafetyDoc } from './safety.ts';
@@ -178,7 +178,10 @@ export function showTrust(el: HTMLElement | null, doc: TrustDoc): void {
     el.hidden = false;
     el.innerHTML = (r ? readingHtml(r) : ASK) + (doc.kind === 'route' ? coach(doc) : '');
   };
-  read(false).catch(() => {});
+  // Only where this browser may ask the model: anyone else would get a refusal on every page.
+  hasAccess()
+    .then((ai) => (ai ? read(false) : undefined))
+    .catch(() => {});
   el.onclick = (e): void => {
     const button = closest<HTMLButtonElement>(e, '[data-trust="ask"]');
     if (!button || button.disabled) return;

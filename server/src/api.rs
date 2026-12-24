@@ -1,18 +1,21 @@
 //! HTTP API for the web app, plus the web app itself (static files). A handler checks what the request
 //! asks, calls the store (`store.rs` holds every SQL statement) or a source, and shapes the answer.
+use crate::answers::Answers;
 use crate::anthropic::{self, Ask, Model};
 use crate::geo::{Bbox, Point};
 use crate::page;
 use crate::store::{Kind, Line};
 use crate::{
     assistant, avalanche, brouter, c2c, climbingaway, geo, open_meteo, plan, snow_stations, store, trips,
-    trust, vogis, webcams, wish,
+    trust, visitors, vogis, webcams, wish,
 };
+use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Request, State};
+use axum::handler::HandlerWithoutStateExt;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -34,6 +37,9 @@ use tracing::{error, info, warn};
 
 const STATS_KEPT: Duration = Duration::from_mins(5);
 const ADMIN_KEPT: Duration = Duration::from_mins(1);
+const HUBS_KEPT: Duration = Duration::from_hours(1);
+/// The sync brings changes once an hour.
+const VIEWS_KEPT: Duration = Duration::from_mins(5);
 /// What the model may cost in a day (UTC), in millionths of a dollar: a month then stays under the $200 of
 /// credit the key is paid from, whatever one night brings.
 // shortcut: one budget for every visitor; give each a share of it when one of them empties it.
@@ -43,15 +49,23 @@ const MONTHLY_BUDGET: i64 = 50_000_000;
 
 /// An answer kept a while, with when it was computed.
 type Kept = Arc<Mutex<Option<(Instant, Value)>>>;
+type KeptHubs = (Instant, Arc<page::Hubs>);
 
 #[derive(Clone)]
 struct App {
     pool: PgPool,
+    /// The connections of the searches by words: a word in half the titles takes seconds to rank, and must not hold
+    /// the ones the map and the pages need.
+    words: PgPool,
     c2c: Arc<c2c::Client>,
     /// The last `/api/stats` answer (a scan of the whole table).
     stats: Kept,
     /// The last `/api/board/admin` answer (one such scan, and a few small reads).
     admin: Kept,
+    /// The last views of the map and its lists (`views`).
+    views: Arc<Answers<Bytes>>,
+    /// How many routes each activity has in each area (`store::hubs`), for the pages that list them.
+    hubs: Arc<Mutex<Option<KeptHubs>>>,
     started: chrono::DateTime<chrono::Utc>,
     /// What lets a request change the roadmap; None leaves it read only.
     owner: Option<Arc<str>>,
@@ -63,8 +77,15 @@ struct App {
     web: Arc<std::path::Path>,
 }
 
+impl App {
+    /// The connections a search uses: its own when it is by words.
+    fn searching(&self, q: &str) -> &PgPool {
+        if q.is_empty() { &self.pool } else { &self.words }
+    }
+}
+
 pub async fn serve(
-    pool: PgPool,
+    (pool, words): (PgPool, PgPool),
     addr: SocketAddr,
     web: &std::path::Path,
     owner_token: Option<String>,
@@ -87,9 +108,12 @@ pub async fn serve(
     });
     let app = App {
         pool,
+        words,
         c2c: Arc::new(c2c),
         stats: Kept::default(),
         admin: Kept::default(),
+        views: Arc::new(Answers::new(VIEWS_KEPT, 40)),
+        hubs: Arc::default(),
         started: chrono::Utc::now(),
         owner: owner.map(Arc::from),
         model: model.map(Arc::new),
@@ -115,16 +139,11 @@ pub async fn serve(
         .route("/api/board/codes", get(codes).post(add_code))
         .route("/api/board/codes/{id}", axum::routing::delete(revoke_code))
         .route("/api/access", get(has_access).post(give_access).delete(drop_access))
-        .route("/api/map", get(map))
-        .route("/api/search", get(search))
         .route("/api/wish", get(wish))
         .route("/api/places", get(places))
-        .route("/api/crags", get(crags))
         .route("/api/ideas", get(ideas))
         .route("/api/trips", get(trip_parts))
-        .route("/api/review/climbingaway", get(review))
-        .route("/api/stays", get(stays))
-        .route("/api/resorts", get(resorts))
+        .route("/api/board/climbingaway", get(review))
         .route("/api/hikefly", get(hikefly_map))
         .route("/api/hikefly/{source}/{id}", get(hikefly))
         .route("/api/area", get(area))
@@ -154,12 +173,12 @@ pub async fn serve(
         .route("/api/contributions/{id}", get(contribution_state))
         .route("/api/board/contributions", get(contributions))
         .route("/api/board/contributions/{id}", patch(judge_contribution))
-        .route("/", get(home))
-        .route("/sitemap.xml", get(sitemap))
+        .merge(views(app.views.clone()))
+        .merge(pages())
         // An itinerary page chains Camptocamp calls of 8 s each: past this, the visitor has given up.
         .layer(TimeoutLayer::with_status_code(StatusCode::GATEWAY_TIMEOUT, Duration::from_secs(30)))
         .merge(slow)
-        .fallback_service(ServeDir::new(web))
+        .fallback_service(ServeDir::new(web).fallback(missing.into_service()))
         .layer(CompressionLayer::new().compress_when(compressible()))
         .layer(axum::middleware::from_fn(cache_assets))
         // Revalidate every time (cheap 304s): a new deploy must never run next to stale cached modules.
@@ -171,11 +190,55 @@ pub async fn serve(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         ))
-        .layer(axum::middleware::from_fn(keep_out_of_frames))
+        .layer(axum::middleware::from_fn(keep_safe))
+        .layer(axum::middleware::from_fn_with_state(visitors::Visitors::default(), visitors::fair_share))
         .with_state(app);
     info!(%addr, web = %web.display(), "listening");
     axum::serve(TcpListener::bind(addr).await?, router).with_graceful_shutdown(stop_asked()).await?;
     Ok(())
+}
+
+/// What the map and its list ask at every move, and every visitor on arriving: the same view, on the same screen.
+fn views(kept: Arc<Answers<Bytes>>) -> Router<App> {
+    Router::new()
+        .route("/api/map", get(map))
+        .route("/api/search", get(search))
+        .route("/api/crags", get(crags))
+        .route("/api/stays", get(stays))
+        .route("/api/resorts", get(resorts))
+        .layer(axum::middleware::from_fn_with_state(kept, keep_view))
+}
+
+/// Answers a view from the ones kept, by its whole address, unless it asks for a draw.
+async fn keep_view(State(kept): State<Arc<Answers<Bytes>>>, req: Request, next: Next) -> Response {
+    let asked = req.uri().to_string();
+    if asked.contains("sort=random") {
+        return next.run(req).await;
+    }
+    let answer = kept.get(&asked, || async {
+        let res = next.run(req).await;
+        if res.status() != StatusCode::OK {
+            return Err(res);
+        }
+        let body = axum::body::to_bytes(res.into_body(), usize::MAX).await;
+        body.map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response())
+    });
+    match answer.await {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(res) => res,
+    }
+}
+
+/// The pages, for people and search engines.
+fn pages() -> Router<App> {
+    Router::new()
+        .route("/", get(home))
+        .route("/sitemap.xml", get(sitemap))
+        .route("/itineraire/{reference}", get(route_page))
+        .route("/itineraire/{reference}/{slug}", get(route_page))
+        .route("/itineraires", get(all_lists))
+        .route("/itineraires/{sport}", get(sport_lists))
+        .route("/itineraires/{sport}/{area}", get(route_list))
 }
 
 /// What the deploy and an uptime check ask: the server answers and so does its database.
@@ -205,14 +268,21 @@ async fn cache_assets(req: Request, next: Next) -> Response {
     res
 }
 
-/// Other sites may show one page in a frame, the map made for it (web/embed). Nothing there signs in or changes
-/// anything, so a click stolen on it is worth nothing.
-async fn keep_out_of_frames(req: Request, next: Next) -> Response {
+/// What browsers are told to refuse, on every answer. Other sites may show one page in a frame, the map made for it
+/// (web/embed). Nothing there signs in or changes anything, so a click stolen on it is worth nothing.
+async fn keep_safe(req: Request, next: Next) -> Response {
     let framed = matches!(req.uri().path(), "/embed" | "/embed/" | "/embed/index.html");
     let mut res = next.run(req).await;
+    let headers = res.headers_mut();
     if !framed {
-        res.headers_mut().insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+        headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
     }
+    // Never ask in the clear again. Over plain http (a local server) they ignore it.
+    headers.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("object-src 'none'; base-uri 'self'; form-action 'self'"),
+    );
     res
 }
 
@@ -552,7 +622,7 @@ async fn search(State(app): State<App>, Query(f): Query<Filters>) -> Result<Json
     if too_short(&q, b.is_some()) {
         return Ok(Json(json!([])));
     }
-    Ok(Json(store::search(&app.pool, &q, b, f.sort, limit, f.wanted()?).await?))
+    Ok(Json(store::search(app.searching(&q), &q, b, f.sort, limit, f.wanted()?).await?))
 }
 
 /// A text search that could only scan every itinerary for nothing: one letter is in most titles, and without a
@@ -661,7 +731,8 @@ async fn trip_parts(State(app): State<App>, Query(f): Query<Filters>) -> Result<
 }
 
 /// What the ClimbingAway sync made of each crag of its list, for the review sheet.
-async fn review(State(app): State<App>) -> Result<Json<Value>, ApiError> {
+async fn review(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    owner(&app, &headers)?;
     Ok(Json(store::crag_review(&app.pool, climbingaway::SOURCE, climbingaway::INDEX).await?))
 }
 
@@ -843,62 +914,172 @@ async fn borrow_line(
     None
 }
 
-/// One document with its full line, plus what only the source has right now: description, photos, the
-/// latest outings on a route.
 #[derive(Deserialize)]
 struct HomeQuery {
     doc: Option<String>,
 }
 
-/// The app's page. An itinerary's link (`/?doc=c2c/route/42`) gets that itinerary in its head (page.rs); a link
-/// to nothing known, or a query the app reads itself, gets the page as it is.
+/// The app's page. An itinerary's link (`/?doc=c2c/route/42`) leads to that route's own address, or, when it says
+/// more (a camera, a tool), gets the itinerary in its head (page.rs). A link to nothing known, or a query the app
+/// reads itself, gets the page as it is.
 async fn home(
     State(app): State<App>,
+    uri: axum::http::Uri,
     q: Result<axum::extract::Query<HomeQuery>, QueryRejection>,
 ) -> Response {
-    let Ok(html) = tokio::fs::read_to_string(app.web.join("index.html")).await else {
-        return not_found().into_response();
-    };
     let wanted = q.ok().and_then(|q| q.0.doc).and_then(|d| {
         let mut parts = d.splitn(3, '/');
         let source = parts.next()?.to_owned();
         let kind = Kind::parse(parts.next()?)?;
         Some((source, kind, parts.next()?.parse::<i64>().ok()?))
     });
-    let Some((source, kind, id)) = wanted else { return Html(html).into_response() };
-    match store::doc(&app.pool, &source, kind, id).await {
-        Ok(Some((doc, _))) => Html(page::with_doc(&html, &doc, &page::doc_url(&source, kind.as_str(), id))),
-        Ok(None) => Html(html),
-        Err(e) => {
-            error!(error = %e, "an itinerary's page head");
-            Html(html)
+    let html = app_page(&app).await;
+    let Ok(Html(html)) = html else { return html.into_response() };
+    let Some((source, kind, id)) = wanted else { return Html(page::home(&html)).into_response() };
+    // A busy database must not hold back the page itself.
+    let held = tokio::time::timeout(Duration::from_secs(2), store::doc(&app.pool, &source, kind, id)).await;
+    match held {
+        Ok(Ok(Some((doc, _)))) if kind == Kind::Route => {
+            let path = page::route_path(&source, id, doc["title"].as_str().unwrap_or_default());
+            if uri.query().is_some_and(|q| !q.contains('&')) {
+                return Redirect::permanent(&path).into_response();
+            }
+            Html(page::with_doc(&html, &doc, &format!("{}{path}", page::SITE), true)).into_response()
         }
+        // An outing's text is its author's, no derivatives: its page is for who follows the link.
+        Ok(Ok(Some((doc, _)))) => {
+            let url = format!("{}/?doc={source}/{}/{id}", page::SITE, kind.as_str());
+            Html(page::with_doc(&html, &doc, &url, false)).into_response()
+        }
+        Ok(Err(e)) => {
+            error!(error = %e, "an itinerary's page head");
+            Html(html).into_response()
+        }
+        Ok(Ok(None)) | Err(_) => Html(html).into_response(),
     }
-    .into_response()
+}
+
+/// The app's page as it was built.
+async fn app_page(app: &App) -> Result<Html<String>, ApiError> {
+    Ok(Html(tokio::fs::read_to_string(app.web.join("index.html")).await.map_err(|_| not_found())?))
+}
+
+/// What an address that leads nowhere is answered.
+async fn missing() -> Response {
+    (StatusCode::NOT_FOUND, Html(page::missing())).into_response()
 }
 
 #[derive(Deserialize)]
-struct SitemapQuery {
+struct RoutePath {
+    reference: String,
+}
+
+/// A route's own page (page.rs). Its address without the route's name, or with an older one, leads to the one it
+/// has now.
+async fn route_page(
+    State(app): State<App>,
+    Path(asked): Path<RoutePath>,
+    uri: axum::http::Uri,
+) -> Result<Response, ApiError> {
+    let Some((source, id)) = page::parse_reference(&asked.reference) else { return Ok(missing().await) };
+    let Some((doc, listed)) = store::route(&app.pool, source, id).await? else { return Ok(missing().await) };
+    let path = page::route_path(source, id, doc["title"].as_str().unwrap_or_default());
+    if uri.path() != path {
+        return Ok(Redirect::permanent(&path).into_response());
+    }
+    let activities: Vec<&str> =
+        doc["activities"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let at = (doc["lon"].as_f64().unwrap_or_default(), doc["lat"].as_f64().unwrap_or_default());
+    let (html, outings, months, near) = tokio::join!(
+        app_page(&app),
+        store::outings_on(&app.pool, source, id, 8),
+        store::outing_months(&app.pool, source, id),
+        store::routes_near(&app.pool, (source, id), at, &activities, 8),
+    );
+    // Its own facts are the page: it goes without what is around it when that fails.
+    let around = page::Around {
+        outings: logged(outings, "outings on a route").unwrap_or_default(),
+        months: logged(months, "outings by month").unwrap_or_default(),
+        near: logged(near, "routes near a route").unwrap_or_default(),
+    };
+    Ok(Html(page::route_page(&html?.0, &doc, &around, listed)).into_response())
+}
+
+/// The routes counted by activity and area, kept an hour: it reads every route.
+async fn hubs(app: &App) -> Result<Arc<page::Hubs>, ApiError> {
+    let mut kept = app.hubs.lock().await;
+    if let Some((_, h)) = kept.as_ref().filter(|(at, _)| at.elapsed() < HUBS_KEPT) {
+        return Ok(h.clone());
+    }
+    let h: Arc<page::Hubs> = store::hubs(&app.pool).await?.into();
+    *kept = Some((Instant::now(), h.clone()));
+    Ok(h)
+}
+
+async fn all_lists(State(app): State<App>) -> Result<Html<String>, ApiError> {
+    Ok(Html(page::all_lists(&hubs(&app).await?)))
+}
+
+async fn sport_lists(State(app): State<App>, Path(sport): Path<String>) -> Result<Response, ApiError> {
+    let Some(sport) = page::sport_named(&sport) else { return Ok(missing().await) };
+    Ok(Html(page::sport_lists(sport, &page::areas_of(&hubs(&app).await?, sport))).into_response())
+}
+
+#[derive(Deserialize)]
+struct PageQuery {
     page: Option<i64>,
 }
 
-/// The sitemaps' index, or with `?page=` one of the sitemaps it lists: every route, for search engines.
-async fn sitemap(State(app): State<App>, Query(q): Query<SitemapQuery>) -> Result<Response, ApiError> {
+/// One page of an activity's routes in an area, named as addresses write it.
+async fn route_list(
+    State(app): State<App>,
+    Path((sport, area)): Path<(String, String)>,
+    Query(q): Query<PageQuery>,
+) -> Result<Response, ApiError> {
+    let Some(sport) = page::sport_named(&sport) else { return Ok(missing().await) };
+    let areas = page::areas_of(&hubs(&app).await?, sport);
+    let wanted = if area == page::ELSEWHERE { "" } else { &area };
+    let Some((name, written, _)) = areas.iter().find(|(name, ..)| page::slug(name) == wanted) else {
+        return Ok(missing().await);
+    };
+    let written: &[String] = if name.is_empty() { &[] } else { written };
+    let n = q.page.unwrap_or(1);
+    if !(1..=1000).contains(&n) {
+        return Ok(missing().await);
+    }
+    let (total, cards) =
+        store::hub_routes(&app.pool, sport.ids, written, (n - 1) * page::PER_LIST, page::PER_LIST).await?;
+    if n > page::pages(total) {
+        return Ok(missing().await);
+    }
+    Ok(Html(page::route_list(sport, name, (n, total, &cards), &areas)).into_response())
+}
+
+/// The sitemaps' index, or with `?page=` one of the sitemaps it lists, for search engines: 0 the pages and the
+/// lists, from 1 the routes.
+async fn sitemap(State(app): State<App>, Query(q): Query<PageQuery>) -> Result<Response, ApiError> {
     let body = match q.page {
         None => page::sitemap_index(store::route_count(&app.pool).await?),
+        Some(0) => page::sitemap(&page::list_paths(&hubs(&app).await?)),
         Some(p @ 1..=1000) => {
             let routes =
                 store::routes_page(&app.pool, (p - 1) * page::PER_SITEMAP, page::PER_SITEMAP).await?;
             if routes.is_empty() && p > 1 {
                 return Err(not_found());
             }
-            page::sitemap(&routes, p == 1)
+            let paths: Vec<_> = routes
+                .iter()
+                .map(|(source, id, title, told)| (page::route_path(source, *id, title), *told))
+                .collect();
+            page::sitemap(&paths)
         }
         Some(_) => return Err(bad("page")),
     };
     Ok(([(header::CONTENT_TYPE, "application/xml; charset=utf-8")], body).into_response())
 }
 
+/// One document with its full line, plus what only the source has right now: description, photos, the
+/// latest outings on a route.
 async fn doc(
     State(app): State<App>,
     Path((source, kind, id)): Path<(String, String, i64)>,
@@ -1221,7 +1402,7 @@ async fn assistant_tool(
                 return Ok(json!([]));
             }
             let wanted = f.wanted().map_err(said)?;
-            let found = store::search(&app.pool, &q, b, store::Sort::Best, 12, wanted)
+            let found = store::search(app.searching(&q), &q, b, store::Sort::Best, 12, wanted)
                 .await
                 .map_err(|e| said(e.into()))?;
             let cards = found.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -1866,7 +2047,12 @@ async fn judge_contribution(
     } else {
         store::refuse_contribution(&app.pool, id).await?
     };
-    if done { Ok(Json(json!({ "judged": true }))) } else { Err(not_found()) }
+    if !done {
+        return Err(not_found());
+    }
+    // Taken down, it is gone from the map at once; published, the owner sees it there.
+    app.views.forget();
+    Ok(Json(json!({ "judged": true })))
 }
 
 async fn feedback(
@@ -2544,9 +2730,12 @@ mod tests {
         let token = "4f1c".repeat(8);
         let app = App {
             pool: PgPool::connect_lazy("postgres://localhost/versant").unwrap(),
+            words: PgPool::connect_lazy("postgres://localhost/versant").unwrap(),
             c2c: Arc::new(c2c::Client::new(c2c::API).unwrap()),
             stats: Kept::default(),
             admin: Kept::default(),
+            views: Arc::new(Answers::new(VIEWS_KEPT, 40)),
+            hubs: Arc::default(),
             started: chrono::Utc::now(),
             owner: Some(Arc::from(token.as_str())),
             model: None,

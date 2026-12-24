@@ -20,8 +20,8 @@ test('both pages say where Rimaye is made', () => {
 });
 
 test('each page points to the other language', () => {
-  assert.match(en, /<link rel="alternate" hreflang="fr" href="https:\/\/versant\.quentinvedrenne\.com\/about\/fr\/">/);
-  assert.match(fr, /<link rel="alternate" hreflang="en" href="https:\/\/versant\.quentinvedrenne\.com\/about\/">/);
+  assert.match(en, /<link rel="alternate" hreflang="fr" href="https:\/\/rimaye\.quentinvedrenne\.com\/about\/fr\/">/);
+  assert.match(fr, /<link rel="alternate" hreflang="en" href="https:\/\/rimaye\.quentinvedrenne\.com\/about\/">/);
   assert.match(fr, /<html lang="fr">/);
 });
 
