@@ -1,6 +1,5 @@
-// The shadows ridges cast across the valleys at one position of the sun, as a raster tile: what the sun dial and
-// the fly-over draw over the relief shading, which only turns each face towards the sun or away from it.
-import type { Grid, Rgba } from './geo.ts';
+// The shadows ridges cast across the valleys at one position of the sun, for the light on the ground (light.ts).
+import type { Grid } from './geo.ts';
 
 /** The way to the sun across a grid (x east, y south), one cell along its longer axis per step. */
 function towardSun(azimuth: number): { dx: number; dy: number } {
@@ -65,44 +64,4 @@ export function sample(grid: Grid, side: number, x: number, y: number): number {
   const top = grid[k]! + (grid[k + 1]! - grid[k]!) * tx;
   const bottom = grid[k + side]! + (grid[k + side + 1]! - grid[k + side]!) * tx;
   return top + (bottom - top) * ty;
-}
-
-/**
- * The tile's shadows as colour: cold blue, opaque where the ray passes `soft` metres or more above the ground,
- * fading in over those metres so an edge is not a staircase of pixels. Faces already turned from the sun are
- * left to the relief shading, which darkens them: shadow on them too would read twice as dark.
- * `ray` and `dem` are padded by `pad` cells around the `size`-wide tile.
- */
-export function shadowRGBA(
-  dem: Grid,
-  ray: Grid,
-  size: number,
-  pad: number,
-  cell: number,
-  azimuth: number,
-  altitude: number,
-  soft = 3,
-): Rgba {
-  const side = size + 2 * pad;
-  const out = new Uint8ClampedArray(size * size * 4);
-  const a = (azimuth * Math.PI) / 180;
-  const sx = Math.sin(a);
-  const sy = -Math.cos(a);
-  const up = Math.tan((Math.max(1, altitude) * Math.PI) / 180);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const k = (y + pad) * side + x + pad;
-      const h = dem[k]!;
-      const under = ray[k]! - h;
-      if (!(under > 0)) continue;
-      // The ground's rise toward the sun against the sun's own rise: a face turned away is steeper than the ray.
-      const rise = (sx * (dem[k + 1]! - dem[k - 1]!) + sy * (dem[k + side]! - dem[k - side]!)) / (2 * cell);
-      const facing = Math.min(1, Math.max(0, (up - rise) / (up + 0.2)));
-      const i = (y * size + x) * 4;
-      out[i] = 22;
-      out[i + 1] = 32;
-      out[i + 2] = 64;
-      out[i + 3] = 255 * Math.min(1, under / soft) * (0.35 + 0.65 * facing);
-    }
-  return out;
 }

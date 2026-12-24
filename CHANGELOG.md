@@ -5,10 +5,20 @@ from the newest entry; `server/Cargo.toml` carries the same version (a server te
 keeps its own App Store version. Format: [Keep a Changelog](https://keepachangelog.com), versions:
 [semver](https://semver.org).
 
-## [Unreleased]
+## [0.14.0] - 2026-12-24
 
 ### Added
 
+- **Your outings, cut and told**: Enregistrés › Tes sorties takes the GPX of a watch or a phone, finds where the day
+  starts, reaches the top, starts down and ends, and leaves out the drive home and the evening the recording ran
+  through. Drag a mark on the profile to change it; each part says its time, its distance and its climb.
+- **Send an outing or a route to Rimaye's map**: written from the recording, read by Rimaye's owner first, then on the
+  map, in the lists and in the search for everyone, under your name and CC BY-SA 4.0. The line goes without its hours,
+  and starts and stops where you marked it.
+- **The same on Camptocamp or Skitour without typing it twice**: Camptocamp's form opens filled, with the trace of an
+  outing; Skitour's takes no filling, so each box has its text to copy. The cut GPX downloads for both.
+- **iPhone, "Cut the recording"**: the same four marks on an activity, with a word when it ran on after the day.
+  Nothing is lost, a cut can be widened again. "Make an outing or a route" opens it on the map page, ready to tell.
 - **Every route has a page of its own**: `/itineraire/c2c-45679/pointe-de-l-etendard-couloir-ne` opens the app on the
   route, with its grade, climb, months, latest outings and the routes beside it already written in the page, so a
   search engine can read it and someone who types its name can find it. The old links lead there.
@@ -16,11 +26,22 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 - **A page for an address that leads nowhere**, with the way back to the map.
 - **A browser that cannot draw the 3D map says so**, and what to do about it, in place of an empty page.
 - **Mentions légales**, one click away at the foot of Explorer.
-- **A nightly copy** of what people write (messages, proposed lines, the roadmap, access codes), kept 14 days, and a check
-  from outside every quarter of an hour that the site answers.
+- **A nightly copy** of what people write (messages, proposed lines, outings and routes sent, the roadmap, access codes), kept
+  14 days, and a check from outside every quarter of an hour that the site answers.
 
 ### Changed
 
+- **One light on the mountains**: slopes, shade and shadows come from one sun, with the blue of the sky in the shade,
+  brighter ribs and darker hollows. Snow keeps its relief at every hour instead of turning into one white or one grey.
+- **One photo from near to far**: France, Switzerland, Austria and the rest of the world are brought to the same
+  colours, and the line where the near photo met the far one is gone.
+- **A lighter map**: a first winter view asks for a fifth less, and turning the map takes half the graphics memory. On a
+  sharp screen the photo close to you is twice as fine.
+- **Calmer from afar**: crags are dots until you come close, the haze is even, the map's credits fold after a few
+  seconds.
+- **The Official map keeps to its country**: IGN's in France, swisstopo's in Switzerland, with smaller
+  lettering in the distance.
+- **Each map button shows its own map**, in a picture that comes with the page.
 - **The sitemap lists only the routes worth a visit**, at their new addresses, with the day of their latest outing.
   A route we know nothing of but its name still opens, and search engines are told to leave it out.
 - **The site holds under a crowd**: people on the same view share one answer, a slow search no longer holds the map
@@ -30,6 +51,9 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Snow sooner**: the satellite passes are asked for in a third of the weight, so a winter view spends about a second
+  less on the summer photo while it opens.
+- **No patch of day left on the mountains at night** when the hour changes.
 - **On a phone, a route's page**: the winter card no longer cuts its text, no piece of the avalanche pill sticks out over
   the profile, and the profile's altitudes are whole.
 - **No blue frame round a route's title** when its page opens.

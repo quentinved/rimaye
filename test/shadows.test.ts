@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rayHeights, sample, shadowRGBA } from '../web/src/shadows.ts';
+import { rayHeights, sample } from '../web/src/shadows.ts';
 
 const side = 30;
 // Flat ground with a wall 100 m high across columns 15 and 16: cells 10 m apart.
@@ -55,16 +55,4 @@ test('sampling_reads_between_cell_centres', () => {
   assert.equal(sample(g, 2, 1, 0.5), 5);
   assert.equal(sample(g, 2, 1, 1), 15);
   assert.equal(sample(g, 2, -3, 9), 20, 'clamped to the rim');
-});
-
-test('shadow_is_drawn_on_ground_the_sun_would_light_and_eased_on_faces_turned_away', () => {
-  const dem = wall();
-  const ray = rayHeights(dem, side, 10, 90, 45);
-  const pad = 1;
-  const size = side - 2;
-  const rgba = shadowRGBA(dem, ray, size, pad, 10, 90, 45);
-  const alpha = (i: number, j: number): number => rgba[((j - pad) * size + i - pad) * 4 + 3]!;
-  assert.ok(alpha(10, 12) > 200, 'flat ground in the shadow: dark');
-  assert.equal(alpha(20, 12), 0, 'in sun: clear');
-  assert.equal(alpha(16, 12), 0, 'the wall top itself: clear');
 });

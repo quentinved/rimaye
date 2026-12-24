@@ -6,22 +6,28 @@ import { slopeAt, aspectAt, ASPECTS, metersPerPixel, lngLatToTile } from './geo.
 import type { Aspect, Coord, LngLat, TerrainFilter } from './geo.ts';
 import type { PathJob } from './pathfind.ts';
 import type { Lattice, Relief } from './flow.ts';
+import type { Sheet } from './sites/national-maps.ts';
 
 const loadDem = createDemLoader(16);
 
 /** One raster tile for the worker to draw. */
 export type TileJob =
   | { kind: 'slope' | 'rock' | 'wall' | 'mesh' | 'contour'; z: number; x: number; y: number }
+  /** The aerial photo, 512 px a side, or twice as fine. */
+  | { kind: 'photo'; z: number; x: number; y: number; fine: 0 | 1 }
+  /** An official map, cut at its border. */
+  | { kind: 'sheet'; z: number; x: number; y: number; sheet: Sheet }
   /** `date`: the satellite pass, as YYYYMMDD, or YYYY for that year's late-winter mosaic; 0 for none, the snowline
-   *  alone. */
-  | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number }
+   *  alone. `wait`: 1 to draw only once the pass is here, 0 to draw from the snowline meanwhile. */
+  | { kind: 'winter'; z: number; x: number; y: number; snowline: number; date: number; wait: 0 | 1 }
   | { kind: 'filter'; z: number; x: number; y: number; filter: TerrainFilter }
   /** `reading`: its place in READINGS (readings.ts). */
   | { kind: 'read'; z: number; x: number; y: number; reading: number }
   /** The contour of one height (m) alone, as a vector tile: the freezing level on the relief. */
   | { kind: 'iso'; z: number; x: number; y: number; level: number }
-  /** The sun's azimuth (degrees from north) and altitude (degrees). */
-  | { kind: 'shadow'; z: number; x: number; y: number; azimuth: number; altitude: number }
+  /** The light on the ground (light.ts) under a sun at this azimuth (degrees from north) and altitude (degrees);
+   *  `cast`: 1 with the shadows ridges cast. */
+  | { kind: 'light'; z: number; x: number; y: number; azimuth: number; altitude: number; cast: number }
   /** The bulletins' day, as YYYYMMDD, and 1 for their afternoon ratings. */
   | { kind: 'danger'; z: number; x: number; y: number; date: number; pm: number };
 /** What the page asks the terrain worker: a tile, a line across open terrain, or the relief under the wind map. */
@@ -33,13 +39,14 @@ export interface WorkerCancel {
 }
 /** What the worker answers, under the id of the request. */
 export type WorkerReply =
-  | { id: number; png: ArrayBuffer }
   /** A vector tile (contours). */
   | { id: number; pbf: ArrayBuffer }
-  | { id: number; bitmap: ImageBitmap }
+  /** `partial`: drawn without what is still on its way; asked again, it comes whole. */
+  | { id: number; bitmap: ImageBitmap; partial?: boolean }
   | { id: number; path: LngLat[] | null }
   | { id: number; relief: Relief }
-  | { id: number; error: string };
+  /** `status`: 404 where the tile has nothing to draw. */
+  | { id: number; error: string; status?: number };
 
 /** Elevation (m), slope (degrees) and aspect of the terrain at a point; NaN where there is no data. */
 export interface TerrainPoint {
@@ -71,17 +78,40 @@ export async function reliefUnder(lattice: Lattice): Promise<Relief> {
 /** Which of `size` workers draws a job. The layers of one place go to the same one, which has its terrain and its photo
  *  already decoded; neighbouring places go to different ones. */
 export function workerFor(job: WorkerJob, size: number): number {
-  return 'z' in job ? ((job.x >> 1) + 2 * (job.y >> 1)) % size : 0;
+  if (!('z' in job)) return 0;
+  const up = job.kind === 'mesh' ? 2 : 1; // drawn from the zoom above: where that tile's own layers are
+  return ((job.x >> up) + 2 * (job.y >> up)) % size;
 }
 
 // Half the cores, the other half being MapLibre's and the page's; a phone has the memory for two.
 const poolSize = (): number =>
   Math.max(1, Math.min(window.innerWidth < 760 ? 2 : 4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
 
+// What MapLibre is told of a tile that comes in two times: shown now, asked again once `expires` is past.
+const AGAIN_MS = 150;
+const FINE_MS = 900; // the photo in detail waits until the whole view has its first one
+const FOR_GOOD = 'max-age=2000000';
+
+/** The answer to one of MapLibre's tile requests. */
+interface TileAnswer {
+  data: ArrayBuffer | ImageBitmap;
+  expires?: Date;
+  cacheControl?: string;
+}
+
+// The tiles whose first answer was a draft: the next is the whole one.
+const drafts = new Set<string>();
+
+let fineFrom = Infinity;
+/** The zoom from which the photo is loaded twice as fine once the view is drawn: that of the tiles nearest the eye, on
+ *  a screen dense enough to show it. */
+export const drawFinePhotos = (from: number): void => void (fineFrom = from);
+
 // Starts the workers and gives MapLibre the `slope://{z}/{x}/{y}`, `rock://{z}/{x}/{y}`, `wall://{z}/{x}/{y}`,
+// `photo://{z}/{x}/{y}` (each country's aerial photo, photo.ts), `sheet://{map}/{z}/{x}/{y}` (sheets.ts),
 // `mesh://{z}/{x}/{y}` (the terrain of the 3D mesh, smoothed), `contour://{z}/{x}/{y}` (vector contour lines),
 // `iso://{z}/{x}/{y}/{level}` (the contour of one height),
-// `shadow://{z}/{x}/{y}/{azimuth}/{altitude}` (the shadows ridges cast),
+// `light://{z}/{x}/{y}/{azimuth}/{altitude}/{cast}` (the light on the ground, light.ts),
 // `danger://{z}/{x}/{y}/{date}/{pm}` (the day's avalanche danger on each slope, slope-danger.ts),
 // `read://{z}/{x}/{y}/{reading}` (aspect, altitude, flat ground… readings.ts),
 // `winter://{z}/{x}/{y}/{snowline}/{date}` and `filter://{z}/{x}/{y}/{smin}/{smax}/{aspect mask}/{emin}/{emax}` tiles
@@ -96,7 +126,7 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   const answered = ({ data }: MessageEvent<WorkerReply>) => {
     const p = pending.get(data.id);
     pending.delete(data.id);
-    if ('error' in data && data.error) p?.reject(new Error(data.error));
+    if ('error' in data) p?.reject(Object.assign(new Error(data.error), { status: data.status }));
     else p?.resolve(data);
   };
   for (const worker of workers) worker.onmessage = answered;
@@ -126,12 +156,23 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
         { once: true },
       );
     });
-  const ask = async (job: TileJob, { signal }: AbortController): Promise<{ data: ArrayBuffer | ImageBitmap }> => {
+  const ask = async (job: TileJob, { signal }: AbortController): Promise<TileAnswer> => {
     const reply = await askWorker(job, signal);
-    if ('png' in reply) return { data: reply.png };
     if ('pbf' in reply) return { data: reply.pbf };
     if ('bitmap' in reply) return { data: reply.bitmap };
     throw new Error(`terrain worker: nothing drawn for a ${job.kind} tile`);
+  };
+  // A tile drawn at once with what is here, then again, whole. MapLibre keeps the first on screen meanwhile.
+  const draft = async (
+    url: string,
+    first: () => Promise<{ answer: TileAnswer; again: number | null }>,
+    whole: () => Promise<TileAnswer>,
+  ): Promise<TileAnswer> => {
+    if (drafts.has(url)) return { ...(await whole()), cacheControl: FOR_GOOD };
+    const { answer, again } = await first();
+    if (again === null) return { ...answer, cacheControl: FOR_GOOD };
+    drafts.add(url);
+    return { ...answer, expires: new Date(Date.now() + again) };
   };
   // A tile URL's numbers, one per call, in the order its scheme writes them. A URL with fewer than its
   // layer takes is not a tile: reading past its end throws, and MapLibre reports the tile as failed.
@@ -168,9 +209,26 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
     const next = numbers(url, 'iso');
     return ask({ kind: 'iso', z: next(), x: next(), y: next(), level: next() }, abort);
   });
-  maplibregl.addProtocol('shadow', ({ url }, abort) => {
-    const next = numbers(url, 'shadow');
-    return ask({ kind: 'shadow', z: next(), x: next(), y: next(), azimuth: next(), altitude: next() }, abort);
+  maplibregl.addProtocol('light', ({ url }, abort) => {
+    const next = numbers(url, 'light');
+    return ask(
+      { kind: 'light', z: next(), x: next(), y: next(), azimuth: next(), altitude: next(), cast: next() },
+      abort,
+    );
+  });
+  maplibregl.addProtocol('photo', ({ url }, abort) => {
+    const next = numbers(url, 'photo');
+    const at = { kind: 'photo', z: next(), x: next(), y: next() } as const;
+    return draft(
+      url,
+      async () => ({ answer: await ask({ ...at, fine: 0 }, abort), again: at.z >= fineFrom ? FINE_MS : null }),
+      () => ask({ ...at, fine: 1 }, abort),
+    );
+  });
+  maplibregl.addProtocol('sheet', ({ url }, abort) => {
+    const [sheet, ...at] = url.slice('sheet://'.length).split('/');
+    const next = numbers(`sheet://${at.join('/')}`, 'sheet');
+    return ask({ kind: 'sheet', sheet: sheet as Sheet, z: next(), x: next(), y: next() }, abort);
   });
   maplibregl.addProtocol('danger', ({ url }, abort) => {
     const next = numbers(url, 'danger');
@@ -178,7 +236,16 @@ export function registerTerrainProtocols(maplibregl: typeof MapLibre): void {
   });
   maplibregl.addProtocol('winter', ({ url }, abort) => {
     const next = numbers(url, 'winter');
-    return ask({ kind: 'winter', z: next(), x: next(), y: next(), snowline: next(), date: next() }, abort);
+    const job = { kind: 'winter', z: next(), x: next(), y: next(), snowline: next(), date: next() } as const;
+    return draft(
+      url,
+      async () => {
+        const reply = await askWorker({ ...job, wait: 0 }, abort.signal);
+        if (!('bitmap' in reply)) throw new Error('terrain worker: no snow');
+        return { answer: { data: reply.bitmap }, again: reply.partial ? AGAIN_MS : null };
+      },
+      () => ask({ ...job, wait: 1 }, abort),
+    );
   });
   maplibregl.addProtocol('read', ({ url }, abort) => {
     const next = numbers(url, 'read');

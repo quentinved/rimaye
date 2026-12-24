@@ -71,6 +71,16 @@
         }
       }
     },
+    "%@ m" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m"
+          }
+        }
+      }
+    },
     "%@ m to climb" : {
       "localizations" : {
         "fr" : {
@@ -81,12 +91,32 @@
         }
       }
     },
+    "%@ of driving or waiting can be cut." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de route ou d’attente peuvent être coupées."
+          }
+        }
+      }
+    },
     "%@ · %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · %@"
+          }
+        }
+      }
+    },
+    ", " : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", "
           }
         }
       }
@@ -231,6 +261,16 @@
         }
       }
     },
+    "At the top" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au sommet"
+          }
+        }
+      }
+    },
     "Average speed" : {
       "localizations" : {
         "fr" : {
@@ -321,6 +361,16 @@
         }
       }
     },
+    "Climb" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montée"
+          }
+        }
+      }
+    },
     "Climb rate" : {
       "localizations" : {
         "fr" : {
@@ -347,6 +397,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réinitialiser la boussole"
+          }
+        }
+      }
+    },
+    "Cut the recording" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couper l’enregistrement"
           }
         }
       }
@@ -451,6 +511,16 @@
         }
       }
     },
+    "Earlier" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tôt"
+          }
+        }
+      }
+    },
     "Elevation" : {
       "localizations" : {
         "fr" : {
@@ -511,6 +581,16 @@
         }
       }
     },
+    "Find them for me" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repérer tout seul"
+          }
+        }
+      }
+    },
     "Finish" : {
       "localizations" : {
         "fr" : {
@@ -547,6 +627,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivre ce tracé pendant l'enregistrement"
+          }
+        }
+      }
+    },
+    "Forgot to stop it?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublié de l’arrêter ?"
           }
         }
       }
@@ -661,12 +751,32 @@
         }
       }
     },
+    "Keep it all" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout garder"
+          }
+        }
+      }
+    },
     "Kept on this phone" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gardé sur ce téléphone"
+          }
+        }
+      }
+    },
+    "Later" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tard"
           }
         }
       }
@@ -707,6 +817,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Point bas"
+          }
+        }
+      }
+    },
+    "Make an outing or a route" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En faire une sortie ou un topo"
           }
         }
       }
@@ -937,6 +1057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir sur Camptocamp"
+          }
+        }
+      }
+    },
+    "Open the Map tab with a network connection, then try again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre l’onglet Carte avec du réseau, puis réessaie."
           }
         }
       }
@@ -1341,6 +1471,16 @@
         }
       }
     },
+    "Start of the descent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Début de la descente"
+          }
+        }
+      }
+    },
     "Start of the line" : {
       "localizations" : {
         "fr" : {
@@ -1451,6 +1591,16 @@
         }
       }
     },
+    "The map needs an update" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La carte doit être mise à jour"
+          }
+        }
+      }
+    },
     "The map of this area is kept, but not its itineraries: our server could not be reached. Keep the area again later." : {
       "localizations" : {
         "fr" : {
@@ -1537,6 +1687,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cet itinéraire n'a pas de tracé à suivre."
+          }
+        }
+      }
+    },
+    "This recording is too short to cut." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet enregistrement est trop court pour être coupé."
           }
         }
       }
@@ -1647,6 +1807,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le faire dans l’autre sens"
+          }
+        }
+      }
+    },
+    "Way down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descente"
           }
         }
       }

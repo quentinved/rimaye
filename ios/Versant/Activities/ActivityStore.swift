@@ -33,13 +33,21 @@ final class ActivityStore {
         activities.sort { $0.start > $1.start }
     }
 
-    /// Renames or changes the sport: the summary only, the points do not move.
+    /// Renames, changes the sport or cuts: the summary only, the points do not move.
     func update(_ activity: Activity) throws {
         try write(activity)
         if let i = activities.firstIndex(where: { $0.id == activity.id }) { activities[i] = activity }
+        activities.sort { $0.start > $1.start }
     }
 
+    /// The trace as it was cut, or all of it.
     func segments(of activity: Activity) throws -> Segments {
+        let all = try recording(of: activity)
+        return activity.marks.map { cut(all, to: $0.start...$0.end) } ?? all
+    }
+
+    /// Every point recorded, what a cut left out included.
+    func recording(of activity: Activity) throws -> Segments {
         try JSONDecoder().decode(Segments.self, from: Data(contentsOf: trackURL(activity.id)))
     }
 

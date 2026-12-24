@@ -146,6 +146,7 @@ fn site_name(source: &str) -> &str {
         "geotrek" => "les parcs",
         "schweizmobil" => "SuisseMobile",
         "osm" => "OpenStreetMap",
+        "rimaye" => "Rimaye",
         other => other,
     }
 }

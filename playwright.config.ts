@@ -5,7 +5,7 @@ import { E2E_PORT } from './e2e/place.ts';
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/setup.ts',
-  // One server and one database for every test, which only read it.
+  // One server and one database for every test: they only read the catalogue.
   workers: 1,
   // A CI runner draws the 3D map without a GPU, on the two cores the server also needs: a page there takes
   // twenty seconds to load where the Mac takes three, and a page's lists can take as long again after it.

@@ -7,7 +7,7 @@
 import {
   aspectLabel,
   toGPX,
-  parseGPX,
+  parseTrace,
   formatDuration,
   formatSlope,
   haversine,
@@ -18,7 +18,7 @@ import {
   disciplineOf,
   driveLinks,
 } from './geo.ts';
-import type { Coord, Crux, Discipline, LngLat, ProfileSample } from './geo.ts';
+import type { Coord, Crux, Discipline, LngLat, ProfileSample, TracePoint } from './geo.ts';
 import {
   addStop,
   bend,
@@ -115,6 +115,8 @@ export interface PlannerOptions {
   onEnds: (from: PlanPoint | null, to: PlanPoint | null) => void;
   /** A saved line is put in the project of the Saved tab. */
   toProject: (line: ProjectLine) => void;
+  /** An imported file was recorded, not drawn: it can be an outing (outings.ts). */
+  toOuting: (name: string, segments: TracePoint[][]) => void;
 }
 
 /** A point of a plan by where it is and what it is called, when it has a name. */
@@ -176,7 +178,7 @@ const isDiscipline = (id: string | undefined): id is Discipline => id != null &&
 export function createPlanner(
   map: MapLibreMap,
   profile: Profile,
-  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds, toProject }: PlannerOptions,
+  { defaultDiscipline, onOpenSaved, onEdit, onSport, onEnds, toProject, toOuting }: PlannerOptions,
 ): Planner {
   let route: Route = { waypoints: [], names: [], segments: [] };
   let active = false;
@@ -1166,8 +1168,14 @@ export function createPlanner(
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const gpx = parseGPX(await file.text());
-    load(tidyTrack([gpx.coords]), gpx.name);
+    const { name: title, segments } = parseTrace(await file.text());
+    load(tidyTrack([segments.flat().map(([lon, lat]): LngLat => [lon, lat])]), title);
+    // The app has its own way there, and a line proposed for a route is only its line.
+    if (!followInApp && $('#plan-propose').hidden && segments.flat().some((p) => p[3] !== null))
+      toast('Cette trace a été enregistrée en marchant.', {
+        label: 'En faire une sortie',
+        run: () => toOuting(title, segments),
+      });
   });
 
   // ---- Saved itineraries (this device) ----

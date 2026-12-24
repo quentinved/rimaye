@@ -7,7 +7,7 @@
 // under it.
 import type { Map as MapLibreMap, RasterSourceSpecification, RasterTileSource } from 'maplibre-gl';
 import { $, closest, escapeHtml, fmtM, readStored, toast, writeStored, ICON } from './ui.ts';
-import { passImage, passDays } from './sites/esri-sentinel.ts';
+import { BRIGHT, passImage, passDays } from './sites/esri-sentinel.ts';
 import {
   EARTH_CIRCUMFERENCE,
   lateWinter,
@@ -109,11 +109,11 @@ export function snowline(ground: readonly { e: number; snow: number }[]): number
   return line;
 }
 
-/** What a pass's picture (RGBA: red, green, infrared) shows of the ground under it, given the
+/** What a pass's picture (RGBA: green, infrared, infrared, 0 to BRIGHT) shows of the ground under it, given the
  *  elevation of each pixel (m, NaN where unknown). The snowline is read from the snow as it is painted, so cloud
  *  filled in below it looks like the clear ground around it. */
 export function readPass(px: ArrayLike<number>, elevations: ArrayLike<number>): Omit<Pass, 'date'> {
-  const painted = seenSnow(px);
+  const painted = seenSnow(px, BRIGHT);
   const ground: { e: number; snow: number }[] = [];
   let reached = 0;
   let seen = 0;

@@ -3,7 +3,17 @@
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { $, $$, ICON, closest } from './ui.ts';
 import { SLOPE_CLASSES, formatSlopeRange } from './geo.ts';
-import { LIFT_LAYERS, OFFICIAL_MAPS, OVERLAYS, paintTopo, setVisible, SHADE, SKY, TOPO_LAYERS } from './map.ts';
+import {
+  LIFT_LAYERS,
+  lightGround,
+  OFFICIAL_MAPS,
+  OVERLAYS,
+  paintTopo,
+  PHOTO_LAYERS,
+  setVisible,
+  SKY,
+  TOPO_LAYERS,
+} from './map.ts';
 import { filming } from './story.ts';
 import { createSun } from './sun.ts';
 import type { Sun } from './sun.ts';
@@ -235,8 +245,7 @@ export function createDock(
     if (climbing() === climbView || !map.getLayer('catalog-points')) return;
     climbView = climbing();
     photos?.setTopo(climbView);
-    for (const id of ['catalog-points', 'catalog-crags', 'catalog-crag-icons'])
-      map.setLayerZoomRange(id, climbView ? 10 : 12, 24);
+    for (const id of ['catalog-points', 'catalog-crags']) map.setLayerZoomRange(id, climbView ? 10 : 12, 24);
   }
 
   let shown: Base = 'satellite';
@@ -256,7 +265,7 @@ export function createDock(
       prefs.base = base;
       save();
     }
-    setVisible(map, ['satellite-base', 'satellite', 'swissimage', 'basemap-at', 'ign-ortho'], !onPaper(base));
+    setVisible(map, PHOTO_LAYERS, !onPaper(base));
     // Our topo is the paper of both: the national maps of the Official base lie over it where they draw.
     setVisible(map, TOPO_LAYERS, onPaper(base));
     paintTopo(map, prefs.season, onPaper(base));
@@ -264,19 +273,22 @@ export function createDock(
     setVisible(map, ['swiss-map'], base === 'official' && prefs.season === 'summer');
     setVisible(map, ['swiss-map-winter'], base === 'official' && prefs.season === 'winter');
     applyOfficial();
-    const shade = SHADE[base === 'winter' ? 'winter' : 'photo'];
-    for (const name of Object.keys(shade) as (keyof typeof shade)[])
-      map.setPaintProperty('hillshade', name, shade[name]);
     applyShade();
     winter?.setEnabled(base === 'winter');
     $$('[data-base]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === base)));
   }
   $$('[data-base]').forEach((b) => b.addEventListener('click', () => setBase(b.dataset.base as Base)));
 
-  // Relief shading on every photo base: flat aerial photos hide gullies and ribs, shading brings them out.
-  // The sun dial brings its own light.
+  // Light on every photo base: flat aerial photos hide gullies and ribs, it brings them out. The sun dial brings its
+  // own, on paper too, where it stands in for the printed relief.
   function applyShade(): void {
-    setVisible(map, ['hillshade'], !onPaper(prefs.base) && !sun?.on);
+    const paper = onPaper(prefs.base);
+    if (!sun?.on) lightGround(map, null);
+    setVisible(map, ['light'], !paper || !!sun?.on);
+    setVisible(map, ['topo-relief'], paper && !sun?.on);
+    // Paper is white where the sun falls and grey in the shade: a photo's light left a blue veil on it.
+    map.setPaintProperty('light', 'raster-contrast', paper ? 0.35 : prefs.base === 'satellite' ? 0.2 : 0);
+    map.setPaintProperty('light', 'raster-saturation', paper ? -0.5 : 0);
     setVisible(map, ['wall'], !onPaper(prefs.base));
     // Off unless asked for: drawn shading on top of the photo reads as fake rock.
     setVisible(map, ['rock'], input('#rock').checked && !onPaper(prefs.base));

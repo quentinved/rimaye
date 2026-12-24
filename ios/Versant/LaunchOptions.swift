@@ -17,6 +17,8 @@ import Foundation
 /// down by 250, starting ten seconds after launch) and `-tools open,sun` (tap the map page's Tools button, then
 /// its Sun tool, the same way). For the offline mode: `-keepArea` (keep the area around the position at launch: terrain, photos, names, itineraries),
 /// `-offline` (behave as a phone with no network), `-style relief` (the Record map's style) and `-offlineSheet`.
+/// `-cut` (with `-demo -activity 0`: the first recording was left running on the way home, and its Cut screen opens)
+/// and `-publish` (the same recording handed to the map page's editor).
 struct LaunchOptions {
     /// The Versant API (itinerary search and lines), and the page of the web map: one server while developing,
     /// two hosts once published.
@@ -45,6 +47,8 @@ struct LaunchOptions {
     var keepArea = false
     var offlineSheet = false
     var tools: [String] = []
+    var cut = false
+    var publish = false
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
         func value(_ flag: String) -> String? {
@@ -74,6 +78,8 @@ struct LaunchOptions {
         style = value("-style")
         keepArea = arguments.contains("-keepArea")
         offlineSheet = arguments.contains("-offlineSheet")
+        cut = arguments.contains("-cut")
+        publish = arguments.contains("-publish")
         let page = fallback
         #else
         // The server gives the page and its API together, so a web deploy reaches the app without a new build.

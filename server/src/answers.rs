@@ -30,6 +30,11 @@ impl<T: Clone> Answers<T> {
         answer.get_or_try_init(ask).await.cloned()
     }
 
+    /// Drops every answer: what they were made from has changed.
+    pub fn forget(&self) {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
     fn place(&self, question: &str) -> Arc<OnceCell<T>> {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, answer)) = kept.get(question).filter(|(asked, _)| asked.elapsed() < self.good_for) {

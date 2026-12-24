@@ -65,13 +65,15 @@ struct Versant {
     access: Option<String>,
     /// The code the owner made last.
     code: String,
+    /// The contribution sent last.
+    sent: i64,
 }
 
 impl Versant {
     /// Every scenario starts on empty tables, with a Camptocamp that answers.
     async fn new() -> Self {
         let h = harness();
-        sqlx::query("TRUNCATE docs, places, model_answers, model_calls, access_codes")
+        sqlx::query("TRUNCATE docs, places, model_answers, model_calls, access_codes, contributions")
             .execute(&h.pool)
             .await
             .expect("empty the tables");
@@ -361,6 +363,86 @@ async fn line_of(_: &mut Versant, title: String, lon0: f64, lat0: f64, lon1: f64
         .execute(&harness().pool)
         .await
         .expect("store the line");
+}
+
+#[when(expr = "Lise sends the outing {string} with the email {string}")]
+async fn sends_outing(w: &mut Versant, title: String, email: String) {
+    let line =
+        json!({ "type": "LineString", "coordinates": [[6.51, 45.88], [6.52, 45.89], [6.5203, 45.8904]] });
+    let sent = json!({
+        "kind": "outing", "title": title, "activity": "skitouring", "day": "2026-12-20", "text": "Belle neige.",
+        "condition": "good", "grade": "2.3", "line": line, "top": [6.5203, 45.8904], "elevation_max": 2537,
+        "height_diff_up": 1200, "author": "Lise", "email": email, "agreed": true,
+    });
+    w.post("/api/contributions", &sent).await;
+    assert_eq!(w.status, 200, "{}", w.text);
+    w.sent = w.answer["id"].as_i64().expect("the contribution's id");
+}
+
+#[then("it waits for the owner")]
+async fn waits_for_owner(w: &mut Versant) {
+    w.get(&format!("/api/contributions/{}", w.sent)).await;
+    assert_eq!(w.answer, json!({ "state": "new" }));
+    w.get_as("/api/board/contributions", Some(OWNER)).await;
+    assert_eq!(w.answer[0]["id"], w.sent, "{}", w.text);
+}
+
+async fn judge(w: &mut Versant, accept: bool, token: Option<&str>) {
+    let h = harness();
+    let url = format!("{}/api/board/contributions/{}", h.base, w.sent);
+    w.send(h.http.patch(url).json(&json!({ "accept": accept })), token).await;
+}
+
+#[when("a stranger tries to publish it")]
+async fn stranger_publishes(w: &mut Versant) {
+    judge(w, true, None).await;
+}
+
+#[when("the owner publishes it")]
+async fn owner_publishes(w: &mut Versant) {
+    judge(w, true, Some(OWNER)).await;
+    assert_eq!(w.status, 200, "{}", w.text);
+}
+
+#[when("the owner takes it down")]
+async fn owner_takes_down(w: &mut Versant) {
+    judge(w, false, Some(OWNER)).await;
+    assert_eq!(w.status, 200, "{}", w.text);
+}
+
+#[then(expr = "the search for {string} finds nothing")]
+async fn finds_nothing(w: &mut Versant, q: String) {
+    w.get(&format!("/api/search?q={}", q.replace(' ', "%20"))).await;
+    assert_eq!(w.answer, json!([]), "{}", w.text);
+}
+
+#[then(expr = "the search for {string} finds {string} by {string}")]
+async fn finds_by(w: &mut Versant, q: String, title: String, author: String) {
+    w.get(&format!("/api/search?q={}", q.replace(' ', "%20"))).await;
+    let found = (w.answer[0]["title"].as_str(), w.answer[0]["author"].as_str());
+    assert_eq!(found, (Some(&*title), Some(&*author)), "{}", w.text);
+}
+
+#[then(expr = "its page draws its line and never says {string}")]
+async fn page_of_sent(w: &mut Versant, email: String) {
+    w.get(&format!("/api/doc/rimaye/outing/{}", w.sent)).await;
+    assert_eq!((w.status, w.answer["has_line"].as_bool()), (200, Some(true)), "{}", w.text);
+    assert!(!w.text.contains(&email), "{}", w.text);
+}
+
+#[then(expr = "the map draws it around {float}, {float}")]
+async fn map_draws(w: &mut Versant, lon: f64, lat: f64) {
+    let bbox = format!("{},{},{},{}", lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05);
+    w.get(&format!("/api/map?bbox={bbox}&z=13&kind=outing&src=rimaye")).await;
+    let drawn = &w.answer["features"][0];
+    assert_eq!(drawn["geometry"]["type"], "LineString", "{}", w.text);
+    assert_eq!(drawn["id"], 12_000_000_000 + w.sent);
+}
+
+#[then("its page is gone")]
+async fn page_gone(w: &mut Versant) {
+    w.get(&format!("/api/doc/rimaye/outing/{}", w.sent)).await;
+    assert_eq!(w.status, 404, "{}", w.text);
 }
 
 #[when(expr = "a watch at {float}, {float} asks for the lines around it")]
