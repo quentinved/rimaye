@@ -3,6 +3,7 @@
 // and answers them from what this browser keeps when there is no network. The page itself and the files it loads,
 // the tiles an area kept, the area's itineraries and the itinerary pages opened. Registered only once someone keeps
 // an area, and never inside the iPhone app, which keeps its own (ios/Versant/Offline/PageServer.swift).
+import { routeOfPath } from './address.ts';
 import { AREAS, PAGES, TILES, bboxIn, keepable, keyOf, NAMES_TILEJSON, offlineAnswer } from './offline.ts';
 import type { AreaPack, KeptPack } from './offline.ts';
 
@@ -126,12 +127,15 @@ async function tile(req: Request): Promise<Response> {
   return fetch(req).catch(() => new Response(null, { status: 404 }));
 }
 
-/** The page: fresh when there is network, the copy of this build without. */
+/** The page: fresh when there is network, the copy of this build without. A route's own page has no copy: the app
+ * opens on that route instead. */
 async function page(req: Request): Promise<Response> {
   try {
     return await network(req, 6000);
   } catch {
-    return (await caches.match(req, { ignoreSearch: true })) ?? Response.error();
+    const kept = await caches.match(req, { ignoreSearch: true });
+    const route = routeOfPath(new URL(req.url).pathname);
+    return kept ?? (route ? Response.redirect(`/?doc=${encodeURIComponent(route)}`) : Response.error());
   }
 }
 

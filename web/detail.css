@@ -228,3 +228,14 @@
 .done-btn svg { width: 16px; height: 16px; }
 .done-btn[aria-pressed="true"] { background: rgba(74, 222, 128, 0.14); color: var(--good); }
 .done-day { flex: none; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ink-2); color-scheme: dark; }
+
+/* What the server writes in a route's own page (server/src/page.rs), read until the app draws the full one over it,
+   and under both, the ways on. */
+.served h2, .served-more h2 { font: 600 17px/1.25 var(--display); margin: 18px 0 6px; }
+.served section p, .served section li { font-size: 15px; line-height: 1.55; margin: 0 0 6px; }
+.served section ul { margin: 0; padding-left: 18px; }
+.served section small { color: var(--ink-3); }
+.served-more { margin: 8px 2px 24px; }
+.served-more a { color: var(--accent); text-decoration: none; }
+.served-more .card { color: var(--ink); }
+.served-more p { margin: 14px 0 0; font-size: 13px; color: var(--ink-3); }

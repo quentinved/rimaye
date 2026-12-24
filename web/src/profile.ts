@@ -50,7 +50,7 @@ export interface Profile {
   readonly samples: ProfileSample[];
 }
 
-const PAD = { l: 46, r: 12, t: 10, b: 20 };
+const PAD = { l: 56, r: 12, t: 10, b: 20 };
 
 /** Samples along the parts (continuous pieces of a line), with elevation and terrain slope, and the stats. */
 export async function analyse(parts: readonly (readonly Coord[])[], activity: Discipline): Promise<Analysis | null> {

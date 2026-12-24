@@ -1,0 +1,9 @@
+[Unit]
+Description=Versant - daily copy of what people wrote
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

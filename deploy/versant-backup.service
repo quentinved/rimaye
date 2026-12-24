@@ -1,0 +1,23 @@
+[Unit]
+Description=Versant - keep a copy of what people wrote (feedback, proposed lines, outings and routes sent, the roadmap, access codes)
+After=postgresql-17.service
+
+[Service]
+Type=oneshot
+User=versant
+Group=versant
+EnvironmentFile=/opt/versant/.env
+Environment=PATH=/usr/pgsql-17/bin:/usr/bin:/bin
+StateDirectory=versant-backup
+StateDirectoryMode=0700
+UMask=0077
+# The routes are not in it: a sync brings them back. Fourteen days are kept, as the legal notice says.
+# shortcut: on the same disk as the database; copy /var/lib/versant-backup elsewhere to outlive the machine.
+ExecStart=/bin/sh -euc 'f=/var/lib/versant-backup/versant-$$(date +%%F-%%H%%M).dump; \
+  pg_dump -Fc -t feedback -t proposed_lines -t contributions -t cards -t access_codes -f "$$f.part" "$$DATABASE_URL"; \
+  mv "$$f.part" "$$f"; \
+  find /var/lib/versant-backup -name "versant-*" -mtime +14 -delete'
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

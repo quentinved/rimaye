@@ -18,6 +18,7 @@
 //!   versant sync avalanches       the avalanches the warning services recorded: the SLF's accidents, Tyrol and Carinthia
 //!   versant sync openskimap       the world's ski resorts: runs, lifts, heights, from OpenSkiMap's export
 //!   versant sync cron             what the hourly timer runs: changes, lines for a while, crags, seasons, hike & fly, Skitour
+mod answers;
 mod anthropic;
 mod api;
 mod assistant;
@@ -48,6 +49,7 @@ mod store;
 mod tirol;
 mod trips;
 mod trust;
+mod visitors;
 mod vogis;
 mod webcams;
 mod windy;
@@ -245,25 +247,32 @@ async fn main() -> Result<()> {
     let mut conn = PgConnection::connect_with(&db).await?;
     sqlx::migrate!("./migrations").run(&mut conn).await?;
     conn.close().await?;
-    // A visitor's query stops at 10 s, past the page's own patience; a sync job's run as long as they need.
-    let db = match cli.cmd {
-        Cmd::Serve { .. } => db.options([("statement_timeout", "10s")]),
-        Cmd::Sync { .. } => db,
-    };
-    let pool = PgPoolOptions::new().max_connections(8).connect_with(db).await?;
-
     let c2c = c2c::Client::new(&cli.c2c_api)?;
     match cli.cmd {
         Cmd::Serve { addr, web, owner_token, anthropic_key, anthropic_api, windy_key } => {
+            // A visitor's query stops at 10 s, past the page's own patience. A search by words, which a common one
+            // makes slow, has its own connections.
+            let db = db.options([("statement_timeout", "10s")]);
+            let visitors = |connections: u32| {
+                PgPoolOptions::new()
+                    .max_connections(connections)
+                    .acquire_timeout(Duration::from_secs(15))
+                    .connect_with(db.clone())
+            };
+            let (pool, words) = tokio::try_join!(visitors(8), visitors(3))?;
             let key = anthropic_key.filter(|k| !k.is_empty());
             let model = key.map(|k| anthropic::Client::new(&anthropic_api, k)).transpose()?;
             let windy = windy_key.filter(|k| !k.is_empty());
             if windy.is_none() {
                 info!("WINDY_WEBCAMS_KEY is not set: Windy's webcams are left out");
             }
-            api::serve(pool, addr, &web, owner_token, c2c, model, windy).await
+            api::serve((pool, words), addr, &web, owner_token, c2c, model, windy).await
         }
-        Cmd::Sync { job } => sync(&pool, &c2c, job, cli.skitour_key.filter(|k| !k.is_empty())).await,
+        // A sync job's query runs as long as it needs.
+        Cmd::Sync { job } => {
+            let pool = PgPoolOptions::new().max_connections(8).connect_with(db).await?;
+            sync(&pool, &c2c, job, cli.skitour_key.filter(|k| !k.is_empty())).await
+        }
     }
 }
 

@@ -1325,6 +1325,8 @@ export function createCatalog(
     const did = doc.kind === 'route' && doc.title ? doneButton(doc) : '';
     const way = paintPitches(renderText(live?.description), act);
     gallery = live?.images ?? [];
+    delete $('#detail').dataset.served;
+    $('#detail').classList.remove('served');
     $('#detail').innerHTML = `
       <div class="page-main">
         ${heroPhotos(gallery)}
@@ -1401,7 +1403,12 @@ export function createCatalog(
     // What `selected` holds for as long as this call is the latest: a slow answer must not draw over a newer page.
     let mine: OpenDoc = { ...d, live: null };
     selected = mine;
-    renderDetail({ license: '', url: '#', areas: [], ...d }, true);
+    // A route's own page comes with what the server knows of it already written in (server/src/page.rs): it stays
+    // until the full page is there, and for good where the API does not answer.
+    const served = $('#detail').dataset.served === ref(d);
+    if (!served) renderDetail({ license: '', url: '#', areas: [], ...d }, true);
+    const more = document.querySelector<HTMLElement>('.served-more');
+    if (more) more.hidden = more.dataset.served !== ref(d);
     try {
       const doc = await api<DocDetail>(`/api/doc/${ref(d)}`);
       if (selected !== mine) return;
@@ -1414,6 +1421,7 @@ export function createCatalog(
       if (!doc.line) toast(noLineText(doc));
     } catch (err) {
       if (selected !== mine) return;
+      if (served) return;
       $('#detail').innerHTML =
         `<p class="empty">Impossible d’ouvrir cet itinéraire (${escapeHtml(err instanceof Error ? err.message : String(err))}).</p>`;
     }
@@ -1568,6 +1576,11 @@ export function createCatalog(
   document.addEventListener('click', (e) => {
     const el = closest(e, '[data-doc]');
     if (el) {
+      // A link to a route's own page opens it here; with a key held, in a tab of its own.
+      if (el instanceof HTMLAnchorElement) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+      }
       peek(null);
       const [source, kind, id] = (el.dataset.doc ?? '').split('/');
       if (source && kind) open({ source, kind, id: Number(id), title: el.querySelector('b')?.textContent ?? '' });
