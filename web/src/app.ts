@@ -31,6 +31,7 @@ import { card, createCatalog } from './catalog.ts';
 import { createSaved } from './saved.ts';
 import { createMe } from './me.ts';
 import { createOfflineAreas } from './offline-areas.ts';
+import { createOutings } from './outings.ts';
 import { createProject } from './project.ts';
 import { api, giveAccess, hasAccess } from './sites/versant.ts';
 import { createFly } from './fly.ts';
@@ -235,6 +236,7 @@ const planner = createPlanner(map, profile, {
   onEdit: () => ways.edit(),
   onSport: () => ways.refresh(),
   onEnds: (from, to) => ways.drawn(from, to),
+  toOuting: (name, segments) => void outings.edit(name, segments),
 });
 const proposal = createProposal(() => planner.line());
 const ways = createWays(map, {
@@ -263,14 +265,14 @@ const snow = createSnow(map, { onToggle: () => dock.sync() });
 const huts = createHuts(map, {
   open: (p, options) => void places.open(p, options),
   close: () => view === 'place' && $('#place-back').click(),
-  busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
+  busy: () => ['plan', 'fly', 'ideas', 'outing'].includes(view),
   onToggle: () => dock.sync(),
 });
 // Before places and the catalog too: a past avalanche's dot on a summit or a line opens the dot.
 const past = createPastAvalanches(map);
 const resorts = createResorts(map, {
   open: (p) => void places.open(p),
-  busy: () => view === 'plan' || view === 'fly' || view === 'ideas',
+  busy: () => ['plan', 'fly', 'ideas', 'outing'].includes(view),
 });
 const places = createPlaces(map, {
   navigate: (v) => navigate(v),
@@ -348,13 +350,17 @@ const project = createProject(map, {
   open: (doc) => void catalog.open(doc),
   onShown: () => dock.drawLines(),
 });
+const outings = createOutings(map, {
+  navigate: (v) => navigate(v),
+  open: (doc) => void catalog.open(doc),
+});
 const dock = createDock(map, {
   prefs,
   save: savePrefs,
   chip,
   planning: () => view === 'plan',
   // Saved, while the project is on the map: its lines are the ones to read, the catalogue's step out.
-  noLines: () => view === 'ideas' || view === 'fly' || (view === 'saved' && project.shown),
+  noLines: () => view === 'ideas' || view === 'fly' || view === 'outing' || (view === 'saved' && project.shown),
   // On a phone the sheet folds: the tool's card and what it draws take the map's room.
   toolOn: () => panel.sheet('peek'),
   draw: () => {
@@ -401,7 +407,7 @@ function navigate(
   if (next === 'explore' || next === 'fly') flying = next === 'fly';
   document.body.dataset.view = next;
   $$('.view').forEach((s) => (s.hidden = s.dataset.view !== next));
-  const tab = ['ideas', 'plan', 'saved'].includes(next) ? next : 'explore';
+  const tab = next === 'outing' ? 'saved' : ['ideas', 'plan', 'saved'].includes(next) ? next : 'explore';
   $$('.tabbar [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   searchBox.setAttribute('aria-expanded', String(next === 'search'));
   if (next !== 'search') searchBox.removeAttribute('aria-activedescendant');
@@ -417,14 +423,16 @@ function navigate(
     saved.render();
     offline.render();
     planner.renderSaved();
+    outings.render();
   }
   if (next !== 'plan' && next !== 'detail') profile.hide();
   $('.views').scrollTop = 0;
   // A page opens half way up a phone's sheet, the map above framing what it is about.
-  if (reading() || next === 'hikefly') panel.sheet('half');
+  if (reading() || next === 'hikefly' || next === 'outing') panel.sheet('half');
   else panel.expand();
   // Last: the project frames its lines clear of the phone's sheet, at the height the sheet was just given.
   project.setActive(next === 'saved');
+  outings.setActive(next === 'outing');
 }
 
 $$('[data-tab]').forEach((b) =>
@@ -446,6 +454,7 @@ $('#place-back').addEventListener('click', () =>
   navigate(searchBox.value.trim() ? 'search' : placeFrom === 'plan' ? 'plan' : home()),
 );
 $('#hikefly-back').addEventListener('click', () => navigate(home()));
+$('#outing-back').addEventListener('click', () => navigate('saved'));
 // Préparer's own line: the editor, empty, waiting for a first tap on the map.
 $('[data-draw]').addEventListener('click', () => ways.edit());
 
@@ -502,6 +511,7 @@ document.addEventListener('keydown', (e) => {
     if (panel.full) return panel.setFull(false);
     if (view === 'detail') $('#detail-back').click();
     else if (view === 'place') $('#place-back').click();
+    else if (view === 'outing') navigate('saved');
     else if (view === 'fly') fly.back();
     else if (view === 'plan' && (planner.cancel() || ways.back()))
       return; // a search in flight: Escape stops that first; then a way's sheet goes back to the list

@@ -6,11 +6,14 @@ import changelog from '../../CHANGELOG.md';
 import {
   $,
   $$,
+  CONDITIONS,
   ICON,
+  activityLabel,
   closeOnBackdrop,
   closest,
   escapeHtml,
   fmtDate,
+  fmtM,
   readStored,
   renderMarkdown,
   setUrlParams,
@@ -18,10 +21,11 @@ import {
   writeStored,
 } from './ui.ts';
 import { LANES, placeAt, releases } from './roadmap.ts';
-import type { Card, InboxItem, Lane, ProposedLineItem } from './roadmap.ts';
+import type { Card, ContributedItem, InboxItem, Lane, ProposedLineItem } from './roadmap.ts';
 import { disciplineOf, lineParts } from './geo.ts';
 import { linkText } from './route.ts';
 import { api, owner } from './sites/versant.ts';
+import type { DocGeometry } from './types.ts';
 
 const RELEASES = releases(changelog);
 /** This build's version: the newest entry of CHANGELOG.md. */
@@ -49,6 +53,7 @@ let tab: Tab = 'roadmap';
 let cards: Card[] = [];
 let inbox: InboxItem[] = [];
 let lines: ProposedLineItem[] = [];
+let sent: ContributedItem[] = [];
 let problem = '';
 let server = '…';
 let signedIn = false;
@@ -137,14 +142,52 @@ function inboxLane(): string {
       <p class="lane-hint">Toi seul vois ceci. Fais une fiche d’un message, ajoute-le à une fiche, ou mets-le de côté.</p>
       ${inbox.map(message).join('') || '<p class="lane-hint">Aucun nouveau message.</p>'}
       ${lines.length ? `<h3>Lignes proposées <small>${lines.length}</small></h3>${lines.map(proposed).join('')}` : ''}
+      ${sent.length ? `<h3>Sorties et topos <small>${sent.filter((c) => c.state === 'new').length}</small></h3>${sent.map(contributed).join('')}` : ''}
     </section>`;
+}
+
+/** Someone's line in Plan, on the map with its profile, as a shared one opens. */
+function planLink(line: DocGeometry, activity: string | null, title: string | null): string {
+  const text = linkText(lineParts(line));
+  if (!text) return '';
+  const href = `?plan=${disciplineOf(activity) ?? 'hike'}.${text}&name=${encodeURIComponent(title ?? '')}`;
+  return `<a class="link" href="${href}" target="_blank" rel="noopener">Voir la ligne</a>`;
+}
+
+// What someone sent, in full: it is published as it is, or not at all.
+function contributed(c: ContributedItem): string {
+  const facts = [
+    c.kind === 'route' ? 'Topo' : 'Sortie',
+    activityLabel(c.activity),
+    c.day && fmtDate(c.day),
+    c.grade,
+    c.up && `↑ ${fmtM(c.up)}`,
+    c.top && `▲ ${fmtM(c.top)}`,
+    c.condition && `conditions ${CONDITIONS[c.condition]?.label.toLowerCase() ?? c.condition}`,
+  ].filter(Boolean);
+  const who = `${day(c.at)} · ${c.author ? escapeHtml(c.author) : 'sans nom'}${c.email ? ` · <a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : ''}`;
+  const page = `?doc=${encodeURIComponent(`rimaye/${c.kind}/${c.id}`)}`;
+  return `<article class="board-card">
+      <b>${escapeHtml(c.title)}</b>
+      <small>${escapeHtml(facts.join(' · '))}</small>
+      ${c.text ? `<p class="board-text">${escapeHtml(c.text)}</p>` : ''}
+      <small>${who}</small>
+      <div class="card-tools">
+        ${
+          c.state === 'new'
+            ? `${planLink(c.line, c.activity, c.title)}
+        <button type="button" class="link" data-board-publish="${c.id}">Publier</button>
+        <button type="button" class="link" data-board-unpublish="${c.id}">Refuser</button>`
+            : `<a class="link" href="${page}" target="_blank" rel="noopener">En ligne</a>
+        <button type="button" class="link" data-board-unpublish="${c.id}">Retirer</button>`
+        }
+      </div>
+    </article>`;
 }
 
 // A line opens in Plan from its link, as a shared one does: on the map, with its profile, before it is accepted.
 function proposed(l: ProposedLineItem): string {
   const route = `?doc=${encodeURIComponent(`${l.source}/route/${l.route}`)}`;
-  const text = linkText(lineParts(l.line));
-  const plan = text && `?plan=${disciplineOf(l.activity) ?? 'hike'}.${text}&name=${encodeURIComponent(l.title ?? '')}`;
   const who = [
     l.author ? escapeHtml(l.author) : 'sans nom',
     l.drawn ? 'tracée sur la carte' : 'depuis un GPX',
@@ -156,7 +199,7 @@ function proposed(l: ProposedLineItem): string {
       ${l.note ? `<p>${escapeHtml(l.note)}</p>` : ''}
       <small>${day(l.at)} · ${who.join(' · ')}${l.has_line ? ' · l’itinéraire a sa ligne depuis' : ''}</small>
       <div class="card-tools">
-        ${plan ? `<a class="link" href="${plan}" target="_blank" rel="noopener">Voir la ligne</a>` : ''}
+        ${planLink(l.line, l.activity, l.title)}
         <button type="button" class="link" data-board-accept="${l.id}">Accepter</button>
         <button type="button" class="link" data-board-refuse="${l.id}">Refuser</button>
       </div>
@@ -237,6 +280,7 @@ async function load(): Promise<void> {
       })
     : [];
   lines = signedIn ? await owner<ProposedLineItem[]>('GET', '/api/board/lines').catch(() => []) : [];
+  sent = signedIn ? await owner<ContributedItem[]>('GET', '/api/board/contributions').catch(() => []) : [];
   render();
 }
 
@@ -301,6 +345,9 @@ function onClick(e: MouseEvent): void {
     change(owner('PATCH', `/api/board/inbox/${d.boardAside}`, { card: null }));
   } else if (d.boardAccept || d.boardRefuse) {
     change(owner('PATCH', `/api/board/lines/${d.boardAccept ?? d.boardRefuse}`, { accept: !!d.boardAccept }));
+  } else if (d.boardPublish || d.boardUnpublish) {
+    const id = d.boardPublish ?? d.boardUnpublish;
+    change(owner('PATCH', `/api/board/contributions/${id}`, { accept: !!d.boardPublish }));
   } else if (d.boardCancel !== undefined) {
     draft = null;
     render();
@@ -316,6 +363,7 @@ function onClick(e: MouseEvent): void {
         signedIn = false;
         inbox = [];
         lines = [];
+        sent = [];
         render();
       },
       (err: unknown) => toast(`Pas déconnecté\u00a0: ${errorText(err)}`),

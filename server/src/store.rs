@@ -1,6 +1,6 @@
 //! Postgres, and the only file that writes SQL: the `docs` table (one row per route or outing, whatever the
 //! source) and the `places` table, written by the sync jobs and read by the API.
-use crate::geo::Bbox;
+use crate::geo::{Bbox, Point};
 use crate::plan::Reach;
 use crate::season;
 use anyhow::Result;
@@ -750,7 +750,8 @@ pub async fn stats(pool: &PgPool) -> sqlx::Result<Value> {
                                          'skitourenguru', count(*) FILTER (WHERE source = 'skitourenguru'),
                                          'geotrek', count(*) FILTER (WHERE source = 'geotrek'),
                                          'schweizmobil', count(*) FILTER (WHERE source = 'schweizmobil'),
-                                         'osm', count(*) FILTER (WHERE source = 'osm')))
+                                         'osm', count(*) FILTER (WHERE source = 'osm'),
+                                         'rimaye', count(*) FILTER (WHERE source = 'rimaye')))
          FROM docs",
     )
     .fetch_one(pool)
@@ -770,7 +771,7 @@ pub async fn map_features(pool: &PgPool, b: Bbox, z: f64, w: Wanted) -> sqlx::Re
             'type', 'Feature',
             'id', id + CASE source WHEN 'c2c' THEN 0 WHEN 'swisstopo' THEN 7000000000 WHEN 'skitourenguru' THEN 8000000000
                                    WHEN 'geotrek' THEN 9000000000 WHEN 'schweizmobil' THEN 10000000000
-                                   WHEN 'osm' THEN 11000000000
+                                   WHEN 'osm' THEN 11000000000 WHEN 'rimaye' THEN 12000000000
                                    ELSE CASE kind WHEN 'route' THEN 2000000000 ELSE 3000000000 END END,
             'geometry', CASE WHEN $8 AND geom IS NOT NULL THEN geom
                              ELSE json_build_object('type', 'Point', 'coordinates', json_build_array(lon, lat))::jsonb END,
@@ -2240,13 +2241,18 @@ pub async fn forget_old_feedback(db: &mut PgConnection) -> Result<u64> {
     let gone = sqlx::query("DELETE FROM feedback WHERE at < now() - interval '12 months' AND card IS NULL")
         .execute(&mut *db)
         .await?;
-    // A line proposed keeps its credit, not the address it was sent from.
+    // A line proposed keeps its credit, not the address it was sent from; a contribution too.
     let lines = sqlx::query(
         "UPDATE proposed_lines SET email = NULL WHERE at < now() - interval '12 months' AND email IS NOT NULL",
     )
     .execute(&mut *db)
     .await?;
-    Ok(emptied.rows_affected() + gone.rows_affected() + lines.rows_affected())
+    let sent = sqlx::query(
+        "UPDATE contributions SET email = NULL WHERE at < now() - interval '12 months' AND email IS NOT NULL",
+    )
+    .execute(&mut *db)
+    .await?;
+    Ok(emptied.rows_affected() + gone.rows_affected() + lines.rows_affected() + sent.rows_affected())
 }
 
 // ---- Lines proposed for routes without one ----
@@ -2336,6 +2342,129 @@ pub async fn judge_proposal(pool: &PgPool, id: i64, accept: bool) -> sqlx::Resul
     .fetch_one(pool)
     .await?;
     Ok(judged == 1)
+}
+
+// ---- Routes and outings people send ----
+
+/// The source of the documents people sent here and the owner published.
+pub const OWN_SOURCE: &str = "rimaye";
+
+/// A route or an outing someone sends, as the API checked it.
+pub struct Contribution {
+    pub kind: Kind,
+    pub title: String,
+    pub activity: String,
+    pub day: Option<NaiveDate>,
+    pub summary: Option<String>,
+    pub condition: Option<String>,
+    pub grade: Option<String>,
+    pub ratings: Value,
+    pub top: Point,
+    pub line: Value,
+    pub line_lo: Option<Value>,
+    pub bbox: Bbox,
+    pub elevation_max: Option<i32>,
+    pub height_diff_up: Option<i32>,
+    pub author: Option<String>,
+    pub email: Option<String>,
+    pub license: &'static str,
+}
+
+/// Keeps a contribution for the owner to read and gives its id; None once fifty came in the last hour, so a script
+/// cannot fill the table.
+pub async fn add_contribution(pool: &PgPool, c: &Contribution) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "INSERT INTO contributions (kind, title, activity, day, summary, condition, grade, ratings, lon, lat, line,
+             line_lo, bbox, elevation_max, height_diff_up, author, email, license)
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, box(point($13, $14), point($15, $16)), $17, $18,
+                $19, $20, $21
+         WHERE (SELECT count(*) FROM contributions WHERE at > now() - interval '1 hour') < 50
+         RETURNING id",
+    )
+    .bind(c.kind.as_str())
+    .bind(&c.title)
+    .bind(&c.activity)
+    .bind(c.day)
+    .bind(&c.summary)
+    .bind(&c.condition)
+    .bind(&c.grade)
+    .bind(&c.ratings)
+    .bind(c.top.0)
+    .bind(c.top.1)
+    .bind(&c.line)
+    .bind(&c.line_lo)
+    .bind(c.bbox[0])
+    .bind(c.bbox[1])
+    .bind(c.bbox[2])
+    .bind(c.bbox[3])
+    .bind(c.elevation_max)
+    .bind(c.height_diff_up)
+    .bind(&c.author)
+    .bind(&c.email)
+    .bind(c.license)
+    .fetch_optional(pool)
+    .await
+}
+
+/// new, accepted or refused; None when there is no such contribution.
+pub async fn contribution_state(pool: &PgPool, id: i64) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT state FROM contributions WHERE id = $1").bind(id).fetch_optional(pool).await
+}
+
+/// What waits for the owner, oldest first, then the last twenty published, to take one down.
+pub async fn contributions(pool: &PgPool) -> sqlx::Result<Value> {
+    sqlx::query_scalar(
+        "SELECT coalesce(json_agg(json_build_object(
+                    'id', id, 'at', at, 'kind', kind, 'title', title, 'activity', activity, 'day', day,
+                    'text', summary, 'condition', condition, 'grade', grade, 'line', line, 'top', elevation_max,
+                    'up', height_diff_up, 'author', author, 'email', email, 'state', state)
+                ORDER BY state DESC, CASE state WHEN 'new' THEN id ELSE -id END), '[]'::json)
+         FROM (SELECT * FROM contributions WHERE state = 'new'
+               UNION ALL (SELECT * FROM contributions WHERE state = 'accepted' ORDER BY id DESC LIMIT 20)) c",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Publishes a contribution waiting for the owner: a document of our own source, in the massif of the nearest
+/// Camptocamp route. False when no such contribution waits.
+pub async fn publish_contribution(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
+    let done = sqlx::query(
+        "WITH c AS (UPDATE contributions SET state = 'accepted' WHERE id = $1 AND state = 'new' RETURNING *),
+              a AS (SELECT coalesce((SELECT d.areas FROM docs d
+                        WHERE d.source = 'c2c' AND d.kind = 'route' AND cardinality(d.areas) > 0
+                          AND d.bbox && box(point(c.lon - 0.05, c.lat - 0.05), point(c.lon + 0.05, c.lat + 0.05))
+                        ORDER BY (d.lon - c.lon) ^ 2 + (d.lat - c.lat) ^ 2 LIMIT 1), '{}') AS areas FROM c)
+         INSERT INTO docs (source, kind, id, title, lang, summary, activities, areas, lon, lat, bbox, line_available,
+             line, line_lo, line_checked_at, elevation_max, height_diff_up, grade, ratings, date_start, condition,
+             quality, rank, author, license, url, search)
+         SELECT $2, c.kind, c.id, c.title, 'fr', c.summary, ARRAY[c.activity], a.areas, c.lon, c.lat, c.bbox, true,
+             c.line, c.line_lo, now(), c.elevation_max, c.height_diff_up, c.grade, c.ratings, c.day, c.condition,
+             'fine', $3, c.author, c.license, $4 || c.kind || '/' || c.id,
+             lower(unaccent(c.title || ' ' || array_to_string(a.areas, ' ')))
+         FROM c, a",
+    )
+    .bind(id)
+    .bind(OWN_SOURCE)
+    .bind(quality_rank(Some("fine")))
+    .bind(format!("{}/?doc={OWN_SOURCE}/", crate::page::SITE))
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Refuses a contribution that waits, or takes down one already published. False when there is neither.
+pub async fn refuse_contribution(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
+    let refused: i64 = sqlx::query_scalar(
+        "WITH c AS (UPDATE contributions SET state = 'refused' WHERE id = $1 AND state <> 'refused' RETURNING id),
+              d AS (DELETE FROM docs USING c WHERE docs.source = $2 AND docs.id = c.id)
+         SELECT count(*) FROM c",
+    )
+    .bind(id)
+    .bind(OWN_SOURCE)
+    .fetch_one(pool)
+    .await?;
+    Ok(refused == 1)
 }
 
 // ---- What the language model answered ----

@@ -51,6 +51,25 @@ export interface ProposedLineItem {
   has_line: boolean;
 }
 
+/** An outing or a route someone sent (`contributions` in store.rs): waiting for the owner, or published. */
+export interface ContributedItem {
+  id: number;
+  at: string;
+  kind: 'outing' | 'route';
+  title: string;
+  activity: string;
+  day: string | null;
+  text: string | null;
+  condition: string | null;
+  grade: string | null;
+  line: DocGeometry;
+  top: number | null;
+  up: number | null;
+  author: string | null;
+  email: string | null;
+  state: 'new' | 'accepted';
+}
+
 /** The position that puts a card at `index` in a lane whose other cards sit at `positions` (ascending). */
 export function placeAt(positions: readonly number[], index: number): number {
   const before = positions[index - 1];

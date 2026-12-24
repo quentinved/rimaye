@@ -670,11 +670,12 @@ function style(): StyleSpecification {
       'route-ghost': { type: 'geojson', data: EMPTY },
       'route-ways': { type: 'geojson', data: EMPTY },
       project: { type: 'geojson', data: EMPTY },
+      outing: { type: 'geojson', data: EMPTY },
       'plan-found': {
         type: 'geojson',
         data: EMPTY,
         attribution:
-          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>, <a href="https://www.swisstopo.admin.ch">swisstopo</a> (CAS), Fondation Petzl et <a href="https://www.skitourenguru.com">Skitourenguru</a> ; randonnées des parcs des Écrins, des Cévennes, de Provence-Alpes-Côte d’Azur et du département des Alpes-de-Haute-Provence (Licence Ouverte 2.0) ; itinéraires balisés de <a href="https://schweizmobil.ch/fr">SuisseMobile</a> (Office fédéral des routes OFROU, cantons) ; itinéraires balisés © les contributeurs d’<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+          'Lignes © contributeurs <a href="https://www.camptocamp.org">Camptocamp</a> et <a href="https://skitour.fr">Skitour</a>, <a href="https://www.swisstopo.admin.ch">swisstopo</a> (CAS), Fondation Petzl et <a href="https://www.skitourenguru.com">Skitourenguru</a> ; randonnées des parcs des Écrins, des Cévennes, de Provence-Alpes-Côte d’Azur et du département des Alpes-de-Haute-Provence (Licence Ouverte 2.0) ; itinéraires balisés de <a href="https://schweizmobil.ch/fr">SuisseMobile</a> (Office fédéral des routes OFROU, cantons) ; itinéraires balisés © les contributeurs d’<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ; sorties et topos envoyés à Rimaye © leurs auteurs (CC BY-SA 4.0)',
       },
       // Fly (fly.ts): live wind stations and the official flying sites.
       'wind-stations': {
@@ -1681,6 +1682,31 @@ function style(): StyleSpecification {
         filter: ['get', 'link'],
         layout: { 'line-join': 'round' },
         paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [1.2, 1] },
+      },
+      // A recording being cut (outings.ts): what is kept solid, what is left out thin and grey.
+      {
+        id: 'outing-off',
+        type: 'line',
+        source: 'outing',
+        filter: ['get', 'off'],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#64748b', 'line-width': 3, 'line-dasharray': [1.2, 1] },
+      },
+      {
+        id: 'outing-casing',
+        type: 'line',
+        source: 'outing',
+        filter: ['!', ['get', 'off']],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff', 'line-width': 7 },
+      },
+      {
+        id: 'outing-line',
+        type: 'line',
+        source: 'outing',
+        filter: ['!', ['get', 'off']],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
       },
 
       // Fly: the thermal spots, over the wind colour and under its streaks, shown from the Parapente card's Thermals chip.

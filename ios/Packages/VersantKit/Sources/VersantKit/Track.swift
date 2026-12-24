@@ -73,6 +73,8 @@ public struct Activity: Codable, Sendable, Identifiable, Equatable {
     public var preview: [[Double]]
     /// The Versant itinerary that was followed, as "source/kind/id", when there was one.
     public var followed: String?
+    /// Where the recording was cut, once it was. The points left out stay on the phone, so a cut can be taken back.
+    public var marks: Marks?
 
     public init(id: UUID = UUID(), name: String, sport: Sport, start: Date, segments: Segments, followed: String? = nil) {
         self.id = id
@@ -80,8 +82,23 @@ public struct Activity: Codable, Sendable, Identifiable, Equatable {
         self.sport = sport
         self.start = start
         self.stats = TrackStats(segments)
-        self.preview = thinned(segments.flatMap { $0 }, to: 80).map { [$0.lat, $0.lon] }
+        self.preview = Self.preview(of: segments)
         self.followed = followed
+    }
+
+    /// The activity cut at `marks`. `recording` is every point recorded: an earlier cut is no limit to this one.
+    public func cut(at marks: Marks, of recording: Segments) -> Activity {
+        let kept = VersantKit.cut(recording, to: marks.start...marks.end)
+        var out = self
+        out.marks = marks
+        out.stats = TrackStats(kept)
+        out.preview = Self.preview(of: kept)
+        out.start = out.stats.start ?? start
+        return out
+    }
+
+    private static func preview(of segments: Segments) -> [[Double]] {
+        thinned(segments.flatMap { $0 }, to: 80).map { [$0.lat, $0.lon] }
     }
 }
 

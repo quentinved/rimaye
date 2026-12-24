@@ -168,7 +168,7 @@ export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
 
   // A list hands a vertical drag to the sheet when it is pushed up while the sheet is not at its tallest, or pulled
   // down from its first line. Decided on the first move, while the page can still keep it from scrolling. A
-  // sideways swipe stays with a row of photos, a finger drawing on a canvas with the drawing.
+  // sideways swipe stays with a row of photos, a finger drawing on a canvas or moving a mark of a cut with that.
   let pull: { x: number; y: number; t: number; sheet: boolean | null } | null = null;
   sheetEl.addEventListener(
     'touchstart',
@@ -176,7 +176,7 @@ export function createPanel({ reading, onMove, onLower }: PanelOptions): Panel {
       const touch = e.touches[0];
       const own =
         e.target instanceof Element &&
-        e.target.closest('.grabber, .tabbar, canvas, textarea, select, input[type="range"], [draggable="true"]');
+        e.target.closest('.grabber, .tabbar, canvas, .cut, textarea, select, input[type="range"], [draggable="true"]');
       pull =
         touch && e.touches.length === 1 && !own
           ? { x: touch.clientX, y: touch.clientY, t: e.timeStamp, sheet: null }
