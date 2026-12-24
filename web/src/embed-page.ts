@@ -3,7 +3,7 @@
 import type { GeoJSONSource } from 'maplibre-gl';
 import { creditBy } from './credit.ts';
 import { embedded, embedBase } from './embed.ts';
-import { createMap, paintTopo, setVisible, TOPO_LAYERS } from './map.ts';
+import { createMap, paintTopo, PHOTO_LAYERS, setVisible, TOPO_LAYERS } from './map.ts';
 import { api } from './sites/versant.ts';
 import { trackParts } from './track.ts';
 import { $, activityLabel, escapeHtml, fmtM, loadUnits } from './ui.ts';
@@ -39,10 +39,10 @@ async function show(): Promise<void> {
   for (const p of parts.flat()) bounds.extend(p);
   map.on('load', () => {
     if (embedBase(params.get('base')) === 'topo') {
-      setVisible(map, ['satellite-base', 'satellite', 'swissimage', 'basemap-at', 'ign-ortho', 'hillshade'], false);
+      setVisible(map, PHOTO_LAYERS, false);
       setVisible(map, TOPO_LAYERS, true);
       paintTopo(map, 'summer', true);
-    }
+    } else setVisible(map, ['light'], true);
     map.getSource<GeoJSONSource>('selected')?.setData({
       type: 'Feature',
       properties: {},

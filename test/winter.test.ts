@@ -4,9 +4,9 @@ import { firstPass, readPass, snowline } from '../web/src/winter.ts';
 import type { Pass } from '../web/src/winter.ts';
 
 // A pass's picture, one pixel per elevation: red, green, infrared and opacity, as the satellite site sends them.
-const SNOW = [0, 204, 25, 255];
-const GROUND = [0, 25, 64, 255];
-const CLOUD = [0, 230, 115, 255];
+const SNOW = [51, 6, 6, 255];
+const GROUND = [6, 16, 16, 255];
+const CLOUD = [57, 28, 28, 255];
 const OUTSIDE = [0, 0, 0, 0];
 const picture = (pixels: number[][]): Uint8ClampedArray => new Uint8ClampedArray(pixels.flat());
 const slope = Array.from({ length: 21 }, (_, i) => 1000 + i * 100); // 1 000 to 3 000 m

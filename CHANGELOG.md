@@ -7,6 +7,26 @@ keeps its own App Store version. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **One light on the mountains**: slopes, shade and shadows come from one sun, with the blue of the sky in the shade,
+  brighter ribs and darker hollows. Snow keeps its relief at every hour instead of turning into one white or one grey.
+- **One photo from near to far**: France, Switzerland, Austria and the rest of the world are brought to the same
+  colours, and the line where the near photo met the far one is gone.
+- **A lighter map**: a first winter view asks for a fifth less, and turning the map takes half the graphics memory. On a
+  sharp screen the photo close to you is twice as fine.
+- **Calmer from afar**: crags are dots until you come close, the haze is even, the map's credits fold after a few
+  seconds.
+- **The Official map keeps to its country**: IGN's in France, swisstopo's in Switzerland, with smaller
+  lettering in the distance.
+- **Each map button shows its own map**, in a picture that comes with the page.
+
+### Fixed
+
+- **Snow sooner**: the satellite passes are asked for in a third of the weight, so a winter view spends about a second
+  less on the summer photo while it opens.
+- **No patch of day left on the mountains at night** when the hour changes.
+
 ## [0.13.0] - 2026-12-22
 
 ### Added

@@ -328,13 +328,13 @@ test('a tile padded with its neighbours reads a 36° plane at 36° up to its edg
   assert.equal(lone[pad * side], lone[pad * side + pad]); // west of the tile: its first column again
 });
 
-test('a rim read from the zoom above keeps a plane a plane, and loads four tiles where neighbours take eight', async () => {
+test('a coarse rim keeps a plane a plane, and loads four tiles that many share where neighbours take eight', async () => {
   const rise = Math.tan((36 * Math.PI) / 180);
   const asked: string[] = [];
   // The same plane at both zooms: a pixel of the zoom above is two pixels wide, read at its centre.
   const load = (z: number, x: number, y: number): Promise<Float32Array> => {
     asked.push(`${z}/${x}/${y}`);
-    const [step, half] = z === 14 ? [1, 0.5] : [2, 1];
+    const [step, half] = z === 14 ? [1, 0.5] : [4, 2];
     return Promise.resolve(
       Float32Array.from(
         { length: DEM_SIZE * DEM_SIZE },
@@ -345,12 +345,12 @@ test('a rim read from the zoom above keeps a plane a plane, and loads four tiles
   const r = 4;
   const pad = r + 1;
   const side = DEM_SIZE + 2 * pad;
-  const slopes = slopeGrid(boxBlur(await paddedTile(load, 14, 100, 100, pad, 'parents'), side, r), side, 1, pad);
+  const slopes = slopeGrid(boxBlur(await paddedTile(load, 14, 100, 100, pad, 'coarse'), side, r), side, 1, pad);
   for (const x of [0, 1, 5, 256, DEM_SIZE - 1])
     assert.ok(Math.abs(slopes[100 * DEM_SIZE + x]! - 36) < 0.01, `x = ${x}`);
-  assert.deepEqual(asked.sort(), ['13/49/49', '13/49/50', '13/50/49', '13/50/50', '14/100/100']);
+  assert.deepEqual(asked.sort(), ['12/24/24', '12/24/25', '12/25/24', '12/25/25', '14/100/100']);
   // A rim a whole tile wide, as the shadows' far ray reads, is the plane out to its corner.
-  const wide = await paddedTile(load, 14, 100, 100, DEM_SIZE, 'parents');
+  const wide = await paddedTile(load, 14, 100, 100, DEM_SIZE, 'coarse');
   assert.ok(Math.abs(wide[0]! - (99 * DEM_SIZE + 0.5) * rise) < 0.01);
   assert.ok(Math.abs(wide[3 * DEM_SIZE * 2 * DEM_SIZE + 2 * DEM_SIZE]! - (101 * DEM_SIZE + 0.5) * rise) < 0.01);
 
@@ -632,12 +632,12 @@ test('the late winter shown is the last one over: from April the same year, befo
 
 test('a pass is painted solid where it saw snow, clear where it saw ground, and not at all beyond its reach', () => {
   const px = new Uint8ClampedArray([
-    ...[0, 204, 25, 255], // snow
-    ...[0, 25, 64, 255], // grass
-    ...[0, 230, 115, 255], // cloud
-    ...[0, 204, 25, 0], // outside the pass
+    ...[51, 6, 6, 255], // snow
+    ...[6, 16, 16, 255], // grass
+    ...[57, 28, 28, 255], // cloud
+    ...[51, 6, 6, 0], // outside the pass
   ]);
-  const painted = [...seenSnow(px)];
+  const painted = [...seenSnow(px, 63)];
   assert.deepEqual(painted.slice(0, 2), [1, 0]);
   assert.ok(painted.slice(2).every(Number.isNaN));
 });
